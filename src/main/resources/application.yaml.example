@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: backend
+
+  # Database
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ten_database_cua_ban
+    username: your_db_username
+    password: your_db_password
+    driver-class-name: org.postgresql.Driver
