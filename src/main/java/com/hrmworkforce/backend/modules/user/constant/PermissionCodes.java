@@ -1,0 +1,22 @@
+package com.hrmworkforce.backend.modules.user.constant;
+
+/**
+ * Mã permission dạng {@code resource:action}, khớp với bảng permissions.
+ * Thêm permission mới: thêm hằng số ở đây + migration INSERT (và gán cho ADMIN).
+ */
+public final class PermissionCodes {
+
+    public static final String USER_READ = "user:read";
+    public static final String USER_CREATE = "user:create";
+    public static final String USER_UPDATE = "user:update";
+    public static final String USER_LOCK = "user:lock";
+
+    public static final String ROLE_READ = "role:read";
+    public static final String ROLE_ASSIGN = "role:assign";
+    public static final String ROLE_MANAGE = "role:manage";
+
+    public static final String SESSION_READ_ALL = "session:read-all";
+
+    private PermissionCodes() {
+    }
+}

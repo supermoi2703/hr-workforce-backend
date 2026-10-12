@@ -20,7 +20,11 @@ public enum ErrorCode {
     RESOURCE_NOT_FOUND("RESOURCE_NOT_FOUND", HttpStatus.NOT_FOUND, "Resource not found"),
     METHOD_NOT_ALLOWED("METHOD_NOT_ALLOWED", HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not supported"),
     CONFLICT("CONFLICT", HttpStatus.CONFLICT, "Data conflict"),
-    INTERNAL_ERROR("INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred, please try again later");
+    INTERNAL_ERROR("INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred, please try again later"),
+
+    // ===== User =====
+    WEAK_PASSWORD("WEAK_PASSWORD", HttpStatus.BAD_REQUEST,
+            "Password must be 8-72 characters and contain at least one letter and one digit");
 
     private final String code;
     private final HttpStatus httpStatus;
