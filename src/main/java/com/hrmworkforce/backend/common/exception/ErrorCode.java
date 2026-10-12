@@ -22,6 +22,10 @@ public enum ErrorCode {
     CONFLICT("CONFLICT", HttpStatus.CONFLICT, "Data conflict"),
     INTERNAL_ERROR("INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred, please try again later"),
 
+    // ===== Auth =====
+    TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),
+    INVALID_TOKEN("INVALID_TOKEN", HttpStatus.UNAUTHORIZED, "Access token is invalid"),
+
     // ===== User =====
     WEAK_PASSWORD("WEAK_PASSWORD", HttpStatus.BAD_REQUEST,
             "Password must be 8-72 characters and contain at least one letter and one digit");

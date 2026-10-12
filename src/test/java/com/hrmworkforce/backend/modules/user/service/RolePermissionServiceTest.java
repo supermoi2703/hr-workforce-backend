@@ -1,0 +1,64 @@
+package com.hrmworkforce.backend.modules.user.service;
+
+import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
+import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
+import com.hrmworkforce.backend.modules.user.entity.Role;
+import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
+import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Transactional
+class RolePermissionServiceTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private RolePermissionService rolePermissionService;
+    @Autowired
+    private RoleRepository roleRepository;
+
+    /** Cache là singleton dùng chung giữa các test: luôn dọn sau mỗi test. */
+    @AfterEach
+    void clearCache() {
+        rolePermissionService.evictAll();
+    }
+
+    @Test
+    void returnsUnionOfPermissionsForMultipleRoles() {
+        assertThat(rolePermissionService.getPermissionCodes(List.of(RoleCodes.HR, RoleCodes.EMPLOYEE)))
+                .containsExactlyInAnyOrder(
+                        PermissionCodes.USER_READ, PermissionCodes.USER_CREATE, PermissionCodes.USER_UPDATE,
+                        PermissionCodes.USER_LOCK, PermissionCodes.ROLE_READ);
+    }
+
+    @Test
+    void unknownRoleHasNoPermissions() {
+        assertThat(rolePermissionService.getPermissionCodes(List.of("NOT_A_ROLE"))).isEmpty();
+    }
+
+    @Test
+    void cachedValueIsUsedUntilEvicted() {
+        rolePermissionService.evictAll();
+        assertThat(rolePermissionService.getPermissionCodes(List.of(RoleCodes.HR)))
+                .contains(PermissionCodes.USER_LOCK);
+
+        // Đổi quyền trong DB (rollback sau test): cache vẫn trả giá trị cũ
+        Role hr = roleRepository.findWithPermissionsByCode(RoleCodes.HR).orElseThrow();
+        hr.getPermissions().removeIf(p -> p.getCode().equals(PermissionCodes.USER_LOCK));
+        roleRepository.saveAndFlush(hr);
+
+        assertThat(rolePermissionService.getPermissionCodes(List.of(RoleCodes.HR)))
+                .contains(PermissionCodes.USER_LOCK);
+
+        // Sau khi evict thì load lại từ DB
+        rolePermissionService.evict(RoleCodes.HR);
+        assertThat(rolePermissionService.getPermissionCodes(List.of(RoleCodes.HR)))
+                .doesNotContain(PermissionCodes.USER_LOCK)
+                .contains(PermissionCodes.USER_READ);
+    }
+}

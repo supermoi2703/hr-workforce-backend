@@ -1,28 +1,42 @@
 package com.hrmworkforce.backend.config;
 
 import com.hrmworkforce.backend.common.exception.ErrorCode;
-import com.hrmworkforce.backend.common.response.ApiResponse;
-import jakarta.servlet.http.HttpServletResponse;
+import com.hrmworkforce.backend.common.response.ApiResponseWriter;
+import com.hrmworkforce.backend.modules.auth.security.JwtToUserAuthenticationConverter;
+import com.hrmworkforce.backend.modules.auth.security.RestAuthenticationEntryPoint;
+import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
-import tools.jackson.databind.json.JsonMapper;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.List;
 
 /**
- * Cấu hình bảo mật tạm thời cho P0.
- * TODO(P2): thay bằng JWT resource server đọc token từ cookie, bật CSRF bằng cookie token.
+ * Mô hình xác thực:
+ * <ul>
+ *     <li>Access token (JWT, HS256) gửi qua header {@code Authorization: Bearer}; frontend giữ trong bộ nhớ.</li>
+ *     <li>Refresh token nằm trong cookie HttpOnly {@code Path=/api/auth}, {@code SameSite=Strict} (P3).</li>
+ *     <li>Toàn bộ API stateless, không tạo HttpSession.</li>
+ * </ul>
+ * CSRF tắt: trình duyệt không tự gửi header Authorization nên API không bị CSRF.
+ * Các endpoint đọc cookie refresh (/refresh, /logout) được bảo vệ bằng SameSite=Strict + kiểm tra Origin (P3).
  */
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
+@EnableConfigurationProperties(CorsProperties.class)
 @RequiredArgsConstructor
 public class SecurityConfig {
 
@@ -34,30 +48,44 @@ public class SecurityConfig {
             "/v3/api-docs/**"
     };
 
-    private final JsonMapper jsonMapper;
+    private final RolePermissionService rolePermissionService;
+    private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
+    private final ApiResponseWriter apiResponseWriter;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> {
+                })
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .anyRequest().authenticated())
+                .oauth2ResourceServer(resourceServer -> resourceServer
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(
+                                new JwtToUserAuthenticationConverter(rolePermissionService)))
+                        .authenticationEntryPoint(restAuthenticationEntryPoint))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint((request, response, authException) ->
-                                writeError(response, ErrorCode.UNAUTHORIZED))
+                        .authenticationEntryPoint(restAuthenticationEntryPoint)
                         .accessDeniedHandler((request, response, accessDeniedException) ->
-                                writeError(response, ErrorCode.FORBIDDEN)));
+                                apiResponseWriter.writeError(response, ErrorCode.FORBIDDEN)));
         return http.build();
     }
 
-    private void writeError(HttpServletResponse response, ErrorCode errorCode) throws IOException {
-        response.setStatus(errorCode.getHttpStatus().value());
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        jsonMapper.writeValue(response.getOutputStream(), ApiResponse.error(errorCode));
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource(CorsProperties corsProperties) {
+        CorsConfiguration config = new CorsConfiguration();
+        config.setAllowedOrigins(corsProperties.allowedOrigins());
+        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+        config.setAllowCredentials(true); // cần để trình duyệt gửi cookie refresh_token
+        config.setMaxAge(Duration.ofHours(1));
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/**", config);
+        return source;
     }
 }

@@ -1,17 +1,16 @@
 package com.hrmworkforce.backend.common.exception;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
-import com.hrmworkforce.backend.config.SecurityConfig;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,10 +31,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Slice test (không cần DB/Redis): kiểm tra mọi loại lỗi đều trả về đúng format ApiResponse.
+ * Tắt security filter (addFilters = false) vì chỉ kiểm tra tầng MVC; lỗi 401/403 của security
+ * được kiểm tra trong các integration test.
  */
 @WebMvcTest(controllers = GlobalExceptionHandlerTest.ErrorTestController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandlerTest.ErrorTestController.class})
-@WithMockUser
+@AutoConfigureMockMvc(addFilters = false)
+@Import(GlobalExceptionHandlerTest.ErrorTestController.class)
 class GlobalExceptionHandlerTest {
 
     @Autowired

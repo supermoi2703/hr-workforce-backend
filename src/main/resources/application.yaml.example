@@ -65,13 +65,24 @@ management:
         include: health,info
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized # người lạ chỉ thấy status; ADMIN thấy chi tiết db/redis/mail
+      roles: ADMIN
 
 springdoc:
   api-docs:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+app:
+  jwt:
+    # Chuỗi Base64, tối thiểu 32 byte sau decode. Tạo bằng: openssl rand -base64 48
+    secret: your_base64_secret_at_least_32_bytes
+    issuer: hr-workforce
+    audience: hr-workforce-api
+    access-token-ttl: 15m
+  cors:
+    allowed-origins: http://localhost:5173
 
 logging:
   level:

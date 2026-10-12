@@ -1,4 +1,4 @@
-# Cấu hình cho test. Datasource và Redis sẽ được Testcontainers cung cấp từ P1.
+# Cấu hình cho test. Datasource và Redis do Testcontainers cung cấp.
 spring:
   jpa:
     open-in-view: false
@@ -11,10 +11,21 @@ spring:
 management:
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
+      roles: ADMIN
   health:
     mail:
       enabled: false
+
+app:
+  jwt:
+    # Secret CHỈ dùng cho test (đã commit), không dùng ở môi trường nào khác.
+    secret: dGVzdC1vbmx5LWhzMjU2LXNlY3JldC1mb3ItaHItd29ya2ZvcmNlLWludGVncmF0aW9uLXRlc3RzISE=
+    issuer: hr-workforce
+    audience: hr-workforce-api
+    access-token-ttl: 15m
+  cors:
+    allowed-origins: http://localhost:5173
 
 logging:
   level:
