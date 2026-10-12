@@ -22,9 +22,16 @@ public enum ErrorCode {
     CONFLICT("CONFLICT", HttpStatus.CONFLICT, "Data conflict"),
     INTERNAL_ERROR("INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred, please try again later"),
 
-    // ===== Auth =====
     TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),
     INVALID_TOKEN("INVALID_TOKEN", HttpStatus.UNAUTHORIZED, "Access token is invalid"),
+    INVALID_CREDENTIALS("INVALID_CREDENTIALS", HttpStatus.UNAUTHORIZED, "Invalid email or password"),
+    ACCOUNT_NOT_ACTIVATED("ACCOUNT_NOT_ACTIVATED", HttpStatus.FORBIDDEN, "Account has not been activated"),
+    ACCOUNT_LOCKED("ACCOUNT_LOCKED", HttpStatus.FORBIDDEN, "Account is locked"),
+    ACCOUNT_DISABLED("ACCOUNT_DISABLED", HttpStatus.FORBIDDEN, "Account is disabled"),
+    INVALID_REFRESH_TOKEN("INVALID_REFRESH_TOKEN", HttpStatus.UNAUTHORIZED, "Refresh token is invalid or expired"),
+    REFRESH_TOKEN_ROTATED("REFRESH_TOKEN_ROTATED", HttpStatus.UNAUTHORIZED,
+            "Refresh token was just rotated, retry with the latest cookie"),
+    INVALID_ORIGIN("INVALID_ORIGIN", HttpStatus.FORBIDDEN, "Request origin is not allowed"),
 
     // ===== User =====
     WEAK_PASSWORD("WEAK_PASSWORD", HttpStatus.BAD_REQUEST,

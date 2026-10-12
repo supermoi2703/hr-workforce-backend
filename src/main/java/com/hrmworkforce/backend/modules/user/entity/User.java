@@ -53,12 +53,6 @@ public class User extends BaseEntity {
     @Column(name = "token_version", nullable = false)
     private int tokenVersion;
 
-    @Column(name = "failed_login_count", nullable = false)
-    private int failedLoginCount;
-
-    @Column(name = "locked_until")
-    private Instant lockedUntil;
-
     @Column(name = "password_changed_at")
     private Instant passwordChangedAt;
 

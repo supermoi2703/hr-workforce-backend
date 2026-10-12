@@ -83,6 +83,16 @@ app:
     access-token-ttl: 15m
   cors:
     allowed-origins: http://localhost:5173
+  auth:
+    refresh-token-ttl: 7d        # gia hạn trượt: mỗi lần refresh tính lại 7 ngày
+    refresh-reuse-grace: 10s     # nhiều tab cùng refresh: token vừa xoay vòng trong 10s không bị coi là đánh cắp
+    max-sessions-per-user: 10    # vượt quá thì thu hồi phiên cũ nhất
+    session-retention: 30d       # job dọn dẹp xóa phiên hết hạn/bị thu hồi quá 30 ngày
+    cookie:
+      secure: true               # localhost vẫn chạy được với Secure
+
+# Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
+# server.forward-headers-strategy: native
 
 logging:
   level:

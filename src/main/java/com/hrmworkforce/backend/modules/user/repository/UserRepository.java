@@ -3,13 +3,20 @@ package com.hrmworkforce.backend.modules.user.repository;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<User, UUID> {
 
-    /** Email là citext nên so sánh không phân biệt hoa thường ngay trong DB. */
+    /**
+     * Tham số email PHẢI được chuẩn hóa chữ thường trước (EmailUtils.normalize): citext so với tham số varchar
+     * vẫn phân biệt hoa thường. citext chỉ đảm bảo UNIQUE không phân biệt hoa thường.
+     */
     Optional<User> findByEmail(String email);
 
     boolean existsByEmail(String email);
@@ -22,4 +29,22 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @EntityGraph(attributePaths = {"roles", "roles.permissions"})
     Optional<User> findWithAuthoritiesById(UUID id);
+
+    @EntityGraph(attributePaths = "roles")
+    Optional<User> findWithRolesByEmail(String email);
+
+    @EntityGraph(attributePaths = "roles")
+    Optional<User> findWithRolesById(UUID id);
+
+    /**
+     * Cập nhật trường kỹ thuật bằng câu UPDATE riêng: không tăng @Version của user,
+     * tránh OptimisticLockException khi Admin đang sửa tài khoản cùng lúc.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update User u set u.lastLoginAt = :lastLoginAt where u.id = :id")
+    int updateLastLoginAt(@Param("id") UUID id, @Param("lastLoginAt") Instant lastLoginAt);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update User u set u.passwordHash = :passwordHash where u.id = :id")
+    int updatePasswordHash(@Param("id") UUID id, @Param("passwordHash") String passwordHash);
 }

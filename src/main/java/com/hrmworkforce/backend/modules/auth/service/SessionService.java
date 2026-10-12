@@ -1,0 +1,150 @@
+package com.hrmworkforce.backend.modules.auth.service;
+
+import com.hrmworkforce.backend.modules.auth.entity.UserSession;
+import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
+import com.hrmworkforce.backend.modules.auth.repository.UserSessionRepository;
+import com.hrmworkforce.backend.modules.auth.security.AuthProperties;
+import com.hrmworkforce.backend.modules.auth.security.RefreshTokenCodec;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Quản lý phiên đăng nhập (refresh token): tạo, xoay vòng, thu hồi.
+ * <p>
+ * QUY TẮC: service này KHÔNG ném BusinessException. Nếu một method @Transactional bên trong ném exception,
+ * Spring đánh dấu cả transaction rollback-only → thao tác thu hồi họ phiên sẽ bị mất.
+ * Thay vào đó trả {@link RotationResult} để AuthService quyết định lỗi trả về.
+ */
+@Service
+@RequiredArgsConstructor
+public class SessionService {
+
+    private static final int MAX_IP_LENGTH = 45;
+    private static final int MAX_USER_AGENT_LENGTH = 512;
+
+    private final UserSessionRepository sessionRepository;
+    private final RefreshTokenCodec tokenCodec;
+    private final AuthProperties authProperties;
+    private final Clock clock;
+
+    /**
+     * Tạo phiên mới (một lần đăng nhập) với family mới. Nếu đã đủ số phiên tối đa,
+     * thu hồi các phiên cũ nhất. Trả refresh token gốc.
+     */
+    @Transactional
+    public String create(UUID userId, String ipAddress, String userAgent) {
+        Instant now = clock.instant();
+        enforceSessionLimit(userId, now);
+
+        String rawToken = tokenCodec.generate();
+        sessionRepository.save(newSession(userId, UUID.randomUUID(), rawToken, ipAddress, userAgent, now));
+        return rawToken;
+    }
+
+    /**
+     * Xoay vòng refresh token: thu hồi token cũ (ROTATED), cấp token mới cùng family, gia hạn trượt.
+     * Dòng session bị khóa (SELECT ... FOR UPDATE) trong suốt quá trình.
+     */
+    @Transactional
+    public RotationResult rotate(String rawToken, String ipAddress, String userAgent) {
+        Instant now = clock.instant();
+        Optional<UserSession> found = sessionRepository.findForUpdateByTokenHash(tokenCodec.hash(rawToken));
+        if (found.isEmpty()) {
+            return RotationResult.notFound();
+        }
+
+        UserSession session = found.get();
+        if (session.getRevokedAt() != null) {
+            return handleRevoked(session, now);
+        }
+        if (!session.getExpiresAt().isAfter(now)) {
+            return RotationResult.of(RotationResult.Status.EXPIRED, session.getUserId(), session.getFamilyId());
+        }
+
+        revoke(session, now, SessionRevokeReason.ROTATED);
+        session.setLastUsedAt(now);
+
+        String newRawToken = tokenCodec.generate();
+        sessionRepository.save(newSession(session.getUserId(), session.getFamilyId(), newRawToken,
+                ipAddress, userAgent, now));
+        return RotationResult.ok(session.getUserId(), session.getFamilyId(), newRawToken);
+    }
+
+    /** Thu hồi phiên ứng với token (nếu còn hiệu lực). Trả true nếu có phiên bị thu hồi. */
+    @Transactional
+    public boolean revokeByToken(String rawToken, SessionRevokeReason reason) {
+        Instant now = clock.instant();
+        return sessionRepository.findForUpdateByTokenHash(tokenCodec.hash(rawToken))
+                .filter(session -> session.isActive(now))
+                .map(session -> {
+                    revoke(session, now, reason);
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    @Transactional
+    public int revokeFamily(UUID familyId, SessionRevokeReason reason) {
+        return sessionRepository.revokeFamily(familyId, clock.instant(), reason);
+    }
+
+    @Transactional
+    public int revokeAllForUser(UUID userId, SessionRevokeReason reason) {
+        return sessionRepository.revokeAllActiveByUserId(userId, clock.instant(), reason);
+    }
+
+    private RotationResult handleRevoked(UserSession session, Instant now) {
+        if (session.getRevokedReason() != SessionRevokeReason.ROTATED) {
+            return RotationResult.of(RotationResult.Status.REVOKED, session.getUserId(), session.getFamilyId());
+        }
+        Instant graceDeadline = session.getRevokedAt().plus(authProperties.refreshReuseGrace());
+        if (!now.isAfter(graceDeadline)) {
+            return RotationResult.of(RotationResult.Status.ROTATED_WITHIN_GRACE,
+                    session.getUserId(), session.getFamilyId());
+        }
+        sessionRepository.revokeFamily(session.getFamilyId(), now, SessionRevokeReason.REUSE_DETECTED);
+        return RotationResult.of(RotationResult.Status.REUSE_DETECTED, session.getUserId(), session.getFamilyId());
+    }
+
+    /** Giữ tối đa (max - 1) phiên cũ để còn chỗ cho phiên sắp tạo. */
+    private void enforceSessionLimit(UUID userId, Instant now) {
+        List<UserSession> active = sessionRepository
+                .findByUserIdAndRevokedAtIsNullAndExpiresAtAfterOrderByCreatedAtAsc(userId, now);
+        int excess = active.size() - (authProperties.maxSessionsPerUser() - 1);
+        for (int i = 0; i < excess; i++) {
+            revoke(active.get(i), now, SessionRevokeReason.SESSION_LIMIT);
+        }
+    }
+
+    private void revoke(UserSession session, Instant now, SessionRevokeReason reason) {
+        session.setRevokedAt(now);
+        session.setRevokedReason(reason);
+    }
+
+    private UserSession newSession(UUID userId, UUID familyId, String rawToken,
+                                   String ipAddress, String userAgent, Instant now) {
+        UserSession session = new UserSession();
+        session.setUserId(userId);
+        session.setFamilyId(familyId);
+        session.setTokenHash(tokenCodec.hash(rawToken));
+        session.setIpAddress(truncate(ipAddress, MAX_IP_LENGTH));
+        session.setUserAgent(truncate(userAgent, MAX_USER_AGENT_LENGTH));
+        session.setExpiresAt(now.plus(authProperties.refreshTokenTtl()));
+        session.setLastUsedAt(now);
+        return session;
+    }
+
+    private static String truncate(String value, int maxLength) {
+        if (value == null) {
+            return null;
+        }
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+    }
+}

@@ -1,8 +1,11 @@
 package com.hrmworkforce.backend.modules.auth.entity;
 
 import com.hrmworkforce.backend.common.entity.BaseEntity;
+import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -45,8 +48,9 @@ public class UserSession extends BaseEntity {
     @Column(name = "revoked_at")
     private Instant revokedAt;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "revoked_reason", length = 50)
-    private String revokedReason;
+    private SessionRevokeReason revokedReason;
 
     public boolean isActive(Instant now) {
         return revokedAt == null && expiresAt.isAfter(now);

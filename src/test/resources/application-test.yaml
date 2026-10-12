@@ -26,6 +26,13 @@ app:
     access-token-ttl: 15m
   cors:
     allowed-origins: http://localhost:5173
+  auth:
+    refresh-token-ttl: 7d
+    refresh-reuse-grace: 10s
+    max-sessions-per-user: 10
+    session-retention: 30d
+    cookie:
+      secure: true
 
 logging:
   level:
