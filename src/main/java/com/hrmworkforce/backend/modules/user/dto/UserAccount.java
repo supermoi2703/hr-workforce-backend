@@ -15,8 +15,7 @@ public record UserAccount(
         String displayName,
         String passwordHash,
         UserStatus status,
-        Set<String> roles,
-        int tokenVersion
+        Set<String> roles
 ) {
 
     public boolean hasPassword() {

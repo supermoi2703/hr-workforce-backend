@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.auth.security;
 
+import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.convert.converter.Converter;
@@ -18,7 +19,8 @@ import java.util.UUID;
 /**
  * Chuyển Jwt đã kiểm tra chữ ký/thời hạn thành {@link UserAuthenticationToken}.
  * Authorities = ROLE_&lt;role&gt; cho mỗi role + mọi permission của các role đó (tra từ cache).
- * TODO(P4): so sánh claim "ver" với users.token_version và kiểm tra trạng thái tài khoản tại đây.
+ * Không kiểm tra trạng thái tài khoản ở mỗi request (stateless): khóa tài khoản có hiệu lực với access token
+ * sau tối đa 15 phút; refresh token bị thu hồi ngay.
  * <p>
  * Cố ý KHÔNG là @Component: Spring MVC tự đăng ký mọi bean Converter vào conversion service của MVC.
  * Được tạo trong SecurityConfig.

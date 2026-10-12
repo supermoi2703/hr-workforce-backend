@@ -4,6 +4,8 @@ import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.response.FieldErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -13,6 +15,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.List;
@@ -62,6 +65,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
         return build(ErrorCode.METHOD_NOT_ALLOWED);
+    }
+
+    /** Vi phạm ràng buộc DB (unique, FK...) lọt qua kiểm tra ở service, ví dụ 2 request song song → 409. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
+        return build(ErrorCode.CONFLICT);
+    }
+
+    /** Sort theo field không tồn tại (?sort=abc) → 400 thay vì 500. */
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidSort(PropertyReferenceException ex) {
+        return build(ErrorCode.INVALID_SORT_PROPERTY,
+                ErrorCode.INVALID_SORT_PROPERTY.getDefaultMessage() + ": " + ex.getPropertyName(), null);
+    }
+
+    /** Sai kiểu tham số: id không phải UUID, enum không hợp lệ (?status=FOO)... → 400. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        List<FieldErrorResponse> errors = List.of(new FieldErrorResponse(ex.getName(), "Invalid value"));
+        return build(ErrorCode.VALIDATION_ERROR, ErrorCode.VALIDATION_ERROR.getDefaultMessage(), errors);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

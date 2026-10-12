@@ -51,7 +51,6 @@ public class UserAccountService {
                 user.getDisplayName(),
                 user.getPasswordHash(),
                 user.getStatus(),
-                userMapper.toRoleCodes(user.getRoles()),
-                user.getTokenVersion());
+                userMapper.toRoleCodes(user.getRoles()));
     }
 }

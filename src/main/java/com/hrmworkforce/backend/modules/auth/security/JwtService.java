@@ -17,6 +17,9 @@ import java.util.UUID;
 /**
  * Phát access token. Token chỉ chứa roles (không chứa permissions) để giữ kích thước nhỏ;
  * permissions được tra từ cache theo role ở mỗi request.
+ * <p>
+ * Access token không bị thu hồi tức thì: khóa tài khoản / đổi role có hiệu lực với access token
+ * sau tối đa access-token-ttl (15 phút). Refresh token thì bị thu hồi ngay.
  */
 @Service
 @RequiredArgsConstructor
@@ -24,13 +27,12 @@ public class JwtService {
 
     public static final String CLAIM_EMAIL = "email";
     public static final String CLAIM_ROLES = "roles";
-    public static final String CLAIM_TOKEN_VERSION = "ver";
 
     private final JwtEncoder jwtEncoder;
     private final JwtProperties properties;
     private final Clock clock;
 
-    public IssuedToken issueAccessToken(UUID userId, String email, Set<String> roles, int tokenVersion) {
+    public IssuedToken issueAccessToken(UUID userId, String email, Set<String> roles) {
         Instant issuedAt = clock.instant();
         Instant expiresAt = issuedAt.plus(properties.accessTokenTtl());
 
@@ -44,7 +46,6 @@ public class JwtService {
                 .id(UUID.randomUUID().toString())
                 .claim(CLAIM_EMAIL, email)
                 .claim(CLAIM_ROLES, List.copyOf(roles))
-                .claim(CLAIM_TOKEN_VERSION, tokenVersion)
                 .build();
 
         String value = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();

@@ -3,15 +3,24 @@ package com.hrmworkforce.backend.modules.user.repository;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface UserRepository extends JpaRepository<User, UUID> {
+public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User> {
+
+    /** Số user đang giữ role (dùng để chặn xóa role đang được dùng). */
+    long countByRoles_Code(String roleCode);
+
+    /** Số user theo từng role: mỗi phần tử là [roleCode, count]. */
+    @Query("select r.code, count(u) from User u join u.roles r group by r.code")
+    List<Object[]> countUsersGroupByRoleCode();
 
     /**
      * Tham số email PHẢI được chuẩn hóa chữ thường trước (EmailUtils.normalize): citext so với tham số varchar

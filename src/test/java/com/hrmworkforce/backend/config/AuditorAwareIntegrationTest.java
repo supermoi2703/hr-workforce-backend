@@ -1,6 +1,6 @@
 package com.hrmworkforce.backend.config;
 
-import com.hrmworkforce.backend.modules.auth.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.modules.auth.security.UserAuthenticationToken;
 import com.hrmworkforce.backend.modules.user.entity.Permission;
 import com.hrmworkforce.backend.modules.user.repository.PermissionRepository;

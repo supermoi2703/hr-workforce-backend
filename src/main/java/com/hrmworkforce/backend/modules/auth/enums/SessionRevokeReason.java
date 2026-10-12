@@ -15,5 +15,7 @@ public enum SessionRevokeReason {
     /** Vượt quá số phiên tối đa của user → thu hồi phiên cũ nhất. */
     SESSION_LIMIT,
     /** Tài khoản không còn ACTIVE (bị khóa, vô hiệu hóa...). */
-    ACCOUNT_INACTIVE
+    ACCOUNT_INACTIVE,
+    /** Admin buộc user đăng xuất khỏi mọi thiết bị. */
+    FORCED_BY_ADMIN
 }

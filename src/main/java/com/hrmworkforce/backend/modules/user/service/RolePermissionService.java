@@ -1,10 +1,13 @@
 package com.hrmworkforce.backend.modules.user.service;
 
 import com.hrmworkforce.backend.modules.user.entity.Permission;
+import com.hrmworkforce.backend.modules.user.event.RolePermissionsChangedEvent;
 import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -16,7 +19,7 @@ import java.util.stream.Collectors;
 /**
  * Tra permission theo role, có cache trong bộ nhớ (role code → permission codes).
  * JWT chỉ chứa roles nên mọi request đã xác thực đều đi qua đây.
- * TODO(P4): chuyển cache sang Redis; gọi evict khi Admin sửa/tạo/xóa role.
+ * Cache trong bộ nhớ (một instance). Nếu chạy nhiều instance cần chuyển sang Redis hoặc broadcast evict.
  */
 @Service
 @RequiredArgsConstructor
@@ -40,6 +43,12 @@ public class RolePermissionService {
 
     public void evictAll() {
         cache.clear();
+    }
+
+    /** Xóa lại sau khi transaction sửa role commit (request song song có thể đã nạp dữ liệu cũ). */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onRolePermissionsChanged(RolePermissionsChangedEvent event) {
+        evict(event.roleCode());
     }
 
     /** Role không tồn tại (đã bị xóa) → tập rỗng. */

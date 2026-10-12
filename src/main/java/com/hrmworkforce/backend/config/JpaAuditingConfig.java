@@ -1,6 +1,6 @@
 package com.hrmworkforce.backend.config;
 
-import com.hrmworkforce.backend.modules.auth.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.domain.AuditorAware;

@@ -34,7 +34,7 @@ class JwtServiceTest {
         Instant now = Instant.now();
         JwtService jwtService = jwtService(properties, Clock.fixed(now, ZoneOffset.UTC));
 
-        JwtService.IssuedToken token = jwtService.issueAccessToken(userId, "hr@test.com", Set.of("HR"), 3);
+        JwtService.IssuedToken token = jwtService.issueAccessToken(userId, "hr@test.com", Set.of("HR"));
         Jwt jwt = decoder(properties).decode(token.value());
 
         assertThat(jwt.getSubject()).isEqualTo(userId.toString());
@@ -42,7 +42,6 @@ class JwtServiceTest {
         assertThat(jwt.getAudience()).containsExactly("hr-workforce-api");
         assertThat(jwt.getClaimAsString(JwtService.CLAIM_EMAIL)).isEqualTo("hr@test.com");
         assertThat(jwt.getClaimAsStringList(JwtService.CLAIM_ROLES)).containsExactly("HR");
-        assertThat(((Number) jwt.getClaim(JwtService.CLAIM_TOKEN_VERSION)).intValue()).isEqualTo(3);
         assertThat(jwt.getId()).isNotBlank();
         assertThat(jwt.getHeaders()).containsEntry("alg", "HS256");
         assertThat(Duration.between(now, token.expiresAt())).isEqualTo(Duration.ofMinutes(15));
@@ -52,7 +51,7 @@ class JwtServiceTest {
     void expiredTokenIsRejected() {
         Clock oneHourAgo = Clock.fixed(Instant.now().minus(Duration.ofHours(1)), ZoneOffset.UTC);
         String token = jwtService(properties, oneHourAgo)
-                .issueAccessToken(UUID.randomUUID(), "a@test.com", Set.of(), 0).value();
+                .issueAccessToken(UUID.randomUUID(), "a@test.com", Set.of()).value();
 
         assertThatThrownBy(() -> decoder(properties).decode(token))
                 .isInstanceOf(JwtValidationException.class)
@@ -62,7 +61,7 @@ class JwtServiceTest {
     @Test
     void tokenSignedWithAnotherSecretIsRejected() {
         String token = jwtService(properties(OTHER_SECRET, "hr-workforce-api"), Clock.systemUTC())
-                .issueAccessToken(UUID.randomUUID(), "a@test.com", Set.of(), 0).value();
+                .issueAccessToken(UUID.randomUUID(), "a@test.com", Set.of()).value();
 
         assertThatThrownBy(() -> decoder(properties).decode(token))
                 .isInstanceOf(BadJwtException.class);
@@ -71,7 +70,7 @@ class JwtServiceTest {
     @Test
     void tokenWithWrongAudienceIsRejected() {
         String token = jwtService(properties(SECRET, "another-api"), Clock.systemUTC())
-                .issueAccessToken(UUID.randomUUID(), "a@test.com", Set.of(), 0).value();
+                .issueAccessToken(UUID.randomUUID(), "a@test.com", Set.of()).value();
 
         assertThatThrownBy(() -> decoder(properties).decode(token))
                 .isInstanceOf(JwtValidationException.class)

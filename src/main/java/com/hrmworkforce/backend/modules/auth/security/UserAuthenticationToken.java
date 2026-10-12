@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.auth.security;
 
+import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;

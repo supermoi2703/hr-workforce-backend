@@ -90,7 +90,7 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
         User user = createUser("expired@test.com", "Expired", RoleCodes.EMPLOYEE);
         Clock oneHourAgo = Clock.fixed(Instant.now().minus(Duration.ofHours(1)), ZoneOffset.UTC);
         String token = new JwtService(jwtEncoder, jwtProperties, oneHourAgo)
-                .issueAccessToken(user.getId(), user.getEmail(), Set.of(RoleCodes.EMPLOYEE), 0).value();
+                .issueAccessToken(user.getId(), user.getEmail(), Set.of(RoleCodes.EMPLOYEE)).value();
 
         callMe(token)
                 .andExpect(status().isUnauthorized())
@@ -102,7 +102,7 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
         JwtProperties otherAudience = new JwtProperties(jwtProperties.secret(), jwtProperties.issuer(),
                 "another-api", jwtProperties.accessTokenTtl());
         String token = new JwtService(jwtEncoder, otherAudience, Clock.systemUTC())
-                .issueAccessToken(UUID.randomUUID(), "x@test.com", Set.of(), 0).value();
+                .issueAccessToken(UUID.randomUUID(), "x@test.com", Set.of()).value();
 
         callMe(token)
                 .andExpect(status().isUnauthorized())
@@ -111,7 +111,7 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void validTokenForDeletedUserReturnsNotFound() throws Exception {
-        String token = jwtService.issueAccessToken(UUID.randomUUID(), "ghost@test.com", Set.of(), 0).value();
+        String token = jwtService.issueAccessToken(UUID.randomUUID(), "ghost@test.com", Set.of()).value();
 
         callMe(token)
                 .andExpect(status().isNotFound())
@@ -124,7 +124,7 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
 
     private String tokenFor(User user) {
         Set<String> roles = Set.copyOf(user.getRoles().stream().map(r -> r.getCode()).toList());
-        return jwtService.issueAccessToken(user.getId(), user.getEmail(), roles, user.getTokenVersion()).value();
+        return jwtService.issueAccessToken(user.getId(), user.getEmail(), roles).value();
     }
 
     private User createUser(String email, String displayName, String roleCode) {

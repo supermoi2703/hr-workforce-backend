@@ -131,8 +131,8 @@ public class AuthService {
     }
 
     /**
-     * TODO(P4): tăng token_version để access token đang dùng mất hiệu lực ngay
-     * (hiện tại vẫn dùng được tối đa 15 phút).
+     * Thu hồi mọi refresh token của user. Access token đang dùng trên các thiết bị khác
+     * vẫn hợp lệ tối đa 15 phút (đã chấp nhận, không dùng token_version).
      */
     @Transactional
     public void logoutAll(UUID userId) {
@@ -142,7 +142,7 @@ public class AuthService {
 
     private AuthResult issue(UserAccount account, String rawRefreshToken) {
         JwtService.IssuedToken accessToken = jwtService.issueAccessToken(
-                account.id(), account.email(), account.roles(), account.tokenVersion());
+                account.id(), account.email(), account.roles());
         MeResponse user = new MeResponse(
                 account.id(),
                 account.email(),

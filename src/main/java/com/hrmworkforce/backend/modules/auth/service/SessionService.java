@@ -90,6 +90,34 @@ public class SessionService {
                 .orElse(false);
     }
 
+    /** Phiên đang hoạt động (mỗi họ phiên / thiết bị có đúng 1 dòng chưa thu hồi), mới dùng gần nhất trước. */
+    @Transactional(readOnly = true)
+    public List<UserSession> listActive(UUID userId) {
+        List<UserSession> active = sessionRepository
+                .findByUserIdAndRevokedAtIsNullAndExpiresAtAfterOrderByCreatedAtAsc(userId, clock.instant());
+        return active.reversed();
+    }
+
+    /**
+     * Thu hồi một phiên (cả họ phiên) của chính user. Trả false nếu phiên không thuộc user hoặc đã hết hiệu lực.
+     */
+    @Transactional
+    public boolean revokeOwnSession(UUID userId, UUID sessionId, SessionRevokeReason reason) {
+        Instant now = clock.instant();
+        return sessionRepository.findById(sessionId)
+                .filter(session -> session.getUserId().equals(userId) && session.isActive(now))
+                .map(session -> {
+                    sessionRepository.revokeFamily(session.getFamilyId(), now, reason);
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    /** Hash của refresh token (để so phiên "current"). */
+    public String hashToken(String rawToken) {
+        return tokenCodec.hash(rawToken);
+    }
+
     @Transactional
     public int revokeFamily(UUID familyId, SessionRevokeReason reason) {
         return sessionRepository.revokeFamily(familyId, clock.instant(), reason);

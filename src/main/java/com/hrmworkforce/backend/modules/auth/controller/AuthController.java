@@ -6,7 +6,7 @@ import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.modules.auth.dto.request.LoginRequest;
 import com.hrmworkforce.backend.modules.auth.dto.response.AuthResponse;
 import com.hrmworkforce.backend.modules.auth.dto.response.MeResponse;
-import com.hrmworkforce.backend.modules.auth.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.modules.auth.security.OriginValidator;
 import com.hrmworkforce.backend.modules.auth.security.RefreshTokenCookieService;
 import com.hrmworkforce.backend.modules.auth.service.AuthResult;

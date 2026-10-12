@@ -1,4 +1,4 @@
-package com.hrmworkforce.backend.modules.auth.security;
+package com.hrmworkforce.backend.common.security;
 
 import java.util.Collections;
 import java.util.Set;

@@ -12,6 +12,7 @@ import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.BatchSize;
 import lombok.Setter;
 
 import java.time.Instant;
@@ -49,10 +50,6 @@ public class User extends BaseEntity {
     @Column(name = "employee_id", unique = true)
     private UUID employeeId;
 
-    /** Tăng lên để vô hiệu hóa ngay mọi access token đã phát (khóa tài khoản, đổi role...). */
-    @Column(name = "token_version", nullable = false)
-    private int tokenVersion;
-
     @Column(name = "password_changed_at")
     private Instant passwordChangedAt;
 
@@ -62,6 +59,11 @@ public class User extends BaseEntity {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    /**
+     * BatchSize: khi phân trang danh sách user, roles của cả trang được load trong 1 query
+     * (không dùng fetch join vì Hibernate sẽ phân trang trong bộ nhớ).
+     */
+    @BatchSize(size = 50)
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "user_roles",
@@ -71,5 +73,9 @@ public class User extends BaseEntity {
 
     public void addRole(Role role) {
         roles.add(role);
+    }
+
+    public boolean hasRole(String roleCode) {
+        return roles.stream().anyMatch(role -> role.getCode().equals(roleCode));
     }
 }

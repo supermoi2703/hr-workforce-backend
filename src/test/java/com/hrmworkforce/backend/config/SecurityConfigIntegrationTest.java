@@ -32,7 +32,7 @@ class SecurityConfigIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void healthShowsDetailsToAdmin() throws Exception {
-        String token = jwtService.issueAccessToken(UUID.randomUUID(), "admin@test.com", Set.of(RoleCodes.ADMIN), 0)
+        String token = jwtService.issueAccessToken(UUID.randomUUID(), "admin@test.com", Set.of(RoleCodes.ADMIN))
                 .value();
 
         mockMvc.perform(get("/actuator/health").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))

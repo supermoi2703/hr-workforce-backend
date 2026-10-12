@@ -21,7 +21,9 @@ public enum ErrorCode {
     METHOD_NOT_ALLOWED("METHOD_NOT_ALLOWED", HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not supported"),
     CONFLICT("CONFLICT", HttpStatus.CONFLICT, "Data conflict"),
     INTERNAL_ERROR("INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred, please try again later"),
+    INVALID_SORT_PROPERTY("INVALID_SORT_PROPERTY", HttpStatus.BAD_REQUEST, "Invalid sort property"),
 
+    // ===== Auth =====
     TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),
     INVALID_TOKEN("INVALID_TOKEN", HttpStatus.UNAUTHORIZED, "Access token is invalid"),
     INVALID_CREDENTIALS("INVALID_CREDENTIALS", HttpStatus.UNAUTHORIZED, "Invalid email or password"),
@@ -35,7 +37,20 @@ public enum ErrorCode {
 
     // ===== User =====
     WEAK_PASSWORD("WEAK_PASSWORD", HttpStatus.BAD_REQUEST,
-            "Password must be 8-72 characters and contain at least one letter and one digit");
+            "Password must be 8-72 characters and contain at least one letter and one digit"),
+    CANNOT_MODIFY_SELF("CANNOT_MODIFY_SELF", HttpStatus.CONFLICT,
+            "You cannot perform this action on your own account"),
+    ADMIN_ACCOUNT_PROTECTED("ADMIN_ACCOUNT_PROTECTED", HttpStatus.FORBIDDEN,
+            "Only administrators can manage administrator accounts or the ADMIN role"),
+    INVALID_STATUS_TRANSITION("INVALID_STATUS_TRANSITION", HttpStatus.CONFLICT,
+            "This action is not allowed for the account's current status"),
+
+    // ===== Role =====
+    ROLE_NOT_FOUND("ROLE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Role does not exist"),
+    PERMISSION_NOT_FOUND("PERMISSION_NOT_FOUND", HttpStatus.BAD_REQUEST, "Permission does not exist"),
+    ROLE_CODE_EXISTS("ROLE_CODE_EXISTS", HttpStatus.CONFLICT, "Role code already exists"),
+    ROLE_IN_USE("ROLE_IN_USE", HttpStatus.CONFLICT, "Role is still assigned to users"),
+    SYSTEM_ROLE_PROTECTED("SYSTEM_ROLE_PROTECTED", HttpStatus.CONFLICT, "This system role cannot be modified");
 
     private final String code;
     private final HttpStatus httpStatus;

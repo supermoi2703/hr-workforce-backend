@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.user.mapper;
 
+import com.hrmworkforce.backend.modules.user.dto.response.UserDetailResponse;
 import com.hrmworkforce.backend.modules.user.dto.response.UserResponse;
 import com.hrmworkforce.backend.modules.user.entity.Role;
 import com.hrmworkforce.backend.modules.user.entity.User;
@@ -13,6 +14,8 @@ import java.util.stream.Collectors;
 public interface UserMapper {
 
     UserResponse toResponse(User user);
+
+    UserDetailResponse toDetail(User user);
 
     /** Set&lt;Role&gt; → mã role đã sắp xếp (ví dụ ["ADMIN", "HR"]). */
     default Set<String> toRoleCodes(Set<Role> roles) {
