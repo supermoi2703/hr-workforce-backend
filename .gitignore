@@ -37,3 +37,6 @@ build/
 .env.local
 **/resources/application.yaml
 **/resources/application.yml
+
+###rule
+.agent-rules/

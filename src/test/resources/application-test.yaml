@@ -1,0 +1,21 @@
+# Cấu hình cho test. Datasource và Redis sẽ được Testcontainers cung cấp từ P1.
+spring:
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+management:
+  endpoint:
+    health:
+      show-details: always
+  health:
+    mail:
+      enabled: false
+
+logging:
+  level:
+    com.hrmworkforce.backend: debug
