@@ -1,5 +1,7 @@
 # Cấu hình cho test. Datasource và Redis do Testcontainers cung cấp.
 spring:
+  mail:
+    host: localhost
   jpa:
     open-in-view: false
     hibernate:
@@ -30,6 +32,17 @@ app:
     access-token-ttl: 15m
   cors:
     allowed-origins: http://localhost:5173
+  frontend-url: http://localhost:5173
+  mail:
+    from: "HR Workforce Test <test@example.com>"
+  activation:
+    # Secret CHỈ dùng cho test
+    otp-secret: dGVzdC1vbmx5LW90cC1obWFjLXNlY3JldC1mb3ItaHItd29ya2ZvcmNlLXRlc3RzIQ==
+    otp-ttl: 5m
+    max-attempts: 5
+    resend-cooldown: 60s
+    max-sends-per-hour: 5
+    ip-limit-per-hour: 20
   auth:
     refresh-token-ttl: 7d
     refresh-reuse-grace: 10s

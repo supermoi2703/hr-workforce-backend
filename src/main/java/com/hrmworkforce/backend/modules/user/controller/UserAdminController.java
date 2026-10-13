@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.dto.request.AssignRolesRequest;
+import com.hrmworkforce.backend.modules.user.dto.request.CreateUserRequest;
 import com.hrmworkforce.backend.modules.user.dto.request.UpdateUserRequest;
 import com.hrmworkforce.backend.modules.user.dto.response.UserDetailResponse;
 import com.hrmworkforce.backend.modules.user.dto.response.UserResponse;
@@ -18,6 +19,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -49,6 +52,15 @@ public class UserAdminController {
             @RequestParam(required = false) String role,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
         return ApiResponse.ok(PageResponse.from(userAdminService.search(keyword, status, role, pageable)));
+    }
+
+    @Operation(summary = "Create a PENDING account; an activation code is emailed to the user")
+    @PreAuthorize("hasAuthority('" + PermissionCodes.USER_CREATE + "')")
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<UserDetailResponse> create(@AuthenticationPrincipal AuthenticatedUser actor,
+                                                  @Valid @RequestBody CreateUserRequest request) {
+        return ApiResponse.ok(userAdminService.createUser(actor, request));
     }
 
     @Operation(summary = "Get user detail")

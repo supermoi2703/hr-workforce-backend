@@ -53,6 +53,19 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     @Query("update User u set u.lastLoginAt = :lastLoginAt where u.id = :id")
     int updateLastLoginAt(@Param("id") UUID id, @Param("lastLoginAt") Instant lastLoginAt);
 
+    /**
+     * PENDING → ACTIVE kèm mật khẩu. Điều kiện status = PENDING trong câu UPDATE: hai request kích hoạt
+     * song song thì chỉ một request cập nhật được (trả 1), request kia trả 0.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update User u set u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.ACTIVE,
+                u.passwordHash = :passwordHash, u.emailVerifiedAt = :now, u.passwordChangedAt = :now,
+                u.updatedAt = :now, u.version = u.version + 1
+            where u.id = :id and u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.PENDING
+            """)
+    int activatePending(@Param("id") UUID id, @Param("passwordHash") String passwordHash, @Param("now") Instant now);
+
     @Modifying(flushAutomatically = true)
     @Query("update User u set u.passwordHash = :passwordHash where u.id = :id")
     int updatePasswordHash(@Param("id") UUID id, @Param("passwordHash") String passwordHash);

@@ -24,7 +24,9 @@ public class PublicAuthEndpointsBearerTokenResolver implements BearerTokenResolv
     public static final String[] PUBLIC_AUTH_ENDPOINTS = {
             "/api/auth/login",
             "/api/auth/refresh",
-            "/api/auth/logout"
+            "/api/auth/logout",
+            "/api/auth/activation",
+            "/api/auth/activation/resend"
     };
 
     private final BearerTokenResolver delegate = new DefaultBearerTokenResolver();

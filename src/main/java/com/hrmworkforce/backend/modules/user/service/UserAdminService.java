@@ -3,8 +3,11 @@ package com.hrmworkforce.backend.modules.user.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.util.EmailUtils;
+import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.dto.request.AssignRolesRequest;
+import com.hrmworkforce.backend.modules.user.dto.request.CreateUserRequest;
 import com.hrmworkforce.backend.modules.user.dto.request.UpdateUserRequest;
 import com.hrmworkforce.backend.modules.user.dto.response.UserDetailResponse;
 import com.hrmworkforce.backend.modules.user.dto.response.UserResponse;
@@ -12,6 +15,7 @@ import com.hrmworkforce.backend.modules.user.entity.Role;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
 import com.hrmworkforce.backend.modules.user.event.UserAccessRevokedEvent;
+import com.hrmworkforce.backend.modules.user.event.UserInvitedEvent;
 import com.hrmworkforce.backend.modules.user.mapper.UserMapper;
 import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
 import com.hrmworkforce.backend.modules.user.repository.UserRepository;
@@ -73,6 +77,45 @@ public class UserAdminService {
         return userMapper.toDetail(loadUser(userId));
     }
 
+    /**
+     * Tạo tài khoản PENDING (chưa có mật khẩu). Sau khi commit, module auth sinh OTP và gửi email kích hoạt.
+     * Role mặc định EMPLOYEE; role khác cần quyền role:assign; role ADMIN chỉ ADMIN mới gán được.
+     */
+    @Transactional
+    public UserDetailResponse createUser(AuthenticatedUser actor, CreateUserRequest request) {
+        String email = EmailUtils.normalize(request.email());
+        userRepository.findByEmail(email).ifPresent(existing -> {
+            String hint = existing.getStatus() == UserStatus.PENDING
+                    ? "Email is already in use by a pending account, resend the activation code instead"
+                    : ErrorCode.EMAIL_ALREADY_EXISTS.getDefaultMessage();
+            throw new BusinessException(ErrorCode.EMAIL_ALREADY_EXISTS, hint);
+        });
+
+        Set<String> roleCodes = request.roleCodes() == null || request.roleCodes().isEmpty()
+                ? Set.of(RoleCodes.EMPLOYEE)
+                : request.roleCodes().stream().map(String::trim).collect(Collectors.toSet());
+        boolean onlyDefaultRole = roleCodes.equals(Set.of(RoleCodes.EMPLOYEE));
+        if (!onlyDefaultRole && !actor.hasPermission(PermissionCodes.ROLE_ASSIGN)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN,
+                    "Assigning roles other than " + RoleCodes.EMPLOYEE + " requires the role:assign permission");
+        }
+        if (roleCodes.contains(RoleCodes.ADMIN) && !actor.hasRole(RoleCodes.ADMIN)) {
+            throw new BusinessException(ErrorCode.ADMIN_ACCOUNT_PROTECTED);
+        }
+
+        User user = new User();
+        user.setEmail(email);
+        user.setDisplayName(request.displayName().trim());
+        user.setStatus(UserStatus.PENDING);
+        user.setRoles(new HashSet<>(resolveRoles(roleCodes)));
+        User saved = userRepository.save(user);
+
+        log.info("User {} created account {} ({}) with roles {}", actor.userId(), saved.getId(), email,
+                new TreeSet<>(roleCodes));
+        eventPublisher.publishEvent(new UserInvitedEvent(saved.getId()));
+        return userMapper.toDetail(saved);
+    }
+
     @Transactional
     public UserDetailResponse updateProfile(AuthenticatedUser actor, UUID userId, UpdateUserRequest request) {
         User user = loadUser(userId);
@@ -114,15 +157,7 @@ public class UserAdminService {
             throw new BusinessException(ErrorCode.ADMIN_ACCOUNT_PROTECTED);
         }
 
-        List<Role> roles = roleRepository.findAllByCodeIn(requested);
-        if (roles.size() != requested.size()) {
-            Set<String> found = roles.stream().map(Role::getCode).collect(Collectors.toSet());
-            Set<String> missing = new TreeSet<>(requested);
-            missing.removeAll(found);
-            throw new BusinessException(ErrorCode.ROLE_NOT_FOUND, "Role does not exist: " + String.join(", ", missing));
-        }
-
-        user.setRoles(new HashSet<>(roles));
+        user.setRoles(new HashSet<>(resolveRoles(requested)));
         log.info("User {} changed roles of user {} to {}", actor.userId(), userId, new TreeSet<>(requested));
         return userMapper.toDetail(userRepository.save(user));
     }
@@ -158,6 +193,17 @@ public class UserAdminService {
             eventPublisher.publishEvent(new UserAccessRevokedEvent(userId));
         }
         return response;
+    }
+
+    /** Mã role → entity; có mã không tồn tại → ROLE_NOT_FOUND kèm danh sách mã sai. */
+    private List<Role> resolveRoles(Set<String> roleCodes) {
+        List<Role> roles = roleRepository.findAllByCodeIn(roleCodes);
+        if (roles.size() != roleCodes.size()) {
+            Set<String> missing = new TreeSet<>(roleCodes);
+            roles.forEach(role -> missing.remove(role.getCode()));
+            throw new BusinessException(ErrorCode.ROLE_NOT_FOUND, "Role does not exist: " + String.join(", ", missing));
+        }
+        return roles;
     }
 
     private User loadUser(UUID userId) {

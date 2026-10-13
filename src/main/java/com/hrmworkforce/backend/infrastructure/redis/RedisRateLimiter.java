@@ -1,0 +1,33 @@
+package com.hrmworkforce.backend.infrastructure.redis;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+
+/**
+ * Giới hạn số lần thực hiện trong một cửa sổ thời gian cố định (fixed window), đếm trên Redis.
+ * Dùng chung cho mọi module (kích hoạt tài khoản ở P5, login ở P8...).
+ */
+@Component
+@RequiredArgsConstructor
+public class RedisRateLimiter {
+
+    private final StringRedisTemplate redis;
+
+    /**
+     * Tăng bộ đếm của key; trả true nếu vẫn trong giới hạn.
+     * Key mới được đặt TTL = window; key không có TTL (do lỗi trước đó) cũng được đặt lại TTL.
+     */
+    public boolean tryAcquire(String key, int limit, Duration window) {
+        Long count = redis.opsForValue().increment(key);
+        if (count == null) {
+            return true;
+        }
+        if (count == 1 || Long.valueOf(-1).equals(redis.getExpire(key))) {
+            redis.expire(key, window);
+        }
+        return count <= limit;
+    }
+}

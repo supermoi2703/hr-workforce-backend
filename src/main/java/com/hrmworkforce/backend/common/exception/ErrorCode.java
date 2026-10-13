@@ -22,6 +22,7 @@ public enum ErrorCode {
     CONFLICT("CONFLICT", HttpStatus.CONFLICT, "Data conflict"),
     INTERNAL_ERROR("INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred, please try again later"),
     INVALID_SORT_PROPERTY("INVALID_SORT_PROPERTY", HttpStatus.BAD_REQUEST, "Invalid sort property"),
+    TOO_MANY_REQUESTS("TOO_MANY_REQUESTS", HttpStatus.TOO_MANY_REQUESTS, "Too many requests, please try again later"),
 
     // ===== Auth =====
     TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),
@@ -44,6 +45,12 @@ public enum ErrorCode {
             "Only administrators can manage administrator accounts or the ADMIN role"),
     INVALID_STATUS_TRANSITION("INVALID_STATUS_TRANSITION", HttpStatus.CONFLICT,
             "This action is not allowed for the account's current status"),
+    EMAIL_ALREADY_EXISTS("EMAIL_ALREADY_EXISTS", HttpStatus.CONFLICT, "Email is already in use"),
+
+    // ===== Activation =====
+    INVALID_OTP("INVALID_OTP", HttpStatus.BAD_REQUEST, "Invalid or expired activation code"),
+    ACTIVATION_RESEND_TOO_SOON("ACTIVATION_RESEND_TOO_SOON", HttpStatus.TOO_MANY_REQUESTS,
+            "Please wait before requesting another activation code"),
 
     // ===== Role =====
     ROLE_NOT_FOUND("ROLE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Role does not exist"),

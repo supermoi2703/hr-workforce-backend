@@ -38,6 +38,16 @@ public class UserAccountService {
         userRepository.updateLastLoginAt(id, at);
     }
 
+    /**
+     * Kích hoạt tài khoản PENDING với mật khẩu (đã băm) do nhân viên tự đặt.
+     *
+     * @return true nếu kích hoạt thành công; false nếu tài khoản không còn PENDING (đã kích hoạt / bị khóa)
+     */
+    @Transactional
+    public boolean activate(UUID id, String passwordHash, Instant now) {
+        return userRepository.activatePending(id, passwordHash, now) == 1;
+    }
+
     /** Lưu hash mới khi thuật toán băm cũ cần nâng cấp (DelegatingPasswordEncoder.upgradeEncoding). */
     @Transactional
     public void upgradePasswordHash(UUID id, String newHash) {
