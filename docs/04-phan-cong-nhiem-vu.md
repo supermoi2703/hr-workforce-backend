@@ -1,10 +1,10 @@
 # Phân công module và nhiệm vụ — HRM & Workforce
 
-> Tài liệu tra cứu trách nhiệm của từng thành viên. Dự án làm theo Agile: lịch và phân công có thể điều chỉnh sau mỗi sprint. Mọi thay đổi ghi vào mục [Lịch sử thay đổi](#7-lịch-sử-thay-đổi).
+> Tài liệu tra cứu trách nhiệm của từng thành viên. Dự án làm theo Agile: lịch và phân công có thể điều chỉnh sau mỗi sprint. Mọi thay đổi ghi vào mục [Lịch sử thay đổi](#8-lịch-sử-thay-đổi).
 >
 > **Đối tượng:** công ty công nghệ, 10 văn phòng, khoảng 1.000 người dùng
 > **Thời gian:** 12/10/2026 – 05/12/2026
-> **Repo:** `hrm-backend` (Spring Boot + `face-service/` Python), `hrm-frontend` (Next.js)
+> **Repo:** `hr-workforce-backend` (Spring Boot + `face-service/` Python), `hr-workforce-frontend` (Next.js). Quy ước code và cấu trúc thư mục: `01-quy-uoc-du-an-va-cau-truc-file.md`
 
 | Thành viên | GitHub / tiền tố nhánh | Cụm phụ trách |
 |---|---|---|
@@ -20,7 +20,8 @@
 4. [Trách nhiệm phần dùng chung](#4-trách-nhiệm-phần-dùng-chung)
 5. [AI Lab: chạy thử nghiệm song song các tính năng AI](#5-ai-lab-chạy-thử-nghiệm-song-song-các-tính-năng-ai)
 6. [Quy tắc cắt phạm vi khi trễ](#6-quy-tắc-cắt-phạm-vi-khi-trễ)
-7. [Lịch sử thay đổi](#7-lịch-sử-thay-đổi)
+7. [Các điểm cần chốt](#7-các-điểm-cần-chốt)
+8. [Lịch sử thay đổi](#8-lịch-sử-thay-đổi)
 
 ---
 
@@ -54,7 +55,7 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 
 | Mã | Việc | Nhánh gợi ý | Hạn | Kết quả bàn giao |
 |---|---|---|---|---|
-| 0.1 | Khung backend: Spring Boot, Docker Compose (PostgreSQL), định dạng lỗi/phản hồi chung, Swagger, `CLAUDE.md`, mẫu PR | `cuongvv/feature/backend-setup` | 15/10 | `GET /api/v1/health` chạy; test mẫu Testcontainers chạy |
+| 0.1 | Khung backend: Spring Boot, Docker Compose (PostgreSQL), định dạng lỗi/phản hồi chung, Swagger, `CLAUDE.md`, mẫu PR | `cuongvv/feature/backend-setup` | 15/10 | `GET /actuator/health` chạy; test mẫu Testcontainers chạy |
 | 0.3 | Bảng dùng chung: `users`, `roles`, `employees` (có `office_id`), `approval_*`, `audit_logs`, `notifications`, `policy_settings`; ERD | `cuongvv/feature/shared-schema` | **18/10** | Flyway chạy sạch; Trường và Quang đã approve ERD |
 | 0.4 | Hàm dùng chung (bản giả lập): `CurrentUserProvider`, `DataScopeService` (SELF/TEAM/OFFICE/ALL), `ApprovalService`, `AuditService`, `PolicySettings`; đăng nhập giả lập | `cuongvv/feature/shared-contracts` | **18/10** | Trường và Quang code được ngay bằng bản giả lập |
 | 1.1 | Đăng nhập: JWT + refresh token, đổi mật khẩu, tạo tài khoản | `cuongvv/feature/auth` | 25/10 | Đăng nhập thật cho 4 vai trò |
@@ -201,12 +202,12 @@ Chỉ chủ sở hữu được sửa. Người khác cần thay đổi thì m�
 
 | Phần dùng chung | Chủ sở hữu |
 |---|---|
-| `com.hrm.shared.security`, `datascope`, `approval`, `audit`, `policy`, `error` | Cường |
-| `com.hrm.shared.org`, `calendar`, `notification` | Quang |
-| Bảng `users`, `roles`, `user_roles`, `refresh_tokens`, `employees`, `approval_*`, `audit_logs`, `policy_settings` | Cường |
+| Backend `common/`, `config/`, `infrastructure/`; module `auth`, `user` và phần dùng chung `datascope`, `approval`, `audit`, `policy` (đặt dưới `modules/`) | Cường |
+| Module `organization`, `calendar`, `notification` (dưới `modules/`) | Quang |
+| Bảng `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_settings` | Cường |
 | Bảng `offices`, `departments`, `teams`, `positions`, `shifts`, `holidays`, `notifications` | Quang |
-| Frontend `src/shared/` (layout, menu, API client, component chung) | Quang |
-| Frontend `src/shared/auth` | Cường |
+| Frontend `components/shared/`, `lib/` (layout, menu, API client, component chung) | Quang |
+| Frontend `lib/auth/` (phiên đăng nhập, token, `useCurrentUser`) | Cường |
 | `face-service/`, `db/seed/`, `docs/policies/` | Trường |
 | Module `ai`, hạ tầng LLM | Cường (từng tính năng AI thuộc người làm tính năng đó) |
 
@@ -265,7 +266,7 @@ Vì vậy có thể làm AI ở dạng **thử nghiệm (Lab)** cùng lúc với
 
 **Quy tắc 1 — Lab tách riêng, có cờ bật/tắt.**
 - Backend: module `ai` và `face-service/`. Mỗi tính năng có cờ riêng (`app.ai.face.enabled`, `app.ai.policy-qa.enabled`, `app.ai.allocation-suggest.enabled`, `app.ai.data-qa.enabled`). Tắt cờ thì API trả `FEATURE_DISABLED`, phần còn lại chạy bình thường.
-- Frontend: trang `src/app/(main)/lab/*`, gắn nhãn "Thử nghiệm", chỉ ADMIN/HR thấy cho tới khi qua cổng.
+- Frontend: trang `src/app/(dashboard)/lab/*`, gắn nhãn "Thử nghiệm", chỉ ADMIN/HR thấy cho tới khi qua cổng.
 
 **Quy tắc 2 — Chỉ đọc, đi qua phạm vi dữ liệu.**
 - Module `ai` không có repository ghi dữ liệu nghiệp vụ.
@@ -385,8 +386,26 @@ Dấu hiệu cần cắt: đến ngày 22/11 còn hơn 2 đầu mục bắt bu�
 
 ---
 
-## 7. Lịch sử thay đổi
+## 7. Các điểm cần chốt
+
+Những việc ảnh hưởng chéo giữa các thành viên, cần cả nhóm thống nhất. Chốt xong thì ghi kết quả vào
+cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịch sử thay đổi](#8-lịch-sử-thay-đổi).
+
+| # | Vấn đề | Ảnh hưởng tới | Đề xuất | Quyết định |
+|---|---|---|---|---|
+| C1 | Đánh số migration Flyway khi nhiều nhánh cùng thêm migration (`V8` bị trùng) | Cả nhóm | Theo thời gian: `V<yyyyMMdd>_<n>__<mo_ta>.sql` (`01` mục 2) | |
+| C2 | Hạ tầng chạy cục bộ, CI và môi trường demo: ngoài PostgreSQL, module auth hiện dùng thêm Redis (OTP, giới hạn tần suất) và SMTP (gửi mail) | Cả nhóm | Thêm Redis vào Docker Compose và CI; khi dev dùng SMTP giả lập (vd. Mailpit) hoặc cờ tắt gửi mail | |
+| C3 | Danh sách bảng dùng chung (0.3) và hàm dùng chung bản giả lập (0.4) tối thiểu cần có ở M1 (18/10) để Trường và Quang bắt đầu module | Cả nhóm | Trường và Quang gửi Cường danh sách hàm/bảng mình cần dùng trước 16/10 | |
+| C4 | Quan hệ `employees` ↔ `offices`/`departments`/`teams`/quản lý trực tiếp | Cường (0.3), Quang (1.3) | Quang phác phần bảng tổ chức gửi Cường; cột tham chiếu chéo để `uuid`, thêm khóa ngoại bằng migration sau | |
+| C5 | "PM", "Trưởng khối", "HR văn phòng" là role riêng hay suy ra từ dữ liệu (thành viên dự án, trưởng phòng ban, văn phòng) | Cường (1.2, 1.6), Quang (3.1, 3.4) | Giữ 4 role hệ thống; PM/Trưởng khối/HR văn phòng suy ra từ dữ liệu tổ chức và dự án | |
+| C6 | Ranh giới frontend giữa API client (Quang) và auth (Cường): lưu token, refresh khi 401 `TOKEN_EXPIRED`, `useCurrentUser` | Cả nhóm (mọi màn hình) | API client có chỗ cắm sẵn, dùng auth giả lập; `useCurrentUser` trả dữ liệu khớp `MeResponse`; Cường thay bằng bản thật | |
+| C7 | Frontend gọi backend: proxy `rewrites` của Next hay gọi thẳng (CORS). `application.yaml.example` (nhánh auth) đang để CORS `localhost:5173`, Next chạy cổng 3000 | Cả nhóm | Dùng proxy `/api` → `localhost:8080`; sửa file `.example` về cổng 3000 | |
+
+---
+
+## 8. Lịch sử thay đổi
 
 | Ngày | Thay đổi | Người cập nhật |
 |---|---|---|
 | 13/10/2026 | Bản đầu tiên. Gộp Sprint 0 và Sprint 1 thành Sprint 1 (12/10 – 01/11) | |
+| 13/10/2026 | Đồng bộ với code thực tế: tên repo, cấu trúc package (`modules/`), thư mục dùng chung frontend (`components/shared`, `lib`), route `(dashboard)/lab`, health `/actuator/health`. Thêm mục 7 "Các điểm cần chốt" | Quang |
