@@ -39,6 +39,11 @@ public enum ErrorCode {
     // ===== User =====
     WEAK_PASSWORD("WEAK_PASSWORD", HttpStatus.BAD_REQUEST,
             "Password must be 8-72 characters and contain at least one letter and one digit"),
+    PASSWORD_REUSED("PASSWORD_REUSED", HttpStatus.BAD_REQUEST,
+            "The new password must be different from the current password"),
+    CURRENT_PASSWORD_INCORRECT("CURRENT_PASSWORD_INCORRECT", HttpStatus.BAD_REQUEST, "Current password is incorrect"),
+    NO_PASSWORD_SET("NO_PASSWORD_SET", HttpStatus.BAD_REQUEST,
+            "This account has no password yet, use forgot password to set one"),
     CANNOT_MODIFY_SELF("CANNOT_MODIFY_SELF", HttpStatus.CONFLICT,
             "You cannot perform this action on your own account"),
     ADMIN_ACCOUNT_PROTECTED("ADMIN_ACCOUNT_PROTECTED", HttpStatus.FORBIDDEN,
@@ -48,7 +53,7 @@ public enum ErrorCode {
     EMAIL_ALREADY_EXISTS("EMAIL_ALREADY_EXISTS", HttpStatus.CONFLICT, "Email is already in use"),
 
     // ===== Activation =====
-    INVALID_OTP("INVALID_OTP", HttpStatus.BAD_REQUEST, "Invalid or expired activation code"),
+    INVALID_OTP("INVALID_OTP", HttpStatus.BAD_REQUEST, "Invalid or expired verification code"),
     ACTIVATION_RESEND_TOO_SOON("ACTIVATION_RESEND_TOO_SOON", HttpStatus.TOO_MANY_REQUESTS,
             "Please wait before requesting another activation code"),
 

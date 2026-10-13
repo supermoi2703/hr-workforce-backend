@@ -113,6 +113,27 @@ public class SessionService {
                 .orElse(false);
     }
 
+    /**
+     * Họ phiên (family) của phiên ứng với refresh token, chỉ khi phiên đó thuộc user và còn hiệu lực.
+     * Dùng để giữ lại phiên hiện tại khi đổi mật khẩu.
+     */
+    @Transactional(readOnly = true)
+    public Optional<UUID> findActiveFamilyId(UUID userId, String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant();
+        return sessionRepository.findByTokenHash(tokenCodec.hash(rawToken))
+                .filter(session -> session.getUserId().equals(userId) && session.isActive(now))
+                .map(UserSession::getFamilyId);
+    }
+
+    /** Thu hồi mọi phiên của user trừ một họ phiên. */
+    @Transactional
+    public int revokeAllExceptFamily(UUID userId, UUID keepFamilyId, SessionRevokeReason reason) {
+        return sessionRepository.revokeAllActiveByUserIdExceptFamily(userId, keepFamilyId, clock.instant(), reason);
+    }
+
     /** Hash của refresh token (để so phiên "current"). */
     public String hashToken(String rawToken) {
         return tokenCodec.hash(rawToken);

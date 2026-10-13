@@ -16,7 +16,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
  * Encoder/decoder JWT ký bằng HS256 với secret dùng chung.
  */
 @Configuration
-@EnableConfigurationProperties({JwtProperties.class, AuthProperties.class, ActivationProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, AuthProperties.class, OtpProperties.class})
 public class JwtConfig {
 
     @Bean

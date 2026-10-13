@@ -48,6 +48,12 @@ public class UserAccountService {
         return userRepository.activatePending(id, passwordHash, now) == 1;
     }
 
+    /** Đổi / đặt lại mật khẩu (hash đã băm), cập nhật password_changed_at. */
+    @Transactional
+    public void changePassword(UUID id, String passwordHash, Instant now) {
+        userRepository.updatePassword(id, passwordHash, now);
+    }
+
     /** Lưu hash mới khi thuật toán băm cũ cần nâng cấp (DelegatingPasswordEncoder.upgradeEncoding). */
     @Transactional
     public void upgradePasswordHash(UUID id, String newHash) {

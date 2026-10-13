@@ -4,7 +4,8 @@ import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
-import com.hrmworkforce.backend.modules.auth.security.ActivationProperties;
+import com.hrmworkforce.backend.modules.auth.enums.OtpPurpose;
+import com.hrmworkforce.backend.modules.auth.security.OtpProperties;
 import com.hrmworkforce.backend.modules.user.dto.UserAccount;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
 import com.hrmworkforce.backend.modules.user.event.UserInvitedEvent;
@@ -37,12 +38,12 @@ public class ActivationService {
     private static final String IP_LIMIT_PREFIX = "ratelimit:activation:ip:";
     private static final Duration HOUR = Duration.ofHours(1);
 
-    private final ActivationOtpService otpService;
-    private final ActivationMailer mailer;
+    private final OtpService otpService;
+    private final AuthMailer mailer;
     private final UserAccountService userAccountService;
     private final UserAdminService userAdminService;
     private final RedisRateLimiter rateLimiter;
-    private final ActivationProperties properties;
+    private final OtpProperties properties;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
@@ -69,7 +70,7 @@ public class ActivationService {
         if (account.status() != UserStatus.PENDING) {
             throw new BusinessException(ErrorCode.INVALID_STATUS_TRANSITION, "Account is not pending activation");
         }
-        if (issueAndSend(account, true) == ActivationOtpService.IssueStatus.COOLDOWN) {
+        if (issueAndSend(account, true) == OtpService.IssueStatus.COOLDOWN) {
             throw new BusinessException(ErrorCode.ACTIVATION_RESEND_TOO_SOON);
         }
     }
@@ -94,7 +95,7 @@ public class ActivationService {
 
         Optional<UserAccount> found = userAccountService.findByEmail(email)
                 .filter(account -> account.status() == UserStatus.PENDING);
-        if (found.isEmpty() || !otpService.verify(found.get().id(), otp)) {
+        if (found.isEmpty() || !otpService.verify(OtpPurpose.ACTIVATION, found.get().id(), otp, true)) {
             throw new BusinessException(ErrorCode.INVALID_OTP);
         }
 
@@ -104,14 +105,14 @@ public class ActivationService {
         if (!activated) {
             throw new BusinessException(ErrorCode.INVALID_OTP);
         }
-        otpService.invalidate(account.id());
+        otpService.invalidate(OtpPurpose.ACTIVATION, account.id());
         log.info("User {} activated their account", account.id());
     }
 
-    private ActivationOtpService.IssueStatus issueAndSend(UserAccount account, boolean bypassHourlyLimit) {
-        ActivationOtpService.IssueResult result = otpService.issue(account.id(), bypassHourlyLimit);
-        if (result.status() == ActivationOtpService.IssueStatus.ISSUED) {
-            mailer.send(account.email(), account.displayName(), result.code());
+    private OtpService.IssueStatus issueAndSend(UserAccount account, boolean bypassHourlyLimit) {
+        OtpService.IssueResult result = otpService.issue(OtpPurpose.ACTIVATION, account.id(), bypassHourlyLimit);
+        if (result.status() == OtpService.IssueStatus.ISSUED) {
+            mailer.sendActivationCode(account.email(), account.displayName(), result.code());
         } else {
             log.info("Activation code for user {} not sent: {}", account.id(), result.status());
         }

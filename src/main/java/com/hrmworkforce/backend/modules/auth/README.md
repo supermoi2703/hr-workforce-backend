@@ -1,6 +1,6 @@
 # Module `auth` — Xác thực, phiên đăng nhập, kích hoạt tài khoản
 
-Module này trả lời câu hỏi **"bạn là ai?"**: đăng nhập, cấp và kiểm tra token, quản lý phiên đăng nhập (refresh token), đăng xuất, kích hoạt tài khoản bằng OTP.
+Module này trả lời câu hỏi **"bạn là ai?"**: đăng nhập, cấp và kiểm tra token, quản lý phiên đăng nhập (refresh token), đăng xuất, kích hoạt tài khoản bằng OTP, quên / đổi mật khẩu.
 Câu hỏi **"bạn được làm gì?"** (tài khoản, role, permission) thuộc module [`user`](../user/README.md).
 
 > Quan hệ giữa 2 module: `auth` → gọi **service** của `user` (`UserAccountService`, `UserAdminService`, `RolePermissionService`).
@@ -16,14 +16,16 @@ auth/
 │   ├── AuthController              /api/auth/login, refresh, logout, logout-all, me
 │   ├── SessionController           /api/auth/sessions (thiết bị đang đăng nhập của chính mình)
 │   ├── UserSessionAdminController  /api/users/{id}/sessions, /api/users/{id}/logout-all (admin)
-│   └── ActivationController        /api/auth/activation, /activation/resend, /api/users/{id}/resend-activation
+│   ├── ActivationController        /api/auth/activation, /activation/resend, /api/users/{id}/resend-activation
+│   └── PasswordController          /api/auth/password/forgot, reset, change
 ├── service/
 │   ├── AuthService                 login / refresh / logout — nơi DUY NHẤT ném BusinessException
 │   ├── SessionService              tạo / xoay vòng / thu hồi phiên (trả kết quả, không ném lỗi)
 │   ├── SessionCleanupJob           03:00 hằng ngày xóa phiên hết hạn / bị thu hồi > 30 ngày
 │   ├── ActivationService           gửi OTP khi tạo tài khoản, gửi lại, kích hoạt
-│   ├── ActivationOtpService        OTP trên Redis (HMAC, TTL, số lần sai, cooldown)
-│   ├── ActivationMailer            gửi email OTP bất đồng bộ (@Async)
+│   ├── PasswordService             quên mật khẩu (OTP), đặt lại, đổi mật khẩu
+│   ├── OtpService                  OTP trên Redis theo mục đích (OtpPurpose): HMAC, TTL, số lần sai, cooldown
+│   ├── AuthMailer                  email kích hoạt / đặt lại mật khẩu / thông báo đổi mật khẩu (@Async)
 │   └── UserAccessRevokedListener   tài khoản bị khóa → thu hồi phiên + xóa OTP
 ├── security/
 │   ├── JwtConfig, JwtProperties, JwtService           phát & kiểm tra access token (HS256)
@@ -32,9 +34,10 @@ auth/
 │   ├── RestAuthenticationEntryPoint                   401 TOKEN_EXPIRED / INVALID_TOKEN / UNAUTHORIZED
 │   ├── RefreshTokenCodec, RefreshTokenCookieService   sinh / băm refresh token, tạo / xóa cookie
 │   ├── OriginValidator                                chống CSRF cho /refresh, /logout
-│   └── AuthProperties, ActivationProperties           cấu hình app.auth.*, app.activation.*
+│   └── AuthProperties, OtpProperties                  cấu hình app.auth.*, app.otp.*
 ├── entity/UserSession          bảng user_sessions
-├── enums/SessionRevokeReason
+├── enums/                      SessionRevokeReason, OtpPurpose (ACTIVATION, PASSWORD_RESET)
+├── event/PasswordChangedEvent  → gửi email thông báo sau khi commit
 ├── repository/UserSessionRepository
 └── dto/                        LoginRequest, ActivateAccountRequest, AuthResponse, MeResponse, SessionResponse...
 ```
@@ -193,9 +196,9 @@ sequenceDiagram
     participant UC as UserAdminController (module user)
     participant UA as UserAdminService (module user)
     participant AS as ActivationService
-    participant OTP as ActivationOtpService
+    participant OTP as OtpService
     participant R as Redis
-    participant M as ActivationMailer (@Async)
+    participant M as AuthMailer (@Async)
     actor NV as Nhân viên
 
     HR->>UC: POST /api/users {email, displayName}
@@ -226,6 +229,48 @@ Gửi lại mã:
 | HR / Admin | `POST /api/users/{id}/resend-activation` | ✔ → 429 `ACTIVATION_RESEND_TOO_SOON` | ✘ (không tính) | ✘ | 200 / 409 nếu không còn PENDING |
 | Nhân viên | `POST /api/auth/activation/resend` | ✔ (im lặng) | ✔ (im lặng) | ✔ → 429 | **Luôn 200** cùng một message |
 
+### 3.6. Quên mật khẩu & đổi mật khẩu
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Người dùng
+    participant P as PasswordService
+    participant OTP as OtpService (PASSWORD_RESET)
+    participant DB as Postgres
+    participant M as AuthMailer (@Async)
+
+    U->>P: POST /api/auth/password/forgot {email}
+    P->>P: giới hạn IP (20 / giờ)
+    alt tài khoản tồn tại và ACTIVE (kể cả chưa có mật khẩu - chỉ dùng Google)
+        P->>OTP: issue (cooldown 60s, tối đa 5 lần / giờ)
+        P->>M: email "Reset your HR Workforce password" (mã 6 số, 5 phút)
+    end
+    P-->>U: 200 luôn cùng một message (không lộ email nào tồn tại)
+
+    U->>P: POST /api/auth/password/reset {email, otp, newPassword}
+    P->>P: PasswordPolicy (yếu → WEAK_PASSWORD, chưa tốn lượt mã)
+    P->>OTP: verify(..., consume = false) → sai → 400 INVALID_OTP
+    P->>P: trùng mật khẩu hiện tại → 400 PASSWORD_REUSED (mã VẪN còn dùng được)
+    P->>DB: cập nhật mật khẩu + thu hồi MỌI phiên (PASSWORD_CHANGED)
+    P->>OTP: invalidate (xóa mã)
+    P-->>U: 200 "Password has been reset, please sign in"
+    P-)M: sau khi commit: email "Your password was changed" (thời điểm, IP)
+```
+
+- Mã đặt lại mật khẩu và mã kích hoạt **tách biệt**: HMAC tính trên `userId:purpose:code`, mã của mục đích này không dùng cho mục đích kia.
+- Kiểm tra trùng mật khẩu cũ **sau khi mã đúng**: nếu kiểm tra trước, người không có mã vẫn dò được "X có phải mật khẩu hiện tại không".
+
+**Đổi mật khẩu** (`POST /api/auth/password/change`, đang đăng nhập):
+
+| Bước | Lỗi |
+|---|---|
+| Giới hạn 5 lần / 15 phút cho mỗi user (chặn dò mật khẩu bằng access token bị đánh cắp) | `429 TOO_MANY_REQUESTS` |
+| Tài khoản chưa có mật khẩu (chỉ dùng Google) | `400 NO_PASSWORD_SET` → dùng quên mật khẩu |
+| Mật khẩu hiện tại sai | `400 CURRENT_PASSWORD_INCORRECT` |
+| Mật khẩu mới yếu / trùng mật khẩu hiện tại | `400 WEAK_PASSWORD` / `PASSWORD_REUSED` |
+| Thành công | **Giữ phiên hiện tại** (nhận ra qua cookie `refresh_token`), thu hồi các phiên khác; gửi email thông báo |
+
 ---
 
 ## 4. Danh sách API
@@ -241,6 +286,9 @@ Gửi lại mã:
 | DELETE | `/api/auth/sessions/{id}` | Bearer | Đăng xuất một thiết bị của mình |
 | POST | `/api/auth/activation` | Công khai | `{email, otp, password}` |
 | POST | `/api/auth/activation/resend` | Công khai | `{email}`, luôn 200 |
+| POST | `/api/auth/password/forgot` | Công khai | `{email}`, luôn 200 |
+| POST | `/api/auth/password/reset` | Công khai | `{email, otp, newPassword}` — thu hồi mọi phiên |
+| POST | `/api/auth/password/change` | Bearer (+ cookie để giữ phiên hiện tại) | `{currentPassword, newPassword}` |
 | POST | `/api/users/{id}/resend-activation` | `user:create` | HR gửi lại mã |
 | GET | `/api/users/{id}/sessions` | `session:read-all` | Admin xem phiên của user |
 | POST | `/api/users/{id}/logout-all` | `user:lock` | Admin buộc user đăng xuất |
@@ -257,10 +305,13 @@ Gửi lại mã:
 | `INVALID_REFRESH_TOKEN` | 401 | Refresh token sai / hết hạn / bị thu hồi | Đăng xuất về trang login |
 | `REFRESH_TOKEN_ROTATED` | 401 | Tab khác vừa refresh | Gọi `/refresh` lại **đúng 1 lần** |
 | `INVALID_ORIGIN` | 403 | Thiếu / sai Origin ở `/refresh`, `/logout` | (lỗi cấu hình) |
-| `INVALID_OTP` | 400 | Mã sai / hết hạn / đã sai 5 lần / email không hợp lệ | Báo "mã không đúng hoặc đã hết hạn" |
+| `INVALID_OTP` | 400 | Mã (kích hoạt / đặt lại mật khẩu) sai, hết hạn, đã sai 5 lần, email không hợp lệ | Báo "mã không đúng hoặc đã hết hạn" |
+| `PASSWORD_REUSED` | 400 | Mật khẩu mới trùng mật khẩu hiện tại | Yêu cầu chọn mật khẩu khác |
+| `CURRENT_PASSWORD_INCORRECT` | 400 | Đổi mật khẩu: mật khẩu hiện tại sai | Báo lỗi |
+| `NO_PASSWORD_SET` | 400 | Đổi mật khẩu khi tài khoản chưa có mật khẩu | Hướng dẫn dùng "quên mật khẩu" |
 | `WEAK_PASSWORD` | 400 | Mật khẩu không đạt 8–72 ký tự, có chữ và số | Báo yêu cầu mật khẩu |
 | `ACTIVATION_RESEND_TOO_SOON` | 429 | HR gửi lại khi chưa hết 60 giây | Chờ rồi thử lại |
-| `TOO_MANY_REQUESTS` | 429 | Vượt giới hạn theo IP | Chờ rồi thử lại |
+| `TOO_MANY_REQUESTS` | 429 | Vượt giới hạn theo IP, hoặc đổi mật khẩu quá 5 lần / 15 phút | Chờ rồi thử lại |
 
 ## 6. Cấu hình & dữ liệu
 
@@ -269,8 +320,8 @@ app:
   jwt:        { secret, issuer, audience, access-token-ttl: 15m }
   auth:       { refresh-token-ttl: 7d, refresh-reuse-grace: 10s, max-sessions-per-user: 10,
                 session-retention: 30d, cookie: { secure: true } }
-  activation: { otp-secret, otp-ttl: 5m, max-attempts: 5, resend-cooldown: 60s,
-                max-sends-per-hour: 5, ip-limit-per-hour: 20 }
+  otp:        { secret, ttl: 5m, max-attempts: 5, resend-cooldown: 60s,
+                max-sends-per-hour: 5, ip-limit-per-hour: 20 }   # dùng chung kích hoạt + quên mật khẩu
   cors:       { allowed-origins: http://localhost:5173 }
   frontend-url: http://localhost:5173
   mail:       { from: "HR Workforce <...>" }
@@ -280,10 +331,11 @@ Key trên Redis:
 
 | Key | Kiểu | TTL | Nội dung |
 |---|---|---|---|
-| `otp:activation:{userId}` | Hash | 5 phút | `codeHash` (HMAC-SHA256), `attempts` |
-| `otp:activation:cooldown:{userId}` | String | 60 giây | Chặn gửi lại quá sớm |
-| `otp:activation:sent:{userId}` | Counter | 1 giờ | Số lần nhân viên tự gửi lại |
-| `ratelimit:activation:ip:{ip}` | Counter | 1 giờ | Request kích hoạt / gửi lại công khai theo IP |
+| `otp:{purpose}:{userId}` | Hash | 5 phút | `codeHash` (HMAC-SHA256), `attempts` — purpose = `activation` / `password-reset` |
+| `otp:{purpose}:cooldown:{userId}` | String | 60 giây | Chặn gửi lại quá sớm |
+| `otp:{purpose}:sent:{userId}` | Counter | 1 giờ | Số lần người dùng tự yêu cầu mã |
+| `ratelimit:{purpose}:ip:{ip}` | Counter | 1 giờ | Request OTP công khai theo IP |
+| `ratelimit:password-change:user:{userId}` | Counter | 15 phút | Số lần đổi mật khẩu |
 
 ---
 
@@ -388,6 +440,34 @@ curl -X POST -H "Authorization: Bearer $HR_TOKEN" \
 | Vô hiệu hóa tài khoản PENDING rồi dùng mã cũ | `400 INVALID_OTP` |
 | > 20 request kích hoạt / gửi lại công khai trong 1 giờ từ một máy | `429 TOO_MANY_REQUESTS` |
 
+### 7.4. Quên mật khẩu & đổi mật khẩu
+
+```bash
+# Quên mật khẩu (luôn 200) → mail "Reset your HR Workforce password" có mã 6 số
+curl -H "Content-Type: application/json" -d '{"email":"employee@test.com"}' \
+  http://localhost:8080/api/auth/password/forgot
+
+# Đặt lại bằng mã → thu hồi mọi phiên, mail thông báo "Your password was changed"
+curl -H "Content-Type: application/json" \
+  -d '{"email":"employee@test.com","otp":"593104","newPassword":"NewPass2026"}' \
+  http://localhost:8080/api/auth/password/reset
+
+# Đổi mật khẩu khi đang đăng nhập (gửi kèm cookie để giữ phiên hiện tại)
+curl -b cookies.txt -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"currentPassword":"Admin12345","newPassword":"NewPass2026"}' \
+  http://localhost:8080/api/auth/password/change
+```
+
+| Kịch bản | Kỳ vọng |
+|---|---|
+| Quên mật khẩu với email lạ / tài khoản PENDING / LOCKED | 200, **không có mail** |
+| Đặt lại với mật khẩu mới = mật khẩu cũ | `400 PASSWORD_REUSED`, sau đó dùng **cùng mã** với mật khẩu khác vẫn được |
+| Dùng mã **kích hoạt** để đặt lại mật khẩu | `400 INVALID_OTP` |
+| Sau khi đặt lại: refresh bằng cookie cũ | `401 INVALID_REFRESH_TOKEN` |
+| Đổi mật khẩu với mật khẩu hiện tại sai | `400 CURRENT_PASSWORD_INCORRECT` |
+| Đổi mật khẩu thành công | Thiết bị hiện tại refresh được, thiết bị khác bị đăng xuất |
+| Đổi mật khẩu sai 5 lần rồi thử lần 6 | `429 TOO_MANY_REQUESTS` |
+
 Xem dữ liệu OTP:
 
 ```bash
@@ -395,7 +475,8 @@ docker exec -it hr-redis redis-cli -a <redis-password>
 KEYS otp:*
 HGETALL otp:activation:<userId>     # chỉ có HMAC + attempts, không có mã gốc
 TTL otp:activation:<userId>
-DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429 lúc test
+KEYS otp:password-reset:*
+DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429 lúc test (password-reset tương tự)
 ```
 
 ---
@@ -408,7 +489,8 @@ DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429
 | `AuthControllerIntegrationTest` | `/me`, các loại 401 |
 | `AuthLoginIntegrationTest`, `AuthRefreshIntegrationTest`, `AuthLogoutIntegrationTest` | Login, rotation, ân hạn 10s, reuse detection, Origin, cookie, giới hạn 10 phiên |
 | `SessionControllerIntegrationTest`, `SessionCleanupJobTest` | Thiết bị đang đăng nhập, buộc đăng xuất, dọn phiên |
-| `ActivationOtpServiceTest`, `ActivationIntegrationTest` | OTP trên Redis, trọn luồng tạo → kích hoạt → đăng nhập, gửi lại, giới hạn IP |
+| `OtpServiceTest`, `ActivationIntegrationTest` | OTP trên Redis (tách theo mục đích), trọn luồng tạo → kích hoạt → đăng nhập, gửi lại, giới hạn IP |
+| `PasswordResetIntegrationTest`, `PasswordChangeIntegrationTest` | Quên / đặt lại / đổi mật khẩu, thu hồi phiên, email thông báo, giới hạn |
 
 Chạy: `./mvnw test` (cần Docker Desktop đang chạy — Testcontainers tạo Postgres + Redis riêng cho test).
 Lưu ý viết test: luồng có listener `AFTER_COMMIT` không được dùng `@Transactional` (xem `AbstractActivationFlowTest`).

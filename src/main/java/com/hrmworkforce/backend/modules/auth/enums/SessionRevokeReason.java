@@ -17,5 +17,7 @@ public enum SessionRevokeReason {
     /** Tài khoản không còn ACTIVE (bị khóa, vô hiệu hóa...). */
     ACCOUNT_INACTIVE,
     /** Admin buộc user đăng xuất khỏi mọi thiết bị. */
-    FORCED_BY_ADMIN
+    FORCED_BY_ADMIN,
+    /** Đổi / đặt lại mật khẩu: thu hồi các phiên (đổi: trừ phiên hiện tại; đặt lại: tất cả). */
+    PASSWORD_CHANGED
 }

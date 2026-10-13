@@ -49,6 +49,15 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
     int revokeAllActiveByUserId(@Param("userId") UUID userId, @Param("now") Instant now,
                                 @Param("reason") SessionRevokeReason reason);
 
+    /** Thu hồi mọi phiên còn hiệu lực của user TRỪ một họ phiên (phiên hiện tại khi đổi mật khẩu). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update UserSession s set s.revokedAt = :now, s.revokedReason = :reason
+            where s.userId = :userId and s.familyId <> :keepFamilyId and s.revokedAt is null
+            """)
+    int revokeAllActiveByUserIdExceptFamily(@Param("userId") UUID userId, @Param("keepFamilyId") UUID keepFamilyId,
+                                            @Param("now") Instant now, @Param("reason") SessionRevokeReason reason);
+
     /** Job dọn dẹp: xóa phiên đã hết hạn hoặc bị thu hồi trước mốc cutoff. */
     @Modifying(clearAutomatically = true)
     @Query("delete from UserSession s where s.expiresAt < :cutoff or s.revokedAt < :cutoff")

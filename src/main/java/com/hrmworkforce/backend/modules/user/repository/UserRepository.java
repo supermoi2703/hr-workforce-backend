@@ -66,6 +66,16 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             """)
     int activatePending(@Param("id") UUID id, @Param("passwordHash") String passwordHash, @Param("now") Instant now);
 
+    /** Đổi / đặt lại mật khẩu (khác updatePasswordHash: cập nhật password_changed_at). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update User u set u.passwordHash = :passwordHash, u.passwordChangedAt = :now,
+                u.updatedAt = :now, u.version = u.version + 1
+            where u.id = :id
+            """)
+    int updatePassword(@Param("id") UUID id, @Param("passwordHash") String passwordHash, @Param("now") Instant now);
+
+    /** Chỉ dùng khi nâng cấp thuật toán băm lúc đăng nhập (không phải đổi mật khẩu). */
     @Modifying(flushAutomatically = true)
     @Query("update User u set u.passwordHash = :passwordHash where u.id = :id")
     int updatePasswordHash(@Param("id") UUID id, @Param("passwordHash") String passwordHash);

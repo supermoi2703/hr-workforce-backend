@@ -78,11 +78,16 @@ public abstract class AbstractActivationFlowTest extends AbstractIntegrationTest
     }
 
     /** Chờ email kích hoạt (gửi bất đồng bộ) và lấy OTP mới nhất từ biến truyền vào template. */
-    @SuppressWarnings("unchecked")
     protected String awaitOtp(String email) {
+        return awaitOtp(email, TEMPLATE);
+    }
+
+    /** Chờ email dùng template này và lấy OTP mới nhất (vd "mail/password-reset-code"). */
+    @SuppressWarnings("unchecked")
+    protected String awaitOtp(String email, String template) {
         ArgumentCaptor<Map<String, Object>> variables = ArgumentCaptor.forClass(Map.class);
         verify(mailService, timeout(5000).atLeastOnce())
-                .send(eq(email), anyString(), eq(TEMPLATE), variables.capture(), anyString());
+                .send(eq(email), anyString(), eq(template), variables.capture(), anyString());
         List<Map<String, Object>> all = variables.getAllValues();
         return (String) all.getLast().get("otp");
     }
@@ -92,12 +97,16 @@ public abstract class AbstractActivationFlowTest extends AbstractIntegrationTest
      * (trả về ngay khi đủ N) để bắt được cả trường hợp có email thừa gửi muộn.
      */
     protected void verifyMailCount(String email, int expected) {
-        verify(mailService, after(1500).times(expected))
-                .send(eq(email), anyString(), eq(TEMPLATE), org.mockito.ArgumentMatchers.anyMap(), anyString());
+        verifyMailCount(email, TEMPLATE, expected);
     }
 
-    protected void verifyAnyMailSent(String email) {
+    protected void verifyMailCount(String email, String template, int expected) {
+        verify(mailService, after(1500).times(expected))
+                .send(eq(email), anyString(), eq(template), org.mockito.ArgumentMatchers.anyMap(), anyString());
+    }
+
+    protected void verifyAnyMailSent(String email, String template) {
         verify(mailService, timeout(5000).atLeastOnce())
-                .send(eq(email), anyString(), eq(TEMPLATE), org.mockito.ArgumentMatchers.anyMap(), anyString());
+                .send(eq(email), anyString(), eq(template), org.mockito.ArgumentMatchers.anyMap(), anyString());
     }
 }

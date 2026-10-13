@@ -26,7 +26,9 @@ public class PublicAuthEndpointsBearerTokenResolver implements BearerTokenResolv
             "/api/auth/refresh",
             "/api/auth/logout",
             "/api/auth/activation",
-            "/api/auth/activation/resend"
+            "/api/auth/activation/resend",
+            "/api/auth/password/forgot",
+            "/api/auth/password/reset"
     };
 
     private final BearerTokenResolver delegate = new DefaultBearerTokenResolver();
