@@ -9,6 +9,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -21,6 +22,7 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -108,6 +110,18 @@ class AuthLoginIntegrationTest extends AbstractAuthFlowTest {
         login("login.locked2@test.com", "WrongPassword1")
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("INVALID_CREDENTIALS"));
+    }
+
+    @Test
+    void loginIgnoresExpiredBearerToken() throws Exception {
+        users.create("login.stale@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .header(HttpHeaders.AUTHORIZATION, expiredBearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"login.stale@test.com\", \"password\": \"Password123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty());
     }
 
     @Test

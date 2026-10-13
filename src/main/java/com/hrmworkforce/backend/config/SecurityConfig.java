@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.config;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.response.ApiResponseWriter;
 import com.hrmworkforce.backend.modules.auth.security.JwtToUserAuthenticationConverter;
+import com.hrmworkforce.backend.modules.auth.security.PublicAuthEndpointsBearerTokenResolver;
 import com.hrmworkforce.backend.modules.auth.security.RestAuthenticationEntryPoint;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
 import lombok.RequiredArgsConstructor;
@@ -49,13 +50,6 @@ public class SecurityConfig {
             "/v3/api-docs/**"
     };
 
-    /** Đăng nhập / refresh / đăng xuất dùng cookie refresh_token, không cần access token. */
-    private static final String[] PUBLIC_AUTH_ENDPOINTS = {
-            "/api/auth/login",
-            "/api/auth/refresh",
-            "/api/auth/logout"
-    };
-
     private final RolePermissionService rolePermissionService;
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
     private final ApiResponseWriter apiResponseWriter;
@@ -71,9 +65,13 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        .requestMatchers(HttpMethod.POST, PUBLIC_AUTH_ENDPOINTS).permitAll()
+                        .requestMatchers(HttpMethod.POST, PublicAuthEndpointsBearerTokenResolver.PUBLIC_AUTH_ENDPOINTS)
+                        .permitAll()
                         .anyRequest().authenticated())
+                // permitAll() KHÔNG ngăn BearerTokenAuthenticationFilter kiểm tra header Authorization:
+                // resolver này bỏ qua header ở login/refresh/logout để token hết hạn không chặn các endpoint đó.
                 .oauth2ResourceServer(resourceServer -> resourceServer
+                        .bearerTokenResolver(new PublicAuthEndpointsBearerTokenResolver())
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(
                                 new JwtToUserAuthenticationConverter(rolePermissionService)))
                         .authenticationEntryPoint(restAuthenticationEntryPoint))

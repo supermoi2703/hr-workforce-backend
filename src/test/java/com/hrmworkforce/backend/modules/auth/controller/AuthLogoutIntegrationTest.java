@@ -72,6 +72,28 @@ class AuthLogoutIntegrationTest extends AbstractAuthFlowTest {
     }
 
     @Test
+    void logoutIgnoresInvalidBearerToken() throws Exception {
+        users.create("logout.stale@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
+        String token = loginAndGetRefreshToken("logout.stale@test.com");
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer garbage")
+                        .cookie(refreshCookie(token)))
+                .andExpect(status().isOk());
+        assertThat(sessionRepository.findByTokenHash(tokenCodec.hash(token)).orElseThrow().getRevokedReason())
+                .isEqualTo(SessionRevokeReason.LOGOUT);
+    }
+
+    /** logout-all CẦN access token → token hết hạn vẫn bị chặn như bình thường. */
+    @Test
+    void logoutAllStillRejectsExpiredBearerToken() throws Exception {
+        mockMvc.perform(post("/api/auth/logout-all").header(HttpHeaders.AUTHORIZATION, expiredBearer()))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("TOKEN_EXPIRED"));
+    }
+
+    @Test
     void logoutAllRequiresAccessToken() throws Exception {
         mockMvc.perform(post("/api/auth/logout-all"))
                 .andExpect(status().isUnauthorized())

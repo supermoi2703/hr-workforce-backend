@@ -87,6 +87,20 @@ class AuthRefreshIntegrationTest extends AbstractAuthFlowTest {
                 .andExpect(jsonPath("$.code").value("INVALID_REFRESH_TOKEN"));
     }
 
+    /** Tình huống thật: interceptor của frontend gắn access token đã hết hạn vào request refresh. */
+    @Test
+    void refreshIgnoresExpiredBearerToken() throws Exception {
+        users.create("refresh.stale@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
+        String token = loginAndGetRefreshToken("refresh.stale@test.com");
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+                        .header(HttpHeaders.AUTHORIZATION, expiredBearer())
+                        .cookie(refreshCookie(token)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.accessToken").isNotEmpty());
+    }
+
     @Test
     void missingCookieReturnsInvalidRefreshToken() throws Exception {
         mockMvc.perform(post("/api/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN))
