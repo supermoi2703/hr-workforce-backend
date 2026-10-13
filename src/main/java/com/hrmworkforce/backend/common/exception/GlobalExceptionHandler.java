@@ -5,6 +5,7 @@ import com.hrmworkforce.backend.common.response.FieldErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -79,6 +80,19 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleInvalidSort(PropertyReferenceException ex) {
         return build(ErrorCode.INVALID_SORT_PROPERTY,
                 ErrorCode.INVALID_SORT_PROPERTY.getDefaultMessage() + ": " + ex.getPropertyName(), null);
+    }
+
+    /**
+     * Sort chứa ký tự lạ (?sort=["string"], ?sort=lower(email)) → Spring Data JPA từ chối trước khi tạo query → 400.
+     * Các trường hợp InvalidDataAccessApiUsageException khác là lỗi code → vẫn 500.
+     */
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    public ResponseEntity<ApiResponse<Void>> handleInvalidDataAccessApiUsage(InvalidDataAccessApiUsageException ex) {
+        String message = ex.getMessage();
+        if (message != null && message.startsWith("Sort expression")) {
+            return build(ErrorCode.INVALID_SORT_PROPERTY);
+        }
+        return handleUnexpected(ex);
     }
 
     /** Sai kiểu tham số: id không phải UUID, enum không hợp lệ (?status=FOO)... → 400. */

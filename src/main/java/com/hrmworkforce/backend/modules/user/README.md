@@ -213,7 +213,7 @@ sequenceDiagram
 
 | Method | Đường dẫn | Permission | Mô tả |
 |---|---|---|---|
-| GET | `/api/users?keyword=&status=&role=&page=&size=&sort=` | `user:read` | Tìm kiếm, lọc, phân trang (tối đa 100 / trang) |
+| GET | `/api/users?keyword=&status=&role=&page=&size=&sort=` | `user:read` | Tìm kiếm, lọc, phân trang (tối đa 100 / trang, xem [Phân trang & sắp xếp](#phân-trang--sắp-xếp)) |
 | POST | `/api/users` | `user:create` | Tạo tài khoản PENDING, gửi email OTP |
 | GET | `/api/users/{id}` | `user:read` | Chi tiết |
 | PATCH | `/api/users/{id}` | `user:update` | Sửa `displayName` |
@@ -231,6 +231,20 @@ sequenceDiagram
 
 API do module auth xử lý nhưng nằm dưới `/api/users`: `POST /{id}/resend-activation`, `GET /{id}/sessions`, `POST /{id}/logout-all`.
 
+### Phân trang & sắp xếp
+
+| Tham số | Mặc định | Ghi chú |
+|---|---|---|
+| `page` | `0` | Bắt đầu từ 0 |
+| `size` | `20` | Tối đa `100` (`spring.data.web.pageable.max-page-size`), lớn hơn sẽ bị cắt về 100 |
+| `sort` | `createdAt,desc` | Dạng `field,asc` hoặc `field,desc`; lặp lại tham số để sort nhiều cột: `sort=status,asc&sort=email,asc` |
+
+Field sort được: `email`, `displayName`, `status`, `createdAt`, `updatedAt`, `lastLoginAt`.
+Field không tồn tại (`sort=abc`) hoặc có ký tự lạ (`sort=["string"]`) → `400 INVALID_SORT_PROPERTY`.
+
+> **Swagger UI**: `page`, `size`, `sort` là 3 ô riêng. Ô `sort` để trống (dùng mặc định) hoặc nhập `email,asc`.
+> Đừng để nguyên giá trị mẫu `string` mà Swagger tự điền.
+
 ## 8. Mã lỗi của module
 
 | Mã | HTTP | Khi nào |
@@ -238,7 +252,7 @@ API do module auth xử lý nhưng nằm dưới `/api/users`: `POST /{id}/resen
 | `FORBIDDEN` | 403 | Thiếu permission |
 | `RESOURCE_NOT_FOUND` | 404 | User / role không tồn tại |
 | `VALIDATION_ERROR` | 400 | Body sai, id không phải UUID, `status` không hợp lệ |
-| `INVALID_SORT_PROPERTY` | 400 | `sort` theo field không tồn tại |
+| `INVALID_SORT_PROPERTY` | 400 | `sort` theo field không tồn tại hoặc sai cú pháp (`sort=["string"]`) |
 | `EMAIL_ALREADY_EXISTS` | 409 | Email đã dùng (không phân biệt hoa thường) |
 | `CANNOT_MODIFY_SELF` | 409 | Thao tác lên chính mình |
 | `ADMIN_ACCOUNT_PROTECTED` | 403 | Không phải ADMIN mà thao tác trên tài khoản / role ADMIN |
@@ -335,7 +349,7 @@ curl -X DELETE -H "Authorization: $ADMIN" $BASE/api/roles/ACCOUNTANT
 | 8 | `PUT /api/users/{emp}/roles` → HR, rồi emp gọi `GET /api/users` bằng token cũ | admin → emp | Vẫn `403` tới khi emp refresh / đăng nhập lại |
 | 9 | `PUT /api/roles/ADMIN` | admin | `409 SYSTEM_ROLE_PROTECTED` |
 | 10 | Gán `ACCOUNTANT` cho emp rồi `DELETE /api/roles/ACCOUNTANT` | admin | `409 ROLE_IN_USE` |
-| 11 | `GET /api/users?sort=abc` | admin | `400 INVALID_SORT_PROPERTY` |
+| 11 | `GET /api/users?sort=abc` và `GET /api/users?sort=["string"]` | admin | Cả hai `400 INVALID_SORT_PROPERTY` |
 | 12 | `GET /api/users/not-a-uuid` | admin | `400 VALIDATION_ERROR` |
 
 Trả lại quyền mặc định cho HR sau kịch bản 7:

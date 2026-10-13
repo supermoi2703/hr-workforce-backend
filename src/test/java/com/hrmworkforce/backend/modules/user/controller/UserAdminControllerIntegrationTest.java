@@ -107,6 +107,10 @@ class UserAdminControllerIntegrationTest extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_SORT_PROPERTY"));
+        mockMvc.perform(get("/api/users").param("sort", "[\"string\"]")
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_SORT_PROPERTY"));
         mockMvc.perform(get("/api/users").param("status", "WHATEVER")
                         .header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin)))
                 .andExpect(status().isBadRequest())
