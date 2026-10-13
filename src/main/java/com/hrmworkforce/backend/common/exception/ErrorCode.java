@@ -1,0 +1,70 @@
+package com.hrmworkforce.backend.common.exception;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+/**
+ * Danh mục mã lỗi dùng chung cho toàn hệ thống.
+ * Mỗi phase/module bổ sung mã lỗi mới vào đây, gom theo nhóm.
+ */
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+
+    // ===== Common =====
+    VALIDATION_ERROR("VALIDATION_ERROR", HttpStatus.BAD_REQUEST, "Invalid request data"),
+    MALFORMED_REQUEST("MALFORMED_REQUEST", HttpStatus.BAD_REQUEST, "Malformed request body"),
+    UNAUTHORIZED("UNAUTHORIZED", HttpStatus.UNAUTHORIZED, "Authentication required or session has expired"),
+    FORBIDDEN("FORBIDDEN", HttpStatus.FORBIDDEN, "You do not have permission to perform this action"),
+    RESOURCE_NOT_FOUND("RESOURCE_NOT_FOUND", HttpStatus.NOT_FOUND, "Resource not found"),
+    METHOD_NOT_ALLOWED("METHOD_NOT_ALLOWED", HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not supported"),
+    CONFLICT("CONFLICT", HttpStatus.CONFLICT, "Data conflict"),
+    INTERNAL_ERROR("INTERNAL_ERROR", HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred, please try again later"),
+    INVALID_SORT_PROPERTY("INVALID_SORT_PROPERTY", HttpStatus.BAD_REQUEST, "Invalid sort property"),
+    TOO_MANY_REQUESTS("TOO_MANY_REQUESTS", HttpStatus.TOO_MANY_REQUESTS, "Too many requests, please try again later"),
+
+    // ===== Auth =====
+    TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),
+    INVALID_TOKEN("INVALID_TOKEN", HttpStatus.UNAUTHORIZED, "Access token is invalid"),
+    INVALID_CREDENTIALS("INVALID_CREDENTIALS", HttpStatus.UNAUTHORIZED, "Invalid email or password"),
+    ACCOUNT_NOT_ACTIVATED("ACCOUNT_NOT_ACTIVATED", HttpStatus.FORBIDDEN, "Account has not been activated"),
+    ACCOUNT_LOCKED("ACCOUNT_LOCKED", HttpStatus.FORBIDDEN, "Account is locked"),
+    ACCOUNT_DISABLED("ACCOUNT_DISABLED", HttpStatus.FORBIDDEN, "Account is disabled"),
+    INVALID_REFRESH_TOKEN("INVALID_REFRESH_TOKEN", HttpStatus.UNAUTHORIZED, "Refresh token is invalid or expired"),
+    REFRESH_TOKEN_ROTATED("REFRESH_TOKEN_ROTATED", HttpStatus.UNAUTHORIZED,
+            "Refresh token was just rotated, retry with the latest cookie"),
+    INVALID_ORIGIN("INVALID_ORIGIN", HttpStatus.FORBIDDEN, "Request origin is not allowed"),
+
+    // ===== User =====
+    WEAK_PASSWORD("WEAK_PASSWORD", HttpStatus.BAD_REQUEST,
+            "Password must be 8-72 characters and contain at least one letter and one digit"),
+    PASSWORD_REUSED("PASSWORD_REUSED", HttpStatus.BAD_REQUEST,
+            "The new password must be different from the current password"),
+    CURRENT_PASSWORD_INCORRECT("CURRENT_PASSWORD_INCORRECT", HttpStatus.BAD_REQUEST, "Current password is incorrect"),
+    NO_PASSWORD_SET("NO_PASSWORD_SET", HttpStatus.BAD_REQUEST,
+            "This account has no password yet, use forgot password to set one"),
+    CANNOT_MODIFY_SELF("CANNOT_MODIFY_SELF", HttpStatus.CONFLICT,
+            "You cannot perform this action on your own account"),
+    ADMIN_ACCOUNT_PROTECTED("ADMIN_ACCOUNT_PROTECTED", HttpStatus.FORBIDDEN,
+            "Only administrators can manage administrator accounts or the ADMIN role"),
+    INVALID_STATUS_TRANSITION("INVALID_STATUS_TRANSITION", HttpStatus.CONFLICT,
+            "This action is not allowed for the account's current status"),
+    EMAIL_ALREADY_EXISTS("EMAIL_ALREADY_EXISTS", HttpStatus.CONFLICT, "Email is already in use"),
+
+    // ===== Activation =====
+    INVALID_OTP("INVALID_OTP", HttpStatus.BAD_REQUEST, "Invalid or expired verification code"),
+    ACTIVATION_RESEND_TOO_SOON("ACTIVATION_RESEND_TOO_SOON", HttpStatus.TOO_MANY_REQUESTS,
+            "Please wait before requesting another activation code"),
+
+    // ===== Role =====
+    ROLE_NOT_FOUND("ROLE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Role does not exist"),
+    PERMISSION_NOT_FOUND("PERMISSION_NOT_FOUND", HttpStatus.BAD_REQUEST, "Permission does not exist"),
+    ROLE_CODE_EXISTS("ROLE_CODE_EXISTS", HttpStatus.CONFLICT, "Role code already exists"),
+    ROLE_IN_USE("ROLE_IN_USE", HttpStatus.CONFLICT, "Role is still assigned to users"),
+    SYSTEM_ROLE_PROTECTED("SYSTEM_ROLE_PROTECTED", HttpStatus.CONFLICT, "This system role cannot be modified");
+
+    private final String code;
+    private final HttpStatus httpStatus;
+    private final String defaultMessage;
+}

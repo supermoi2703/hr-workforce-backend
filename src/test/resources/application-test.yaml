@@ -1,0 +1,56 @@
+# Cấu hình cho test. Datasource và Redis do Testcontainers cung cấp.
+spring:
+  mail:
+    host: localhost
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    web:
+      pageable:
+        max-page-size: 100   # chặn client xin page quá lớn
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+management:
+  endpoint:
+    health:
+      show-details: when-authorized
+      roles: ADMIN
+  health:
+    mail:
+      enabled: false
+
+app:
+  jwt:
+    # Secret CHỈ dùng cho test (đã commit), không dùng ở môi trường nào khác.
+    secret: dGVzdC1vbmx5LWhzMjU2LXNlY3JldC1mb3ItaHItd29ya2ZvcmNlLWludGVncmF0aW9uLXRlc3RzISE=
+    issuer: hr-workforce
+    audience: hr-workforce-api
+    access-token-ttl: 15m
+  cors:
+    allowed-origins: http://localhost:5173
+  frontend-url: http://localhost:5173
+  mail:
+    from: "HR Workforce Test <test@example.com>"
+  otp:   # dùng chung cho kích hoạt tài khoản và quên mật khẩu
+    # Secret CHỈ dùng cho test
+    secret: dGVzdC1vbmx5LW90cC1obWFjLXNlY3JldC1mb3ItaHItd29ya2ZvcmNlLXRlc3RzIQ==
+    ttl: 5m
+    max-attempts: 5
+    resend-cooldown: 60s
+    max-sends-per-hour: 5
+    ip-limit-per-hour: 20
+  auth:
+    refresh-token-ttl: 7d
+    refresh-reuse-grace: 10s
+    max-sessions-per-user: 10
+    session-retention: 30d
+    cookie:
+      secure: true
+
+logging:
+  level:
+    com.hrmworkforce.backend: debug

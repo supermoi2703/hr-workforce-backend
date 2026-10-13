@@ -1,10 +1,114 @@
+# Copy file này thành application.yaml (đã bị gitignore) rồi điền giá trị thật.
 spring:
   application:
-    name: backend
+    name: hr-workforce-backend
 
   # Database
   datasource:
-    url: jdbc:postgresql://localhost:5432/ten_database_cua_ban
+    url: jdbc:postgresql://localhost:5432/hr_workforce
     username: your_db_username
     password: your_db_password
     driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      pool-name: hr-hikari
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # Schema do Flyway quản lý, Hibernate chỉ kiểm tra
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  data:
+    web:
+      pageable:
+        max-page-size: 100   # chặn client xin page quá lớn
+    # Redis (Docker container hr-redis)
+    redis:
+      host: localhost
+      port: 6379
+      password: your_redis_password
+      timeout: 2s
+
+  # Gmail SMTP (App Password 16 ký tự, không phải mật khẩu Gmail)
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: your_email@gmail.com
+    password: your_app_password
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+server:
+  port: 8080
+  error:
+    include-stacktrace: never
+    include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized # người lạ chỉ thấy status; ADMIN thấy chi tiết db/redis/mail
+      roles: ADMIN
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  jwt:
+    # Chuỗi Base64, tối thiểu 32 byte sau decode. Tạo bằng: openssl rand -base64 48
+    secret: your_base64_secret_at_least_32_bytes
+    issuer: hr-workforce
+    audience: hr-workforce-api
+    access-token-ttl: 15m
+  cors:
+    allowed-origins: http://localhost:5173
+  frontend-url: http://localhost:5173   # dùng để tạo link trong email (vd {frontend-url}/activate?email=...)
+  mail:
+    from: "HR Workforce <your_email@gmail.com>"
+  otp:   # dùng chung cho kích hoạt tài khoản và quên mật khẩu
+    # Khóa HMAC băm OTP trên Redis. Base64 >= 32 byte, KHÁC jwt secret. Tạo: openssl rand -base64 48
+    secret: your_base64_secret_at_least_32_bytes
+    ttl: 5m
+    max-attempts: 5              # nhập sai quá số lần này thì OTP bị hủy
+    resend-cooldown: 60s         # chờ giữa 2 lần gửi mã
+    max-sends-per-hour: 5        # người dùng tự yêu cầu mã tối đa / giờ (HR gửi lại không bị tính)
+    ip-limit-per-hour: 20        # request OTP công khai tối đa mỗi IP / giờ (mỗi mục đích đếm riêng)
+  auth:
+    refresh-token-ttl: 7d        # gia hạn trượt: mỗi lần refresh tính lại 7 ngày
+    refresh-reuse-grace: 10s     # nhiều tab cùng refresh: token vừa xoay vòng trong 10s không bị coi là đánh cắp
+    max-sessions-per-user: 10    # vượt quá thì thu hồi phiên cũ nhất
+    session-retention: 30d       # job dọn dẹp xóa phiên hết hạn/bị thu hồi quá 30 ngày
+    cookie:
+      secure: true               # localhost vẫn chạy được với Secure
+
+# Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
+# server.forward-headers-strategy: native
+
+logging:
+  level:
+    com.hrmworkforce.backend: debug
+    org.hibernate.SQL: debug

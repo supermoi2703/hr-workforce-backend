@@ -1,0 +1,82 @@
+package com.hrmworkforce.backend.modules.user.repository;
+
+import com.hrmworkforce.backend.modules.user.entity.User;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificationExecutor<User> {
+
+    /** Số user đang giữ role (dùng để chặn xóa role đang được dùng). */
+    long countByRoles_Code(String roleCode);
+
+    /** Số user theo từng role: mỗi phần tử là [roleCode, count]. */
+    @Query("select r.code, count(u) from User u join u.roles r group by r.code")
+    List<Object[]> countUsersGroupByRoleCode();
+
+    /**
+     * Tham số email PHẢI được chuẩn hóa chữ thường trước (EmailUtils.normalize): citext so với tham số varchar
+     * vẫn phân biệt hoa thường. citext chỉ đảm bảo UNIQUE không phân biệt hoa thường.
+     */
+    Optional<User> findByEmail(String email);
+
+    boolean existsByEmail(String email);
+
+    Optional<User> findByGoogleSub(String googleSub);
+
+    /** Load user kèm roles và permissions trong một query (tránh N+1) để dựng authorities. */
+    @EntityGraph(attributePaths = {"roles", "roles.permissions"})
+    Optional<User> findWithAuthoritiesByEmail(String email);
+
+    @EntityGraph(attributePaths = {"roles", "roles.permissions"})
+    Optional<User> findWithAuthoritiesById(UUID id);
+
+    @EntityGraph(attributePaths = "roles")
+    Optional<User> findWithRolesByEmail(String email);
+
+    @EntityGraph(attributePaths = "roles")
+    Optional<User> findWithRolesById(UUID id);
+
+    /**
+     * Cập nhật trường kỹ thuật bằng câu UPDATE riêng: không tăng @Version của user,
+     * tránh OptimisticLockException khi Admin đang sửa tài khoản cùng lúc.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update User u set u.lastLoginAt = :lastLoginAt where u.id = :id")
+    int updateLastLoginAt(@Param("id") UUID id, @Param("lastLoginAt") Instant lastLoginAt);
+
+    /**
+     * PENDING → ACTIVE kèm mật khẩu. Điều kiện status = PENDING trong câu UPDATE: hai request kích hoạt
+     * song song thì chỉ một request cập nhật được (trả 1), request kia trả 0.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update User u set u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.ACTIVE,
+                u.passwordHash = :passwordHash, u.emailVerifiedAt = :now, u.passwordChangedAt = :now,
+                u.updatedAt = :now, u.version = u.version + 1
+            where u.id = :id and u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.PENDING
+            """)
+    int activatePending(@Param("id") UUID id, @Param("passwordHash") String passwordHash, @Param("now") Instant now);
+
+    /** Đổi / đặt lại mật khẩu (khác updatePasswordHash: cập nhật password_changed_at). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update User u set u.passwordHash = :passwordHash, u.passwordChangedAt = :now,
+                u.updatedAt = :now, u.version = u.version + 1
+            where u.id = :id
+            """)
+    int updatePassword(@Param("id") UUID id, @Param("passwordHash") String passwordHash, @Param("now") Instant now);
+
+    /** Chỉ dùng khi nâng cấp thuật toán băm lúc đăng nhập (không phải đổi mật khẩu). */
+    @Modifying(flushAutomatically = true)
+    @Query("update User u set u.passwordHash = :passwordHash where u.id = :id")
+    int updatePasswordHash(@Param("id") UUID id, @Param("passwordHash") String passwordHash);
+}
