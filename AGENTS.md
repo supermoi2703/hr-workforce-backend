@@ -5,9 +5,15 @@ Guidance for AI coding agents (Claude Code, GitHub Copilot, Codex, etc.) working
 ## Project
 
 Spring Boot 4.1.1 / Java 21 backend for an HRMS + Workforce management system
-(`com.hrmworkforce.backend`). The codebase is currently a skeleton (only
-`BackendApplication` exists) — domain packages described below will be added as
-modules are built.
+(`com.hrmworkforce.backend`). The reference implementation for structure and
+conventions is the `auth` and `user` modules (branch
+`cuongvv/features/authentication` until it is merged to `main`) — copy their
+layout when adding a module.
+
+Project docs (Vietnamese) live in `docs/`: `00` overview, `01` conventions &
+folder structure, `02` git workflow, `03` AI-agent usage, `04` task assignment
+(who owns which module, shared code, public services between modules, and
+open decisions in §7).
 
 ## Commands
 
@@ -30,39 +36,47 @@ into prompts.
 
 ## Architecture
 
-### Package-per-domain (vertical slice), not layer-per-folder
+### Module-per-domain (vertical slice) under `modules/`
 
-Code is organized by business domain, not by technical layer. Do **not** create
-top-level `controller/`, `service/`, `repository/` packages spanning the whole
-app. Each domain package lives directly under
-`src/main/java/com/hrmworkforce/backend/` and contains exactly these
-subpackages:
+```
+src/main/java/com/hrmworkforce/backend/
+├── common/          entity (BaseEntity), exception (BusinessException, ErrorCode,
+│                    GlobalExceptionHandler), response (ApiResponse, PageResponse),
+│                    security (AuthenticatedUser), util — no business logic
+├── config/          Security, CORS, OpenAPI, JPA auditing, Clock...
+├── infrastructure/  mail, redis
+└── modules/<name>/  one package per business module
+```
 
-| Subpackage | Role |
-|---|---|
-| `api/` | `@RestController`, request/response DTOs — HTTP boundary |
-| `application/` | `@Service` — business logic, use cases, transaction boundaries |
-| `domain/` | `@Entity`, Spring Data repository interfaces, plain domain objects |
+Existing modules: `auth`, `user`. Planned (names may change, see
+`docs/01-...md` §2 for owners): `employee`, `approval`, `audit`, `policy`,
+`attendance`, `timesheet`, `leave`, `payroll`, `organization`, `calendar`,
+`skill`, `project`, `allocation`, `dashboard`, `notification`, `ai`.
 
-Dependency direction is strictly `api` → `application` → `domain`; never the
-reverse, and `domain` must never reference `api`.
+Inside a module, create only the subpackages you need: `controller/`,
+`dto/request/`, `dto/response/`, `service/`, `repository/`, `entity/`,
+`enums/`, `mapper/` (MapStruct), `event/`, `constant/`, plus a `README.md`
+describing the module. Do **not** create app-wide `controller/`, `service/`,
+`repository/` packages.
 
-Cross-domain rule: a domain must **not** reach directly into another domain's
-`domain/` package (entities, repositories). To use another domain's data, call
-that domain's `application` service instead — this keeps business rules and
-validation from being duplicated or bypassed.
-
-Planned/expected domain packages (per `docs/01-quy-uoc-du-an-va-cau-truc-file.md`):
-`common` (config, exception, web, security, util — cross-cutting, no business
-logic of its own), `identity` (auth & RBAC), `organization`, `employee`,
-`attendance`, `leave`, `payroll`, `performance`, `reporting`, `notification`,
-`workforce`, `ai`.
+- Dependency direction: `controller` → `service` → `repository`/`entity`.
+- Cross-module rule: never use another module's repository or entity directly;
+  call its public service (list in `docs/04-phan-cong-nhiem-vu.md` §4.2). If
+  two modules would depend on each other, one direction goes through a Spring
+  event (see `modules/auth/README.md`).
+- Entities extend `BaseEntity` (uuidv7 id, audit columns, optimistic `version`).
+- Controllers return `ApiResponse.ok(...)`; paged lists return `PageResponse`
+  (page index starts at 0). Business errors throw `BusinessException` with an
+  `ErrorCode`.
 
 ### Migrations
 
-Flyway migrations go in `src/main/resources/db/migration/`, named
-`V<n>__<short_description>.sql`. Never edit a migration that has already been
-merged to `main` and run in a shared environment — add a new migration instead.
+Flyway migrations go in `src/main/resources/db/migration/`. Never edit a
+migration that has already been merged to `main` and run in a shared
+environment — add a new migration instead. A migration that adds a permission
+must also grant it to the `ADMIN` role. Proposed (pending team decision, see
+`docs/04` §7 C1): name new migrations `V<yyyyMMdd>_<n>__<short_description>.sql`
+to avoid version clashes between parallel branches.
 
 ### Build plugin notes
 
@@ -77,10 +91,10 @@ merged to `main` and run in a shared environment — add a new migration instead
 
 - Java packages: lowercase, no underscores. Classes: PascalCase. Methods/vars:
   camelCase. Constants: UPPER_SNAKE_CASE.
-- DB tables: snake_case, plural (`leave_requests`). REST endpoints: kebab-case,
-  plural nouns (`/api/leave-requests`).
-- Git branches: `feature/<domain>-<short-desc>`, `fix/<short-desc>`,
-  `hotfix/<short-desc>`, `chore/<short-desc>`.
+- DB tables: snake_case, plural (`leave_requests`). REST endpoints: `/api/` +
+  kebab-case plural nouns, no version prefix (`/api/leave-requests`).
+- Git branches: `<github>/<type>/<short-desc>` with type `feature`, `fix`,
+  `hotfix`, `chore` (e.g. `quangnn/feature/org-office`).
 - Commits follow Conventional Commits (`feat`, `fix`, `refactor`, `test`,
   `docs`, `chore`, `style`, `perf`), e.g. `feat(leave): thêm luồng duyệt cấp 2`.
 - `main` is protected: no direct pushes, PRs required, squash-merge only, no
@@ -88,11 +102,11 @@ merged to `main` and run in a shared environment — add a new migration instead
 
 ## Definition of Done for a feature (`docs/01-...md` §6)
 
-- Code in the right domain and layer (`api`/`application`/`domain`).
+- Code in the right module and subpackage (see Architecture above).
 - Unit tests for important business logic (calculations, approval flows).
 - Swagger/OpenAPI docs complete for new endpoints (springdoc is wired in).
-- Errors go through the shared `ApiException`/`ErrorCode` mechanism (to be
-  added under `common/exception`) — no leaking stack traces.
+- Errors go through the shared `BusinessException`/`ErrorCode` mechanism
+  (`common/exception`) — no leaking stack traces.
 - Authorization on new endpoints has been manually tested with an
   insufficiently-privileged role, not just the happy path.
 
