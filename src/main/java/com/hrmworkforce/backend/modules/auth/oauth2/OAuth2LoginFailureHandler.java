@@ -35,7 +35,8 @@ public class OAuth2LoginFailureHandler implements AuthenticationFailureHandler {
                     ErrorCode.ACCOUNT_LOCKED,
                     ErrorCode.ACCOUNT_DISABLED,
                     ErrorCode.GOOGLE_EMAIL_NOT_VERIFIED,
-                    ErrorCode.GOOGLE_ACCOUNT_CONFLICT)
+                    ErrorCode.GOOGLE_ACCOUNT_CONFLICT,
+                    ErrorCode.TOO_MANY_REQUESTS)
             .stream()
             .collect(Collectors.toUnmodifiableMap(ErrorCode::getCode, Function.identity()));
 
@@ -67,7 +68,7 @@ public class OAuth2LoginFailureHandler implements AuthenticationFailureHandler {
         return ErrorCode.GOOGLE_LOGIN_FAILED;
     }
 
-    static String errorUrl(AppProperties appProperties, ErrorCode errorCode) {
+    public static String errorUrl(AppProperties appProperties, ErrorCode errorCode) {
         return appProperties.frontendUrl() + LOGIN_PATH + "?error=" + errorCode.getCode();
     }
 }

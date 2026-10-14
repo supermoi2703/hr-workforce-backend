@@ -2,10 +2,14 @@ package com.hrmworkforce.backend.config;
 
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.response.ApiResponseWriter;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
+import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
 import com.hrmworkforce.backend.modules.auth.oauth2.GoogleOidcUserService;
+import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2AuthorizationRateLimitFilter;
 import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2LoginFailureHandler;
 import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2LoginSuccessHandler;
 import com.hrmworkforce.backend.modules.auth.oauth2.RedisAuthorizationRequestRepository;
+import com.hrmworkforce.backend.modules.auth.security.AuthProperties;
 import com.hrmworkforce.backend.modules.auth.security.JwtToUserAuthenticationConverter;
 import com.hrmworkforce.backend.modules.auth.security.PublicAuthEndpointsBearerTokenResolver;
 import com.hrmworkforce.backend.modules.auth.security.RestAuthenticationEntryPoint;
@@ -74,6 +78,9 @@ public class SecurityConfig {
     private final GoogleOidcUserService googleOidcUserService;
     private final OAuth2LoginSuccessHandler oauth2LoginSuccessHandler;
     private final OAuth2LoginFailureHandler oauth2LoginFailureHandler;
+    private final RedisRateLimiter redisRateLimiter;
+    private final ClientIpResolver clientIpResolver;
+    private final AuthProperties authProperties;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
@@ -112,6 +119,10 @@ public class SecurityConfig {
                         .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
                         .successHandler(oauth2LoginSuccessHandler)
                         .failureHandler(oauth2LoginFailureHandler))
+                // Chặn spam bắt đầu đăng nhập Google TRƯỚC khi Spring ghi state vào Redis
+                .addFilterBefore(new OAuth2AuthorizationRateLimitFilter(redisRateLimiter, clientIpResolver,
+                                appProperties, authProperties.loginLimit().oauth2AuthorizePerMinute()),
+                        OAuth2AuthorizationRequestRedirectFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(restAuthenticationEntryPoint)
                         .accessDeniedHandler((request, response, accessDeniedException) ->

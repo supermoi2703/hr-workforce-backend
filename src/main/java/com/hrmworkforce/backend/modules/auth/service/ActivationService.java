@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.auth.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
 import com.hrmworkforce.backend.modules.auth.enums.OtpPurpose;
 import com.hrmworkforce.backend.modules.auth.security.OtpProperties;
@@ -121,7 +122,7 @@ public class ActivationService {
 
     private void checkIpLimit(String clientIp) {
         String ip = clientIp == null ? "unknown" : clientIp;
-        if (!rateLimiter.tryAcquire(IP_LIMIT_PREFIX + ip, properties.ipLimitPerHour(), HOUR)) {
+        if (!rateLimiter.tryAcquire(IP_LIMIT_PREFIX + ClientIpResolver.rateLimitBucket(ip), properties.ipLimitPerHour(), HOUR)) {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
     }

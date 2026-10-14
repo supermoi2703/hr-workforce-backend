@@ -7,6 +7,7 @@ import com.hrmworkforce.backend.modules.auth.dto.request.LoginRequest;
 import com.hrmworkforce.backend.modules.auth.dto.response.AuthResponse;
 import com.hrmworkforce.backend.modules.auth.dto.response.MeResponse;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.modules.auth.security.OriginValidator;
 import com.hrmworkforce.backend.modules.auth.security.RefreshTokenCookieService;
 import com.hrmworkforce.backend.modules.auth.service.AuthResult;
@@ -45,6 +46,7 @@ public class AuthController {
     private final UserService userService;
     private final RefreshTokenCookieService cookieService;
     private final OriginValidator originValidator;
+    private final ClientIpResolver clientIpResolver;
 
     @Operation(summary = "Login with email and password; refresh token is set as an HttpOnly cookie")
     @PostMapping("/login")
@@ -114,9 +116,8 @@ public class AuthController {
                 .body(ApiResponse.ok(null));
     }
 
-    /** Sau reverse proxy cần bật server.forward-headers-strategy để getRemoteAddr trả IP thật. */
     private String clientIp(HttpServletRequest request) {
-        return request.getRemoteAddr();
+        return clientIpResolver.resolve(request);
     }
 
     private String userAgent(HttpServletRequest request) {

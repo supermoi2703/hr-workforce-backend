@@ -116,6 +116,12 @@ app:
     session-retention: 30d       # job dọn dẹp xóa phiên hết hạn/bị thu hồi quá 30 ngày
     cookie:
       secure: true               # localhost vẫn chạy được với Secure
+    login-limit:                 # không bắt buộc — bỏ trống dùng đúng các giá trị mặc định dưới đây
+      email-max-failures: 5      # sai quá số lần này với 1 email → 429 tới hết failure-window
+      ip-max-failures: 50        # sai tối đa mỗi IP (đặt rộng: cả văn phòng dùng chung 1 IP NAT)
+      failure-window: 15m
+      ip-max-requests-per-minute: 300  # tổng request /login mỗi IP / phút — chỉ chống flood (cả văn phòng chung IP)
+      oauth2-authorize-per-minute: 60  # số lần bắt đầu đăng nhập Google mỗi IP / phút
 
 # Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
 # server.forward-headers-strategy: native

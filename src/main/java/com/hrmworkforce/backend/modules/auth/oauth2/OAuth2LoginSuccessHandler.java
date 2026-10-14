@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.auth.oauth2;
 
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.config.AppProperties;
 import com.hrmworkforce.backend.modules.auth.security.RefreshTokenCookieService;
 import com.hrmworkforce.backend.modules.auth.service.AuthService;
@@ -29,6 +30,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
     private final AuthService authService;
     private final RefreshTokenCookieService cookieService;
     private final AppProperties appProperties;
+    private final ClientIpResolver clientIpResolver;
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
@@ -39,7 +41,7 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             return;
         }
         String rawRefreshToken = authService.createSessionForOAuth2(
-                user.getUserId(), request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT));
+                user.getUserId(), clientIpResolver.resolve(request), request.getHeader(HttpHeaders.USER_AGENT));
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.build(rawRefreshToken).toString());
         response.sendRedirect(appProperties.frontendUrl() + CALLBACK_PATH);
     }

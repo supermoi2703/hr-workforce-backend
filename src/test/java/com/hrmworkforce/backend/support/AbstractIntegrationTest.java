@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.support;
 
 import com.hrmworkforce.backend.infrastructure.mail.MailService;
+import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -27,4 +28,16 @@ public abstract class AbstractIntegrationTest {
 
     @MockitoBean
     protected MailService mailService;
+
+    @Autowired
+    private RedisTestCleaner rateLimitCleaner;
+
+    /**
+     * Mọi test dùng chung IP 127.0.0.1 và một Redis container: bộ đếm giới hạn đăng nhập của test trước
+     * sẽ làm test sau bị 429 nếu không dọn.
+     */
+    @AfterEach
+    void clearLoginRateLimits() {
+        rateLimitCleaner.deleteByPattern("ratelimit:login:*", "ratelimit:oauth2-authorize:*");
+    }
 }

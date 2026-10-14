@@ -5,6 +5,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.Optional;
 
 /**
  * Giới hạn số lần thực hiện trong một cửa sổ thời gian cố định (fixed window), đếm trên Redis.
@@ -29,5 +30,26 @@ public class RedisRateLimiter {
             redis.expire(key, window);
         }
         return count <= limit;
+    }
+
+    /**
+     * Chỉ đọc bộ đếm (không tăng). Đã đạt {@code limit} → trả thời gian chờ còn lại (TTL của key).
+     */
+    public Optional<Duration> blockedFor(String key, int limit) {
+        String value = redis.opsForValue().get(key);
+        if (value == null || Long.parseLong(value) < limit) {
+            return Optional.empty();
+        }
+        return Optional.of(ttl(key));
+    }
+
+    /** Thời gian còn lại của cửa sổ đếm (tối thiểu 1 giây) — dùng cho header Retry-After. */
+    public Duration ttl(String key) {
+        Long ttlSeconds = redis.getExpire(key);
+        return ttlSeconds == null || ttlSeconds <= 0 ? Duration.ofSeconds(1) : Duration.ofSeconds(ttlSeconds);
+    }
+
+    public void reset(String key) {
+        redis.delete(key);
     }
 }

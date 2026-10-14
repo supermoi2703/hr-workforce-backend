@@ -34,6 +34,7 @@ public class AuthService {
     private final UserAccountService userAccountService;
     private final RolePermissionService rolePermissionService;
     private final SessionService sessionService;
+    private final LoginRateLimiter loginRateLimiter;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final PasswordEncoder passwordEncoder;
@@ -46,11 +47,12 @@ public class AuthService {
     private final String dummyPasswordHash;
 
     public AuthService(UserAccountService userAccountService, RolePermissionService rolePermissionService,
-                       SessionService sessionService, JwtService jwtService, JwtProperties jwtProperties,
-                       PasswordEncoder passwordEncoder, Clock clock) {
+                       SessionService sessionService, LoginRateLimiter loginRateLimiter, JwtService jwtService,
+                       JwtProperties jwtProperties, PasswordEncoder passwordEncoder, Clock clock) {
         this.userAccountService = userAccountService;
         this.rolePermissionService = rolePermissionService;
         this.sessionService = sessionService;
+        this.loginRateLimiter = loginRateLimiter;
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
         this.passwordEncoder = passwordEncoder;
@@ -60,6 +62,9 @@ public class AuthService {
 
     @Transactional
     public AuthResult login(LoginRequest request, String ipAddress, String userAgent) {
+        // Chặn TRƯỚC BCrypt: bị giới hạn thì 429 ngay, không tốn CPU, không cho biết mật khẩu đúng hay sai
+        loginRateLimiter.ensureAllowed(request.email(), ipAddress);
+
         Optional<UserAccount> found = userAccountService.findByEmail(request.email().trim());
         String storedHash = found.filter(UserAccount::hasPassword)
                 .map(UserAccount::passwordHash)
@@ -67,8 +72,11 @@ public class AuthService {
 
         boolean passwordMatches = passwordMatches(request.password(), storedHash);
         if (found.isEmpty() || !found.get().hasPassword() || !passwordMatches) {
+            // Đếm cả email không tồn tại; Redis không thuộc transaction nên rollback không xóa bộ đếm
+            loginRateLimiter.recordFailure(request.email(), ipAddress);
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
+        loginRateLimiter.recordSuccess(request.email());
 
         UserAccount account = found.get();
         // Chỉ tiết lộ trạng thái tài khoản khi mật khẩu đã đúng

@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.auth.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
 import com.hrmworkforce.backend.modules.auth.enums.OtpPurpose;
 import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
@@ -153,7 +154,7 @@ public class PasswordService {
 
     private void checkIpLimit(String clientIp) {
         String ip = clientIp == null ? "unknown" : clientIp;
-        if (!rateLimiter.tryAcquire(RESET_IP_LIMIT_PREFIX + ip, otpProperties.ipLimitPerHour(), HOUR)) {
+        if (!rateLimiter.tryAcquire(RESET_IP_LIMIT_PREFIX + ClientIpResolver.rateLimitBucket(ip), otpProperties.ipLimitPerHour(), HOUR)) {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
     }

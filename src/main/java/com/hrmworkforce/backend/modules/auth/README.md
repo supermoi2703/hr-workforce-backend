@@ -133,6 +133,30 @@ sequenceDiagram
     end
 ```
 
+### 3.2b. Giới hạn đăng nhập (thay cho khóa tài khoản)
+
+| Lớp | Key Redis | Mặc định | Đếm gì |
+|---|---|---|---|
+| Email sai | `ratelimit:login:fail:email:{sha256(email)}` | 5 lần / 15 phút | Lần sai, **kể cả email không tồn tại** (429 không làm lộ email nào có thật) |
+| IP sai | `ratelimit:login:fail:ip:{ipBucket}` | 50 lần / 15 phút | Lần sai. Đặt rộng vì cả văn phòng thường dùng chung một IP (NAT) |
+| IP tổng | `ratelimit:login:req:ip:{ipBucket}` | 300 request / phút | Mọi request `/login`, chỉ để chống flood (đặt rộng vì văn phòng dùng chung IP; chống dò mật khẩu đã có 2 lớp trên) |
+| Bắt đầu đăng nhập Google | `ratelimit:oauth2-authorize:ip:{ipBucket}` | 60 / phút | Mọi `GET /oauth2/authorization/**`, chống làm đầy Redis |
+
+**Cách hoạt động**
+- **Kiểm tra trước BCrypt.** Đã bị chặn thì trả `429 TOO_MANY_REQUESTS` ngay, kèm header `Retry-After: <giây>`, **kể cả khi mật khẩu đúng**. Nhờ vậy kẻ tấn công không biết được lần thử nào đúng, và server không tốn CPU cho request bị chặn.
+- **Đăng nhập đúng** thì xóa bộ đếm của email đó. Bộ đếm của IP vẫn giữ nguyên.
+- **Mật khẩu đúng nhưng tài khoản LOCKED, DISABLED hoặc PENDING** không bị tính là một lần sai.
+- **`ipBucket`:**
+  - IPv4 giữ nguyên.
+  - IPv6 gom theo dải `/64`, vì một máy có cả dải `/64` nên đổi địa chỉ trong dải là lách được giới hạn.
+  - Địa chỉ dạng `::ffff:a.b.c.d` được đưa về IPv4.
+- **Redis lỗi:** vẫn cho đăng nhập (fail-open) và ghi log cảnh báo.
+- **Email bị chặn:** người dùng vẫn đăng nhập được bằng Google hoặc dùng quên mật khẩu. Kẻ xấu cố tình nhập sai để chặn email của người khác thì chỉ chặn được 15 phút.
+- **Vượt giới hạn đăng nhập Google:** trình duyệt bị chuyển về `{frontend-url}/login?error=TOO_MANY_REQUESTS`.
+- **IP lấy qua `ClientIpResolver`.**
+  - Deploy sau reverse proxy thì phải bật `server.forward-headers-strategy: native`, nếu không mọi người dùng chung IP của proxy.
+  - **Chỉ bật khi thật sự có proxy**: không có proxy mà bật thì client tự giả được header `X-Forwarded-For`.
+
 ### 3.3. Refresh (xoay vòng refresh token)
 
 ```mermaid
@@ -370,7 +394,7 @@ Cách khớp tài khoản (**không tự tạo tài khoản mới**):
 | `NO_PASSWORD_SET` | 400 | Đổi mật khẩu khi tài khoản chưa có mật khẩu | Hướng dẫn dùng "quên mật khẩu" |
 | `WEAK_PASSWORD` | 400 | Mật khẩu không đạt 8–72 ký tự, có chữ và số | Báo yêu cầu mật khẩu |
 | `ACTIVATION_RESEND_TOO_SOON` | 429 | HR gửi lại khi chưa hết 60 giây | Chờ rồi thử lại |
-| `TOO_MANY_REQUESTS` | 429 | Vượt giới hạn theo IP, hoặc đổi mật khẩu quá 5 lần / 15 phút | Chờ rồi thử lại |
+| `TOO_MANY_REQUESTS` | 429 | Đăng nhập sai quá nhiều (có header `Retry-After`), vượt giới hạn theo IP, hoặc đổi mật khẩu quá 5 lần / 15 phút | Hiển thị "thử lại sau N phút" theo `Retry-After` |
 
 Mã lỗi đăng nhập Google: nằm trên URL dạng `{frontend-url}/login?error=CODE`, không phải JSON.
 
@@ -381,6 +405,7 @@ Mã lỗi đăng nhập Google: nằm trên URL dạng `{frontend-url}/login?err
 | `GOOGLE_ACCOUNT_CONFLICT` | Tài khoản đã liên kết với một Google khác | Đăng nhập bằng đúng Google đã liên kết / mật khẩu |
 | `ACCOUNT_LOCKED` / `ACCOUNT_DISABLED` | Tài khoản bị khóa / vô hiệu hóa | Hướng dẫn tương ứng |
 | `GOOGLE_LOGIN_CANCELLED` | Người dùng bấm Hủy ở màn hình Google | Quay lại trang login, không cần báo lỗi |
+| `TOO_MANY_REQUESTS` | Bắt đầu đăng nhập Google quá 60 lần / phút từ một IP | "Thử lại sau ít phút" |
 | `GOOGLE_LOGIN_FAILED` | Lỗi khác (state sai / hết 5 phút, ID token không hợp lệ...) | "Đăng nhập Google thất bại, thử lại" |
 
 ## 6. Cấu hình & dữ liệu
@@ -412,6 +437,9 @@ Key trên Redis:
 | `ratelimit:{purpose}:ip:{ip}` | Counter | 1 giờ | Request OTP công khai theo IP |
 | `ratelimit:password-change:user:{userId}` | Counter | 15 phút | Số lần đổi mật khẩu |
 | `oauth2:authreq:{state}` | String | 5 phút | OAuth2AuthorizationRequest (code_verifier, nonce), đọc-và-xóa khi callback |
+| `ratelimit:login:fail:email:{sha256}` / `ratelimit:login:fail:ip:{ip}` | Counter | 15 phút | Số lần đăng nhập sai |
+| `ratelimit:login:req:ip:{ip}` | Counter | 1 phút | Tổng request `/login` |
+| `ratelimit:oauth2-authorize:ip:{ip}` | Counter | 1 phút | Số lần bắt đầu đăng nhập Google |
 
 ---
 
@@ -472,6 +500,19 @@ curl -i -b cookies.txt -c cookies.txt -H "Origin: http://localhost:5173" \
 | Refresh 2 lần với **cùng** cookie cũ trong 10 giây | Lần 2: `401 REFRESH_TOKEN_ROTATED` |
 | Login kèm header `Authorization: Bearer <token hết hạn>` | Vẫn `200` (endpoint công khai bỏ qua header) |
 | Đăng nhập 11 lần cùng tài khoản | Phiên đầu tiên bị thu hồi (`SESSION_LIMIT`) |
+| Login sai 5 lần với `employee@test.com`, lần 6 dùng **đúng** mật khẩu | `429 TOO_MANY_REQUESTS`, header `Retry-After: ~900` |
+| Login sai 5 lần với email không tồn tại | Lần 6 cũng `429` (không lộ email) |
+| Sai 4 lần → đúng 1 lần → sai 4 lần nữa | Không bị chặn (đăng nhập đúng xóa bộ đếm) |
+| Gửi `/login` quá 300 lần / phút từ một máy (dùng Postman Runner) | `429` (kể cả với email khác nhau) |
+| F5 liên tục `http://localhost:8080/oauth2/authorization/google` hơn 60 lần / phút (hoặc tạm đặt `oauth2-authorize-per-minute: 5`) | Bị chuyển về `localhost:5173/login?error=TOO_MANY_REQUESTS` |
+
+Gỡ chặn khi đang test:
+```bash
+docker exec -it hr-redis redis-cli -a <redis-password>
+KEYS ratelimit:login:*            # key email là chuỗi hash, không có email dạng rõ
+TTL ratelimit:login:fail:email:<hash>
+DEL ratelimit:login:fail:email:<hash>
+```
 
 ### 7.3. Tạo tài khoản & kích hoạt
 
@@ -609,6 +650,8 @@ DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429
 | `RedisAuthorizationRequestRepositoryTest` | Lưu / đọc theo state, dùng 1 lần, TTL, cookie chống login CSRF |
 | `OAuth2LoginHandlersTest` | Tạo phiên + cookie + redirect callback; ánh xạ mã lỗi, không lộ message |
 | `OAuth2LoginFlowIntegrationTest` | Redirect sang Google có state / PKCE / nonce, hủy ở Google, thiếu cookie, API vẫn 401 JSON |
+| `LoginRateLimitIntegrationTest`, `LoginRateLimiterTest` | 5 lần sai → 429 + `Retry-After` kể cả mật khẩu đúng, email lạ, reset khi đúng, giới hạn IP / IPv6 /64 |
+| `ClientIpResolverTest`, `OAuth2AuthorizationRateLimitFilterTest` | Gom IP, giới hạn bắt đầu đăng nhập Google không ghi thêm state vào Redis |
 
 Chạy: `./mvnw test` (cần Docker Desktop đang chạy — Testcontainers tạo Postgres + Redis riêng cho test).
 Lưu ý viết test: luồng có listener `AFTER_COMMIT` không được dùng `@Transactional` (xem `AbstractActivationFlowTest`).
