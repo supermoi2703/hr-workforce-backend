@@ -2,6 +2,11 @@ package com.hrmworkforce.backend.modules.auth.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.util.EmailUtils;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.auth.dto.request.LoginRequest;
 import com.hrmworkforce.backend.modules.auth.dto.response.AuthResponse;
 import com.hrmworkforce.backend.modules.auth.dto.response.MeResponse;
@@ -12,6 +17,7 @@ import com.hrmworkforce.backend.modules.user.dto.UserAccount;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
 import com.hrmworkforce.backend.modules.user.service.UserAccountService;
+import com.hrmworkforce.backend.modules.user.service.UserAdminService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -30,11 +36,15 @@ import java.util.UUID;
 public class AuthService {
 
     private static final String TOKEN_TYPE = "Bearer";
+    private static final String METHOD_PASSWORD = "PASSWORD";
+    private static final String METHOD_GOOGLE = "GOOGLE";
 
     private final UserAccountService userAccountService;
+    private final UserAdminService userAdminService;
     private final RolePermissionService rolePermissionService;
     private final SessionService sessionService;
     private final LoginRateLimiter loginRateLimiter;
+    private final AuditService auditService;
     private final JwtService jwtService;
     private final JwtProperties jwtProperties;
     private final PasswordEncoder passwordEncoder;
@@ -46,13 +56,16 @@ public class AuthService {
      */
     private final String dummyPasswordHash;
 
-    public AuthService(UserAccountService userAccountService, RolePermissionService rolePermissionService,
-                       SessionService sessionService, LoginRateLimiter loginRateLimiter, JwtService jwtService,
+    public AuthService(UserAccountService userAccountService, UserAdminService userAdminService,
+                       RolePermissionService rolePermissionService, SessionService sessionService,
+                       LoginRateLimiter loginRateLimiter, AuditService auditService, JwtService jwtService,
                        JwtProperties jwtProperties, PasswordEncoder passwordEncoder, Clock clock) {
         this.userAccountService = userAccountService;
+        this.userAdminService = userAdminService;
         this.rolePermissionService = rolePermissionService;
         this.sessionService = sessionService;
         this.loginRateLimiter = loginRateLimiter;
+        this.auditService = auditService;
         this.jwtService = jwtService;
         this.jwtProperties = jwtProperties;
         this.passwordEncoder = passwordEncoder;
@@ -73,14 +86,27 @@ public class AuthService {
         boolean passwordMatches = passwordMatches(request.password(), storedHash);
         if (found.isEmpty() || !found.get().hasPassword() || !passwordMatches) {
             // Đếm cả email không tồn tại; Redis không thuộc transaction nên rollback không xóa bộ đếm
-            loginRateLimiter.recordFailure(request.email(), ipAddress);
+            Optional<LoginRateLimiter.LockoutStarted> lockout =
+                    loginRateLimiter.recordFailure(request.email(), ipAddress);
+            String reason = found.isEmpty() ? "UNKNOWN_EMAIL" : !found.get().hasPassword() ? "NO_PASSWORD" : "BAD_PASSWORD";
+            auditService.recordIndependent(loginFailure(AuditAction.LOGIN_FAILED, found, request.email())
+                    .meta("reason", reason));
+            // Chỉ ghi 1 lần lúc bắt đầu bị chặn (không ghi mỗi request bị 429 → spam không làm phình bảng audit)
+            lockout.ifPresent(started -> auditService.recordIndependent(
+                    loginFailure(AuditAction.LOGIN_LOCKED_OUT, found, request.email())
+                            .meta("scope", started.scope().name())
+                            .meta("retryAfterSeconds", started.retryAfter().toSeconds())));
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         loginRateLimiter.recordSuccess(request.email());
 
         UserAccount account = found.get();
         // Chỉ tiết lộ trạng thái tài khoản khi mật khẩu đã đúng
-        ensureActive(account.status());
+        if (account.status() != UserStatus.ACTIVE) {
+            auditService.recordIndependent(loginFailure(AuditAction.LOGIN_FAILED, found, request.email())
+                    .meta("reason", account.status().name()));
+            ensureActive(account.status());
+        }
 
         if (passwordEncoder.upgradeEncoding(storedHash)) {
             userAccountService.upgradePasswordHash(account.id(), passwordEncoder.encode(request.password()));
@@ -88,6 +114,8 @@ public class AuthService {
         userAccountService.recordLogin(account.id(), clock.instant());
 
         String rawRefreshToken = sessionService.create(account.id(), ipAddress, userAgent);
+        auditService.record(AuditEvent.of(AuditAction.LOGIN_SUCCESS)
+                .self(account.id(), account.email()).meta("method", METHOD_PASSWORD));
         return issue(account, rawRefreshToken);
     }
 
@@ -96,8 +124,10 @@ public class AuthService {
      * Chỉ trả refresh token: frontend gọi /refresh ngay sau redirect để lấy access token.
      */
     @Transactional
-    public String createSessionForOAuth2(UUID userId, String ipAddress, String userAgent) {
-        return sessionService.create(userId, ipAddress, userAgent);
+    public String createSessionForOAuth2(UUID userId, String email, String ipAddress, String userAgent) {
+        String rawRefreshToken = sessionService.create(userId, ipAddress, userAgent);
+        auditService.record(AuditEvent.of(AuditAction.LOGIN_SUCCESS).self(userId, email).meta("method", METHOD_GOOGLE));
+        return rawRefreshToken;
     }
 
     /**
@@ -119,6 +149,9 @@ public class AuthService {
             case REUSE_DETECTED -> {
                 log.warn("Refresh token reuse detected: userId={}, familyId={}. Session family revoked.",
                         result.userId(), result.familyId());
+                String email = userAccountService.findById(result.userId()).map(UserAccount::email).orElse(null);
+                auditService.recordIndependent(AuditEvent.of(AuditAction.REFRESH_TOKEN_REUSE_DETECTED).failure()
+                        .targetUser(result.userId(), email).meta("familyId", result.familyId()));
                 throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
             }
             case NOT_FOUND, EXPIRED, REVOKED -> throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
@@ -142,9 +175,14 @@ public class AuthService {
     /** Idempotent: không có cookie hoặc token đã hết hiệu lực vẫn coi là đăng xuất thành công. */
     @Transactional
     public void logout(String rawRefreshToken) {
-        if (rawRefreshToken != null && !rawRefreshToken.isBlank()) {
-            sessionService.revokeByToken(rawRefreshToken, SessionRevokeReason.LOGOUT);
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
         }
+        // /logout chỉ có cookie (không có access token) → lấy user từ phiên vừa thu hồi
+        sessionService.revokeByToken(rawRefreshToken, SessionRevokeReason.LOGOUT).ifPresent(userId -> {
+            String email = userAccountService.findById(userId).map(UserAccount::email).orElse(null);
+            auditService.record(AuditEvent.of(AuditAction.LOGOUT).self(userId, email));
+        });
     }
 
     /**
@@ -152,9 +190,41 @@ public class AuthService {
      * vẫn hợp lệ tối đa 15 phút (đã chấp nhận, không dùng token_version).
      */
     @Transactional
-    public void logoutAll(UUID userId) {
-        int revoked = sessionService.revokeAllForUser(userId, SessionRevokeReason.LOGOUT_ALL);
-        log.info("User {} logged out from all devices ({} sessions revoked)", userId, revoked);
+    public void logoutAll(AuthenticatedUser user) {
+        int revoked = sessionService.revokeAllForUser(user.userId(), SessionRevokeReason.LOGOUT_ALL);
+        log.info("User {} logged out from all devices ({} sessions revoked)", user.userId(), revoked);
+        auditService.record(AuditEvent.of(AuditAction.LOGOUT_ALL)
+                .self(user.userId(), user.email()).meta("sessionsRevoked", revoked));
+    }
+
+    /** Đăng xuất một thiết bị của chính mình. @return false nếu phiên không thuộc user / đã hết hiệu lực */
+    @Transactional
+    public boolean revokeOwnSession(AuthenticatedUser user, UUID sessionId) {
+        boolean revoked = sessionService.revokeOwnSession(user.userId(), sessionId, SessionRevokeReason.LOGOUT);
+        if (revoked) {
+            auditService.record(AuditEvent.of(AuditAction.SESSION_REVOKED)
+                    .self(user.userId(), user.email()).meta("sessionId", sessionId));
+        }
+        return revoked;
+    }
+
+    /** Admin buộc user đăng xuất khỏi mọi thiết bị (cùng quy tắc bảo vệ như khóa tài khoản). */
+    @Transactional
+    public int forceLogout(AuthenticatedUser actor, UUID userId) {
+        userAdminService.ensureCanManage(actor, userId);
+        int revoked = sessionService.revokeAllForUser(userId, SessionRevokeReason.FORCED_BY_ADMIN);
+        log.info("User {} forced user {} to sign out ({} sessions revoked)", actor.userId(), userId, revoked);
+        String email = userAccountService.findById(userId).map(UserAccount::email).orElse(null);
+        auditService.record(AuditEvent.of(AuditAction.SESSIONS_REVOKED_BY_ADMIN)
+                .actor(actor).targetUser(userId, email).meta("sessionsRevoked", revoked));
+        return revoked;
+    }
+
+    /** Sự kiện đăng nhập thất bại: biết tài khoản thì target = tài khoản đó, không thì lưu email đã gõ. */
+    private static AuditEvent loginFailure(AuditAction action, Optional<UserAccount> found, String attemptedEmail) {
+        AuditEvent event = AuditEvent.of(action).failure().meta("method", METHOD_PASSWORD);
+        return found.map(account -> event.self(account.id(), account.email()))
+                .orElseGet(() -> event.meta("attemptedEmail", EmailUtils.normalize(attemptedEmail)));
     }
 
     private AuthResult issue(UserAccount account, String rawRefreshToken) {

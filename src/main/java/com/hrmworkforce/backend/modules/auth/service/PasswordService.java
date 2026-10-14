@@ -5,6 +5,9 @@ import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.auth.enums.OtpPurpose;
 import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
 import com.hrmworkforce.backend.modules.auth.event.PasswordChangedEvent;
@@ -56,6 +59,7 @@ public class PasswordService {
     private final OtpProperties otpProperties;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditService auditService;
     private final Clock clock;
 
     /** Gửi mã đặt lại mật khẩu nếu tài khoản tồn tại và ACTIVE; mọi trường hợp khác im lặng. */
@@ -67,6 +71,8 @@ public class PasswordService {
                     OtpService.IssueResult result = otpService.issue(OtpPurpose.PASSWORD_RESET, account.id(), false);
                     if (result.status() == OtpService.IssueStatus.ISSUED) {
                         mailer.sendPasswordResetCode(account.email(), account.displayName(), result.code());
+                        auditService.record(AuditEvent.of(AuditAction.PASSWORD_RESET_REQUESTED)
+                                .self(account.id(), account.email()));
                     } else {
                         log.info("Password reset code for user {} not sent: {}", account.id(), result.status());
                     }
@@ -93,6 +99,8 @@ public class PasswordService {
         otpService.invalidate(OtpPurpose.PASSWORD_RESET, account.id());
 
         log.info("User {} reset their password ({} sessions revoked)", account.id(), revoked);
+        auditService.record(AuditEvent.of(AuditAction.PASSWORD_RESET)
+                .self(account.id(), account.email()).meta("sessionsRevoked", revoked));
         eventPublisher.publishEvent(new PasswordChangedEvent(
                 account.id(), account.email(), account.displayName(), now, clientIp));
     }
@@ -112,6 +120,9 @@ public class PasswordService {
             throw new BusinessException(ErrorCode.NO_PASSWORD_SET);
         }
         if (!passwordMatches(currentPassword, account.passwordHash())) {
+            // Có thể là access token bị đánh cắp đang dò mật khẩu → ghi lại (transaction riêng vì sắp rollback)
+            auditService.recordIndependent(AuditEvent.of(AuditAction.PASSWORD_CHANGE_FAILED).failure()
+                    .self(account.id(), account.email()).meta("reason", ErrorCode.CURRENT_PASSWORD_INCORRECT.getCode()));
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INCORRECT);
         }
         PasswordPolicy.validate(newPassword);
@@ -126,6 +137,8 @@ public class PasswordService {
                 .orElseGet(() -> sessionService.revokeAllForUser(account.id(), SessionRevokeReason.PASSWORD_CHANGED));
 
         log.info("User {} changed their password ({} other sessions revoked)", account.id(), revoked);
+        auditService.record(AuditEvent.of(AuditAction.PASSWORD_CHANGED)
+                .self(account.id(), account.email()).meta("sessionsRevoked", revoked));
         eventPublisher.publishEvent(new PasswordChangedEvent(
                 account.id(), account.email(), account.displayName(), now, clientIp));
     }

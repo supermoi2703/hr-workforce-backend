@@ -107,6 +107,6 @@ class OAuth2LoginHandlersTest extends AbstractIntegrationTest {
         Instant now = Instant.now();
         OidcIdToken idToken = new OidcIdToken("id-token", now, now.plusSeconds(60),
                 Map.of("sub", "google-sub-success", "email", user.getEmail()));
-        return new LinkedOidcUser(new DefaultOidcUser(Set.of(), idToken), user.getId());
+        return new LinkedOidcUser(new DefaultOidcUser(Set.of(), idToken), user.getId(), user.getEmail());
     }
 }

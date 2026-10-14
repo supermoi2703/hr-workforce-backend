@@ -6,8 +6,8 @@ import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.modules.auth.dto.response.SessionResponse;
 import com.hrmworkforce.backend.modules.auth.entity.UserSession;
-import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
 import com.hrmworkforce.backend.modules.auth.security.RefreshTokenCookieService;
+import com.hrmworkforce.backend.modules.auth.service.AuthService;
 import com.hrmworkforce.backend.modules.auth.service.SessionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,6 +34,7 @@ import java.util.UUID;
 public class SessionController {
 
     private final SessionService sessionService;
+    private final AuthService authService;
 
     @Operation(summary = "List my active sessions (devices)")
     @GetMapping
@@ -48,7 +49,7 @@ public class SessionController {
     @Operation(summary = "Sign out one of my sessions (device)")
     @DeleteMapping("/{id}")
     public ApiResponse<Void> revoke(@AuthenticationPrincipal AuthenticatedUser currentUser, @PathVariable UUID id) {
-        if (!sessionService.revokeOwnSession(currentUser.userId(), id, SessionRevokeReason.LOGOUT)) {
+        if (!authService.revokeOwnSession(currentUser, id)) {
             throw new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Session not found");
         }
         return ApiResponse.ok(null);

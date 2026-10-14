@@ -87,7 +87,7 @@ public class AuthController {
     @Operation(summary = "Logout from all devices")
     @PostMapping("/logout-all")
     public ResponseEntity<ApiResponse<Void>> logoutAll(@AuthenticationPrincipal AuthenticatedUser currentUser) {
-        authService.logoutAll(currentUser.userId());
+        authService.logoutAll(currentUser);
         return clearCookie();
     }
 

@@ -6,6 +6,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,5 +43,22 @@ public abstract class AbstractIntegrationTest {
     @AfterEach
     void clearLoginRateLimits() {
         rateLimitCleaner.deleteByPattern("ratelimit:login:*", "ratelimit:oauth2-authorize:*");
+    }
+
+    @Autowired
+    private JdbcTemplate auditJdbc;
+    @Autowired
+    private PlatformTransactionManager auditTransactionManager;
+
+    /**
+     * Audit ghi bằng recordIndependent (REQUIRES_NEW) đã commit thật, không rollback theo transaction của test.
+     * Xóa trong transaction RIÊNG: @AfterEach của test @Transactional chạy bên trong transaction của test,
+     * xóa ở đó sẽ bị rollback theo.
+     */
+    @AfterEach
+    void clearAuditLogs() {
+        TransactionTemplate tx = new TransactionTemplate(auditTransactionManager);
+        tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        tx.executeWithoutResult(status -> auditJdbc.update("delete from audit_logs"));
     }
 }

@@ -17,6 +17,8 @@ public final class PermissionCodes {
 
     public static final String SESSION_READ_ALL = "session:read-all";
 
+    public static final String AUDIT_READ = "audit:read";
+
     private PermissionCodes() {
     }
 }

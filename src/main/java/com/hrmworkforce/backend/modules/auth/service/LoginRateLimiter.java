@@ -67,13 +67,30 @@ public class LoginRateLimiter {
         }
     }
 
-    public void recordFailure(String email, String ip) {
+    /** Phạm vi bị chặn khi bộ đếm lần sai chạm ngưỡng. */
+    public enum LockoutScope { EMAIL, IP }
+
+    /** Bộ đếm vừa chạm ngưỡng ở lần sai này (chỉ xảy ra MỘT lần mỗi cửa sổ) → ghi audit LOGIN_LOCKED_OUT. */
+    public record LockoutStarted(LockoutScope scope, Duration retryAfter) {
+    }
+
+    /** @return có giá trị đúng một lần khi email hoặc IP vừa bị chặn (ưu tiên EMAIL nếu cả hai) */
+    public Optional<LockoutStarted> recordFailure(String email, String ip) {
         try {
-            rateLimiter.tryAcquire(emailKey(email), limits.emailMaxFailures(), limits.failureWindow());
-            rateLimiter.tryAcquire(FAILURE_IP_PREFIX + bucket(ip), limits.ipMaxFailures(), limits.failureWindow());
+            String emailKey = emailKey(email);
+            String ipKey = FAILURE_IP_PREFIX + bucket(ip);
+            long emailCount = rateLimiter.increment(emailKey, limits.failureWindow());
+            long ipCount = rateLimiter.increment(ipKey, limits.failureWindow());
+            if (emailCount == limits.emailMaxFailures()) {
+                return Optional.of(new LockoutStarted(LockoutScope.EMAIL, rateLimiter.ttl(emailKey)));
+            }
+            if (ipCount == limits.ipMaxFailures()) {
+                return Optional.of(new LockoutStarted(LockoutScope.IP, rateLimiter.ttl(ipKey)));
+            }
         } catch (DataAccessException ex) {
             log.warn("Cannot record login failure, Redis unavailable: {}", ex.getMessage());
         }
+        return Optional.empty();
     }
 
     /** Đăng nhập đúng → xóa bộ đếm sai của email (bộ đếm IP giữ nguyên). */

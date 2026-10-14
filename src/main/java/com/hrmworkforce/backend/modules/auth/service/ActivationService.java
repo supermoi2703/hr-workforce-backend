@@ -5,6 +5,9 @@ import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.auth.enums.OtpPurpose;
 import com.hrmworkforce.backend.modules.auth.security.OtpProperties;
 import com.hrmworkforce.backend.modules.user.dto.UserAccount;
@@ -46,6 +49,7 @@ public class ActivationService {
     private final RedisRateLimiter rateLimiter;
     private final OtpProperties properties;
     private final PasswordEncoder passwordEncoder;
+    private final AuditService auditService;
     private final Clock clock;
 
     /**
@@ -74,6 +78,8 @@ public class ActivationService {
         if (issueAndSend(account, true) == OtpService.IssueStatus.COOLDOWN) {
             throw new BusinessException(ErrorCode.ACTIVATION_RESEND_TOO_SOON);
         }
+        auditService.record(AuditEvent.of(AuditAction.ACTIVATION_CODE_RESENT)
+                .actor(actor).targetUser(account.id(), account.email()));
     }
 
     /**
@@ -108,6 +114,8 @@ public class ActivationService {
         }
         otpService.invalidate(OtpPurpose.ACTIVATION, account.id());
         log.info("User {} activated their account", account.id());
+        auditService.record(AuditEvent.of(AuditAction.ACCOUNT_ACTIVATED)
+                .self(account.id(), account.email()).meta("method", "OTP"));
     }
 
     private OtpService.IssueStatus issueAndSend(UserAccount account, boolean bypassHourlyLimit) {

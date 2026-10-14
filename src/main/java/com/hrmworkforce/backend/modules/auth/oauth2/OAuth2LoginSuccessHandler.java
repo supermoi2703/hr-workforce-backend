@@ -41,7 +41,8 @@ public class OAuth2LoginSuccessHandler implements AuthenticationSuccessHandler {
             return;
         }
         String rawRefreshToken = authService.createSessionForOAuth2(
-                user.getUserId(), clientIpResolver.resolve(request), request.getHeader(HttpHeaders.USER_AGENT));
+                user.getUserId(), user.getAccountEmail(), clientIpResolver.resolve(request),
+                request.getHeader(HttpHeaders.USER_AGENT));
         response.addHeader(HttpHeaders.SET_COOKIE, cookieService.build(rawRefreshToken).toString());
         response.sendRedirect(appProperties.frontendUrl() + CALLBACK_PATH);
     }

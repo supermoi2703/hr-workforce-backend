@@ -2,6 +2,9 @@ package com.hrmworkforce.backend.modules.auth.oauth2;
 
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.config.AppProperties;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -41,13 +44,20 @@ public class OAuth2LoginFailureHandler implements AuthenticationFailureHandler {
             .collect(Collectors.toUnmodifiableMap(ErrorCode::getCode, Function.identity()));
 
     private final AppProperties appProperties;
+    private final AuditService auditService;
 
     @Override
     public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
                                         AuthenticationException exception) throws IOException {
         ErrorCode errorCode = resolve(exception);
         if (errorCode == ErrorCode.GOOGLE_LOGIN_FAILED) {
+            // Lỗi kỹ thuật (state sai / hết hạn, ID token không hợp lệ...) — có thể là dấu hiệu tấn công.
+            // Lỗi nghiệp vụ (ACCOUNT_NOT_FOUND...) đã được GoogleOidcUserService ghi audit; hủy ở Google thì bỏ qua.
             log.warn("Google login failed: {}", exception.getMessage());
+            String reason = exception instanceof OAuth2AuthenticationException oauth2Exception
+                    ? oauth2Exception.getError().getErrorCode() : exception.getClass().getSimpleName();
+            auditService.recordIndependent(AuditEvent.of(AuditAction.LOGIN_FAILED).failure()
+                    .meta("method", "GOOGLE").meta("reason", reason));
         } else {
             log.info("Google login rejected: {}", errorCode.getCode());
         }

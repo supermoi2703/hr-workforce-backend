@@ -96,6 +96,11 @@ app:
     issuer: hr-workforce
     audience: hr-workforce-api
     access-token-ttl: 15m
+  audit:
+    retention:                   # không bắt buộc — bỏ trống dùng đúng các giá trị mặc định dưới đây
+      authentication: 180d       # đăng nhập / đăng xuất / phiên (~95% số dòng)
+      account: 365d              # kích hoạt, mật khẩu, liên kết Google
+      administration: 365d       # quản trị tài khoản / role
   cors:
     allowed-origins: http://localhost:5173
   frontend-url: http://localhost:5173   # dùng để tạo link trong email (vd {frontend-url}/activate?email=...)

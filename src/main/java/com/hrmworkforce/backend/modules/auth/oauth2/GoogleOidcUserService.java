@@ -1,6 +1,9 @@
 package com.hrmworkforce.backend.modules.auth.oauth2;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.user.dto.UserAccount;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
@@ -20,6 +23,7 @@ import org.springframework.stereotype.Component;
 public class GoogleOidcUserService extends OidcUserService {
 
     private final GoogleAccountService googleAccountService;
+    private final AuditService auditService;
 
     @Override
     public OidcUser loadUser(OidcUserRequest userRequest) throws OAuth2AuthenticationException {
@@ -27,8 +31,13 @@ public class GoogleOidcUserService extends OidcUserService {
         try {
             UserAccount account = googleAccountService.resolve(
                     oidcUser.getSubject(), oidcUser.getEmail(), Boolean.TRUE.equals(oidcUser.getEmailVerified()));
-            return new LinkedOidcUser(oidcUser, account.id());
+            return new LinkedOidcUser(oidcUser, account.id(), account.email());
         } catch (BusinessException ex) {
+            // resolve() đã rollback → ghi audit bằng transaction riêng
+            auditService.recordIndependent(AuditEvent.of(AuditAction.LOGIN_FAILED).failure()
+                    .meta("method", "GOOGLE")
+                    .meta("reason", ex.getErrorCode().getCode())
+                    .meta("attemptedEmail", oidcUser.getEmail()));
             throw new OAuth2AuthenticationException(
                     new OAuth2Error(ex.getErrorCode().getCode()), ex.getMessage(), ex);
         }

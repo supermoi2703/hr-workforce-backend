@@ -5,6 +5,10 @@ Module này trả lời câu hỏi **"bạn được làm gì?"**: quản lý t�
 
 > `user` không gọi trực tiếp module `auth`. Khi cần `auth` làm gì đó (gửi OTP, thu hồi phiên), `user` **phát Spring event**:
 > `UserInvitedEvent`, `UserAccessRevokedEvent`, `RolePermissionsChangedEvent`.
+>
+> Mọi hành động quản trị (tạo / sửa / khóa / mở khóa / vô hiệu hóa / kích hoạt lại tài khoản, đổi role, tạo / sửa / xóa role)
+> đều ghi audit log **chung transaction** với thao tác, nên thao tác bị từ chối thì không có audit. Xem [`audit`](../audit/README.md).
+> Permission `audit:read` (chỉ ADMIN) được thêm ở migration V8.
 
 ---
 

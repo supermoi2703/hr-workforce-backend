@@ -22,14 +22,22 @@ public class RedisRateLimiter {
      * Key mới được đặt TTL = window; key không có TTL (do lỗi trước đó) cũng được đặt lại TTL.
      */
     public boolean tryAcquire(String key, int limit, Duration window) {
+        return increment(key, window) <= limit;
+    }
+
+    /**
+     * Tăng bộ đếm và trả giá trị mới (Redis trả null → 0). Dùng khi cần biết đúng thời điểm chạm ngưỡng
+     * ({@code count == limit}), ví dụ để ghi audit một lần khi bắt đầu bị chặn.
+     */
+    public long increment(String key, Duration window) {
         Long count = redis.opsForValue().increment(key);
         if (count == null) {
-            return true;
+            return 0;
         }
         if (count == 1 || Long.valueOf(-1).equals(redis.getExpire(key))) {
             redis.expire(key, window);
         }
-        return count <= limit;
+        return count;
     }
 
     /**

@@ -3,6 +3,8 @@
 Module này trả lời câu hỏi **"bạn là ai?"**: đăng nhập, cấp và kiểm tra token, quản lý phiên đăng nhập (refresh token), đăng xuất, kích hoạt tài khoản bằng OTP, quên / đổi mật khẩu.
 Câu hỏi **"bạn được làm gì?"** (tài khoản, role, permission) thuộc module [`user`](../user/README.md).
 
+> Mọi sự kiện đăng nhập / đăng xuất / phiên / mật khẩu / kích hoạt đều được ghi vào audit log: xem [`audit`](../audit/README.md).
+>
 > Quan hệ giữa 2 module: `auth` → gọi **service** của `user` (`UserAccountService`, `UserAdminService`, `RolePermissionService`).
 > `user` → `auth` chỉ đi qua **Spring event** (`UserInvitedEvent`, `UserAccessRevokedEvent`) để không phụ thuộc vòng tròn.
 
@@ -363,6 +365,7 @@ Cách khớp tài khoản (**không tự tạo tài khoản mới**):
 | POST | `/api/auth/logout` | Cookie + **Origin** | Luôn 200, xóa cookie |
 | POST | `/api/auth/logout-all` | Bearer | Thu hồi mọi phiên của mình |
 | GET | `/api/auth/me` | Bearer | Thông tin + roles + permissions |
+| GET | `/api/auth/activity` | Bearer | Hoạt động bảo mật của chính mình (module audit) |
 | GET | `/api/auth/sessions` | Bearer (+ cookie để biết phiên `current`) | Thiết bị đang đăng nhập |
 | DELETE | `/api/auth/sessions/{id}` | Bearer | Đăng xuất một thiết bị của mình |
 | POST | `/api/auth/activation` | Công khai | `{email, otp, password}` |

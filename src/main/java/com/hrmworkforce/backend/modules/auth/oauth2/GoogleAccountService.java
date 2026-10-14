@@ -2,6 +2,9 @@ package com.hrmworkforce.backend.modules.auth.oauth2;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.auth.enums.OtpPurpose;
 import com.hrmworkforce.backend.modules.auth.service.OtpService;
 import com.hrmworkforce.backend.modules.user.dto.UserAccount;
@@ -32,6 +35,7 @@ public class GoogleAccountService {
 
     private final UserAccountService userAccountService;
     private final OtpService otpService;
+    private final AuditService auditService;
     private final Clock clock;
 
     @Transactional
@@ -48,6 +52,8 @@ public class GoogleAccountService {
             if (userAccountService.activateWithGoogle(account.id(), sub, clock.instant())) {
                 otpService.invalidate(OtpPurpose.ACTIVATION, account.id());
                 log.info("User {} activated via Google login", account.id());
+                auditService.record(AuditEvent.of(AuditAction.ACCOUNT_ACTIVATED)
+                        .self(account.id(), account.email()).meta("method", "GOOGLE"));
             }
             // Đọc lại: kích hoạt thành công, hoặc trạng thái vừa bị request khác đổi
             account = reload(account.id());
@@ -61,6 +67,7 @@ public class GoogleAccountService {
                 throw new BusinessException(ErrorCode.GOOGLE_ACCOUNT_CONFLICT);
             }
             log.info("User {} linked Google account", account.id());
+            auditService.record(AuditEvent.of(AuditAction.GOOGLE_LINKED).self(account.id(), account.email()));
         }
 
         userAccountService.recordLogin(account.id(), clock.instant());
