@@ -13,7 +13,7 @@ layout when adding a module.
 Project docs (Vietnamese) live in `docs/`: `00` overview, `01` conventions &
 folder structure, `02` git workflow, `03` AI-agent usage, `04` task assignment
 (who owns which module, shared code, public services between modules, and
-open decisions in §7).
+open decisions in §7), `05` infrastructure, CI/CD and cloud.
 
 ## Commands
 
@@ -74,9 +74,9 @@ describing the module. Do **not** create app-wide `controller/`, `service/`,
 Flyway migrations go in `src/main/resources/db/migration/`. Never edit a
 migration that has already been merged to `main` and run in a shared
 environment — add a new migration instead. A migration that adds a permission
-must also grant it to the `ADMIN` role. Proposed (pending team decision, see
-`docs/04` §7 C1): name new migrations `V<yyyyMMdd>_<n>__<short_description>.sql`
-to avoid version clashes between parallel branches.
+must also grant it to the `ADMIN` role. Name new migrations
+`V<yyyyMMdd>_<n>__<short_description>.sql` (decided, `docs/04` §7 C1) to avoid
+version clashes between parallel branches; keep `V1`–`V7` as they are.
 
 ### Build plugin notes
 

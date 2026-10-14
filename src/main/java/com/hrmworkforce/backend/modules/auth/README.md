@@ -140,7 +140,7 @@ sequenceDiagram
     participant S as SessionService
     participant DB as Postgres
 
-    FE->>AC: POST /api/auth/refresh<br/>Cookie: refresh_token=OLD, Origin: http://localhost:5173
+    FE->>AC: POST /api/auth/refresh<br/>Cookie: refresh_token=OLD, Origin: http://localhost:3000
     AC->>O: Origin / Referer có trong app.cors.allowed-origins?
     O-->>FE: không → 403 INVALID_ORIGIN
     AC->>AS: refresh(OLD)
@@ -322,8 +322,8 @@ app:
                 session-retention: 30d, cookie: { secure: true } }
   otp:        { secret, ttl: 5m, max-attempts: 5, resend-cooldown: 60s,
                 max-sends-per-hour: 5, ip-limit-per-hour: 20 }   # dùng chung kích hoạt + quên mật khẩu
-  cors:       { allowed-origins: http://localhost:5173 }
-  frontend-url: http://localhost:5173
+  cors:       { allowed-origins: http://localhost:3000 }
+  frontend-url: http://localhost:3000
   mail:       { from: "HR Workforce <...>" }
 ```
 
@@ -370,14 +370,14 @@ TOKEN="<accessToken ở trên>"
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/auth/me
 
 # 3. Refresh (bắt buộc có Origin; Postman/curl phải tự thêm)
-curl -i -b cookies.txt -c cookies.txt -H "Origin: http://localhost:5173" \
+curl -i -b cookies.txt -c cookies.txt -H "Origin: http://localhost:3000" \
   -X POST http://localhost:8080/api/auth/refresh
 
 # 4. Xem các thiết bị đang đăng nhập (cookie giúp đánh dấu phiên "current": true)
 curl -b cookies.txt -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/auth/sessions
 
 # 5. Đăng xuất
-curl -i -b cookies.txt -c cookies.txt -H "Origin: http://localhost:5173" \
+curl -i -b cookies.txt -c cookies.txt -H "Origin: http://localhost:3000" \
   -X POST http://localhost:8080/api/auth/logout
 ```
 

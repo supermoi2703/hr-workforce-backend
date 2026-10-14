@@ -72,9 +72,14 @@ Migration schema đặt tại `src/main/resources/db/migration/`, quản lý b�
 file migration đã merge vào `main` và đã chạy trên môi trường chung — muốn sửa thì tạo migration
 mới. Migration thêm permission mới phải gán permission đó cho role `ADMIN`.
 
-> **Đề xuất, chờ chốt:** nhiều người cùng thêm migration trên các nhánh song song sẽ trùng số
-> (`V8`, `V9`...). Đề xuất từ nay đánh số theo thời gian: `V<yyyyMMdd>_<n>__<mo_ta_ngan>.sql`, ví dụ
-> `V20261020_1__create_org_tables.sql`. Các file `V1`–`V7` đã có giữ nguyên (số mới luôn lớn hơn).
+Đặt tên migration mới theo thời gian (đã chốt 14/10/2026, `04` mục 7 C1):
+`V<yyyyMMdd>_<n>__<mo_ta_ngan>.sql`, ví dụ `V20261020_1__create_org_tables.sql`. `<n>` đếm từ 1
+trong cùng ngày của cùng một nhánh. Lý do: nhiều người thêm migration trên các nhánh song song sẽ
+trùng số kiểu `V8`, `V9`. Các file `V1`–`V7` đã có giữ nguyên (số mới luôn lớn hơn).
+
+Nhánh merge sau có thể mang migration với ngày sớm hơn migration đã chạy trên staging, nên cấu hình
+cloud bật `spring.flyway.out-of-order: true`. Vì vậy hai migration song song không được phụ thuộc
+vào nhau; cần phụ thuộc thì rebase lên `main` rồi đặt lại ngày.
 
 ## 3. Cấu trúc thư mục frontend (Next.js App Router)
 

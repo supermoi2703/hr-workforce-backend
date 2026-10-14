@@ -1,0 +1,440 @@
+# Hạ tầng, CI/CD và cloud — HRM & Workforce
+
+> Tài liệu tham chiếu cho cả nhóm và cho AI agent khi setup môi trường. Đặt tại
+> `docs/05-ha-tang-va-cloud.md` ở cả `hr-workforce-backend` và `hr-workforce-frontend`; khi sửa, sửa
+> ở cả hai nơi. Quyết định gốc: `04-phan-cong-nhiem-vu.md` mục 7 (C1, C2, C7).
+>
+> Cập nhật: 14/10/2026. **Thay thế các hướng dẫn trước có dùng Neon.** DB và object storage dùng Supabase.
+> Nguyên tắc: làm đến đâu cập nhật đến đó; mục nào chưa làm ghi rõ "chưa làm".
+
+---
+
+## 0. Đọc nhanh
+
+| Hạng mục | Đã chốt | Ghi chú |
+|---|---|---|
+| Cách làm việc | **Local trước, cloud sau** | Code và test mọi module trên máy. Chỉ đưa lên cloud khi chạy ổn ở local |
+| Frontend | Vercel (Hobby) | Repo public để Vercel Hobby deploy được khi nhiều người commit |
+| Backend chính | Render, web service free, chạy Docker image | 2 service: staging và prod |
+| AI service (Python) | Render, web service riêng | Có thể dùng tài khoản Render thứ 2 vì hạn mức 750 giờ tính theo workspace |
+| Database | Supabase Postgres | 2 project: `hrm-staging` và `hrm-prod` |
+| Object storage | Supabase Storage (S3 API) | Đổi sang Cloudflare R2 nếu ảnh vượt 1 GB; code không đổi, chỉ đổi biến môi trường |
+| Redis | **Giữ.** Dùng cho rate limit, có thể thêm token blacklist | Cloud: Upstash (free). Local: Redis trong Docker |
+| CI/CD | GitHub Actions + GitHub Container Registry (ghcr.io) + Render deploy hook | CI backend đã chạy (14/10); CD chưa làm |
+| Vùng | Singapore cho mọi dịch vụ | |
+| Không dùng | Neon, Supabase Auth, MinIO trên cloud, Hugging Face Spaces | Lý do ở mục 13 |
+
+---
+
+## 1. Khái niệm CI/CD (cho người mới)
+
+- **CI (Continuous Integration):** mỗi khi có Pull Request, một máy của GitHub tự tải code về, build, chạy test. Test đỏ thì nút Merge bị khóa. Mục đích: code hỏng không lọt được vào `main`.
+- **CD (Continuous Delivery/Deployment):** mỗi khi `main` (hoặc `production`) có code mới, máy của GitHub tự đóng gói ứng dụng thành Docker image, đẩy lên kho image, rồi báo Render chạy bản mới. Mục đích: không ai phải deploy bằng tay.
+- **Image:** một "hộp" chứa ứng dụng đã build cùng môi trường chạy (JRE, thư viện). Cùng một image chạy ở máy local, CI hay Render đều giống nhau.
+- **Render KHÔNG chạy docker-compose.** Mỗi image là một Web Service riêng. `docker-compose.yml` chỉ dùng ở máy local.
+
+Con người chỉ làm 2 việc: **mở PR** và **bấm merge**. Mọi bước còn lại do workflow làm.
+
+---
+
+## 2. Lộ trình theo giai đoạn
+
+Không làm hết một lúc. Mỗi giai đoạn có điều kiện bắt đầu rõ ràng.
+
+| Giai đoạn | Làm gì | Bắt đầu khi | Ước lượng |
+|---|---|---|---|
+| **P0. Local** | docker-compose (Postgres, Redis, Mailpit; S3 giả lập khi có module file), chạy bằng IntelliJ | Ngay bây giờ | 0,5 ngày |
+| **P1. CI** | Workflow `ci.yml` ở 2 repo; bật branch protection cho `main` | Backend: **đã xong** 14/10. Frontend: chưa làm | 1–2 giờ |
+| **P2. Staging** | Supabase `hrm-staging`, Upstash, Render `hrm-api-staging`, Vercel Preview, workflow `cd.yml` | Có ít nhất 1 luồng chạy ổn ở local (ví dụ đăng nhập) | 0,5 ngày |
+| **P3. Production** | Supabase `hrm-prod`, Render `hrm-api-prod`, nhánh `production`, release | Có luồng nghiệp vụ đầu tiên để demo (cuối Sprint 1–2) | 2–3 giờ |
+| **P4. AI service** | Image thứ 2, service Render thứ 2 | Module chấm công khuôn mặt chạy đúng ở local và đã đo RAM | 2–3 giờ |
+| **P5. Tuần demo** | Giữ prod thức, sao lưu DB, chạy thử kịch bản demo | 1 tuần trước bảo vệ | |
+
+**Khuyến nghị: làm P1 (CI) sớm, ngay sau P0.** CI rẻ (chỉ cần GitHub, không cần tài khoản cloud) và chặn được tình trạng `main` bị hỏng do merge chéo giữa 3 người. CD (P2, P3) thì đợi đến khi có thứ đáng để deploy.
+
+---
+
+## 3. P0 · Môi trường local
+
+### 3.1. Hai cách chạy backend
+
+| Cách | Khi nào dùng | Lệnh |
+|---|---|---|
+| **A. IntelliJ (mặc định khi code)** | Phát triển hằng ngày, debug, ít tốn RAM | `docker compose up -d` (chỉ chạy hạ tầng) → Run `BackendApplication` (đọc `application.yaml` cá nhân) |
+| **B. Docker image** | Trước khi mở PR có sửa Dockerfile, cấu hình hoặc dependency; kiểm tra giống cloud | `docker compose --profile app up -d --build` (service `api`, profile `cloud`, trỏ vào hạ tầng trong compose) |
+
+Cách B tốn RAM hơn (JVM chạy trong container, kèm thêm bước build). Không cần chạy cách B mỗi ngày.
+
+### 3.2. `docker-compose.yml` (local)
+
+```yaml
+name: hr-workforce
+services:
+  postgres:
+    image: postgres:17-alpine   # cùng bản với Supabase staging; uuidv7() do beforeMigrate.sql tạo
+    environment:
+      POSTGRES_DB: hr_workforce
+      POSTGRES_USER: hrm
+      POSTGRES_PASSWORD: hrm
+      TZ: UTC
+    ports: ["5433:5432"]   # 5433 để không đụng Postgres cài sẵn trên Windows (5432)
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hrm -d hr_workforce"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "hrm-redis"]
+    ports: ["6379:6379"]
+
+  # SMTP giả lập: mail OTP xem tại http://localhost:8025
+  mailpit:
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"]
+
+volumes:
+  pgdata:
+```
+
+- Mật khẩu `hrm`, `hrm-redis` chỉ dùng ở local, được commit.
+- Container Redis cũ `hr-redis` (nếu có) phải dừng trước (`docker stop hr-redis`) vì trùng cổng 6379.
+- Service `api` (cách B) có trong `docker-compose.yml`, xem file để biết biến môi trường.
+- **Chưa làm, thêm khi cần:** S3 giả lập (SeaweedFS, vì MinIO bản cộng đồng đã ngừng phát hành image)
+  khi bắt đầu module file; `ai-service` khi có `face-service/`.
+
+### 3.3. Quản lý DB local
+
+Lệnh PowerShell, chạy ở thư mục gốc repo:
+
+| Việc | Lệnh | Khi nào chạy |
+|---|---|---|
+| Bật hạ tầng | `docker compose up -d` | Đầu ngày làm việc |
+| Reset DB | `docker compose down -v` rồi `docker compose up -d`; chạy app để Flyway tạo lại schema | Sau khi pull `main` có migration mới mà DB local bị lệch, hoặc đang viết migration và muốn chạy lại |
+| Seed dữ liệu test | `Get-Content scripts\sql\create-admin.sql \| docker compose exec -T postgres psql -U hrm -d hr_workforce` (tương tự với `seed-sample-users.sql`) | Sau khi app đã chạy Flyway xong |
+
+`down -v` xóa cả volume Redis lẫn Postgres. Khi nào cần script riêng (`scripts/dev-up.ps1`…) thì thêm sau.
+
+Quy tắc khi đang viết migration chưa merge:
+- Được sửa file migration **chưa merge**, sau đó reset DB để chạy lại từ đầu.
+- **Không bao giờ sửa migration đã merge vào `main`.** Cần thay đổi thì tạo migration mới.
+
+### 3.4. Cấu hình
+
+| File | Commit? | Dùng ở đâu |
+|---|---|---|
+| `application.yaml` | Không (gitignore) | Máy cá nhân. Copy từ `application.yaml.example` rồi điền giá trị |
+| `application.yaml.example` | Có | Mẫu cho local, khớp với `docker-compose.yml` |
+| `application-test.yaml` (test) | Có | Test và CI; secret trong file chỉ dùng cho test |
+| `application-cloud.yaml` | Có (chưa làm) | Staging/prod: đủ cấu hình, mọi secret đọc từ biến môi trường, không có giá trị mặc định cho secret |
+
+Image Docker **không** được chứa `application.yaml` cá nhân (loại trong `.dockerignore`). CI không cần
+file này (đã kiểm tra 14/10: build xanh khi không có `application.yaml`).
+
+---
+
+## 4. P1 · CI
+
+Backend (đã chạy từ 14/10): `.github/workflows/ci.yml`, job `build-test`.
+
+| Repo | Trigger | Các bước | Thời gian |
+|---|---|---|---|
+| backend | `pull_request` và `push` vào `main` | checkout → Java 21 (Temurin, cache Maven) → `./mvnw -B -ntp verify` (Testcontainers dựng Postgres + Redis) → lỗi thì tải `target/*-reports/` | khoảng 2 phút |
+| frontend | (chưa làm) | checkout → Node 22 → `npm ci` → lint → `tsc --noEmit` → test → build | < 5 phút |
+| ai-service | (chưa làm) | checkout → Python → lint (ruff) → pytest → `docker build` | < 5 phút |
+
+Khi có `Dockerfile`: thêm bước `docker build` (chỉ kiểm tra, không đẩy). Khi có nhánh `production`:
+thêm trigger cho nhánh đó.
+
+Bảo vệ nhánh `main` (Settings → Rules → Rulesets):
+- Bắt buộc merge qua PR. Số approve: **tạm thời 0** (14/10, nhóm cho phép tự merge khi thử nghiệm);
+  nâng lên 1 theo `02-quy-trinh-git.md` khi nhóm thống nhất.
+- Check `build-test` phải xanh; nhánh phải cập nhật theo `main` trước khi merge.
+- Chỉ cho Squash merge. Cấm force push, cấm xóa nhánh.
+
+> Repo private trên gói GitHub Free không bật được branch protection/ruleset và Environments (chưa
+> xác minh lại 10/2026). Nếu gặp giới hạn này thì để repo public, và trước khi public phải kiểm tra
+> lịch sử commit không chứa secret.
+
+---
+
+## 5. P2–P3 · Môi trường cloud
+
+### 5.1. Sơ đồ môi trường
+
+| Môi trường | Nhánh Git | Frontend | Backend | AI service | DB + Storage | Redis |
+|---|---|---|---|---|---|---|
+| local | nhánh feature | `next dev` :3000 | IntelliJ hoặc Docker :8080 | Docker :8000 | Postgres :5433 (+ SeaweedFS khi có module file) | Redis (Docker) |
+| CI | PR | build | test | test | Postgres (Testcontainers) | Redis (Testcontainers) |
+| staging | `main` | Vercel Preview (link cố định của nhánh main) | Render `hrm-api-staging` | Render `hrm-ai` (dùng chung) | Supabase `hrm-staging` | Upstash, tiền tố `stg:` |
+| production | `production` | Vercel Production | Render `hrm-api-prod` | Render `hrm-ai` (dùng chung) hoặc `hrm-ai-prod` | Supabase `hrm-prod` | Upstash, tiền tố `prod:` |
+
+**DB dev dùng chung trên cloud: không dùng.** Mỗi người dùng DB local của mình. Lý do: khi một người áp migration của nhánh riêng lên DB chung, những người khác (không có file migration đó) sẽ bị Flyway chặn khởi động; dữ liệu test của mọi người cũng giẫm lên nhau. Staging chỉ được thay đổi schema qua CD sau khi merge vào `main`. Mọi người được đọc dữ liệu staging để kiểm tra.
+
+### 5.2. Luồng CD
+
+```
+PR merge vào main
+  └─ cd.yml (backend)
+       1. build image  ghcr.io/<org>/hrm-backend:sha-<7 ký tự>
+       2. push lên ghcr.io
+       3. POST deploy hook Render staging, kèm imgURL=<image>
+       4. smoke test: chờ GET /actuator/health trả "UP" (tối đa ~6 phút vì cold start)
+  └─ Vercel tự deploy frontend nhánh main (Preview)
+
+PR "Release vX.Y" từ main sang production (cuối mỗi sprint)
+  └─ cd.yml: các bước như trên, nhưng gọi hook của prod
+       (sau này thêm: pg_dump DB prod trước khi deploy, mục 9)
+  └─ Vercel deploy Production
+```
+
+Mỗi môi trường phải có **deploy hook riêng**, lưu ở GitHub Environment tương ứng (`staging`, `production`). Không dùng một biến hook chung cho nhiều nhánh.
+
+AI service có workflow CD riêng (hoặc một job riêng trong cùng repo), image `ghcr.io/<org>/hrm-ai:sha-...`, deploy hook riêng.
+
+### 5.3. Thứ tự setup lần đầu cho staging (P2)
+
+1. GitHub: tạo Environments `staging` và `production`; bật branch protection.
+2. Supabase: tạo project `hrm-staging`, vùng Singapore. Lấy chuỗi kết nối **Session pooler**; tạo access key cho S3 (Storage → S3); tạo các bucket private.
+3. Upstash: tạo Redis vùng `ap-southeast-1`, lấy URL dạng `rediss://...`.
+4. Merge workflow CD. Lần chạy đầu sẽ đẩy được image nhưng bước deploy lỗi vì chưa có hook; đó là bình thường.
+5. Render: New → Web Service → Existing Image → image vừa đẩy; vùng Singapore; instance Free; khai báo biến môi trường (mục 6); Health Check Path `/actuator/health` (nhóm `liveness` chưa bật); **tắt Auto-Deploy**; chép Deploy Hook vào secret `RENDER_DEPLOY_HOOK` của environment `staging`, và URL service vào variable `API_URL`.
+6. Chạy lại workflow CD, xác nhận API trả `UP`.
+7. Vercel: import repo frontend; Production Branch = `production`; khai báo `BACKEND_ORIGIN` cho Preview (URL staging) và Production (URL prod).
+
+---
+
+## 6. Biến môi trường
+
+### Backend
+
+Local đọc `application.yaml` cá nhân (mục 3.4), không cần biến môi trường. Trên cloud, đặt biến môi
+trường theo tên chuẩn của Spring (thuộc tính viết hoa, `.` và `-` thành `_`), nên **không phải sửa
+code Java**. `application-cloud.yaml` giữ các giá trị không bí mật (TTL, issuer, giới hạn...).
+
+| Biến (Render) | Thuộc tính | Giá trị staging / prod |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | | `cloud` |
+| `SPRING_DATASOURCE_URL` | `spring.datasource.url` | `jdbc:postgresql://aws-<n>-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require` (Session pooler) |
+| `SPRING_DATASOURCE_USERNAME` | `spring.datasource.username` | `postgres.<project-ref>` |
+| `SPRING_DATASOURCE_PASSWORD` | `spring.datasource.password` | Lấy từ Supabase, mỗi môi trường một mật khẩu riêng |
+| `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | `spring.data.redis.*` | Lấy từ Upstash |
+| `SPRING_DATA_REDIS_SSL_ENABLED` | `spring.data.redis.ssl.enabled` | `true` (Upstash bắt buộc TLS) |
+| `SPRING_MAIL_USERNAME` / `_PASSWORD` | `spring.mail.*` | Gmail + App Password (xem rủi ro SMTP ở mục 11) |
+| `APP_MAIL_FROM` | `app.mail.from` | `"HR Workforce <...@gmail.com>"` |
+| `APP_JWT_SECRET` | `app.jwt.secret` | `openssl rand -base64 48`, mỗi môi trường khác nhau |
+| `APP_OTP_SECRET` | `app.otp.secret` | Như trên, **khác** `APP_JWT_SECRET` |
+| `APP_CORS_ALLOWED_ORIGINS` | `app.cors.allowed-origins` | URL Vercel của môi trường đó (nhiều giá trị cách nhau bằng dấu phẩy) |
+| `APP_FRONTEND_URL` | `app.frontend-url` | URL Vercel của môi trường đó |
+| `JAVA_TOOL_OPTIONS` | | `-XX:MaxRAMPercentage=75` (Render free 512 MB) |
+
+Đặt cố định trong `application-cloud.yaml`: `app.auth.cookie.secure: true`,
+`server.forward-headers-strategy: native` (lấy IP thật sau proxy của Render cho rate limit),
+`spring.flyway.out-of-order: true` (`01` mục 2), `spring.datasource.hikari.maximum-pool-size: 5`,
+`management.health.redis.enabled: false`, `management.health.mail.enabled: false`.
+
+Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), `AI_SERVICE_BASE_URL`,
+`AI_SERVICE_INTERNAL_KEY`, tiền tố khóa Redis theo môi trường (`stg:`, `prod:`).
+
+### Frontend (Vercel)
+
+| Biến | local (`.env.local`) | Preview | Production |
+|---|---|---|---|
+| `BACKEND_ORIGIN` | `http://localhost:8080` | URL `hrm-api-staging` | URL `hrm-api-prod` |
+| `NEXT_PUBLIC_APP_ENV` | `local` | `staging` | `production` |
+
+Frontend gọi `/api/*` trên chính domain của nó; `next.config.ts` có rewrite chuyển tiếp sang `BACKEND_ORIGIN`. Nhờ vậy không cần CORS, và cookie refresh token là cookie cùng site.
+
+### GitHub Environments
+
+| Environment | Secrets | Variables |
+|---|---|---|
+| `staging` | `RENDER_DEPLOY_HOOK`, `RENDER_AI_DEPLOY_HOOK` | `API_URL`, `AI_URL` |
+| `production` | `RENDER_DEPLOY_HOOK`, `RENDER_AI_DEPLOY_HOOK`, (sau này) `PROD_DB_URL_FOR_BACKUP` | `API_URL`, `AI_URL` |
+
+---
+
+## 7. Redis: rate limit và kiểm soát truy cập
+
+### 7.1. Mục đích
+
+1. **Rate limit**: giới hạn số request theo IP hoặc theo người dùng, để chống dò mật khẩu và chống spam.
+2. **Token blacklist** (tùy chọn): access token bị thu hồi trước khi hết hạn (đăng xuất, khóa tài khoản).
+3. **Không dùng Redis làm nơi lưu audit lâu dài.** Redis chỉ giữ bộ đếm. Sự kiện cần lưu vết thì ghi vào Postgres (mục 7.3).
+
+### 7.2. Quy tắc rate limit đề xuất (giá trị để trong cấu hình, không viết cứng)
+
+| Nhóm endpoint | Khóa đếm | Giới hạn | Khi vượt |
+|---|---|---|---|
+| `POST /auth/login` | IP + email | 5 lần/phút, 20 lần/giờ | 429 `RATE_LIMITED`, header `Retry-After`, ghi `security_events` |
+| `POST /auth/refresh` | user | 30 lần/giờ | 429 |
+| API chung có đăng nhập | user | 120 lần/phút | 429 |
+| Check-in khuôn mặt | user | 6 lần/phút | 429 |
+| API AI (hỏi đáp) | user | 30 lần/ngày | 429 |
+| Upload (xin presigned URL) | user | 20 lần/giờ | 429 |
+
+Hiện có: module auth đã dùng Redis cho OTP và giới hạn tần suất OTP (`infrastructure/redis/RedisRateLimiter`, giá trị trong `app.otp.*`). Các quy tắc ở bảng trên là đề xuất cho phần còn lại; nên tái dùng `RedisRateLimiter` trước khi thêm thư viện mới.
+
+Triển khai gợi ý: Bucket4j kết hợp Redis (Lettuce), hoặc tự viết fixed window bằng `INCR` + `EXPIRE` gói trong một Lua script (1 lệnh Redis mỗi request). Có một filter chung; mỗi nhóm endpoint khai báo quy tắc của mình. Nếu Redis không kết nối được thì **cho request đi qua** (fail-open), ghi log cảnh báo, không làm sập API.
+
+### 7.3. Bảng `security_events` (Postgres)
+
+`id, occurred_at, event_type (LOGIN_FAILED, LOGIN_LOCKED, RATE_LIMITED, FORBIDDEN, TOKEN_REVOKED), user_id, ip, user_agent, path, detail jsonb`
+
+- Chỉ ghi các sự kiện bảo mật. **Không ghi mọi request**: DB free của Supabase chỉ có 500 MB.
+- Log request thông thường ghi ra stdout; Render tự lưu log.
+- Bảng này tách biệt với `audit_logs` (lưu thay đổi dữ liệu nghiệp vụ).
+
+### 7.4. Hạn mức Upstash free
+
+- 500.000 lệnh/tháng, tức khoảng 16.000 lệnh/ngày. Nếu mỗi request API tốn 1 lệnh rate limit thì đủ cho khoảng 16.000 request/ngày, dư cho dev và demo.
+- **Không chạy load test vào Upstash.** Muốn thử tải thì chạy Redis local.
+- Tắt health check Redis của Spring Actuator (`management.health.redis.enabled: false`). Nếu không tắt, mỗi lần Render gọi health check sẽ tốn thêm lệnh.
+- Mỗi môi trường dùng một tiền tố khóa riêng (`stg:`, `prod:`) nếu chung một DB Upstash.
+
+---
+
+## 8. Object storage
+
+### 8.1. Nguyên tắc
+
+- Dùng **AWS SDK v2 (S3 API)** thông qua một lớp `ObjectStorageClient` dùng chung. Đổi nhà cung cấp (SeaweedFS local, Supabase, R2) chỉ là đổi biến môi trường. Bật `pathStyleAccessEnabled(true)` khi có `endpointOverride`.
+- **File không đi qua backend.** Trình duyệt upload thẳng lên storage bằng presigned PUT, tải về bằng presigned GET. Backend chỉ ký URL, kiểm tra quyền và lưu metadata. Lý do thêm: Render Hobby chỉ có 5 GB băng thông/tháng.
+- **Mọi bucket đều private.** Không có bucket public. Link tải có hạn 5–15 phút.
+
+### 8.2. Bucket
+
+| Bucket | Nội dung | Ai đọc | Thời gian giữ |
+|---|---|---|---|
+| `avatars` | Ảnh đại diện (đã thu nhỏ còn 256 px) | Người đã đăng nhập | Lâu dài |
+| `face-enroll` | Ảnh đăng ký khuôn mặt, 3–5 ảnh/người | Chỉ backend và ai-service | Đến khi nhân viên nghỉ việc |
+| `checkin-photos` | Ảnh vùng mặt mỗi lần check-in (160–224 px, WebP) | HR, quản lý trực tiếp | 60–90 ngày rồi tự xóa; riêng các lần nhận diện thất bại hoặc tin cậy thấp thì giữ lâu hơn |
+| `documents` | Scan hợp đồng, giấy tờ (PDF) | HR | Lâu dài |
+
+### 8.3. Bảng `stored_files`
+
+`id, bucket, object_key, owner_type, owner_id, purpose, content_type, size_bytes, sha256, created_by, created_at, expires_at, deleted_at`
+
+- Mọi module tham chiếu file qua `stored_files.id`, không tự lưu đường dẫn.
+- `object_key` dạng `<purpose>/<yyyy>/<mm>/<uuid>.<ext>`; tên file gốc không đưa vào key.
+- Có một job chạy theo lịch xóa các file có `expires_at` đã qua (Supabase Storage không có lifecycle rule như R2).
+
+### 8.4. Ảnh check-in và dung lượng
+
+- Trình duyệt tự cắt vùng mặt, thu nhỏ còn 160–224 px, nén WebP chất lượng khoảng 75, ra khoảng 5–12 KB mỗi ảnh. Con số này cần đo lại với webcam thật.
+- Nhận diện so ảnh chụp lúc check-in với **embedding** của ảnh đăng ký (lưu trong DB). Ảnh check-in chỉ là bằng chứng.
+- Ước tính quy mô thật: 1000 nhân viên × 3 lần/ngày × 22 ngày = 66.000 ảnh/tháng, khoảng 0,5 GB/tháng nếu là ảnh cắt mặt. Supabase Storage free có 1 GB, nên **bắt buộc có chính sách tự xóa**. Khi demo thì chỉ có ảnh của thành viên nhóm, nên dung lượng không đáng kể.
+- Khi chuyển sang R2 (10 GB free, không tính phí băng thông tải ra), chỉ đổi biến `S3_*`.
+
+---
+
+## 9. Supabase: những điểm cần biết
+
+| Điểm | Chi tiết | Việc cần làm |
+|---|---|---|
+| Kiểu kết nối | Direct connection chỉ có IPv6 ở gói free. Session pooler (cổng 5432) có IPv4 và hỗ trợ prepared statement. Transaction pooler (cổng 6543) **không** hỗ trợ prepared statement | Backend và Flyway dùng **Session pooler** |
+| Tạm dừng | Project free tự tạm dừng sau 7 ngày không hoạt động. Tạm dừng không mất dữ liệu; vào dashboard bấm Restore để chạy lại | Có workflow chạy theo lịch, 3 ngày/lần, gọi một endpoint có truy vấn DB của staging và prod |
+| Giới hạn | 2 project free, mỗi project có DB 500 MB, Storage 1 GB, băng thông 5 GB | Theo dõi trang Usage mỗi tuần |
+| Sao lưu | Không dựa vào sao lưu của gói free | Giai đoạn sau: thêm bước `pg_dump` DB prod vào CD trước mỗi lần release, lưu thành artifact GitHub (giữ 30 ngày) |
+| Auth | Không dùng Supabase Auth; hệ thống có auth riêng (đầu mục 1.1) | |
+| Hikari | Pool nhỏ: `maximum-pool-size: 5` | Session pooler giới hạn số kết nối của gói free |
+| Phiên bản Postgres | Supabase đang là 17 (14/10/2026). Migration dùng `uuidv7()`, chỉ có sẵn từ 18 | `db/migration/beforeMigrate.sql` tự tạo hàm thay thế nếu thiếu. Compose và Testcontainers dùng `postgres:17-alpine` cho giống staging |
+
+---
+
+## 10. AI service (Python)
+
+### 10.1. Vai trò
+
+- Nhận diện khuôn mặt cho check-in (2.10): tách embedding từ ảnh, so sánh với embedding đã đăng ký, trả về `match`, `confidence`.
+- Có thể thêm các tác vụ AI khác nếu cần. Gọi LLM (3.10, 3.11) thì có thể đặt luôn trong backend Java, vì chỉ là gọi HTTP ra ngoài.
+
+### 10.2. Giao tiếp
+
+- Backend gọi ai-service qua HTTPS công khai (service free của Render không nhận kết nối nội bộ), kèm header `X-Internal-Key: <AI_SERVICE_INTERNAL_KEY>`. ai-service từ chối mọi request thiếu header này.
+- **Trình duyệt không gọi trực tiếp ai-service.** Luồng: trình duyệt → backend (kiểm tra quyền, rate limit) → ai-service.
+- Timeout từ backend tới ai-service khoảng 30 giây, vì ai-service có thể đang ngủ và cần thời gian khởi động.
+
+### 10.3. RAM
+
+- RAM khi chạy = **RAM nền** (Python, thư viện, **trọng số mô hình đã nạp**, nằm thường trực suốt thời gian chạy) cộng **RAM tăng thêm khi có request** (giải mã ảnh, suy luận, thường vài chục MB). Không phải chỉ khi có request mới tốn RAM: mô hình nạp xong là chiếm RAM cho tới khi tắt.
+- Nếu RAM nền vượt 512 MB (giới hạn Render free) thì service bị kill ngay lúc khởi động. Thiếu RAM không làm nhận diện sai đi; nó làm service sập hoặc chậm. **Độ chính xác phụ thuộc vào mô hình được chọn.**
+- Quy trình:
+  1. Làm ở local với mô hình mình muốn; đo độ chính xác trên bộ ảnh của nhóm (ảnh đúng người, sai người, ánh sáng yếu).
+  2. Đo RAM bằng `docker stats` lúc nghỉ và lúc xử lý request.
+  3. Nếu vượt khoảng 450 MB thì thử mô hình nhẹ hơn (ví dụ YuNet + SFace của OpenCV dạng ONNX, vài chục MB), rồi so sánh lại độ chính xác.
+  4. Chọn dựa trên số đo thật, không đoán.
+- Nếu không có mô hình nào vừa 512 MB mà vẫn đủ chính xác: chạy ai-service trên máy local khi demo, hoặc dùng nền tảng khác có nhiều RAM hơn (cần xem xét lúc đó).
+
+### 10.4. Hạn mức Render
+
+- 750 giờ/tháng tính cho cả workspace. Khi các service đều ngủ thì không vượt.
+- Tuần demo cần giữ thức cả `hrm-api-prod` lẫn ai-service, tốn 2 × 730 giờ, vượt hạn mức. Cách xử lý: đặt ai-service ở **tài khoản Render thứ 2**.
+
+---
+
+## 11. Hạn mức free và cách tránh vượt
+
+| Dịch vụ | Giới hạn | Dễ vượt vì | Cách tránh |
+|---|---|---|---|
+| Render | 750 giờ/workspace/tháng; ngủ sau 15 phút không có request, dậy mất khoảng 1 phút; 5 GB băng thông; RAM 512 MB | Giữ nhiều service thức 24/7; file đi xuyên qua backend; JVM vượt RAM | Chỉ giữ thức trong tuần demo; dùng presigned URL; `-XX:MaxRAMPercentage=75` |
+| Render (SMTP) | Có thể chặn cổng SMTP gửi ra ở gói free (chưa xác minh) | OTP qua Gmail không gửi được | Thử ngay ở staging lần đầu; nếu bị chặn thì chuyển sang API gửi mail qua HTTPS |
+| Supabase | DB 500 MB, Storage 1 GB, băng thông 5 GB, 2 project, tạm dừng sau 7 ngày | Ghi log mọi request vào DB; lưu ảnh không nén, không tự xóa | `security_events` chỉ ghi sự kiện bảo mật; nén ảnh + tự xóa; workflow giữ project hoạt động |
+| Upstash | 500.000 lệnh/tháng | Health check gọi Redis; load test | Tắt health check Redis; load test ở local |
+| Vercel Hobby | 100 GB băng thông, 100.000 lượt gọi function | Ít khả năng vượt | |
+| GitHub Actions | Repo public không tính phút | | Giữ repo public |
+
+Mỗi thứ Hai, xem trang Usage của Render, Supabase và Upstash (khoảng 2 phút).
+
+---
+
+## 12. Quy tắc cho Claude Code / agent khi làm việc với hạ tầng
+
+1. Không commit secret, mật khẩu hay chuỗi kết nối thật. Chỉ commit `.env.example`.
+2. Không trỏ cấu hình local vào DB staging hay prod.
+3. Không sửa migration đã merge vào `main`. Tên migration: `V<yyyyMMdd>_<n>__<mo_ta_ngan>.sql` (`01` mục 2).
+4. `ddl-auto: validate` ở mọi môi trường. Schema chỉ thay đổi qua Flyway.
+5. Mọi bucket private; mọi upload và download qua presigned URL.
+6. Mỗi môi trường có deploy hook, mật khẩu DB và JWT secret riêng.
+7. Thay đổi workflow CI/CD phải qua PR như code thường; mô tả PR ghi rõ đã thử ở đâu.
+8. Thêm dịch vụ cloud mới thì cập nhật tài liệu này trong cùng PR.
+9. Gặp giới hạn của gói free thì báo lại cho người dùng; không tự nâng gói hay thêm phương thức thanh toán.
+
+---
+
+## 13. Lựa chọn đã loại và lý do
+
+| Lựa chọn | Lý do loại |
+|---|---|
+| Neon | Đã gom DB và Storage vào Supabase để bớt một tài khoản |
+| DB dev dùng chung trên cloud | Xung đột Flyway giữa các nhánh; Supabase free chỉ có 2 project |
+| MinIO làm storage trên cloud | Render free không có ổ đĩa lưu lâu dài; MinIO bản cộng đồng không còn phát hành image và bản vá |
+| Supabase Auth | Đã có auth riêng; đổi lúc này là làm lại từ đầu |
+| Hugging Face Spaces cho ai-service | Từ 07/2026, tài khoản free mới không tạo được Space Docker |
+| Koyeb, Fly.io, Railway | Không còn gói free dùng lâu dài |
+| Render Postgres free | Tự hết hạn sau 30 ngày |
+
+---
+
+## 14. Việc còn mở
+
+- [ ] Thư viện rate limit: Bucket4j hay tự viết bằng Lua script.
+- [ ] Ai-service: `04` đang ghi để chung repo backend (thư mục `face-service/`); xác nhận lại trước P4.
+- [ ] Mô hình nhận diện khuôn mặt, chọn theo số đo độ chính xác và RAM (mục 10.3).
+- [ ] Sao lưu DB prod: thêm bước `pg_dump` vào CD (làm ở P3 hoặc P5).
+- [ ] Xác minh: presigned PUT/GET với endpoint S3 của Supabase; cú pháp SeaweedFS local; R2 có bắt buộc thẻ không.
+- [ ] Cập nhật schema chấm công: `attendance_punches` (mỗi lần quẹt một dòng) và `attendance_records` (mỗi ngày một dòng, `first_in`/`last_out`, giờ OT); bỏ ràng buộc mỗi ngày chỉ check-in một lần.
+
+---
+
+## Nguồn (tra ngày 13–14/10/2026)
+
+- Supabase connection strings: https://supabase.com/docs/reference/postgres/connection-strings
+- Supabase pricing 2026 (blog bên thứ ba, chưa xác minh với trang chính thức https://supabase.com/pricing): https://www.jetadmin.io/blog/supabase-pricing-2026-guide-to-plans-limits-and-real-world-costs/
+- Render free tier: https://render.com/docs/free
+- Upstash Redis pricing: https://upstash.com/pricing/redis
+- Cloudflare R2 pricing: https://developers.cloudflare.com/r2/pricing/
+- MinIO CE 2026 (blog bên thứ ba, chưa xác minh): https://glukhov.org/data-infrastructure/object-storage/minio-dead/
+- GitHub plans (branch protection, environments): https://docs.github.com/en/get-started/learning-about-github/githubs-plans
+- Tham khảo cách làm của nhóm khác: https://github.com/IamHDA/Englow3_BE, https://github.com/IamHDA/Englow3_FE

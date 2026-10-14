@@ -31,7 +31,7 @@ public class OriginValidator {
         }
     }
 
-    /** "http://localhost:5173/login?x=1" → "http://localhost:5173". */
+    /** "http://localhost:3000/login?x=1" → "http://localhost:3000". */
     private String originOf(String referer) {
         if (referer == null || referer.isBlank()) {
             return null;
