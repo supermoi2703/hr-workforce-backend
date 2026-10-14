@@ -1,0 +1,46 @@
+name: CD
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: cd-staging
+  cancel-in-progress: false
+jobs:
+  deploy-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/supermoi2703/hr-workforce-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:sha-${{ github.sha }}
+            ${{ env.IMAGE }}:staging
+      - name: Deploy lên Render staging
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_STAGING }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "Chưa có RENDER_DEPLOY_HOOK_STAGING, bỏ qua deploy"; exit 0; fi
+          IMG=$(jq -rn --arg u "$IMAGE:sha-$GITHUB_SHA" '$u|@uri')
+          curl -fsS -X POST "$HOOK&imgURL=$IMG" > /dev/null
+      - name: Smoke test /actuator/health
+        if: ${{ vars.API_URL_STAGING != '' }}
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS "${{ vars.API_URL_STAGING }}/actuator/health" | grep -q '"UP"'; then echo "UP"; exit 0; fi
+            sleep 15
+          done
+          echo "Staging không UP sau 10 phút"; exit 1

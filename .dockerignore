@@ -1,0 +1,9 @@
+.git/
+.github/
+.idea/
+target/
+docs/
+src/test/
+src/main/resources/application.yaml
+src/main/resources/application.yml
+.env
