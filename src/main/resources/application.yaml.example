@@ -55,6 +55,18 @@ spring:
           timeout: 5000
           writetimeout: 5000
 
+  # Đăng nhập Google (OIDC). Tạo OAuth client loại "Web application" trên Google Cloud Console,
+  # Authorized redirect URI: http://localhost:8080/login/oauth2/code/google (xem README module auth)
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: your_google_client_id.apps.googleusercontent.com
+            client-secret: your_google_client_secret
+            scope: openid, profile, email
+            # redirect-uri mặc định: {baseUrl}/login/oauth2/code/google
+
 server:
   port: 8080
   error:

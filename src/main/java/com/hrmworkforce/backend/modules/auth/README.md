@@ -35,6 +35,11 @@ auth/
 │   ├── RefreshTokenCodec, RefreshTokenCookieService   sinh / băm refresh token, tạo / xóa cookie
 │   ├── OriginValidator                                chống CSRF cho /refresh, /logout
 │   └── AuthProperties, OtpProperties                  cấu hình app.auth.*, app.otp.*
+├── oauth2/                     đăng nhập Google (OIDC)
+│   ├── RedisAuthorizationRequestRepository            state / PKCE / nonce trên Redis + cookie chống login CSRF
+│   ├── GoogleOidcUserService, LinkedOidcUser          sau khi Spring kiểm tra ID token → khớp tài khoản
+│   ├── GoogleAccountService                           khớp theo google_sub / email, liên kết, tự kích hoạt PENDING
+│   └── OAuth2LoginSuccessHandler, OAuth2LoginFailureHandler   tạo phiên + cookie / redirect ?error=CODE
 ├── entity/UserSession          bảng user_sessions
 ├── enums/                      SessionRevokeReason, OtpPurpose (ACTIVATION, PASSWORD_RESET)
 ├── event/PasswordChangedEvent  → gửi email thông báo sau khi commit
@@ -271,6 +276,58 @@ sequenceDiagram
 | Mật khẩu mới yếu / trùng mật khẩu hiện tại | `400 WEAK_PASSWORD` / `PASSWORD_REUSED` |
 | Thành công | **Giữ phiên hiện tại** (nhận ra qua cookie `refresh_token`), thu hồi các phiên khác; gửi email thông báo |
 
+### 3.7. Đăng nhập bằng Google (OAuth2 / OIDC)
+
+Backend tự lo toàn bộ phần chuyển hướng qua lại với Google (Spring `oauth2Login`, Authorization Code + **PKCE** + **nonce**). Frontend chỉ cần:
+1. Có một nút dẫn tới `GET /oauth2/authorization/google`.
+2. Có trang `/auth/callback`, trang này gọi `POST /api/auth/refresh`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Trình duyệt
+    participant FE as Frontend
+    participant BE as Backend
+    participant R as Redis
+    participant G as Google
+
+    U->>BE: GET /oauth2/authorization/google
+    BE->>R: SET oauth2:authreq:{state} (code_verifier, nonce) TTL 5 phút
+    BE-->>U: 302 accounts.google.com?state&code_challenge&nonce + Set-Cookie oauth2_state
+    U->>G: đăng nhập, đồng ý
+    G-->>U: 302 /login/oauth2/code/google?code&state
+    U->>BE: GET callback (kèm cookie oauth2_state)
+    BE->>BE: state == cookie? (chống login CSRF)
+    BE->>R: GETDEL oauth2:authreq:{state} (dùng 1 lần)
+    BE->>G: đổi code + code_verifier lấy ID token
+    BE->>BE: kiểm tra chữ ký JWKS, iss, aud, exp, nonce
+    BE->>BE: GoogleAccountService.resolve(sub, email, email_verified)
+    alt khớp tài khoản
+        BE-->>U: 302 {frontend}/auth/callback + Set-Cookie refresh_token
+        U->>FE: /auth/callback
+        FE->>BE: POST /api/auth/refresh (cookie tự gửi) → access token
+    else lỗi
+        BE-->>U: 302 {frontend}/login?error=CODE
+    end
+```
+
+Cách khớp tài khoản (**không tự tạo tài khoản mới**):
+
+| Bước | Kết quả |
+|---|---|
+| Google báo `email_verified = false` | `GOOGLE_EMAIL_NOT_VERIFIED` |
+| Tìm theo `google_sub` trước (không đổi được); không có thì tìm theo email (chuẩn hóa chữ thường) | Không thấy → `ACCOUNT_NOT_FOUND` |
+| Tài khoản đã liên kết với một `google_sub` khác | `GOOGLE_ACCOUNT_CONFLICT` |
+| `PENDING` | Tự kích hoạt → `ACTIVE`, liên kết `google_sub`, hủy OTP kích hoạt (vẫn chưa có mật khẩu; muốn có thì dùng quên mật khẩu) |
+| `ACTIVE` chưa liên kết | Liên kết `google_sub` (lần sau khớp theo `sub`, kể cả khi email Google đổi) |
+| `LOCKED` / `DISABLED` | `ACCOUNT_LOCKED` / `ACCOUNT_DISABLED` |
+
+- **Chỉ chuyển hướng về `app.frontend-url`** (chống open redirect). Token không bao giờ nằm trên URL. Message lỗi gốc chỉ được ghi log.
+- Cookie `oauth2_state` có các thuộc tính `HttpOnly; SameSite=Lax; Path=/login/oauth2/code` và sống 5 phút.
+  - Phải dùng `Lax`, vì trình duyệt cần gửi cookie này khi Google chuyển hướng về.
+  - Không có cookie hoặc cookie khác `state` → callback bị từ chối. Như vậy kẻ tấn công không thể gửi link callback của họ để nạn nhân bị đăng nhập vào tài khoản của kẻ tấn công.
+- Không dùng HttpSession: API vẫn stateless, và khi chưa đăng nhập thì API trả **401 JSON** chứ không chuyển hướng sang Google.
+
 ---
 
 ## 4. Danh sách API
@@ -289,6 +346,8 @@ sequenceDiagram
 | POST | `/api/auth/password/forgot` | Công khai | `{email}`, luôn 200 |
 | POST | `/api/auth/password/reset` | Công khai | `{email, otp, newPassword}` — thu hồi mọi phiên |
 | POST | `/api/auth/password/change` | Bearer (+ cookie để giữ phiên hiện tại) | `{currentPassword, newPassword}` |
+| GET | `/oauth2/authorization/google` | Công khai (trình duyệt mở) | Bắt đầu đăng nhập Google |
+| GET | `/login/oauth2/code/google` | Công khai (Google redirect về) | Callback, Spring xử lý |
 | POST | `/api/users/{id}/resend-activation` | `user:create` | HR gửi lại mã |
 | GET | `/api/users/{id}/sessions` | `session:read-all` | Admin xem phiên của user |
 | POST | `/api/users/{id}/logout-all` | `user:lock` | Admin buộc user đăng xuất |
@@ -313,6 +372,17 @@ sequenceDiagram
 | `ACTIVATION_RESEND_TOO_SOON` | 429 | HR gửi lại khi chưa hết 60 giây | Chờ rồi thử lại |
 | `TOO_MANY_REQUESTS` | 429 | Vượt giới hạn theo IP, hoặc đổi mật khẩu quá 5 lần / 15 phút | Chờ rồi thử lại |
 
+Mã lỗi đăng nhập Google: nằm trên URL dạng `{frontend-url}/login?error=CODE`, không phải JSON.
+
+| Mã | Khi nào | Frontend hiển thị |
+|---|---|---|
+| `ACCOUNT_NOT_FOUND` | Email Google chưa có tài khoản trong hệ thống | "Liên hệ HR để được cấp tài khoản" |
+| `GOOGLE_EMAIL_NOT_VERIFIED` | Google chưa xác minh email | Báo lỗi |
+| `GOOGLE_ACCOUNT_CONFLICT` | Tài khoản đã liên kết với một Google khác | Đăng nhập bằng đúng Google đã liên kết / mật khẩu |
+| `ACCOUNT_LOCKED` / `ACCOUNT_DISABLED` | Tài khoản bị khóa / vô hiệu hóa | Hướng dẫn tương ứng |
+| `GOOGLE_LOGIN_CANCELLED` | Người dùng bấm Hủy ở màn hình Google | Quay lại trang login, không cần báo lỗi |
+| `GOOGLE_LOGIN_FAILED` | Lỗi khác (state sai / hết 5 phút, ID token không hợp lệ...) | "Đăng nhập Google thất bại, thử lại" |
+
 ## 6. Cấu hình & dữ liệu
 
 ```yaml
@@ -325,6 +395,11 @@ app:
   cors:       { allowed-origins: http://localhost:5173 }
   frontend-url: http://localhost:5173
   mail:       { from: "HR Workforce <...>" }
+
+spring.security.oauth2.client.registration.google:
+  client-id: ...apps.googleusercontent.com
+  client-secret: ...
+  scope: openid, profile, email   # BẮT BUỘC có block này, thiếu thì app không khởi động
 ```
 
 Key trên Redis:
@@ -336,6 +411,7 @@ Key trên Redis:
 | `otp:{purpose}:sent:{userId}` | Counter | 1 giờ | Số lần người dùng tự yêu cầu mã |
 | `ratelimit:{purpose}:ip:{ip}` | Counter | 1 giờ | Request OTP công khai theo IP |
 | `ratelimit:password-change:user:{userId}` | Counter | 15 phút | Số lần đổi mật khẩu |
+| `oauth2:authreq:{state}` | String | 5 phút | OAuth2AuthorizationRequest (code_verifier, nonce), đọc-và-xóa khi callback |
 
 ---
 
@@ -479,6 +555,44 @@ KEYS otp:password-reset:*
 DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429 lúc test (password-reset tương tự)
 ```
 
+### 7.5. Đăng nhập Google
+
+**Bước 1 — Tạo OAuth client trên [Google Cloud Console](https://console.cloud.google.com/)** (làm một lần):
+1. Tạo project, hoặc chọn project có sẵn.
+2. Vào *APIs & Services → OAuth consent screen*:
+   - User type chọn **External**, điền tên app và email hỗ trợ.
+   - Để ở chế độ **Testing**, rồi **thêm Gmail dùng để test vào "Test users"**. Email không có trong danh sách này thì Google sẽ chặn.
+3. Vào *Credentials → Create credentials → OAuth client ID*:
+   - Application type chọn **Web application**.
+   - Authorized redirect URIs: `http://localhost:8080/login/oauth2/code/google` (phải khớp chính xác, kể cả cổng).
+4. Copy *Client ID* và *Client secret* vào `application.yaml` theo mẫu ở mục 6. Không commit file này.
+
+**Bước 2 — Thử bằng trình duyệt.** Không làm được bằng Postman / curl, vì cần màn hình đăng nhập của Google.
+1. Đảm bảo tài khoản đã có trong hệ thống. Ví dụ HR tạo `banla+gg@gmail.com`; hoặc sửa email của một user mẫu thành Gmail thật của bạn.
+2. Mở `http://localhost:8080/oauth2/authorization/google` và đăng nhập Google.
+3. Trình duyệt chuyển hướng về `http://localhost:5173/auth/callback`. Nếu frontend chưa chạy thì trình duyệt báo không mở được trang; **đó là bình thường**.
+4. Mở DevTools → *Application → Cookies → `http://localhost:8080`* sẽ thấy `refresh_token`. Kiểm tra trong DB:
+   ```sql
+   SELECT email, status, google_sub, last_login_at FROM users WHERE email = '<gmail>';
+   SELECT created_at, user_agent FROM user_sessions ORDER BY created_at DESC LIMIT 1;
+   ```
+5. Lấy access token: copy giá trị cookie đó rồi gọi
+   ```bash
+   curl -i -H "Origin: http://localhost:5173" -H "Cookie: refresh_token=<giá trị>" \
+     -X POST http://localhost:8080/api/auth/refresh
+   ```
+
+| Kịch bản | Kỳ vọng |
+|---|---|
+| Gmail chưa có tài khoản | Redirect `/login?error=ACCOUNT_NOT_FOUND` |
+| Bấm "Cancel" ở màn hình Google | `/login?error=GOOGLE_LOGIN_CANCELLED` |
+| Tài khoản PENDING đăng nhập Google | Thành công, `status = ACTIVE`, `google_sub` được lưu, mã OTP kích hoạt cũ hết hiệu lực |
+| Tài khoản LOCKED (`user010@test.com` sửa email thành Gmail của bạn) | `/login?error=ACCOUNT_LOCKED` |
+| Chờ > 5 phút ở màn hình Google rồi mới đăng nhập | `/login?error=GOOGLE_LOGIN_FAILED` |
+| `redirect_uri_mismatch` ngay trên trang Google | Redirect URI trên Console chưa khớp `http://localhost:8080/login/oauth2/code/google` |
+
+> Deploy sau reverse proxy: bật `server.forward-headers-strategy: native`, để redirect URI được tạo đúng theo domain/https thật.
+
 ---
 
 ## 8. Test tự động
@@ -491,6 +605,10 @@ DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429
 | `SessionControllerIntegrationTest`, `SessionCleanupJobTest` | Thiết bị đang đăng nhập, buộc đăng xuất, dọn phiên |
 | `OtpServiceTest`, `ActivationIntegrationTest` | OTP trên Redis (tách theo mục đích), trọn luồng tạo → kích hoạt → đăng nhập, gửi lại, giới hạn IP |
 | `PasswordResetIntegrationTest`, `PasswordChangeIntegrationTest` | Quên / đặt lại / đổi mật khẩu, thu hồi phiên, email thông báo, giới hạn |
+| `GoogleAccountServiceTest` | Khớp theo email / `sub`, email đổi, xung đột, PENDING → ACTIVE, LOCKED / DISABLED |
+| `RedisAuthorizationRequestRepositoryTest` | Lưu / đọc theo state, dùng 1 lần, TTL, cookie chống login CSRF |
+| `OAuth2LoginHandlersTest` | Tạo phiên + cookie + redirect callback; ánh xạ mã lỗi, không lộ message |
+| `OAuth2LoginFlowIntegrationTest` | Redirect sang Google có state / PKCE / nonce, hủy ở Google, thiếu cookie, API vẫn 401 JSON |
 
 Chạy: `./mvnw test` (cần Docker Desktop đang chạy — Testcontainers tạo Postgres + Redis riêng cho test).
 Lưu ý viết test: luồng có listener `AFTER_COMMIT` không được dùng `@Transactional` (xem `AbstractActivationFlowTest`).

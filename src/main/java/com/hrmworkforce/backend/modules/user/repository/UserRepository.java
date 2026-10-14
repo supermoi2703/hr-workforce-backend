@@ -66,6 +66,27 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             """)
     int activatePending(@Param("id") UUID id, @Param("passwordHash") String passwordHash, @Param("now") Instant now);
 
+    @EntityGraph(attributePaths = "roles")
+    Optional<User> findWithRolesByGoogleSub(String googleSub);
+
+    /** Liên kết Google cho tài khoản chưa liên kết (điều kiện google_sub IS NULL chống ghi đè). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update User u set u.googleSub = :googleSub, u.version = u.version + 1
+            where u.id = :id and u.googleSub is null
+            """)
+    int linkGoogleSub(@Param("id") UUID id, @Param("googleSub") String googleSub);
+
+    /** PENDING → ACTIVE qua Google: email đã được Google xác minh, liên kết google_sub, chưa có mật khẩu. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            update User u set u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.ACTIVE,
+                u.googleSub = :googleSub, u.emailVerifiedAt = :now, u.updatedAt = :now, u.version = u.version + 1
+            where u.id = :id and u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.PENDING
+            """)
+    int activatePendingWithGoogle(@Param("id") UUID id, @Param("googleSub") String googleSub,
+                                  @Param("now") Instant now);
+
     /** Đổi / đặt lại mật khẩu (khác updatePasswordHash: cập nhật password_changed_at). */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

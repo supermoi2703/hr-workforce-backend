@@ -36,6 +36,15 @@ public enum ErrorCode {
             "Refresh token was just rotated, retry with the latest cookie"),
     INVALID_ORIGIN("INVALID_ORIGIN", HttpStatus.FORBIDDEN, "Request origin is not allowed"),
 
+    // ===== Google login (dùng làm ?error= khi redirect về frontend) =====
+    ACCOUNT_NOT_FOUND("ACCOUNT_NOT_FOUND", HttpStatus.FORBIDDEN, "No account is registered with this email"),
+    GOOGLE_EMAIL_NOT_VERIFIED("GOOGLE_EMAIL_NOT_VERIFIED", HttpStatus.FORBIDDEN,
+            "The Google account email has not been verified"),
+    GOOGLE_ACCOUNT_CONFLICT("GOOGLE_ACCOUNT_CONFLICT", HttpStatus.CONFLICT,
+            "This account is already linked to a different Google account"),
+    GOOGLE_LOGIN_CANCELLED("GOOGLE_LOGIN_CANCELLED", HttpStatus.BAD_REQUEST, "Google login was cancelled"),
+    GOOGLE_LOGIN_FAILED("GOOGLE_LOGIN_FAILED", HttpStatus.UNAUTHORIZED, "Google login failed"),
+
     // ===== User =====
     WEAK_PASSWORD("WEAK_PASSWORD", HttpStatus.BAD_REQUEST,
             "Password must be 8-72 characters and contain at least one letter and one digit"),

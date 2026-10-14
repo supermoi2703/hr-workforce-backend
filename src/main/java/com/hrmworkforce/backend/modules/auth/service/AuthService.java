@@ -84,6 +84,15 @@ public class AuthService {
     }
 
     /**
+     * Tạo phiên sau khi đăng nhập Google thành công (tài khoản đã được GoogleAccountService kiểm tra).
+     * Chỉ trả refresh token: frontend gọi /refresh ngay sau redirect để lấy access token.
+     */
+    @Transactional
+    public String createSessionForOAuth2(UUID userId, String ipAddress, String userAgent) {
+        return sessionService.create(userId, ipAddress, userAgent);
+    }
+
+    /**
      * noRollbackFor: khi phát hiện reuse hoặc tài khoản không còn ACTIVE, việc thu hồi họ phiên
      * phải được lưu dù method ném lỗi.
      */
