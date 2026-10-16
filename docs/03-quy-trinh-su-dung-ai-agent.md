@@ -20,7 +20,7 @@
 
 ## 2. Trước khi để AI code
 
-- Task nên được mô tả cụ thể, tham chiếu đúng mục trong `dac-ta-yeu-cau-hrms-chi-tiet.md`
+- Task nên được mô tả cụ thể, tham chiếu đúng mục trong `00-project-overview.md` / `04-phan-cong-nhiem-vu.md`
   (business rule, tiêu chí chấp nhận) thay vì mô tả chung chung — AI diễn giải yêu cầu mơ hồ càng
   dễ sai nghiệp vụ.
 - Task lớn nên chia nhỏ theo từng luồng nghiệp vụ (ví dụ tách riêng "tạo đơn nghỉ phép" và
