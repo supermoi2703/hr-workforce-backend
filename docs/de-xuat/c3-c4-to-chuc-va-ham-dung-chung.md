@@ -12,8 +12,8 @@
   người ở nhiều văn phòng. Mỗi nhân viên có cả văn phòng lẫn phòng ban/team.
 - **Không có cấp "Khối".** "Trưởng khối" trong `04` (3.4) hiểu là **trưởng phòng ban** của nhân viên, khớp
   với `00` ("Department Manager" duyệt phân bổ cùng PM) và hướng đề xuất của C5.
-- **Quản lý trực tiếp:** lưu ở cột `employees.manager_id`. Nếu trống thì lấy trưởng team, rồi trưởng
-  phòng.
+- **Quản lý trực tiếp:** **suy ra** từ tổ chức, không lưu cột riêng: thành viên team → trưởng team;
+  trưởng team hoặc người không thuộc team → trưởng phòng; trưởng phòng → không có (mục 5).
 - **Bảng tổ chức** (`offices`, `departments`, `teams`, `positions`) do Quang tạo trong 1.3, đúng danh sách
   ở `04` mục 4.1. `employees` (của Cường) chỉ cần thêm các cột tham chiếu ở mục 3.
 - **Hàm dùng chung Quang cần** ở mục 4. Riêng `EmployeeQueryService` hiện **chưa có** trong `04`
@@ -56,14 +56,16 @@ số nhiều. Các cột dưới đây là phần riêng của từng bảng.
 | `department_id` | `uuid` | Có | 1.3, 1.4 (lọc theo phòng ban), 3.4 (tìm trưởng phòng duyệt), 3.6 |
 | `team_id` | `uuid` | Không | 1.3, phạm vi TEAM |
 | `position_id` | `uuid` | Có | AI-3 (cấp bậc), 3.6 |
-| `manager_id` | `uuid` | Không | `managerOf`, duyệt đơn, phạm vi TEAM |
 | `status` | `varchar(20)`: `ACTIVE`, `ON_LEAVE`, `TERMINATED` | Có | Lọc người đang làm (3.4, 3.6, AI-3) |
 | `hire_date` | `date` | Có | 3.6, thâm niên |
 | `termination_date` | `date` | Không | Loại người đã nghỉ khỏi phân bổ |
 
-- Các cột tham chiếu tổ chức (`office_id`, `department_id`, `team_id`, `position_id`) và `manager_id` để
-  `uuid` **không FK** ở 0.3, thêm FK sau như mục 2.
-- Index: `office_id`, `department_id`, `team_id`, `manager_id`, `status`.
+- Các cột tham chiếu tổ chức (`office_id`, `department_id`, `team_id`, `position_id`) để `uuid` **không
+  FK** ở 0.3, thêm FK sau như mục 2.
+- **Không có cột `manager_id`:** quản lý trực tiếp suy ra từ `teams.lead_employee_id` và
+  `departments.head_employee_id`, để chỉ có một nguồn dữ liệu. Nếu sau này cần ghi ngoại lệ thì thêm cột
+  `manager_id` (cho phép trống) làm giá trị ghi đè; interface `OrgQueryService` không đổi.
+- Index: `office_id`, `department_id`, `team_id`, `status`.
 - Liên kết tài khoản giữ nguyên `users.employee_id` (đã có trong V2).
 
 ### Sơ đồ
@@ -75,7 +77,6 @@ erDiagram
     departments ||--o{ employees : "thuộc"
     teams |o--o{ employees : "thuộc"
     positions ||--o{ employees : "giữ chức vụ"
-    employees |o--o{ employees : "manager_id"
     users |o--|| employees : "employee_id"
 
     offices {
@@ -112,7 +113,6 @@ erDiagram
         uuid department_id
         uuid team_id
         uuid position_id
-        uuid manager_id
         string status
     }
     users {
@@ -146,13 +146,17 @@ của Quang. Để bản giả lập của Cường không bị chặn, Quang ca
 
 | Hàm | Trả về | Người dùng |
 |---|---|---|
-| `managerOf(employeeId)` | Quản lý trực tiếp: `manager_id`, nếu trống thì trưởng team, rồi trưởng phòng | Cường (duyệt, phạm vi TEAM), Trường (2.5) |
+| `managerOf(employeeId)` | Quản lý trực tiếp, suy ra: thành viên team → trưởng team; trưởng team hoặc không thuộc team → trưởng phòng; trưởng phòng → rỗng | Cường (duyệt, phạm vi TEAM), Trường (2.5) |
 | `subordinatesOf(employeeId, directOnly)` | Cấp dưới trực tiếp hoặc toàn bộ cấp dưới | Cường (phạm vi TEAM), Quang (3.6) |
 | `officeOf(employeeId)` | Văn phòng của nhân viên | Cường (phạm vi OFFICE), Trường (2.2) |
 | `hrOf(employeeId)` | Các HR cùng văn phòng (role HR + cùng `office_id`, theo C5) | Cường (luật "mọi round rỗng → HR văn phòng") |
 | `departmentHeadOf(employeeId)` | Trưởng phòng ban của nhân viên (người duyệt phân bổ, thay cho "Trưởng khối") | Quang (3.4), Cường |
 | `teamMembersOf(teamId)` | Thành viên team | Cường, Quang |
 | `exists(officeId / departmentId / teamId / positionId)` | Kiểm tra mã tổ chức hợp lệ | Cường (1.4 hồ sơ, 1.9 điều chuyển) |
+
+Vì quản lý trực tiếp được suy ra, **người có role Manager cần là trưởng team hoặc trưởng phòng**; nếu không,
+"nhân viên thuộc quyền quản lý" của họ sẽ rỗng. Seed (0.5) và màn hình gán trưởng team/phòng (1.3) cần
+bảo đảm điều này.
 
 `OfficeCalendarService` (ca, ngày lễ, IP văn phòng) làm ở 2.1. Quang sẽ thống nhất riêng với Trường.
 
@@ -173,4 +177,5 @@ của Quang. Để bản giả lập của Cường không bị chặn, Quang ca
 | Ngày | Nội dung |
 |---|---|
 | 15/10/2026 | Bản đầu |
+| 17/10/2026 | Bỏ cột `employees.manager_id`: quản lý trực tiếp suy ra từ trưởng team, rồi trưởng phòng (một nguồn dữ liệu, tự đúng khi đổi trưởng team, `subordinatesOf` đơn giản, không có vòng lặp). Thêm quy tắc người có role Manager phải là trưởng team hoặc trưởng phòng |
 | 17/10/2026 | Bỏ cấp "Khối" (bảng `divisions`, hàm `divisionHeadOf`). "Trưởng khối" trong `04` hiểu là trưởng phòng ban, khớp với `00` và C5. Bảng `employees` không đổi |
