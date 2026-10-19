@@ -59,6 +59,27 @@ class SecurityConfigIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void apiResponsesCarrySecurityHeaders() throws Exception {
+        String token = jwtService.issueAccessToken(UUID.randomUUID(), "user@test.com", Set.of(RoleCodes.EMPLOYEE))
+                .value();
+
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("Permissions-Policy", "camera=(), microphone=(), geolocation=()"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, org.hamcrest.Matchers.containsString("no-store")));
+    }
+
+    @Test
+    void strictCspIsNotAppliedToSwaggerUi() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(header().doesNotExist("Content-Security-Policy"));
+    }
+
+    @Test
     void corsAllowsConfiguredOriginWithCredentials() throws Exception {
         mockMvc.perform(options("/api/auth/me")
                         .header(HttpHeaders.ORIGIN, "http://localhost:3000")

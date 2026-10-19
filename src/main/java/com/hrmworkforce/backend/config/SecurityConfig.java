@@ -32,6 +32,10 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -77,6 +81,9 @@ public class SecurityConfig {
     private final RedisAuthorizationRequestRepository authorizationRequestRepository;
     private final GoogleOidcUserService googleOidcUserService;
     private final OAuth2LoginSuccessHandler oauth2LoginSuccessHandler;
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
+    static final String API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
+
     private final OAuth2LoginFailureHandler oauth2LoginFailureHandler;
     private final RedisRateLimiter redisRateLimiter;
     private final ClientIpResolver clientIpResolver;
@@ -94,6 +101,16 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(RequestCacheConfigurer::disable)
+                // Mặc định của Spring đã có X-Content-Type-Options, X-Frame-Options, Cache-Control: no-store,
+                // HSTS (chỉ khi request là https). Bổ sung thêm:
+                .headers(headers -> headers
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                        // Sau này chấm công bằng khuôn mặt cần camera → phải mở lại camera=(self)
+                        .permissionsPolicyHeader(permissions -> permissions.policy(PERMISSIONS_POLICY))
+                        // CSP chặt chỉ cho API trả JSON; không áp cho Swagger UI (cần script/style)
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                PathPatternRequestMatcher.withDefaults().matcher("/api/**"),
+                                new StaticHeadersWriter("Content-Security-Policy", API_CONTENT_SECURITY_POLICY))))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers(HttpMethod.GET, OAUTH2_ENDPOINTS).permitAll()

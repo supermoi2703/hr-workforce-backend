@@ -21,7 +21,9 @@ import com.hrmworkforce.backend.modules.user.service.UserAdminService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.Optional;
@@ -49,6 +51,7 @@ public class AuthService {
     private final JwtProperties jwtProperties;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+    private final TransactionTemplate successTransaction;
 
     /**
      * Hash giả để vẫn chạy BCrypt khi email không tồn tại: thời gian phản hồi như nhau,
@@ -59,7 +62,8 @@ public class AuthService {
     public AuthService(UserAccountService userAccountService, UserAdminService userAdminService,
                        RolePermissionService rolePermissionService, SessionService sessionService,
                        LoginRateLimiter loginRateLimiter, AuditService auditService, JwtService jwtService,
-                       JwtProperties jwtProperties, PasswordEncoder passwordEncoder, Clock clock) {
+                       JwtProperties jwtProperties, PasswordEncoder passwordEncoder, Clock clock,
+                       PlatformTransactionManager transactionManager) {
         this.userAccountService = userAccountService;
         this.userAdminService = userAdminService;
         this.rolePermissionService = rolePermissionService;
@@ -70,10 +74,16 @@ public class AuthService {
         this.jwtProperties = jwtProperties;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
+        this.successTransaction = new TransactionTemplate(transactionManager);
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional
+    /**
+     * KHÔNG @Transactional ở cấp method: BCrypt (~100ms) và audit khi sai chạy NGOÀI transaction, nên không giữ
+     * kết nối DB trong lúc băm, và recordIndependent không phải xin kết nối thứ hai. Nếu không, vài lần đăng nhập
+     * sai đồng thời đủ làm cạn pool kết nối → mọi API khác phải chờ (một kiểu DoS).
+     * Chỉ nhánh thành công mới mở transaction (successTransaction).
+     */
     public AuthResult login(LoginRequest request, String ipAddress, String userAgent) {
         // Chặn TRƯỚC BCrypt: bị giới hạn thì 429 ngay, không tốn CPU, không cho biết mật khẩu đúng hay sai
         loginRateLimiter.ensureAllowed(request.email(), ipAddress);
@@ -108,15 +118,20 @@ public class AuthService {
             ensureActive(account.status());
         }
 
-        if (passwordEncoder.upgradeEncoding(storedHash)) {
-            userAccountService.upgradePasswordHash(account.id(), passwordEncoder.encode(request.password()));
-        }
-        userAccountService.recordLogin(account.id(), clock.instant());
+        // Băm lại (nếu thuật toán cũ) trước khi mở transaction, cũng để không giữ kết nối lúc BCrypt chạy
+        String upgradedHash = passwordEncoder.upgradeEncoding(storedHash)
+                ? passwordEncoder.encode(request.password()) : null;
 
-        String rawRefreshToken = sessionService.create(account.id(), ipAddress, userAgent);
-        auditService.record(AuditEvent.of(AuditAction.LOGIN_SUCCESS)
-                .self(account.id(), account.email()).meta("method", METHOD_PASSWORD));
-        return issue(account, rawRefreshToken);
+        return successTransaction.execute(status -> {
+            if (upgradedHash != null) {
+                userAccountService.upgradePasswordHash(account.id(), upgradedHash);
+            }
+            userAccountService.recordLogin(account.id(), clock.instant());
+            String rawRefreshToken = sessionService.create(account.id(), ipAddress, userAgent);
+            auditService.record(AuditEvent.of(AuditAction.LOGIN_SUCCESS)
+                    .self(account.id(), account.email()).meta("method", METHOD_PASSWORD));
+            return issue(account, rawRefreshToken);
+        });
     }
 
     /**
@@ -150,7 +165,8 @@ public class AuthService {
                 log.warn("Refresh token reuse detected: userId={}, familyId={}. Session family revoked.",
                         result.userId(), result.familyId());
                 String email = userAccountService.findById(result.userId()).map(UserAccount::email).orElse(null);
-                auditService.recordIndependent(AuditEvent.of(AuditAction.REFRESH_TOKEN_REUSE_DETECTED).failure()
+                // record (chung transaction): noRollbackFor nên transaction vẫn commit, không cần kết nối thứ hai
+                auditService.record(AuditEvent.of(AuditAction.REFRESH_TOKEN_REUSE_DETECTED).failure()
                         .targetUser(result.userId(), email).meta("familyId", result.familyId()));
                 throw new BusinessException(ErrorCode.INVALID_REFRESH_TOKEN);
             }

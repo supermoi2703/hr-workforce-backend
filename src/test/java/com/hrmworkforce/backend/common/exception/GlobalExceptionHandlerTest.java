@@ -13,7 +13,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -126,6 +128,27 @@ class GlobalExceptionHandlerTest {
                 .andExpect(jsonPath("$.errors").doesNotExist());
     }
 
+    @Test
+    void missingRequiredParameterHeaderOrCookieReturns400WithFieldName() throws Exception {
+        mockMvc.perform(get("/test/required-param"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.errors[0].field").value("keyword"));
+        mockMvc.perform(get("/test/required-header"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("X-Request-Id"));
+        mockMvc.perform(get("/test/required-cookie"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("refresh_token"));
+    }
+
+    @Test
+    void unsupportedContentTypeReturns400() throws Exception {
+        mockMvc.perform(post("/test/body").contentType(MediaType.TEXT_PLAIN).content("hello"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
     record TestRequest(@NotBlank String name, @Email String email) {
     }
 
@@ -154,6 +177,18 @@ class GlobalExceptionHandlerTest {
 
         @GetMapping("/param")
         void param(@RequestParam @Min(1) int size) {
+        }
+
+        @GetMapping("/required-param")
+        void requiredParam(@RequestParam String keyword) {
+        }
+
+        @GetMapping("/required-header")
+        void requiredHeader(@RequestHeader("X-Request-Id") String requestId) {
+        }
+
+        @GetMapping("/required-cookie")
+        void requiredCookie(@CookieValue("refresh_token") String token) {
         }
 
         @GetMapping("/unexpected")

@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.auth.oauth2;
 
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.config.AppProperties;
 import com.hrmworkforce.backend.modules.auth.repository.UserSessionRepository;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
@@ -31,8 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Transactional
 class OAuth2LoginHandlersTest extends AbstractIntegrationTest {
 
-    private static final String FRONTEND = "http://localhost:5173";
-
+    @Autowired
+    private AppProperties appProperties;
     @Autowired
     private OAuth2LoginSuccessHandler successHandler;
     @Autowired
@@ -52,7 +53,7 @@ class OAuth2LoginHandlersTest extends AbstractIntegrationTest {
         successHandler.onAuthenticationSuccess(request, response,
                 new TestingAuthenticationToken(linkedUser(user), null));
 
-        assertThat(response.getRedirectedUrl()).isEqualTo(FRONTEND + "/auth/callback");
+        assertThat(response.getRedirectedUrl()).isEqualTo(frontend() +"/auth/callback");
         String cookie = response.getHeader(HttpHeaders.SET_COOKIE);
         assertThat(cookie).startsWith("refresh_token=").contains("HttpOnly").contains("Path=/api/auth")
                 .contains("SameSite=Strict");
@@ -67,7 +68,7 @@ class OAuth2LoginHandlersTest extends AbstractIntegrationTest {
         successHandler.onAuthenticationSuccess(new MockHttpServletRequest(), response,
                 new TestingAuthenticationToken("someone", null));
 
-        assertThat(response.getRedirectedUrl()).isEqualTo(FRONTEND + "/login?error=GOOGLE_LOGIN_FAILED");
+        assertThat(response.getRedirectedUrl()).isEqualTo(frontend() +"/login?error=GOOGLE_LOGIN_FAILED");
         assertThat(response.getHeader(HttpHeaders.SET_COOKIE)).isNull();
     }
 
@@ -78,13 +79,13 @@ class OAuth2LoginHandlersTest extends AbstractIntegrationTest {
         String url = fail(new OAuth2AuthenticationException(
                 new OAuth2Error(errorCode.getCode()), "secret detail for " + errorCode));
 
-        assertThat(url).isEqualTo(FRONTEND + "/login?error=" + errorCode.getCode());
+        assertThat(url).isEqualTo(frontend() +"/login?error=" + errorCode.getCode());
     }
 
     @Test
     void userCancelMapsToCancelled() throws Exception {
         assertThat(fail(new OAuth2AuthenticationException(new OAuth2Error("access_denied"))))
-                .isEqualTo(FRONTEND + "/login?error=GOOGLE_LOGIN_CANCELLED");
+                .isEqualTo(frontend() +"/login?error=GOOGLE_LOGIN_CANCELLED");
     }
 
     @Test
@@ -92,9 +93,14 @@ class OAuth2LoginHandlersTest extends AbstractIntegrationTest {
         String url = fail(new OAuth2AuthenticationException(
                 new OAuth2Error("invalid_id_token", "nonce mismatch", null), "nonce mismatch"));
 
-        assertThat(url).isEqualTo(FRONTEND + "/login?error=GOOGLE_LOGIN_FAILED").doesNotContain("nonce");
+        assertThat(url).isEqualTo(frontend() +"/login?error=GOOGLE_LOGIN_FAILED").doesNotContain("nonce");
         assertThat(fail(new BadCredentialsException("boom")))
-                .isEqualTo(FRONTEND + "/login?error=GOOGLE_LOGIN_FAILED");
+                .isEqualTo(frontend() +"/login?error=GOOGLE_LOGIN_FAILED");
+    }
+
+    /** Đọc từ cấu hình (app.frontend-url) thay vì viết cứng cổng. */
+    private String frontend() {
+        return appProperties.frontendUrl();
     }
 
     private String fail(org.springframework.security.core.AuthenticationException exception) throws Exception {

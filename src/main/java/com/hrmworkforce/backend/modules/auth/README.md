@@ -135,6 +135,10 @@ sequenceDiagram
     end
 ```
 
+**Không giữ kết nối DB trong lúc chạy BCrypt.**
+- `login` (cùng với `changePassword` và `resetPassword`) **không** có `@Transactional` ở cấp method. Phần kiểm tra mật khẩu (BCrypt khoảng 100ms) và ghi audit khi sai chạy ngoài transaction. Chỉ nhánh thành công mới mở transaction, qua `TransactionTemplate`.
+- **Lý do:** nếu giữ kết nối trong lúc băm, lại thêm audit thất bại xin kết nối thứ hai (`REQUIRES_NEW`), thì vài lần đăng nhập sai đồng thời đủ làm cạn pool kết nối. Khi đó mọi API khác phải chờ, thành một kiểu DoS. `LoginConnectionPoolIntegrationTest` kiểm tra trường hợp này với pool chỉ có 2 kết nối.
+
 ### 3.2b. Giới hạn đăng nhập (thay cho khóa tài khoản)
 
 | Lớp | Key Redis | Mặc định | Đếm gì |
@@ -354,6 +358,21 @@ Cách khớp tài khoản (**không tự tạo tài khoản mới**):
   - Không có cookie hoặc cookie khác `state` → callback bị từ chối. Như vậy kẻ tấn công không thể gửi link callback của họ để nạn nhân bị đăng nhập vào tài khoản của kẻ tấn công.
 - Không dùng HttpSession: API vẫn stateless, và khi chưa đăng nhập thì API trả **401 JSON** chứ không chuyển hướng sang Google.
 
+### 3.8. Security headers & kiểm tra cấu hình
+
+| Header | Giá trị | Áp cho |
+|---|---|---|
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'` | Chỉ `/api/**` (API trả JSON). Swagger UI cần script nên không áp |
+| `Referrer-Policy` | `no-referrer` | Mọi response |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Mọi response. **Chấm công bằng khuôn mặt sau này cần camera, nhớ mở lại** |
+| `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Cache-Control: no-store` | mặc định của Spring | Mọi response |
+| `Strict-Transport-Security` | mặc định của Spring | Chỉ khi request là https |
+
+- **App không khởi động** nếu `app.otp.secret` trùng `app.jwt.secret` (kiểm tra trong `JwtConfig`).
+- **Lỗi do client gửi sai trả `400`, không trả `500`:** thiếu tham số / header / cookie bắt buộc trả `VALIDATION_ERROR` kèm tên field; sai Content-Type trả `MALFORMED_REQUEST`.
+- **Hàng đợi mail đầy:** mail bị bỏ và có `log.error`, request vẫn thành công.
+- **Log không ghi email dạng rõ:** địa chỉ được che thành `n***@gmail.com` (`EmailUtils.mask`). Email đầy đủ chỉ có trong audit log.
+
 ---
 
 ## 4. Danh sách API
@@ -507,7 +526,7 @@ curl -i -b cookies.txt -c cookies.txt -H "Origin: http://localhost:3000" \
 | Login sai 5 lần với email không tồn tại | Lần 6 cũng `429` (không lộ email) |
 | Sai 4 lần → đúng 1 lần → sai 4 lần nữa | Không bị chặn (đăng nhập đúng xóa bộ đếm) |
 | Gửi `/login` quá 300 lần / phút từ một máy (dùng Postman Runner) | `429` (kể cả với email khác nhau) |
-| F5 liên tục `http://localhost:8080/oauth2/authorization/google` hơn 60 lần / phút (hoặc tạm đặt `oauth2-authorize-per-minute: 5`) | Bị chuyển về `localhost:5173/login?error=TOO_MANY_REQUESTS` |
+| F5 liên tục `http://localhost:8080/oauth2/authorization/google` hơn 60 lần / phút (hoặc tạm đặt `oauth2-authorize-per-minute: 5`) | Bị chuyển về `localhost:3000/login?error=TOO_MANY_REQUESTS` |
 
 Gỡ chặn khi đang test:
 ```bash
@@ -614,7 +633,7 @@ DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429
 **Bước 2 — Thử bằng trình duyệt.** Không làm được bằng Postman / curl, vì cần màn hình đăng nhập của Google.
 1. Đảm bảo tài khoản đã có trong hệ thống. Ví dụ HR tạo `banla+gg@gmail.com`; hoặc sửa email của một user mẫu thành Gmail thật của bạn.
 2. Mở `http://localhost:8080/oauth2/authorization/google` và đăng nhập Google.
-3. Trình duyệt chuyển hướng về `http://localhost:5173/auth/callback`. Nếu frontend chưa chạy thì trình duyệt báo không mở được trang; **đó là bình thường**.
+3. Trình duyệt chuyển hướng về `http://localhost:3000/auth/callback`. Nếu frontend chưa chạy thì trình duyệt báo không mở được trang; **đó là bình thường**.
 4. Mở DevTools → *Application → Cookies → `http://localhost:8080`* sẽ thấy `refresh_token`. Kiểm tra trong DB:
    ```sql
    SELECT email, status, google_sub, last_login_at FROM users WHERE email = '<gmail>';
@@ -622,7 +641,7 @@ DEL ratelimit:activation:ip:0:0:0:0:0:0:0:1   # xóa bộ đếm IP khi bị 429
    ```
 5. Lấy access token: copy giá trị cookie đó rồi gọi
    ```bash
-   curl -i -H "Origin: http://localhost:5173" -H "Cookie: refresh_token=<giá trị>" \
+   curl -i -H "Origin: http://localhost:3000" -H "Cookie: refresh_token=<giá trị>" \
      -X POST http://localhost:8080/api/auth/refresh
    ```
 

@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.auth.oauth2;
 
+import com.hrmworkforce.backend.config.AppProperties;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.RedisTestCleaner;
 import jakarta.servlet.http.Cookie;
@@ -29,6 +30,8 @@ class OAuth2LoginFlowIntegrationTest extends AbstractIntegrationTest {
     private StringRedisTemplate redis;
     @Autowired
     private RedisTestCleaner redisCleaner;
+    @Autowired
+    private AppProperties appProperties;
 
     @AfterEach
     void cleanUp() {
@@ -67,7 +70,7 @@ class OAuth2LoginFlowIntegrationTest extends AbstractIntegrationTest {
                         .param("state", state)
                         .cookie(new Cookie("oauth2_state", state)))
                 .andExpect(status().isFound())
-                .andExpect(redirectedUrl("http://localhost:5173/login?error=GOOGLE_LOGIN_CANCELLED"));
+                .andExpect(redirectedUrl(appProperties.frontendUrl() + "/login?error=GOOGLE_LOGIN_CANCELLED"));
         assertThat(redis.hasKey("oauth2:authreq:" + state)).isFalse();
     }
 
@@ -80,7 +83,7 @@ class OAuth2LoginFlowIntegrationTest extends AbstractIntegrationTest {
                         .param("code", "attacker-code")
                         .param("state", state))
                 .andExpect(status().isFound())
-                .andExpect(redirectedUrl("http://localhost:5173/login?error=GOOGLE_LOGIN_FAILED"));
+                .andExpect(redirectedUrl(appProperties.frontendUrl() + "/login?error=GOOGLE_LOGIN_FAILED"));
     }
 
     @Test

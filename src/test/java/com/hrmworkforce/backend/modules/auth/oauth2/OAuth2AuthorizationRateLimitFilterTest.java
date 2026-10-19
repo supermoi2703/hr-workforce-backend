@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.auth.oauth2;
 
+import com.hrmworkforce.backend.config.AppProperties;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.RedisTestCleaner;
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +21,8 @@ class OAuth2AuthorizationRateLimitFilterTest extends AbstractIntegrationTest {
     private StringRedisTemplate redis;
     @Autowired
     private RedisTestCleaner redisCleaner;
+    @Autowired
+    private AppProperties appProperties;
 
     @AfterEach
     void cleanUp() {
@@ -38,7 +41,7 @@ class OAuth2AuthorizationRateLimitFilterTest extends AbstractIntegrationTest {
 
         mockMvc.perform(get("/oauth2/authorization/google").with(fromIp("198.51.100.7")))
                 .andExpect(status().isFound())
-                .andExpect(redirectedUrl("http://localhost:5173/login?error=TOO_MANY_REQUESTS"));
+                .andExpect(redirectedUrl(appProperties.frontendUrl() + "/login?error=TOO_MANY_REQUESTS"));
         assertThat(redis.keys("oauth2:authreq:*")).hasSize(20);
 
         // IP khác không bị ảnh hưởng

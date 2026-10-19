@@ -115,8 +115,8 @@ public class UserAdminService {
         user.setRoles(new HashSet<>(resolveRoles(roleCodes)));
         User saved = userRepository.save(user);
 
-        log.info("User {} created account {} ({}) with roles {}", actor.userId(), saved.getId(), email,
-                new TreeSet<>(roleCodes));
+        // Không log email (dữ liệu cá nhân, log giữ lâu hơn audit); email đã có trong audit USER_CREATED
+        log.info("User {} created account {} with roles {}", actor.userId(), saved.getId(), new TreeSet<>(roleCodes));
         auditService.record(AuditEvent.of(AuditAction.USER_CREATED)
                 .actor(actor).targetUser(saved.getId(), email).meta("roles", new TreeSet<>(roleCodes)));
         eventPublisher.publishEvent(new UserInvitedEvent(saved.getId()));
