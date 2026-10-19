@@ -50,6 +50,9 @@ app:
     session-retention: 30d
     cookie:
       secure: true
+  # Mặc định tắt: test chung không cần kho file. FileStorageIntegrationTest tự bật và trỏ vào container RustFS.
+  storage:
+    enabled: false
 
 logging:
   level:

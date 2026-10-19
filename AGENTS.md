@@ -44,11 +44,11 @@ src/main/java/com/hrmworkforce/backend/
 │                    GlobalExceptionHandler), response (ApiResponse, PageResponse),
 │                    security (AuthenticatedUser), util — no business logic
 ├── config/          Security, CORS, OpenAPI, JPA auditing, Clock...
-├── infrastructure/  mail, redis
+├── infrastructure/  mail, redis, storage (S3-compatible object storage)
 └── modules/<name>/  one package per business module
 ```
 
-Existing modules: `auth`, `user`. Planned (names may change, see
+Existing modules: `auth`, `user`, `file` (stored files on S3-compatible storage). Planned (names may change, see
 `docs/01-...md` §2 for owners): `employee`, `approval`, `audit`, `policy`,
 `attendance`, `timesheet`, `leave`, `payroll`, `organization`, `calendar`,
 `skill`, `project`, `allocation`, `dashboard`, `notification`, `ai`.

@@ -62,7 +62,18 @@ public enum ErrorCode {
     PERMISSION_NOT_FOUND("PERMISSION_NOT_FOUND", HttpStatus.BAD_REQUEST, "Permission does not exist"),
     ROLE_CODE_EXISTS("ROLE_CODE_EXISTS", HttpStatus.CONFLICT, "Role code already exists"),
     ROLE_IN_USE("ROLE_IN_USE", HttpStatus.CONFLICT, "Role is still assigned to users"),
-    SYSTEM_ROLE_PROTECTED("SYSTEM_ROLE_PROTECTED", HttpStatus.CONFLICT, "This system role cannot be modified");
+    SYSTEM_ROLE_PROTECTED("SYSTEM_ROLE_PROTECTED", HttpStatus.CONFLICT, "This system role cannot be modified"),
+
+    // ===== File storage =====
+    STORAGE_UNAVAILABLE("STORAGE_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE,
+            "File storage is not available, please try again later"),
+    FILE_TYPE_NOT_ALLOWED("FILE_TYPE_NOT_ALLOWED", HttpStatus.BAD_REQUEST,
+            "This file type is not allowed for this purpose"),
+    FILE_TOO_LARGE("FILE_TOO_LARGE", HttpStatus.BAD_REQUEST, "File exceeds the maximum size for this purpose"),
+    FILE_UPLOAD_NOT_ALLOWED("FILE_UPLOAD_NOT_ALLOWED", HttpStatus.BAD_REQUEST,
+            "Files of this purpose cannot be uploaded directly"),
+    FILE_UPLOAD_INCOMPLETE("FILE_UPLOAD_INCOMPLETE", HttpStatus.CONFLICT,
+            "The file has not been uploaded or does not match the declared size and type");
 
     private final String code;
     private final HttpStatus httpStatus;
