@@ -411,3 +411,4 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 13/10/2026 | Đồng bộ với code thực tế: tên repo, cấu trúc package (`modules/`), thư mục dùng chung frontend (`components/shared`, `lib`), route `(dashboard)/lab`, health `/actuator/health`. Thêm mục 7 "Các điểm cần chốt" | Quang |
 | 14/10/2026 | Chốt C1 (tên migration theo thời gian), C2 (hạ tầng: Testcontainers trong CI, docker-compose local, Render + Supabase + Upstash + Vercel), phần cổng của C7 (frontend 3000). Thêm `05-ha-tang-va-cloud.md` | Trường |
 | 15/10/2026 | Thêm đề xuất của Quang cho C3, C4 (`de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`) | Quang |
+| 19/10/2026 | Cập nhật đề xuất C3, C4 cho khớp `06`: `level` chuyển sang `employees`, thêm vùng lương ở `offices`, lịch bản giả lập `OrgQueryService` và `OfficeCalendarService` | Quang |

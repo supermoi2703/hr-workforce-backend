@@ -1,10 +1,14 @@
 # Đề xuất C3 + C4: bảng tổ chức và hàm dùng chung — phần của Quang
 
 > Trả lời C3 và C4 trong `04-phan-cong-nhiem-vu.md` mục 7. Đây là **bản đề xuất** để Cường chốt bảng
-> dùng chung (0.3), hàm dùng chung bản giả lập (0.4) và ERD ở M1 (18/10). Chốt xong thì ghi kết quả vào
-> cột "Quyết định" của C3, C4; file này chỉ để tham khảo, nhánh sẽ được xóa sau khi chốt.
+> dùng chung (0.3), hàm dùng chung bản giả lập (0.4) và ERD. Chốt xong thì ghi kết quả vào cột
+> "Quyết định" của C3, C4, C5.
 >
-> Người viết: Quang · 15/10/2026, sửa 17/10/2026 (xem [Thay đổi](#7-thay-đổi)) · Cần phản hồi trước **17/10**.
+> `06-dac-ta-phan-vung-va-luong-nghiep-vu.md` (C1, D13) dẫn tới file này làm **chi tiết bảng và cột của
+> cơ cấu tổ chức**, nên file được giữ trên `main`. Khi bảng thật đã merge ở 1.3, migration và code là
+> nguồn chính; file này chỉ còn giải thích lý do thiết kế.
+>
+> Người viết: Quang · 15/10/2026, sửa 17/10 và 19/10/2026 (xem [Thay đổi](#7-thay-đổi)).
 
 ## 1. Tóm tắt
 
@@ -14,12 +18,16 @@
   với `00` ("Department Manager" duyệt phân bổ cùng PM) và hướng đề xuất của C5.
 - **Quản lý trực tiếp:** **suy ra** từ tổ chức, không lưu cột riêng: thành viên team → trưởng team;
   trưởng team hoặc người không thuộc team → trưởng phòng; trưởng phòng → không có (mục 5).
+- **Chức vụ và cấp bậc tách nhau:** `positions` chỉ là chức danh (Developer, Tester...); cấp bậc
+  (`level`) là cột của `employees`, để thăng level (A7 trong `06`) không phải đổi chức vụ.
+- **Không có vai trò "Giám đốc văn phòng":** bước duyệt thêm khi đơn vượt ngưỡng là HR văn phòng (`hrOf`),
+  khớp `00` và luồng xin nghỉ B2 trong `06`.
 - **Bảng tổ chức** (`offices`, `departments`, `teams`, `positions`) do Quang tạo trong 1.3, đúng danh sách
   ở `04` mục 4.1. `employees` (của Cường) chỉ cần thêm các cột tham chiếu ở mục 3.
 - **Hàm dùng chung Quang cần** ở mục 4. Riêng `EmployeeQueryService` hiện **chưa có** trong `04`
   mục 4.2.
-- **Quang cung cấp** interface + bản giả lập `OrgQueryService` trước 18/10, vì `DataScopeService`
-  (TEAM/OFFICE) của Cường cần nó (mục 5).
+- **Quang cung cấp** interface + bản giả lập `OrgQueryService` trước 23/10, vì `DataScopeService`
+  (TEAM/OFFICE) của Cường cần nó; bản giả lập `OfficeCalendarService` cho Trường đi cùng PR (mục 5).
 
 ## 2. C4 — Bảng tổ chức (chủ sở hữu: Quang, tạo trong 1.3)
 
@@ -29,10 +37,10 @@ số nhiều. Các cột dưới đây là phần riêng của từng bảng.
 
 | Bảng | Cột | Ghi chú |
 |---|---|---|
-| `offices` | `code` (unique), `name`, `city`, `address`, `timezone` (mặc định `Asia/Ho_Chi_Minh`), `active` | 10 văn phòng. Giờ làm, ca, ngày lễ, dải IP thuộc 2.1 (bảng riêng) |
+| `offices` | `code` (unique), `name`, `city`, `address`, `timezone` (mặc định `Asia/Ho_Chi_Minh`), `min_wage_region`, `active` | 10 văn phòng. `min_wage_region`: vùng lương tối thiểu `I`–`IV`, cho phép trống (D10 trong `06`); chỉ module lương của Trường dùng (lương sàn, trần BHTN). Giờ làm, ca, ngày lễ, dải IP thuộc 2.1 (bảng riêng) |
 | `departments` | `code` (unique), `name`, `head_employee_id` | Phòng ban dùng chung cho mọi văn phòng. Trưởng phòng duyệt phân bổ (3.4) |
 | `teams` | `code` (unique), `name`, `department_id` → `departments`, `lead_employee_id` | Không bắt buộc: nhân viên có thể không thuộc team nào |
-| `positions` | `code` (unique), `name`, `level` | `level`: `JUNIOR`, `MIDDLE`, `SENIOR`, `LEAD`, `MANAGER`. AI-3 dùng để lọc kiểu "Java Senior" |
+| `positions` | `code` (unique), `name` | Chức danh, không kèm cấp bậc: "Developer", không phải "Developer Senior". Cấp bậc nằm ở `employees.level` (mục 3) |
 
 - **Khóa ngoại** chỉ đặt **giữa các bảng tổ chức** với nhau (`teams.department_id`).
 - Các cột `head_employee_id` và `lead_employee_id` để `uuid`, **không FK** tới `employees` (theo đề xuất
@@ -55,7 +63,8 @@ số nhiều. Các cột dưới đây là phần riêng của từng bảng.
 | `office_id` | `uuid` | Có | 1.3, 2.1, 3.6, AI-3, phạm vi OFFICE |
 | `department_id` | `uuid` | Có | 1.3, 1.4 (lọc theo phòng ban), 3.4 (tìm trưởng phòng duyệt), 3.6 |
 | `team_id` | `uuid` | Không | 1.3, phạm vi TEAM |
-| `position_id` | `uuid` | Có | AI-3 (cấp bậc), 3.6 |
+| `position_id` | `uuid` | Có | 3.6, AI-3 |
+| `level` | `varchar(20)`: `JUNIOR`, `MIDDLE`, `SENIOR`, `LEAD` | Có | AI-3 (lọc kiểu "Java Senior" = kỹ năng Java + level `SENIOR`), 3.6; đổi khi thăng level (A7 trong `06`) |
 | `status` | `varchar(20)`: `ACTIVE`, `ON_LEAVE`, `TERMINATED` | Có | Lọc người đang làm (3.4, 3.6, AI-3) |
 | `hire_date` | `date` | Có | 3.6, thâm niên |
 | `termination_date` | `date` | Không | Loại người đã nghỉ khỏi phân bổ |
@@ -85,6 +94,7 @@ erDiagram
         string name
         string city
         string timezone
+        string min_wage_region
         boolean active
     }
     departments {
@@ -104,7 +114,6 @@ erDiagram
         uuid id
         string code
         string name
-        string level
     }
     employees {
         uuid id
@@ -113,6 +122,7 @@ erDiagram
         uuid department_id
         uuid team_id
         uuid position_id
+        string level
         string status
     }
     users {
@@ -141,8 +151,8 @@ Ngoài nhóm của Cường, sau này Quang cũng cần `LeaveQueryService` (ng�
 ## 5. Quang cung cấp lại
 
 `DataScopeService` cần biết ai thuộc đội của ai và ai ở văn phòng nào, nên phụ thuộc `OrgQueryService`
-của Quang. Để bản giả lập của Cường không bị chặn, Quang cam kết **interface + bản giả lập trước 18/10**
-(bản thật ở 1.3, hạn 01/11):
+của Quang. Để bản giả lập của Cường không bị chặn, Quang merge **interface + bản giả lập trước 23/10**.
+Bản thật làm ở 1.3 (hạn 01/11), nhắm xong khoảng **29/10** vì 1.2 và 1.6 của Cường cần nó:
 
 | Hàm | Trả về | Người dùng |
 |---|---|---|
@@ -158,7 +168,9 @@ Vì quản lý trực tiếp được suy ra, **người có role Manager cần 
 "nhân viên thuộc quyền quản lý" của họ sẽ rỗng. Seed (0.5) và màn hình gán trưởng team/phòng (1.3) cần
 bảo đảm điều này.
 
-`OfficeCalendarService` (ca, ngày lễ, IP văn phòng) làm ở 2.1. Quang sẽ thống nhất riêng với Trường.
+`OfficeCalendarService` (giờ làm mặc định, ngày lễ, IP văn phòng; C2 trong `06`) làm thật ở 2.1. Vì 2.2
+của Trường (hạn 25/10) cần bản giả lập, interface + bản giả lập của nó đi cùng PR với `OrgQueryService`
+(trước 23/10). Chữ ký cụ thể Quang thống nhất với Trường trong PR đó.
 
 ## 6. Câu hỏi cần Cường trả lời
 
@@ -179,3 +191,4 @@ bảo đảm điều này.
 | 15/10/2026 | Bản đầu |
 | 17/10/2026 | Bỏ cột `employees.manager_id`: quản lý trực tiếp suy ra từ trưởng team, rồi trưởng phòng (một nguồn dữ liệu, tự đúng khi đổi trưởng team, `subordinatesOf` đơn giản, không có vòng lặp). Thêm quy tắc người có role Manager phải là trưởng team hoặc trưởng phòng |
 | 17/10/2026 | Bỏ cấp "Khối" (bảng `divisions`, hàm `divisionHeadOf`). "Trưởng khối" trong `04` hiểu là trưởng phòng ban, khớp với `00` và C5. Bảng `employees` không đổi |
+| 19/10/2026 | Khớp với `06` (đã merge): chuyển `level` từ `positions` sang `employees` (thăng level không đổi chức vụ); thêm `offices.min_wage_region` (D10); ghi rõ không có vai trò Giám đốc văn phòng; dời hạn bản giả lập `OrgQueryService` sang 23/10 và gộp bản giả lập `OfficeCalendarService` vào cùng PR. Giữ file trên `main` vì `06` dẫn tới |
