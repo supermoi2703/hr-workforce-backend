@@ -40,3 +40,5 @@ build/
 
 ###rule
 .agent-rules/
+# Claude Code: cấu hình cá nhân (settings.json trong .claude/ là cấu hình chung, có commit)
+.claude/settings.local.json
