@@ -286,10 +286,11 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
 - **Quy tắc WFH:** ngày WFH phải ghi nhật ký công việc 2 lần (tham số, theo quy chế NCC) thay vì 1 lần;
   thiếu thì cảnh báo trên màn duyệt tuần của PM.
 - **Lưu ảnh:** ảnh đi theo luồng Kiosk → Backend → `face-service` → (nếu lưu) kho file. Trình duyệt **không**
-  tải ảnh thẳng lên kho file. Ảnh được thu nhỏ (khoảng 320px, WebP) trước khi lưu. Kho file đi qua một
-  interface chung `FileStorage`, có hai bản cài đặt: thư mục cục bộ/MinIO khi chạy ở máy và Supabase Storage
-  (S3-compatible) trên cloud. Thời hạn lưu ảnh là tham số; giai đoạn hiện tại để **không xóa**.
-- **Dữ liệu:** `attendance_records` (nguồn KIOSK/WEB, mã thiết bị, IP, điểm khớp, khóa ảnh), `face_embeddings`,
+  tải ảnh thẳng lên kho file. Ảnh được thu nhỏ (khoảng 320px, WebP) trước khi lưu. Kho file đi qua
+  module `file` (interface `ObjectStorage`, giao thức S3): MinIO khi chạy ở máy, Supabase Storage trên cloud.
+  Thời hạn lưu ảnh là tham số; giai đoạn hiện tại để **không xóa**.
+- **Dữ liệu:** `attendance_records` (nguồn KIOSK/WEB, mã thiết bị, IP, điểm khớp, `photo_file_id` trỏ tới
+  `stored_files`, cờ "người dùng xác nhận"), `face_embeddings`,
   `kiosk_devices`.
 - **Cần từ:** A5 (nhân viên, văn phòng), C2 (giờ làm mặc định, dải IP), B2 (giờ làm cá nhân sau khi đổi,
   đơn WFH/onsite đã duyệt).
