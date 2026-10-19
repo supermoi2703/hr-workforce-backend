@@ -51,7 +51,7 @@ nhiều công ty dùng chung, khai thuế/BHXH thật, máy chấm công vật l
 | **Việc** (task) | Đơn vị chia việc trong `04`, có mã, hạn, nhánh | `2.5` Đơn nghỉ/WFH có duyệt |
 
 Một module có thể có nhiều luồng; một luồng có thể chạm vào module của người khác (ví dụ luồng xin nghỉ
-dùng bộ máy duyệt của Cường). Khi chạm, luồng **chỉ gọi service public** của module kia (`04` mục 4.2),
+dùng bộ máy duyệt của cụm A). Khi chạm, luồng **chỉ gọi service public** của module kia (`04` mục 4.2),
 không đọc thẳng bảng của người khác.
 
 Mỗi module có hoạt động ở một hoặc nhiều **tầng**:
@@ -85,24 +85,24 @@ có thể vừa là Employee vừa là PM của một dự án).
 ## 4. Một tháng của một nhân viên: các cụm nối nhau thế nào
 
 Câu chuyện dưới đây đi qua gần hết hệ thống. Mã trong ngoặc là module ở [mục 6](#6-đặc-tả-từng-module):
-**A** của Cường, **B** của Trường, **C** của Quang.
+**A**, **B**, **C** là mã cụm ở [mục 5](#5-ba-phân-vùng-và-tên-gọi-mới).
 
-1. **Trước khi Minh vào làm.** Admin đã dựng văn phòng Đà Nẵng, khối Phát triển, team Backend, chức vụ
+1. **Trước khi nhân viên vào làm.** Admin đã dựng văn phòng Đà Nẵng, phòng Phát triển, team Backend, chức vụ
    Developer (C1). HR đã khai giờ làm của văn phòng Đà Nẵng (8:30–12:00, 13:30–17:30), ngày lễ, dải IP
    văn phòng (C2); khai loại nghỉ và chính sách phép (B3), bộ thành phần lương và tham số BH/thuế 2026 (B6).
-2. **Ngày nhận việc.** HR tạo hồ sơ Minh, gắn vào team Backend (A5), tạo hợp đồng thử việc với mức lương
-   có ngày hiệu lực (A6). Admin cấp tài khoản vai trò Employee (A1, A2). Hệ thống mở sổ phép cho Minh (B3).
-3. **Vào dự án.** PM dự án X tạo đề xuất phân bổ Minh 100% từ 01/11 (C5). Trưởng khối Phát triển và PM
-   cùng duyệt (A3). Minh trở thành thành viên dự án X (C4).
-4. **Mỗi ngày.** Minh check-in bằng khuôn mặt ở văn phòng (B1). Cuối ngày ghi nhật ký: 8 giờ cho task
+2. **Ngày nhận việc.** HR tạo hồ sơ nhân viên, gắn vào team Backend (A5), tạo hợp đồng thử việc với mức lương
+   có ngày hiệu lực (A6). Admin cấp tài khoản vai trò Employee (A1, A2). Hệ thống mở sổ phép cho nhân viên (B3).
+3. **Vào dự án.** PM dự án X tạo đề xuất phân bổ nhân viên 100% từ 01/11 (C5). Trưởng phòng Phát triển và PM
+   cùng duyệt (A3). Nhân viên trở thành thành viên dự án X (C4).
+4. **Mỗi ngày.** Nhân viên check-in bằng khuôn mặt ở văn phòng (B1). Cuối ngày ghi nhật ký: 8 giờ cho task
    "API đơn hàng" của dự án X (B4). Cuối tuần gửi nhật ký, PM duyệt.
-5. **Khi có việc riêng.** Minh xin nghỉ phép thứ Sáu (B2). Quản lý duyệt (A3). Hệ thống trừ 1 ngày phép
-   (B3) và ngày đó trên bảng công chuyển thành "Nghỉ phép có lương" (B5). Minh cũng xin đổi giờ làm sang
+5. **Khi có việc riêng.** Nhân viên xin nghỉ phép thứ Sáu (B2). Quản lý duyệt (A3). Hệ thống trừ 1 ngày phép
+   (B3) và ngày đó trên bảng công chuyển thành "Nghỉ phép có lương" (B5). Nhân viên cũng xin đổi giờ làm sang
    9:00–18:00 từ tuần sau (B2); duyệt xong thì từ ngày hiệu lực, giờ đi muộn được tính theo giờ mới.
-6. **Cuối tháng.** HR chốt đơn rồi chốt công (B5). Minh xem và xác nhận bảng công. HR mở kỳ lương, chạy
+6. **Cuối tháng.** HR chốt đơn rồi chốt công (B5). Nhân viên xem và xác nhận bảng công. HR mở kỳ lương, chạy
    lương (B7) dựa trên bảng công đã chốt và lương hợp đồng (A6), gửi duyệt, rồi phát phiếu lương (B8).
-   Minh xác nhận phiếu đúng hoặc khiếu nại trong hạn.
-7. **Cuối kỳ đánh giá.** Minh tự đánh giá, quản lý và PM chấm (C7). Điểm quy ra hệ số thưởng, được đưa
+   Nhân viên xác nhận phiếu đúng hoặc khiếu nại trong hạn.
+7. **Cuối kỳ đánh giá.** Nhân viên tự đánh giá, quản lý và PM chấm (C7). Điểm quy ra hệ số thưởng, được đưa
    vào lương kỳ sau như một khoản thu nhập (B7); hoặc thành đề xuất tăng lương (A7) để tạo mức lương mới
    có ngày hiệu lực (A6).
 8. **Suốt quá trình.** Mỗi đề xuất và kết quả duyệt đều có thông báo (C9) và được ghi vào nhật ký thay đổi
@@ -110,7 +110,7 @@ Câu chuyện dưới đây đi qua gần hết hệ thống. Mã trong ngoặc 
    theo phân bổ so với thực tế theo nhật ký), quỹ lương của văn phòng.
 
 ```
-             CỤM A (Cường)                CỤM B (Trường)                       CỤM C (Quang)
+                 CỤM A                        CỤM B                                CỤM C
          ┌────────────────────┐   ┌─────────────────────────────────┐   ┌────────────────────────┐
 Thiết lập│ Tài khoản, quyền   │   │ Loại nghỉ, chính sách phép (B3) │   │ Cơ cấu tổ chức (C1)    │
          │ Hồ sơ (A5)         │   │ Thành phần & tham số lương (B6) │   │ Lịch làm việc VP (C2)  │
@@ -137,11 +137,11 @@ Phân tích                                          └────────
 Tên cũ trong `04` quá ngắn để hình dung. Đề xuất đổi thành tên nói rõ **nội dung** và **câu hỏi mà cụm
 trả lời**:
 
-| Người | Tên cũ | Tên đề xuất | Câu hỏi cụm trả lời | Module |
+| Mã cụm | Tên cũ | Tên đề xuất | Câu hỏi cụm trả lời | Module |
 |---|---|---|---|---|
-| **Cường** | Nền tảng & Hồ sơ nhân sự | **Tài khoản, Phê duyệt & Hồ sơ nhân sự** | Người này là ai, được làm gì; mọi thay đổi về họ được duyệt và ghi lại thế nào? | A1–A8 |
-| **Trường** | Công & Lương | **Thời gian làm việc & Tiền lương** | Mỗi ngày người này làm bao nhiêu, ở đâu, cho dự án nào; cuối tháng được trả bao nhiêu và vì sao? | B1–B8 |
-| **Quang** | Tổ chức, Workforce & Phân tích | **Cơ cấu tổ chức, Dự án – Nguồn lực & Báo cáo** | Người này thuộc đơn vị nào, theo lịch văn phòng nào, đang được dùng cho dự án nào; đội làm việc ra sao? | C1–C9 |
+| **A** | Nền tảng & Hồ sơ nhân sự | **Tài khoản, Phê duyệt & Hồ sơ nhân sự** | Người này là ai, được làm gì; mọi thay đổi về họ được duyệt và ghi lại thế nào? | A1–A8 |
+| **B** | Công & Lương | **Thời gian làm việc & Tiền lương** | Mỗi ngày người này làm bao nhiêu, ở đâu, cho dự án nào; cuối tháng được trả bao nhiêu và vì sao? | B1–B8 |
+| **C** | Tổ chức, Workforce & Phân tích | **Cơ cấu tổ chức, Dự án – Nguồn lực & Báo cáo** | Người này thuộc đơn vị nào, theo lịch văn phòng nào, đang được dùng cho dự án nào; đội làm việc ra sao? | C1–C9 |
 
 Giải nghĩa các từ hay gây mơ hồ:
 
@@ -150,7 +150,7 @@ Giải nghĩa các từ hay gây mơ hồ:
   có màn hình và luồng riêng (hộp việc cần duyệt).
 - **"Tổ chức"** là **khung cứng**: có những văn phòng, phòng ban, team, chức vụ nào, ai là trưởng. Ít
   thay đổi, Admin/HR thiết lập. Việc **đặt một người vào khung** (lúc nhận việc, lúc điều chuyển) thuộc
-  hồ sơ và biến động nhân sự của Cường, không thuộc tổ chức.
+  hồ sơ và biến động nhân sự của cụm A, không thuộc tổ chức.
 - **"Workforce"** trong đồ án này nghĩa hẹp là **dùng người cho dự án**: dự án, thành viên, phân bổ phần
   trăm thời gian theo giai đoạn, kỹ năng để tìm người. Nó là *kế hoạch* dùng người. *Thực tế* đã làm bao
   nhiêu giờ nằm ở nhật ký công việc (B4).
@@ -165,7 +165,7 @@ Giải nghĩa các từ hay gây mơ hồ:
 Mỗi module ghi: **mục đích**, **actor**, **luồng**, **dữ liệu sở hữu**, **cần từ / cung cấp cho**,
 **ngoài phạm vi**, **mã việc** trong `04` và **mức ưu tiên** (Bắt buộc / Nên có / Có thể cắt).
 
-### 6A. Cụm A — Tài khoản, Phê duyệt & Hồ sơ nhân sự (Cường)
+### 6A. Cụm A — Tài khoản, Phê duyệt & Hồ sơ nhân sự
 
 #### A1. Tài khoản & đăng nhập · `1.1` · Bắt buộc
 - **Mục đích:** mỗi người có một tài khoản để vào hệ thống.
@@ -205,7 +205,7 @@ Mỗi module ghi: **mục đích**, **actor**, **luồng**, **dữ liệu sở h
 - **Mục đích:** nguồn gốc duy nhất về một nhân viên. Module khác chỉ tham chiếu, không chép.
 - **Luồng:** HR tạo hồ sơ (mã NV, họ tên, văn phòng, phòng ban/team, chức vụ, level, quản lý trực tiếp,
   loại nhân viên: chính thức/thử việc/thực tập/cộng tác viên, ngày vào làm, trạng thái) → nhân viên tự sửa
-  thông tin cơ bản → HR tìm kiếm, lọc theo văn phòng, khối, trạng thái. Không xóa cứng; nghỉ việc thì đổi trạng thái.
+  thông tin cơ bản → HR tìm kiếm, lọc theo văn phòng, phòng ban, team, trạng thái. Không xóa cứng; nghỉ việc thì đổi trạng thái.
 - **Dữ liệu:** `employees`.
 - **Cung cấp cho:** tất cả.
 - **Lưu ý:** mỗi danh mục (loại nhân viên, giới tính, trạng thái) **chỉ định nghĩa một lần** cho cả hệ thống.
@@ -234,7 +234,7 @@ Mỗi module ghi: **mục đích**, **actor**, **luồng**, **dữ liệu sở h
 - **Mục đích:** lưu các tham số dùng chung không thuộc riêng module nào (số cấp duyệt mặc định, ngưỡng
   chuyển HR...). AI-2 trả lời câu hỏi về quy chế dựa trên `docs/policies/*.md`, có trích nguồn.
 
-### 6B. Cụm B — Thời gian làm việc & Tiền lương (Trường)
+### 6B. Cụm B — Thời gian làm việc & Tiền lương
 
 Chuỗi xương sống của cụm:
 
@@ -254,22 +254,49 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
 3. **Lương có ngày hiệu lực** từ A6: tăng lương giữa chừng hay hồi tố đều không phải sửa kỳ đã chốt.
 
 #### B1. Chấm công · `2.2`, `2.10.1` (AI-1), `2.10.2` · Bắt buộc
-- **Mục đích:** ghi giờ vào/ra thật của nhân viên.
-- **Actor:** Employee; HR (xem toàn bộ).
-- **Luồng chính — check-in/out:**
-  1. Nhân viên mở trang chủ, thấy thẻ chấm công hôm nay (giờ làm áp dụng, đã check-in chưa).
-  2. Bấm "Check-in" (hoặc "Check-in bằng khuôn mặt": chụp ảnh → `face-service` tính embedding → so khớp 1:1).
-  3. Hệ thống lấy **giờ máy chủ**, kiểm tra IP thuộc dải của văn phòng (có cờ tắt khi dev), lưu bản ghi thô
-     (nguồn WEB/FACE, IP, điểm khớp).
-  4. Thẻ hiện kết quả tạm: đúng giờ / đi muộn N phút (so với giờ làm áp dụng, có ngưỡng cho phép).
-  5. Cuối ngày bấm "Check-out" tương tự. Nhiều lần chấm thì lấy lần vào sớm nhất, lần ra muộn nhất.
-- **Luồng phụ:** đăng ký khuôn mặt (3 ảnh, có ô xác nhận đồng ý, chỉ lưu embedding); nhắc quên check-out
-  cuối ngày; xem lịch sử chấm công của tôi theo tháng.
-- **Dữ liệu:** `attendance_records`, `face_embeddings`.
-- **Cần từ:** A5 (nhân viên, văn phòng), C2 (giờ làm mặc định, dải IP), B2 (giờ làm cá nhân sau khi đổi).
+- **Mục đích:** ghi giờ vào/ra thật của nhân viên, có bằng chứng **ai** chấm và chấm **ở đâu**.
+- **Actor:** Employee; HR (quản lý thiết bị kiosk, xem toàn bộ); thiết bị kiosk.
+- **Hai hình thức check-in** (học theo cách NCC dùng máy tính bảng đặt ở văn phòng và bot `mezon-checkin`):
+
+| Hình thức | Ở đâu | Xác minh "ai" | Xác minh "ở đâu" |
+|---|---|---|---|
+| **Kiosk văn phòng** | Máy tính bảng hoặc laptop chạy trang kiosk, cắm cố định ở văn phòng | Nhận diện khuôn mặt **1:N** trong nhân viên của văn phòng đó | Thiết bị đã được HR đăng ký vào văn phòng (mã thiết bị) |
+| **Check-in cá nhân** | Điện thoại hoặc máy tính của nhân viên, đã đăng nhập | Phiên đăng nhập (có thể thêm khuôn mặt 1:1) | Ở văn phòng: IP thuộc dải văn phòng. WFH/onsite: phải có đơn đã duyệt (B2); ghi lại IP để tra cứu, không chặn |
+
+- **Luồng chính — kiosk:**
+  1. Trang kiosk luôn bật camera. Trình duyệt phát hiện chuyển động và khuôn mặt, chỉ khi có mặt người mới
+     chụp một khung hình và gửi lên.
+  2. Backend nhận ảnh kèm mã thiết bị → gửi `face-service` tính embedding → so khớp với embedding của nhân
+     viên thuộc văn phòng của thiết bị.
+  3. Xử lý theo độ khớp (ngưỡng là tham số, chốt bằng bộ ảnh thử ở cổng AI-1):
+
+| Độ khớp | Hệ thống làm gì | Lưu ảnh |
+|---|---|---|
+| **Cao** (≥ ngưỡng chắc chắn) | Check-in luôn, hiện tên và giờ, phát âm thanh | **Có**, gắn với bản ghi chấm công |
+| **Giữa** (vùng nghi ngờ) | Hỏi ngay trên kiosk: "Đây có phải bạn không? *Tên*" | **Có** khi người dùng xác nhận đúng; ảnh được đánh dấu "người dùng xác nhận" |
+| **Thấp**, hoặc người dùng chọn "Không phải tôi" | Báo "Không nhận diện được", camera chạy tiếp | **Không** |
+
+  4. Lần chấm đầu trong ngày là check-in, các lần sau là check-out (lấy lần cuối). Hai lần chấm của cùng một
+     người cách nhau quá ngắn (tham số, ví dụ 2 phút) thì bỏ qua để tránh chấm trùng.
+- **Luồng chính — check-in cá nhân:** nhân viên mở trang chủ → thẻ chấm công hôm nay → bấm "Check-in" →
+  hệ thống lấy **giờ máy chủ**, kiểm tra điều kiện theo bảng trên → thẻ hiện kết quả tạm: đúng giờ / đi
+  muộn N phút (so với giờ làm áp dụng, có ngưỡng cho phép). Cuối ngày bấm "Check-out".
+- **Luồng phụ:** HR đăng ký và thu hồi thiết bị kiosk; đăng ký khuôn mặt (3 ảnh, có ô xác nhận đồng ý; lưu
+  embedding); nhắc quên check-out cuối ngày; xem lịch sử chấm công của tôi theo tháng, có ảnh chấm công.
+- **Quy tắc WFH:** ngày WFH phải ghi nhật ký công việc 2 lần (tham số, theo quy chế NCC) thay vì 1 lần;
+  thiếu thì cảnh báo trên màn duyệt tuần của PM.
+- **Lưu ảnh:** ảnh đi theo luồng Kiosk → Backend → `face-service` → (nếu lưu) kho file. Trình duyệt **không**
+  tải ảnh thẳng lên kho file. Ảnh được thu nhỏ (khoảng 320px, WebP) trước khi lưu. Kho file đi qua một
+  interface chung `FileStorage`, có hai bản cài đặt: thư mục cục bộ/MinIO khi chạy ở máy và Supabase Storage
+  (S3-compatible) trên cloud. Thời hạn lưu ảnh là tham số; giai đoạn hiện tại để **không xóa**.
+- **Dữ liệu:** `attendance_records` (nguồn KIOSK/WEB, mã thiết bị, IP, điểm khớp, khóa ảnh), `face_embeddings`,
+  `kiosk_devices`.
+- **Cần từ:** A5 (nhân viên, văn phòng), C2 (giờ làm mặc định, dải IP), B2 (giờ làm cá nhân sau khi đổi,
+  đơn WFH/onsite đã duyệt).
 - **Cung cấp cho:** B5.
-- **Ngoài phạm vi:** máy chấm công, chống giả mạo khuôn mặt (liveness), nhận diện 1:N, GPS.
-- **Quy tắc:** `face-service` không chạy thì nút check-in thường vẫn dùng được.
+- **Ngoài phạm vi:** máy chấm công chuyên dụng, chống giả mạo khuôn mặt (liveness), định vị GPS, VPN và hạ
+  tầng mạng cho người làm từ xa.
+- **Quy tắc:** `face-service` không chạy thì check-in cá nhân vẫn dùng được.
 
 #### B2. Đơn từ thời gian · `2.5` + bổ sung · Bắt buộc
 - **Mục đích:** mọi yêu cầu làm thay đổi thời gian làm việc dùng **một khung đơn chung**: phần đầu đơn
@@ -400,21 +427,39 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
 > Đường thứ hai là kết quả đánh giá thành **đề xuất điều chỉnh lương** (A7 → A6), và lương kỳ sau tự dùng
 > mức mới. Nếu C7 bị cắt (thứ tự cắt số 2 trong `04`), cụm B không bị ảnh hưởng.
 
-### 6C. Cụm C — Cơ cấu tổ chức, Dự án – Nguồn lực & Báo cáo (Quang)
+### 6C. Cụm C — Cơ cấu tổ chức, Dự án – Nguồn lực & Báo cáo
 
 #### C1. Cơ cấu tổ chức · `1.3` · Bắt buộc
-- **Mục đích:** khung cứng của công ty: văn phòng (chi nhánh), khối/phòng ban dạng cây, team, chức vụ,
-  level; ai là trưởng mỗi đơn vị.
+- **Mục đích:** khung cứng của công ty: văn phòng, phòng ban, team, chức vụ; ai là trưởng mỗi đơn vị.
+- **Mô hình:** một công ty, **hai trục độc lập** gắn trên mỗi nhân viên (giống `Branch` / `Team` /
+  `JobPosition` của NCC HRM-v2):
+
+```
+Công ty (một, không cần bảng)
+├── Trục địa điểm:   Văn phòng (HN1, HN2, ĐN, HCM, Vinh...)        ── nhân viên làm việc ở đâu
+└── Trục chuyên môn: Phòng ban ──► Team (Backend, QA...)           ── nhân viên thuộc chuyên môn nào
+Thuộc tính của nhân viên: Chức vụ + cấp bậc (Developer – Senior)    ── không phải một tầng của cây
+```
+
+  - Văn phòng **không chứa** phòng ban: một team Backend có thể có người ở cả Hà Nội và Đà Nẵng. Lồng phòng
+    ban vào văn phòng sẽ phải tạo lặp "Backend HN", "Backend ĐN".
+  - **Team khác dự án:** team là nơi nhân viên "thuộc về" lâu dài; dự án là việc tạm thời, lấy người từ các
+    team qua phân bổ (C5).
+  - Không có cấp "khối". Công ty quy mô lớn hơn (ngân hàng, tập đoàn) cần khối thì thêm bảng `divisions` và
+    cột `departments.division_id` sau, không ảnh hưởng dữ liệu cũ.
+  - Quản lý trực tiếp **suy ra** từ tổ chức (trưởng team, nếu không có thì trưởng phòng), không lưu cột riêng.
+  - Chi tiết bảng và cột: `docs/de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`.
 - **Actor:** Admin/HR thiết lập; mọi người xem cây tổ chức.
-- **Luồng:** tạo/sửa/ngừng dùng đơn vị → gán trưởng đơn vị → xem cây theo văn phòng hoặc theo khối.
-- **Dữ liệu:** `offices`, `departments`, `teams`, `positions`, levels.
+- **Luồng:** tạo/sửa/ngừng dùng đơn vị → gán trưởng đơn vị → xem nhân viên theo văn phòng hoặc theo cây
+  phòng ban → team.
+- **Dữ liệu:** `offices`, `departments`, `teams`, `positions`.
 - **Cung cấp cho:** tất cả qua `OrgQueryService` (`managerOf`, `subordinatesOf`, `officeOf`, `hrOf`).
 - **Không thuộc C1:** việc đặt một người vào đơn vị (A5 lúc nhận việc, A7 lúc điều chuyển).
 
 #### C2. Lịch làm việc văn phòng · `2.1` · Bắt buộc
 - **Mục đích:** **luật thời gian của từng văn phòng**: giờ làm mặc định sáng/chiều (học theo `Branch` của
   NCC), ca linh hoạt nếu có, ngày làm việc trong tuần, ngày lễ theo văn phòng, dải IP văn phòng, mã vùng
-  lương tối thiểu.
+  lương tối thiểu. Danh sách thiết bị kiosk của văn phòng do cụm B quản lý (B1).
 - **Actor:** HR.
 - **Cung cấp cho:** B1, B2, B5 qua `OfficeCalendarService` (giờ làm mặc định của văn phòng ở ngày D,
   ngày D có phải ngày lễ không, IP có thuộc văn phòng không).
@@ -494,7 +539,7 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
 | Lương cơ bản, phụ cấp cố định của một người | A6 | B6 |
 | Tỷ lệ BH, biểu thuế, hệ số OT | B6 | A8 |
 | Tính thưởng theo KPI | C7 tính điểm, B6 quy đổi, B7 trả tiền | |
-| Ai là quản lý trực tiếp (người duyệt đơn) | C1 (trưởng đơn vị) hoặc trường quản lý trong A5 (xem `04` C5) | B2 |
+| Ai là quản lý trực tiếp (người duyệt đơn) | C1: suy ra từ trưởng team, nếu không có thì trưởng phòng (`OrgQueryService.managerOf`) | A5, B2 |
 | Giờ đã làm cho dự án | B4 | C5 |
 | Phần trăm thời gian dự kiến cho dự án | C5 | B4 |
 
@@ -542,7 +587,8 @@ Luồng **ít phụ thuộc nhất để bắt đầu ngay** là B1 Chấm công
 | | Trợ lý AI | Dưới 5 giây mỗi câu trả lời hoặc gợi ý |
 | **Bảo mật & quyền riêng tư** | Phạm vi dữ liệu kiểm tra ở backend cho mọi API, không chỉ ẩn trên giao diện | Test: Manager gọi API lấy dữ liệu người ngoài đội bị từ chối |
 | | Lương là quyền riêng (`payroll.*`), không đi kèm Manager hay Admin | |
-| | Khuôn mặt: chỉ lưu embedding, không lưu ảnh; phải có xác nhận đồng ý | |
+| | Khuôn mặt là dữ liệu sinh trắc học (dữ liệu cá nhân nhạy cảm): phải có xác nhận đồng ý khi đăng ký; ảnh không để ở kho công khai, chỉ đọc qua URL có hạn. Giai đoạn đầu chưa giới hạn ai xem ảnh; siết quyền xem ở giai đoạn sau | |
+| | Kiểm tra IP chỉ là lớp phụ: sau proxy (Render, Vercel) IP thật nằm trong `X-Forwarded-For`, chỉ tin header từ proxy đã cấu hình; nếu VPN đi ra bằng IP văn phòng thì IP không phân biệt được người ở nhà. Bằng chứng địa điểm chính là thiết bị kiosk đã đăng ký | Test: header giả từ nguồn không tin cậy bị bỏ qua |
 | | Mật khẩu băm; JWT có hạn; giới hạn tần suất đăng nhập | |
 | | AI chỉ đọc qua service public, không tự viết SQL, không ghi log dữ liệu cá nhân | 15 câu "tấn công" lộ dữ liệu 0 lần (AI-4) |
 | **Toàn vẹn & truy vết** | Thay đổi quan trọng có audit, audit không sửa/xóa | Sửa hồ sơ ra đúng 1 bản ghi audit |
@@ -557,6 +603,7 @@ Luồng **ít phụ thuộc nhất để bắt đầu ngay** là B1 Chấm công
 | **Khả năng dùng** | Giao diện tiếng Việt; check-in dùng được trên trình duyệt điện thoại | Check-in tối đa 2 thao tác từ trang chủ |
 | | Mỗi thông báo lỗi nói rõ phải làm gì | |
 | **Triển khai & vận hành** | Chạy bằng Docker Compose ở máy, CI chặn PR lỗi, môi trường demo có HTTPS (camera cần HTTPS) | Xem `05-ha-tang-va-cloud.md` |
+| **Lưu trữ** | Ước lượng ảnh chấm công: ảnh khoảng 15 KB × 2 lượt/ngày × 1.000 người × 22 ngày ≈ 660 MB/tháng. Thời hạn lưu là tham số (0 = không xóa); trên gói Supabase miễn phí (1 GB) bật thời hạn khi chạy seed lớn. Seed không sinh ảnh | Dung lượng thực tế khi demo chỉ gồm ảnh của người chấm thật |
 | **Dữ liệu thử** | Seed `dev` khoảng 50 người, `demo` khoảng 1.000 người, 3 tháng chấm công, chạy lại không lỗi | |
 
 ---
@@ -589,17 +636,20 @@ Bổ sung vào `04` mục 7 sau khi thống nhất.
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định |
 |---|---|---|---|---|
-| D1 | Tên cụm và module | Dùng tên ở [mục 5](#5-ba-phân-vùng-và-tên-gọi-mới) và mã A/B/C ở mục 6; cập nhật menu frontend và `04` cho khớp | Cả nhóm | |
-| D2 | Nhật ký công việc (B4) chưa có trong `04` (đang ở danh sách "Không làm") | Đưa vào, mức Nên có, Trường làm sau B5 (Sprint 3); Quang cung cấp dự án/task (C4). Bị cắt thì OT lấy từ đơn OT ở B2 | Trường, Quang | |
-| D3 | Đơn đổi giờ làm chưa có mã việc | Gộp vào B2 (cùng khung đơn), lưu giờ làm cá nhân có hiệu lực ở cụm B; C2 chỉ giữ giờ mặc định văn phòng | Trường, Quang | |
-| D4 | Giải trình công có trong đặc tả `.docx` nhưng thiếu trong `04` | Gộp vào B2 như một loại đơn | Trường | |
-| D5 | Vào dự án có bắt buộc qua đề xuất phân bổ không | Có; dự án đào tạo/nội bộ dùng quy trình duyệt một bước | Quang, Cường | |
-| D6 | Nguồn ngày công | Chấm công + đơn (như MISA/Base/Odoo), **không** lấy nhật ký công việc làm ngày công như NCC; nhật ký chỉ dùng cho OT, dự án và cảnh báo lệch | Trường | |
-| D7 | KPI vào lương bằng đường nào | Chỉ qua khoản nhập có mã theo kỳ, hoặc đề xuất điều chỉnh lương (A7); KPI không đọc dữ liệu lương | Trường, Quang | |
-| D8 | Thứ tự duyệt và khóa bảng lương | Duyệt xong mới khóa; trước duyệt tính lại tùy ý; sai sót sau khi phát hành thành điều chỉnh kỳ sau | Trường, Cường | |
-| D9 | Ngày công chuẩn | Là tham số; mặc định theo số ngày làm việc thực tế của tháng | Trường | |
-| D10 | Vùng lương tối thiểu và trần BHTN theo văn phòng | Thêm mã vùng vào `offices` (C1/C2); tra NĐ 293/2025 để gán vùng cho từng văn phòng | Quang, Trường | |
-| D11 | Tham số pháp lý 2026 | Dùng làm "giả định mô phỏng", ghi rõ nguồn và ngày hiệu lực trong `docs/policies/payroll.md`; chưa đối chiếu Công báo | Trường | |
+| D1 | Tên cụm và module | Dùng tên ở [mục 5](#5-ba-phân-vùng-và-tên-gọi-mới) và mã A/B/C ở mục 6; cập nhật menu frontend và `04` cho khớp | A, B, C | |
+| D2 | Nhật ký công việc (B4) chưa có trong `04` (đang ở danh sách "Không làm") | Đưa vào, mức Nên có, cụm B làm sau B5 (Sprint 3); cụm C cung cấp dự án/task (C4). Bị cắt thì OT lấy từ đơn OT ở B2 | B, C | |
+| D3 | Đơn đổi giờ làm chưa có mã việc | Gộp vào B2 (cùng khung đơn), lưu giờ làm cá nhân có hiệu lực ở cụm B; C2 chỉ giữ giờ mặc định văn phòng | B, C | |
+| D4 | Giải trình công có trong đặc tả `.docx` nhưng thiếu trong `04` | Gộp vào B2 như một loại đơn | B | |
+| D5 | Vào dự án có bắt buộc qua đề xuất phân bổ không | Có; dự án đào tạo/nội bộ dùng quy trình duyệt một bước | A, C | |
+| D6 | Nguồn ngày công | Chấm công + đơn (như MISA/Base/Odoo), **không** lấy nhật ký công việc làm ngày công như NCC; nhật ký chỉ dùng cho OT, dự án và cảnh báo lệch | B | |
+| D7 | KPI vào lương bằng đường nào | Chỉ qua khoản nhập có mã theo kỳ, hoặc đề xuất điều chỉnh lương (A7); KPI không đọc dữ liệu lương | B, C | |
+| D8 | Thứ tự duyệt và khóa bảng lương | Duyệt xong mới khóa; trước duyệt tính lại tùy ý; sai sót sau khi phát hành thành điều chỉnh kỳ sau | A, B | |
+| D9 | Ngày công chuẩn | Là tham số; mặc định theo số ngày làm việc thực tế của tháng | B | |
+| D10 | Vùng lương tối thiểu và trần BHTN theo văn phòng | Thêm mã vùng vào `offices` (C1/C2); tra NĐ 293/2025 để gán vùng cho từng văn phòng | B, C | |
+| D11 | Tham số pháp lý 2026 | Dùng làm "giả định mô phỏng", ghi rõ nguồn và ngày hiệu lực trong `docs/policies/payroll.md`; chưa đối chiếu Công báo | B | |
+| D12 | `04` đang ghi "Không làm nhận diện 1:N" | Đổi: kiosk văn phòng nhận diện 1:N, giới hạn trong nhân viên của văn phòng đó; check-in cá nhân giữ 1:1 | B | |
+| D13 | Mô hình tổ chức | Văn phòng và phòng ban → team là hai trục độc lập; chức vụ là thuộc tính; không có cấp khối; quản lý trực tiếp suy ra (theo `docs/de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`) | A, B, C | |
+| D14 | Kho file dùng chung (`FileStorage`) | Đặt ở `infrastructure/storage`, cụm B làm trước vì B1 cần; dùng lại cho đính kèm đơn, scan hợp đồng (presigned URL cho file người dùng tải lên) | A, B | |
 
 ---
 
