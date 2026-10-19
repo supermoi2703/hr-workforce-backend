@@ -15,11 +15,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class OriginValidatorTest {
 
     private final OriginValidator validator =
-            new OriginValidator(new CorsProperties(List.of("http://localhost:5173")));
+            new OriginValidator(new CorsProperties(List.of("http://localhost:3000")));
 
     @Test
     void allowedOriginPasses() {
-        assertThatCode(() -> validator.validate(request(HttpHeaders.ORIGIN, "http://localhost:5173")))
+        assertThatCode(() -> validator.validate(request(HttpHeaders.ORIGIN, "http://localhost:3000")))
                 .doesNotThrowAnyException();
     }
 
@@ -35,13 +35,13 @@ class OriginValidatorTest {
 
     @Test
     void refererIsUsedWhenOriginIsMissing() {
-        assertThatCode(() -> validator.validate(request(HttpHeaders.REFERER, "http://localhost:5173/login?next=/")))
+        assertThatCode(() -> validator.validate(request(HttpHeaders.REFERER, "http://localhost:3000/login?next=/")))
                 .doesNotThrowAnyException();
     }
 
     @Test
     void refererFromAnotherSiteIsRejected() {
-        assertInvalid(request(HttpHeaders.REFERER, "http://localhost:5173.evil.com/page"));
+        assertInvalid(request(HttpHeaders.REFERER, "http://localhost:3000.evil.com/page"));
     }
 
     @Test

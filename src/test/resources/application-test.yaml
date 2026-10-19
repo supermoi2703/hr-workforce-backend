@@ -40,8 +40,8 @@ app:
     audience: hr-workforce-api
     access-token-ttl: 15m
   cors:
-    allowed-origins: http://localhost:5173
-  frontend-url: http://localhost:5173
+    allowed-origins: http://localhost:3000
+  frontend-url: http://localhost:3000
   mail:
     from: "HR Workforce Test <test@example.com>"
   otp:   # dùng chung cho kích hoạt tài khoản và quên mật khẩu

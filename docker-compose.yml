@@ -1,0 +1,60 @@
+# Hạ tầng chạy local (docs/05-ha-tang-va-cloud.md mục 3). Chạy: docker compose up -d
+# Mật khẩu ở đây chỉ dùng cho máy cá nhân, khớp application.yaml.example.
+name: hr-workforce
+services:
+  postgres:
+    image: postgres:17-alpine   # cùng bản với Supabase staging; uuidv7() do beforeMigrate.sql tạo
+    environment:
+      POSTGRES_DB: hr_workforce
+      POSTGRES_USER: hrm
+      POSTGRES_PASSWORD: hrm
+      TZ: UTC
+    ports: ["5433:5432"]   # 5433 để không đụng Postgres cài sẵn trên Windows (5432)
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hrm -d hr_workforce"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "hrm-redis"]
+    ports: ["6379:6379"]
+
+  # SMTP giả lập: mail OTP xem tại http://localhost:8025
+  mailpit:
+    image: axllent/mailpit
+    ports: ["1025:1025", "8025:8025"]
+
+  # Backend chạy bằng image (giống cloud, profile "cloud"). Chỉ bật khi cần thử image:
+  #   docker compose --profile app up -d --build
+  # Code hằng ngày thì chạy BackendApplication trong IntelliJ, không cần service này.
+  api:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      SPRING_PROFILES_ACTIVE: cloud
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hr_workforce
+      SPRING_DATASOURCE_USERNAME: hrm
+      SPRING_DATASOURCE_PASSWORD: hrm
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: hrm-redis
+      SPRING_DATA_REDIS_SSL_ENABLED: "false"
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "false"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: "false"
+      APP_MAIL_FROM: "HR Workforce <test@example.com>"
+      # Secret CHỈ dùng cho local, giống src/test/resources/application-test.yaml
+      APP_JWT_SECRET: dGVzdC1vbmx5LWhzMjU2LXNlY3JldC1mb3ItaHItd29ya2ZvcmNlLWludGVncmF0aW9uLXRlc3RzISE=
+      APP_OTP_SECRET: dGVzdC1vbmx5LW90cC1obWFjLXNlY3JldC1mb3ItaHItd29ya2ZvcmNlLXRlc3RzIQ==
+      APP_CORS_ALLOWED_ORIGINS: http://localhost:3000
+      APP_FRONTEND_URL: http://localhost:3000
+    ports: ["8080:8080"]
+
+volumes:
+  pgdata:

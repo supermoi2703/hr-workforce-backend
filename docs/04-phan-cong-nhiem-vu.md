@@ -393,13 +393,13 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 
 | # | Vấn đề | Ảnh hưởng tới | Đề xuất | Quyết định |
 |---|---|---|---|---|
-| C1 | Đánh số migration Flyway khi nhiều nhánh cùng thêm migration (`V8` bị trùng) | Cả nhóm | Theo thời gian: `V<yyyyMMdd>_<n>__<mo_ta>.sql` (`01` mục 2) | |
-| C2 | Hạ tầng chạy cục bộ, CI và môi trường demo: ngoài PostgreSQL, module auth hiện dùng thêm Redis (OTP, giới hạn tần suất) và SMTP (gửi mail) | Cả nhóm | Thêm Redis vào Docker Compose và CI; khi dev dùng SMTP giả lập (vd. Mailpit) hoặc cờ tắt gửi mail | |
+| C1 | Đánh số migration Flyway khi nhiều nhánh cùng thêm migration (`V8` bị trùng) | Cả nhóm | Theo thời gian: `V<yyyyMMdd>_<n>__<mo_ta>.sql` (`01` mục 2) | Đã chốt 14/10: theo đề xuất; `V1`–`V7` giữ nguyên; cloud bật Flyway `out-of-order` |
+| C2 | Hạ tầng chạy cục bộ, CI và môi trường demo: ngoài PostgreSQL, module auth hiện dùng thêm Redis (OTP, giới hạn tần suất) và SMTP (gửi mail) | Cả nhóm | Thêm Redis vào Docker Compose và CI; khi dev dùng SMTP giả lập (vd. Mailpit) hoặc cờ tắt gửi mail | Đã chốt 14/10: CI chạy test bằng Testcontainers (Postgres + Redis); local dùng `docker-compose.yml` (Postgres, Redis, Mailpit); cloud: Render + Supabase + Upstash + Vercel. Chi tiết: `05-ha-tang-va-cloud.md` |
 | C3 | Danh sách bảng dùng chung (0.3) và hàm dùng chung bản giả lập (0.4) tối thiểu cần có ở M1 (18/10) để Trường và Quang bắt đầu module | Cả nhóm | Trường và Quang gửi Cường danh sách hàm/bảng mình cần dùng trước 16/10 | |
 | C4 | Quan hệ `employees` ↔ `offices`/`departments`/`teams`/quản lý trực tiếp | Cường (0.3), Quang (1.3) | Quang phác phần bảng tổ chức gửi Cường; cột tham chiếu chéo để `uuid`, thêm khóa ngoại bằng migration sau | |
 | C5 | "PM", "Trưởng khối", "HR văn phòng" là role riêng hay suy ra từ dữ liệu (thành viên dự án, trưởng phòng ban, văn phòng) | Cường (1.2, 1.6), Quang (3.1, 3.4) | Giữ 4 role hệ thống; PM/Trưởng khối/HR văn phòng suy ra từ dữ liệu tổ chức và dự án | |
 | C6 | Ranh giới frontend giữa API client (Quang) và auth (Cường): lưu token, refresh khi 401 `TOKEN_EXPIRED`, `useCurrentUser` | Cả nhóm (mọi màn hình) | API client có chỗ cắm sẵn, dùng auth giả lập; `useCurrentUser` trả dữ liệu khớp `MeResponse`; Cường thay bằng bản thật | |
-| C7 | Frontend gọi backend: proxy `rewrites` của Next hay gọi thẳng (CORS). `application.yaml.example` (nhánh auth) đang để CORS `localhost:5173`, Next chạy cổng 3000 | Cả nhóm | Dùng proxy `/api` → `localhost:8080`; sửa file `.example` về cổng 3000 | |
+| C7 | Frontend gọi backend: proxy `rewrites` của Next hay gọi thẳng (CORS). Next chạy cổng 3000 | Cả nhóm | Dùng proxy `/api` → `localhost:8080`; sửa file `.example` về cổng 3000 | Cổng: đã sửa về 3000 (14/10, cả `.example`, test và README auth). Proxy hay CORS: chưa chốt |
 
 ---
 
@@ -409,3 +409,4 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 |---|---|---|
 | 13/10/2026 | Bản đầu tiên. Gộp Sprint 0 và Sprint 1 thành Sprint 1 (12/10 – 01/11) | |
 | 13/10/2026 | Đồng bộ với code thực tế: tên repo, cấu trúc package (`modules/`), thư mục dùng chung frontend (`components/shared`, `lib`), route `(dashboard)/lab`, health `/actuator/health`. Thêm mục 7 "Các điểm cần chốt" | Quang |
+| 14/10/2026 | Chốt C1 (tên migration theo thời gian), C2 (hạ tầng: Testcontainers trong CI, docker-compose local, Render + Supabase + Upstash + Vercel), phần cổng của C7 (frontend 3000). Thêm `05-ha-tang-va-cloud.md` | Trường |

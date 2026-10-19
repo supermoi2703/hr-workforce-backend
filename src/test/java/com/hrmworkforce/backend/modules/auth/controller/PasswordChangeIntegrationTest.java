@@ -27,7 +27,7 @@ class PasswordChangeIntegrationTest extends AbstractActivationFlowTest {
 
     private static final String CHANGED_TEMPLATE = "mail/password-changed";
     private static final String NEW_PASSWORD = "BrandNewPass1";
-    private static final String ORIGIN = "http://localhost:5173";
+    private static final String ORIGIN = "http://localhost:3000";
 
     @Autowired
     private UserSessionRepository sessionRepository;

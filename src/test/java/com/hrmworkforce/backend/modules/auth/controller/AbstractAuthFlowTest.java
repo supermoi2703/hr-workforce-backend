@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @Transactional
 abstract class AbstractAuthFlowTest extends AbstractIntegrationTest {
 
-    static final String ALLOWED_ORIGIN = "http://localhost:5173";
+    static final String ALLOWED_ORIGIN = "http://localhost:3000";
 
     @Autowired
     TestUserFactory users;
