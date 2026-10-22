@@ -1,7 +1,17 @@
 package com.hrmworkforce.backend.modules.audit.enums;
 
-/** Loại đối tượng bị tác động. Module mới thêm loại của mình vào đây (vd LEAVE_REQUEST). */
+/**
+ * Loại đối tượng bị tác động. Danh mục dùng chung: module nào cần thì thêm giá trị của mình trong PR của module đó
+ * (vd LEAVE_REQUEST), không định nghĩa enum riêng.
+ */
 public enum AuditTargetType {
     USER,
-    ROLE
+    ROLE,
+    EMPLOYEE,
+    // Module tổ chức / dự án (Quang)
+    OFFICE,
+    ORG_UNIT,
+    PROJECT,
+    ALLOCATION,
+    SKILL
 }

@@ -7,6 +7,8 @@ import java.util.UUID;
 
 /**
  * Thông tin người dùng hiện tại, frontend dùng để hiển thị và ẩn/hiện chức năng theo permission.
+ *
+ * @param employeeId hồ sơ nhân viên gắn với tài khoản (null nếu chưa gắn) — frontend dùng cho trang "của tôi"
  */
 public record MeResponse(
         UUID id,
@@ -14,6 +16,7 @@ public record MeResponse(
         String displayName,
         UserStatus status,
         Set<String> roles,
-        Set<String> permissions
+        Set<String> permissions,
+        UUID employeeId
 ) {
 }

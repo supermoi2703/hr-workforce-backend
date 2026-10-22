@@ -40,13 +40,26 @@ public class JwtToUserAuthenticationConverter implements Converter<Jwt, Abstract
         Set<String> permissions = new TreeSet<>(rolePermissionService.getPermissionCodes(roles));
 
         AuthenticatedUser principal = new AuthenticatedUser(
-                userId, jwt.getClaimAsString(JwtService.CLAIM_EMAIL), roles, permissions);
+                userId, jwt.getClaimAsString(JwtService.CLAIM_EMAIL), roles, permissions,
+                parseEmployeeId(jwt.getClaimAsString(JwtService.CLAIM_EMPLOYEE_ID)));
 
         List<GrantedAuthority> authorities = new ArrayList<>(roles.size() + permissions.size());
         roles.forEach(role -> authorities.add(new SimpleGrantedAuthority(ROLE_PREFIX + role)));
         permissions.forEach(permission -> authorities.add(new SimpleGrantedAuthority(permission)));
 
         return new UserAuthenticationToken(principal, jwt, authorities);
+    }
+
+    /** Claim không bắt buộc (tài khoản chưa gắn hồ sơ); có mà sai định dạng thì token không hợp lệ. */
+    private UUID parseEmployeeId(String claim) {
+        if (claim == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(claim);
+        } catch (IllegalArgumentException ex) {
+            throw new InvalidBearerTokenException("Invalid token employee id");
+        }
     }
 
     private UUID parseUserId(String subject) {

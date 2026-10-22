@@ -245,14 +245,15 @@ public class AuthService {
 
     private AuthResult issue(UserAccount account, String rawRefreshToken) {
         JwtService.IssuedToken accessToken = jwtService.issueAccessToken(
-                account.id(), account.email(), account.roles());
+                account.id(), account.email(), account.roles(), account.employeeId());
         MeResponse user = new MeResponse(
                 account.id(),
                 account.email(),
                 account.displayName(),
                 account.status(),
                 new TreeSet<>(account.roles()),
-                new TreeSet<>(rolePermissionService.getPermissionCodes(account.roles())));
+                new TreeSet<>(rolePermissionService.getPermissionCodes(account.roles())),
+                account.employeeId());
         AuthResponse response = new AuthResponse(
                 accessToken.value(), TOKEN_TYPE, jwtProperties.accessTokenTtl().toSeconds(), user);
         return new AuthResult(response, rawRefreshToken);

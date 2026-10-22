@@ -35,6 +35,8 @@ public enum ErrorCode {
     REFRESH_TOKEN_ROTATED("REFRESH_TOKEN_ROTATED", HttpStatus.UNAUTHORIZED,
             "Refresh token was just rotated, retry with the latest cookie"),
     INVALID_ORIGIN("INVALID_ORIGIN", HttpStatus.FORBIDDEN, "Request origin is not allowed"),
+    EMPLOYEE_PROFILE_REQUIRED("EMPLOYEE_PROFILE_REQUIRED", HttpStatus.FORBIDDEN,
+            "This action requires an employee profile linked to your account"),
 
     // ===== Google login (dùng làm ?error= khi redirect về frontend) =====
     ACCOUNT_NOT_FOUND("ACCOUNT_NOT_FOUND", HttpStatus.FORBIDDEN, "No account is registered with this email"),

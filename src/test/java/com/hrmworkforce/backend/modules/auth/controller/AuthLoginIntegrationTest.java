@@ -2,6 +2,10 @@ package com.hrmworkforce.backend.modules.auth.controller;
 
 import com.hrmworkforce.backend.modules.auth.entity.UserSession;
 import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
+import com.hrmworkforce.backend.modules.auth.security.JwtService;
+import com.hrmworkforce.backend.modules.employee.entity.Employee;
+import com.hrmworkforce.backend.support.TestEmployeeFactory;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
@@ -31,6 +35,41 @@ class AuthLoginIntegrationTest extends AbstractAuthFlowTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private TestEmployeeFactory employees;
+    @Autowired
+    private JwtDecoder jwtDecoder;
+
+    @Test
+    void loginOfLinkedAccountCarriesEmployeeIdInTokenAndMe() throws Exception {
+        User user = users.create("login.linked@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
+        Employee employee = employees.create("login.linked@test.com");
+        employees.link(user, employee);
+
+        MvcResult result = login("login.linked@test.com", "Password123")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.employeeId").value(employee.getId().toString()))
+                .andReturn();
+
+        String accessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.data.accessToken");
+        assertThat(jwtDecoder.decode(accessToken).getClaimAsString(JwtService.CLAIM_EMPLOYEE_ID))
+                .isEqualTo(employee.getId().toString());
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(jsonPath("$.data.employeeId").value(employee.getId().toString()));
+    }
+
+    @Test
+    void loginOfAccountWithoutProfileHasNoEmployeeId() throws Exception {
+        users.create("login.noprofile@test.com", UserStatus.ACTIVE, RoleCodes.ADMIN);
+
+        MvcResult result = login("login.noprofile@test.com", "Password123")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.employeeId").doesNotExist())
+                .andReturn();
+
+        String accessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.data.accessToken");
+        assertThat(jwtDecoder.decode(accessToken).hasClaim(JwtService.CLAIM_EMPLOYEE_ID)).isFalse();
+    }
 
     @Test
     void successfulLoginReturnsTokensAndCreatesSession() throws Exception {

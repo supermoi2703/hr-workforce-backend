@@ -1,8 +1,35 @@
 # Module `employee` — Hồ sơ nhân sự
 
-> **Trạng thái:** 0.3 (S1) mới có **schema** (`V20261022_1__create_employees.sql`).
-> Entity, repository và `EmployeeQueryService` (bản giả lập) thêm ở 0.4 (`shared-contracts`).
-> Màn hình hồ sơ, nhân viên tự sửa thông tin, thông tin nhạy cảm làm ở **1.4**.
+> **Trạng thái:**
+> - Đã có schema (0.3, `V20261022_1__create_employees.sql`) và **`EmployeeQueryService`** (0.4) để module khác đọc hồ sơ.
+> - Màn hình hồ sơ, việc nhân viên tự sửa thông tin và thông tin nhạy cảm làm ở **1.4**.
+
+## 0. Cách module khác dùng (0.4)
+
+```
+employee/
+├── entity/Employee                 employee_code do DB cấp (insertable/updatable = false, @Generated)
+├── enums/EmployeeLevel, EmploymentType, EmployeeStatus, Gender   ← danh mục DUY NHẤT, module khác import lại
+├── dto/EmployeeSummary             chỉ cột tổ chức / công việc — KHÔNG có thông tin cá nhân
+├── dto/EmployeeSearchCriteria
+├── repository/EmployeeRepository   CHỈ dùng trong module này
+└── service/EmployeeQueryService    service public
+```
+
+| Hàm | Trả về |
+|---|---|
+| `findById(id)` | `Optional<EmployeeSummary>` |
+| `findByIds(ids)` | `List<EmployeeSummary>` (bỏ qua id không tồn tại) |
+| `search(criteria, pageable)` | Lọc theo văn phòng / phòng ban / team / trạng thái / từ khóa (mã hoặc tên) |
+| `idsInTeam(teamId)`, `idsInOffice(officeId)` | `Set<UUID>` |
+| `exists(id)` | `boolean` |
+
+> ⚠️ **`EmployeeQueryService` KHÔNG tự lọc theo phạm vi dữ liệu.** Đây là service nội bộ, coi như module gọi tới được tin cậy. API công khai (ví dụ danh sách đơn nghỉ) phải tự lọc qua `DataScopeService`, xem README `datascope`.
+
+- **Lưu `employee_id`:** module nghiệp vụ lưu `employee_id`, không lưu `user_id`.
+- **Lấy người đang đăng nhập:** `CurrentUserProvider.requireEmployeeId()` (trong `common/security`). Tài khoản chưa gắn hồ sơ thì nhận lỗi `403 EMPLOYEE_PROFILE_REQUIRED`.
+- **`employeeId` nằm trong JWT** (claim `eid`) và trong `MeResponse.employeeId`. Gắn hoặc đổi hồ sơ cho một tài khoản chỉ có hiệu lực từ lần refresh token tiếp theo, tức là chậm tối đa 15 phút.
+- **Trong test:** dùng `TestEmployeeFactory.create(...)` và `link(user, employee)`, rồi `TestTokens.bearer(user)` để có token kèm `eid`.
 
 Module này là **nguồn gốc duy nhất** về một nhân viên (06 A5): module khác chỉ tham chiếu `employee_id`, không chép dữ liệu.
 

@@ -18,9 +18,10 @@ public class TestTokens {
 
     private final JwtService jwtService;
 
-    /** Giá trị header Authorization: "Bearer ...". */
+    /** Giá trị header Authorization: "Bearer ...". Có claim eid nếu user đã gắn hồ sơ nhân viên. */
     public String bearer(User user) {
         Set<String> roles = user.getRoles().stream().map(Role::getCode).collect(Collectors.toSet());
-        return "Bearer " + jwtService.issueAccessToken(user.getId(), user.getEmail(), roles).value();
+        return "Bearer " + jwtService.issueAccessToken(user.getId(), user.getEmail(), roles, user.getEmployeeId())
+                .value();
     }
 }
