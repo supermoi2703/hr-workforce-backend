@@ -77,17 +77,16 @@ public class SessionService {
         return RotationResult.ok(session.getUserId(), session.getFamilyId(), newRawToken);
     }
 
-    /** Thu hồi phiên ứng với token (nếu còn hiệu lực). Trả true nếu có phiên bị thu hồi. */
+    /** Thu hồi phiên ứng với token (nếu còn hiệu lực). @return userId của phiên bị thu hồi; rỗng nếu không có */
     @Transactional
-    public boolean revokeByToken(String rawToken, SessionRevokeReason reason) {
+    public Optional<UUID> revokeByToken(String rawToken, SessionRevokeReason reason) {
         Instant now = clock.instant();
         return sessionRepository.findForUpdateByTokenHash(tokenCodec.hash(rawToken))
                 .filter(session -> session.isActive(now))
                 .map(session -> {
                     revoke(session, now, reason);
-                    return true;
-                })
-                .orElse(false);
+                    return session.getUserId();
+                });
     }
 
     /** Phiên đang hoạt động (mỗi họ phiên / thiết bị có đúng 1 dòng chưa thu hồi), mới dùng gần nhất trước. */

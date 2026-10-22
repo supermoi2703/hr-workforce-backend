@@ -5,6 +5,10 @@ Module này trả lời câu hỏi **"bạn được làm gì?"**: quản lý t�
 
 > `user` không gọi trực tiếp module `auth`. Khi cần `auth` làm gì đó (gửi OTP, thu hồi phiên), `user` **phát Spring event**:
 > `UserInvitedEvent`, `UserAccessRevokedEvent`, `RolePermissionsChangedEvent`.
+>
+> Mọi hành động quản trị (tạo / sửa / khóa / mở khóa / vô hiệu hóa / kích hoạt lại tài khoản, đổi role, tạo / sửa / xóa role)
+> đều ghi audit log **chung transaction** với thao tác, nên thao tác bị từ chối thì không có audit. Xem [`audit`](../audit/README.md).
+> Permission `audit:read` (chỉ ADMIN) được thêm ở migration V8.
 
 ---
 
@@ -19,7 +23,7 @@ user/
 │   ├── UserAdminService        nghiệp vụ quản trị tài khoản + quy tắc bảo vệ
 │   ├── RoleAdminService        quản trị role
 │   ├── RolePermissionService   cache role → permissions (dùng ở MỌI request đã xác thực)
-│   ├── UserAccountService      API nội bộ cho module auth (findByEmail, activate, recordLogin...)
+│   ├── UserAccountService      API nội bộ cho module auth (findByEmail, activate, recordLogin, findByGoogleSub, linkGoogle, activateWithGoogle...)
 │   └── UserService             đọc thông tin user cho /api/auth/me
 ├── entity/                     User, Role, Permission
 ├── enums/UserStatus            PENDING, ACTIVE, LOCKED, DISABLED
@@ -47,7 +51,7 @@ erDiagram
         uuid id PK "UUID v7"
         citext email UK "luôn chữ thường (CHECK)"
         varchar password_hash "null khi chưa kích hoạt"
-        varchar google_sub UK "P7"
+        varchar google_sub UK "sub của Google, liên kết khi đăng nhập Google lần đầu"
         varchar display_name
         varchar status "PENDING | ACTIVE | LOCKED | DISABLED"
         uuid employee_id UK "liên kết hồ sơ nhân sự (sau này)"

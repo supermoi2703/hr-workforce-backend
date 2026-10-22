@@ -9,6 +9,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionHandler;
 
 /**
  * Bật @Async. Executor "mailExecutor" dành cho gửi email (SMTP chậm 1-5s, không chặn request).
@@ -29,8 +30,19 @@ public class AsyncConfig implements AsyncConfigurer {
         executor.setThreadNamePrefix("mail-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
+        executor.setRejectedExecutionHandler(discardAndLog());
         executor.initialize();
         return executor;
+    }
+
+    /**
+     * Hàng đợi đầy (SMTP chậm / lỗi kéo dài): ghi log rồi BỎ mail thay vì ném RejectedExecutionException.
+     * Mail được gửi từ listener AFTER_COMMIT — ném lỗi ở đó làm request trả 500 dù nghiệp vụ đã commit.
+     * Log không ghi người nhận (dữ liệu cá nhân).
+     */
+    static RejectedExecutionHandler discardAndLog() {
+        return (task, pool) -> log.error("Mail queue is full ({} queued, {} active): an email was dropped",
+                pool.getQueue().size(), pool.getActiveCount());
     }
 
     /** Lỗi trong method @Async trả về void không có ai bắt → ghi log thay vì mất dấu. */

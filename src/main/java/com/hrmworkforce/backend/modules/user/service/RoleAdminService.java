@@ -2,6 +2,9 @@ package com.hrmworkforce.backend.modules.user.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.dto.request.CreateRoleRequest;
 import com.hrmworkforce.backend.modules.user.dto.request.UpdateRoleRequest;
@@ -41,6 +44,7 @@ public class RoleAdminService {
     private final UserRepository userRepository;
     private final RolePermissionService rolePermissionService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public List<RoleResponse> listRoles() {
@@ -77,6 +81,9 @@ public class RoleAdminService {
 
         Role saved = roleRepository.save(role);
         log.info("Role {} created with permissions {}", saved.getCode(), new TreeSet<>(request.permissionCodes()));
+        // Người thực hiện: AuditService lấy từ người đang đăng nhập
+        auditService.record(AuditEvent.of(AuditAction.ROLE_CREATED).targetRole(saved.getCode())
+                .meta("permissions", permissionCodes(saved)));
         return toResponse(saved, 0);
     }
 
@@ -86,6 +93,7 @@ public class RoleAdminService {
         if (RoleCodes.ADMIN.equals(role.getCode())) {
             throw new BusinessException(ErrorCode.SYSTEM_ROLE_PROTECTED, "The ADMIN role cannot be modified");
         }
+        Set<String> before = permissionCodes(role);
         role.setName(request.name().trim());
         role.setDescription(request.description());
         role.setPermissions(resolvePermissions(request.permissionCodes()));
@@ -93,6 +101,13 @@ public class RoleAdminService {
         Role saved = roleRepository.saveAndFlush(role);
         invalidatePermissionCache(code);
         log.info("Role {} updated, permissions now {}", code, new TreeSet<>(request.permissionCodes()));
+        Set<String> after = permissionCodes(saved);
+        Set<String> added = new TreeSet<>(after);
+        added.removeAll(before);
+        Set<String> removed = new TreeSet<>(before);
+        removed.removeAll(after);
+        auditService.record(AuditEvent.of(AuditAction.ROLE_UPDATED).targetRole(code)
+                .meta("added", added).meta("removed", removed));
         return toResponse(saved, userRepository.countByRoles_Code(code));
     }
 
@@ -107,9 +122,11 @@ public class RoleAdminService {
             throw new BusinessException(ErrorCode.ROLE_IN_USE,
                     "Role is still assigned to " + userCount + " user(s)");
         }
+        Set<String> permissions = permissionCodes(role);
         roleRepository.delete(role);
         invalidatePermissionCache(code);
         log.info("Role {} deleted", code);
+        auditService.record(AuditEvent.of(AuditAction.ROLE_DELETED).targetRole(code).meta("permissions", permissions));
     }
 
     /**
@@ -147,10 +164,13 @@ public class RoleAdminService {
     }
 
     private RoleResponse toResponse(Role role, long userCount) {
-        Set<String> permissionCodes = role.getPermissions().stream()
+        return new RoleResponse(role.getCode(), role.getName(), role.getDescription(), role.isSystem(),
+                permissionCodes(role), userCount);
+    }
+
+    private static Set<String> permissionCodes(Role role) {
+        return role.getPermissions().stream()
                 .map(Permission::getCode)
                 .collect(Collectors.toCollection(TreeSet::new));
-        return new RoleResponse(role.getCode(), role.getName(), role.getDescription(), role.isSystem(),
-                permissionCodes, userCount);
     }
 }

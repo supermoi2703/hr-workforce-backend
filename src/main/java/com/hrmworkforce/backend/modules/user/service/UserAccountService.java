@@ -2,7 +2,6 @@ package com.hrmworkforce.backend.modules.user.service;
 
 import com.hrmworkforce.backend.common.util.EmailUtils;
 import com.hrmworkforce.backend.modules.user.dto.UserAccount;
-import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.mapper.UserMapper;
 import com.hrmworkforce.backend.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,12 +24,35 @@ public class UserAccountService {
 
     @Transactional(readOnly = true)
     public Optional<UserAccount> findByEmail(String email) {
-        return userRepository.findWithRolesByEmail(EmailUtils.normalize(email)).map(this::toAccount);
+        return userRepository.findWithRolesByEmail(EmailUtils.normalize(email)).map(userMapper::toAccount);
     }
 
     @Transactional(readOnly = true)
     public Optional<UserAccount> findById(UUID id) {
-        return userRepository.findWithRolesById(id).map(this::toAccount);
+        return userRepository.findWithRolesById(id).map(userMapper::toAccount);
+    }
+
+    /** Tìm theo "sub" của Google (định danh không đổi, khác với email có thể đổi). */
+    @Transactional(readOnly = true)
+    public Optional<UserAccount> findByGoogleSub(String googleSub) {
+        return userRepository.findWithRolesByGoogleSub(googleSub).map(userMapper::toAccount);
+    }
+
+    /** Liên kết tài khoản ACTIVE với Google (chỉ khi chưa liên kết). @return true nếu cập nhật được. */
+    @Transactional
+    public boolean linkGoogle(UUID id, String googleSub) {
+        return userRepository.linkGoogleSub(id, googleSub) == 1;
+    }
+
+    /**
+     * Tài khoản PENDING đăng nhập Google → ACTIVE (Google đã xác minh chủ email), liên kết google_sub.
+     * Chưa có mật khẩu; muốn có thì dùng "quên mật khẩu".
+     *
+     * @return true nếu kích hoạt được; false nếu tài khoản không còn PENDING
+     */
+    @Transactional
+    public boolean activateWithGoogle(UUID id, String googleSub, Instant now) {
+        return userRepository.activatePendingWithGoogle(id, googleSub, now) == 1;
     }
 
     @Transactional
@@ -58,15 +80,5 @@ public class UserAccountService {
     @Transactional
     public void upgradePasswordHash(UUID id, String newHash) {
         userRepository.updatePasswordHash(id, newHash);
-    }
-
-    private UserAccount toAccount(User user) {
-        return new UserAccount(
-                user.getId(),
-                user.getEmail(),
-                user.getDisplayName(),
-                user.getPasswordHash(),
-                user.getStatus(),
-                userMapper.toRoleCodes(user.getRoles()));
     }
 }

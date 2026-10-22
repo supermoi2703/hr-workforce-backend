@@ -92,8 +92,13 @@ class JwtServiceTest {
     }
 
     private JwtService jwtService(JwtProperties props, Clock clock) {
-        return new JwtService(jwtConfig.jwtEncoder(props), props, clock);
+        return new JwtService(jwtConfig.jwtEncoder(props, OTP_PROPERTIES), props, clock);
     }
+
+    /** Secret OTP khác mọi secret JWT trong test (jwtEncoder từ chối secret trùng nhau). */
+    private static final OtpProperties OTP_PROPERTIES = new OtpProperties(
+            "b3RwLXNlY3JldC1vbmx5LWZvci1qd3Qtc2VydmljZS10ZXN0LWRpZmZlcmVudA==",
+            Duration.ofMinutes(5), 5, Duration.ofSeconds(60), 5, 20);
 
     private JwtDecoder decoder(JwtProperties props) {
         return jwtConfig.jwtDecoder(props);

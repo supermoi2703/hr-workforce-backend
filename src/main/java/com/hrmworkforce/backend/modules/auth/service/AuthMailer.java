@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.auth.service;
 
+import com.hrmworkforce.backend.common.util.EmailUtils;
 import com.hrmworkforce.backend.config.AppProperties;
 import com.hrmworkforce.backend.config.AsyncConfig;
 import com.hrmworkforce.backend.infrastructure.mail.MailService;
@@ -92,9 +93,9 @@ public class AuthMailer {
     private void send(String to, String subject, String template, Map<String, Object> variables, String plainText) {
         try {
             mailService.send(to, subject, template, variables, plainText);
-            log.info("Email '{}' sent to {}", template, to);
+            log.info("Email '{}' sent to {}", template, EmailUtils.mask(to));
         } catch (RuntimeException ex) {
-            log.error("Failed to send email '{}' to {}", template, to, ex);
+            log.error("Failed to send email '{}' to {}", template, EmailUtils.mask(to), ex);
         }
     }
 

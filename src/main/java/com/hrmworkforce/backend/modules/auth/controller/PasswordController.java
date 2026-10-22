@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.auth.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.modules.auth.dto.request.ChangePasswordRequest;
 import com.hrmworkforce.backend.modules.auth.dto.request.ForgotPasswordRequest;
 import com.hrmworkforce.backend.modules.auth.dto.request.ResetPasswordRequest;
@@ -28,11 +29,12 @@ public class PasswordController {
     private static final String FORGOT_MESSAGE = "If an active account exists, a reset code has been sent to its email";
 
     private final PasswordService passwordService;
+    private final ClientIpResolver clientIpResolver;
 
     @Operation(summary = "Request a password reset code (always returns success to avoid revealing accounts)")
     @PostMapping("/forgot")
     public ApiResponse<Void> forgot(@Valid @RequestBody ForgotPasswordRequest request, HttpServletRequest httpRequest) {
-        passwordService.forgotPassword(request.email(), httpRequest.getRemoteAddr());
+        passwordService.forgotPassword(request.email(), clientIpResolver.resolve(httpRequest));
         return ApiResponse.ok(null, FORGOT_MESSAGE);
     }
 
@@ -40,7 +42,7 @@ public class PasswordController {
     @PostMapping("/reset")
     public ApiResponse<Void> reset(@Valid @RequestBody ResetPasswordRequest request, HttpServletRequest httpRequest) {
         passwordService.resetPassword(request.email(), request.otp(), request.newPassword(),
-                httpRequest.getRemoteAddr());
+                clientIpResolver.resolve(httpRequest));
         return ApiResponse.ok(null, "Password has been reset, please sign in");
     }
 
@@ -55,7 +57,7 @@ public class PasswordController {
             @CookieValue(name = RefreshTokenCookieService.COOKIE_NAME, required = false) String refreshToken,
             HttpServletRequest httpRequest) {
         passwordService.changePassword(currentUser, request.currentPassword(), request.newPassword(),
-                refreshToken, httpRequest.getRemoteAddr());
+                refreshToken, clientIpResolver.resolve(httpRequest));
         return ApiResponse.ok(null, "Password changed");
     }
 }
