@@ -46,7 +46,11 @@ public enum AuditAction {
     // ===== Quản trị role =====
     ROLE_CREATED(ADMINISTRATION, false),
     ROLE_UPDATED(ADMINISTRATION, false),
-    ROLE_DELETED(ADMINISTRATION, false);
+    ROLE_DELETED(ADMINISTRATION, false),
+
+    // ===== Chính sách =====
+    POLICY_UPDATED(ADMINISTRATION, false),
+    POLICY_VALUE_DELETED(ADMINISTRATION, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;

@@ -8,6 +8,7 @@ public enum AuditTargetType {
     USER,
     ROLE,
     EMPLOYEE,
+    POLICY,
     // Module tổ chức / dự án (Quang)
     OFFICE,
     ORG_UNIT,

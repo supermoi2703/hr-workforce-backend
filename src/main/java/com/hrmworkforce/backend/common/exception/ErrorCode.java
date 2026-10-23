@@ -68,6 +68,12 @@ public enum ErrorCode {
     ACTIVATION_RESEND_TOO_SOON("ACTIVATION_RESEND_TOO_SOON", HttpStatus.TOO_MANY_REQUESTS,
             "Please wait before requesting another activation code"),
 
+    // ===== Policy =====
+    POLICY_NOT_FOUND("POLICY_NOT_FOUND", HttpStatus.NOT_FOUND, "Policy does not exist"),
+    INVALID_POLICY_VALUE("INVALID_POLICY_VALUE", HttpStatus.BAD_REQUEST, "Invalid policy value"),
+    POLICY_VALUE_IN_EFFECT("POLICY_VALUE_IN_EFFECT", HttpStatus.CONFLICT,
+            "Policy values already in effect cannot be changed, add a new value with a future date"),
+
     // ===== Role =====
     ROLE_NOT_FOUND("ROLE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Role does not exist"),
     PERMISSION_NOT_FOUND("PERMISSION_NOT_FOUND", HttpStatus.BAD_REQUEST, "Permission does not exist"),

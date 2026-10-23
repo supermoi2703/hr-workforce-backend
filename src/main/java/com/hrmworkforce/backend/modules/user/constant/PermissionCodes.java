@@ -19,6 +19,9 @@ public final class PermissionCodes {
 
     public static final String AUDIT_READ = "audit:read";
 
+    public static final String POLICY_READ = "policy:read";
+    public static final String POLICY_MANAGE = "policy:manage";
+
     private PermissionCodes() {
     }
 }

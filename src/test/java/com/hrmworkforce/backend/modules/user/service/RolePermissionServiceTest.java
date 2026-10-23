@@ -33,7 +33,8 @@ class RolePermissionServiceTest extends AbstractIntegrationTest {
         assertThat(rolePermissionService.getPermissionCodes(List.of(RoleCodes.HR, RoleCodes.EMPLOYEE)))
                 .containsExactlyInAnyOrder(
                         PermissionCodes.USER_READ, PermissionCodes.USER_CREATE, PermissionCodes.USER_UPDATE,
-                        PermissionCodes.USER_LOCK, PermissionCodes.ROLE_READ);
+                        PermissionCodes.USER_LOCK, PermissionCodes.ROLE_READ,
+                        PermissionCodes.POLICY_READ, PermissionCodes.POLICY_MANAGE);
     }
 
     @Test
