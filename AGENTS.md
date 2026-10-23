@@ -48,9 +48,11 @@ src/main/java/com/hrmworkforce/backend/
 └── modules/<name>/  one package per business module
 ```
 
-Existing modules: `auth`, `user`. Planned (names may change, see
-`docs/01-...md` §2 for owners): `employee`, `approval`, `audit`, `policy`,
-`attendance`, `timesheet`, `leave`, `payroll`, `organization`, `calendar`,
+Existing modules: `auth`, `user`, plus `organization` and `calendar` (public
+service interfaces with in-memory mocks only, until tasks 1.3 and 2.1 — see
+their `README.md`; inject the interface, never the `Mock*` class). Planned
+(names may change, see `docs/01-...md` §2 for owners): `employee`,
+`approval`, `audit`, `policy`, `attendance`, `timesheet`, `leave`, `payroll`,
 `skill`, `project`, `allocation`, `dashboard`, `notification`, `ai`.
 
 Inside a module, create only the subpackages you need: `controller/`,
