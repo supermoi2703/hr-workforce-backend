@@ -115,7 +115,7 @@ erDiagram
 Các bảng dùng chung khác của 0.3:
 - **Đã có:** `audit_logs` (module `audit`, không có FK tới `users`), `user_sessions`, `roles` / `permissions`.
 - **`policy_definitions` / `policy_values`** (S4): tham số chính sách có ngày hiệu lực, cho phép ghi đè theo văn phòng. ERD và hướng dẫn xem [README module policy](../policy/README.md).
-- **Sẽ bổ sung vào ERD này:** `approval_*` (S3).
+- **`approval_requests` / `approval_steps` / `approval_step_approvers` / `approval_watchers` / `approval_history`** (S3): bộ máy phê duyệt dùng chung. Người tạo và người duyệt tham chiếu `users.id` (FK), `requester_employee_id` tham chiếu `employees.id` (FK). ERD và hướng dẫn xem [README module approval](../approval/README.md).
 
 ## 3. Các cột
 

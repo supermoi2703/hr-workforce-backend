@@ -22,6 +22,8 @@ public final class PermissionCodes {
     public static final String POLICY_READ = "policy:read";
     public static final String POLICY_MANAGE = "policy:manage";
 
+    public static final String APPROVAL_READ_ALL = "approval:read-all";
+
     private PermissionCodes() {
     }
 }

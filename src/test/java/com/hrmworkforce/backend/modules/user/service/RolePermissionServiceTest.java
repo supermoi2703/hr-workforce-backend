@@ -34,7 +34,8 @@ class RolePermissionServiceTest extends AbstractIntegrationTest {
                 .containsExactlyInAnyOrder(
                         PermissionCodes.USER_READ, PermissionCodes.USER_CREATE, PermissionCodes.USER_UPDATE,
                         PermissionCodes.USER_LOCK, PermissionCodes.ROLE_READ,
-                        PermissionCodes.POLICY_READ, PermissionCodes.POLICY_MANAGE);
+                        PermissionCodes.POLICY_READ, PermissionCodes.POLICY_MANAGE,
+                        PermissionCodes.APPROVAL_READ_ALL);
     }
 
     @Test

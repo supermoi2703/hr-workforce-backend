@@ -88,6 +88,7 @@ app:
       authentication: 180d
       account: 365d
       administration: 365d
+      workflow: 365d      # gửi / duyệt / từ chối / rút yêu cầu (module approval)
 ```
 
 - `AuditCleanupJob` chạy 03:30 hằng ngày, xóa theo từng nhóm, mỗi lô 10.000 dòng trong một transaction ngắn. Nhờ vậy không khóa bảng lâu và autovacuum dọn kịp.

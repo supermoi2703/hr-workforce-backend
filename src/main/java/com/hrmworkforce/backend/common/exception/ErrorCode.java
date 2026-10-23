@@ -74,6 +74,17 @@ public enum ErrorCode {
     POLICY_VALUE_IN_EFFECT("POLICY_VALUE_IN_EFFECT", HttpStatus.CONFLICT,
             "Policy values already in effect cannot be changed, add a new value with a future date"),
 
+    // ===== Approval =====
+    APPROVAL_NOT_FOUND("APPROVAL_NOT_FOUND", HttpStatus.NOT_FOUND, "Approval request not found"),
+    APPROVAL_NOT_PENDING("APPROVAL_NOT_PENDING", HttpStatus.CONFLICT,
+            "This approval request has already been completed or withdrawn"),
+    APPROVAL_ALREADY_DECIDED("APPROVAL_ALREADY_DECIDED", HttpStatus.CONFLICT,
+            "You have already made a decision on this request"),
+    APPROVAL_ALREADY_ACTIVE("APPROVAL_ALREADY_ACTIVE", HttpStatus.CONFLICT,
+            "This record already has an approval request in progress"),
+    NOT_CURRENT_APPROVER("NOT_CURRENT_APPROVER", HttpStatus.FORBIDDEN,
+            "You are not an approver of the current step"),
+
     // ===== Role =====
     ROLE_NOT_FOUND("ROLE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Role does not exist"),
     PERMISSION_NOT_FOUND("PERMISSION_NOT_FOUND", HttpStatus.BAD_REQUEST, "Permission does not exist"),
