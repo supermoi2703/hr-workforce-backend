@@ -60,6 +60,8 @@ Thuộc tính:      Chức vụ (positions) + cấp bậc (employees.level)
 1. **Mọi id nhân viên là `employees.id`, không phải `users.id`.** Có `userId` thì đổi qua `users.employee_id` trước.
 2. **Id không tồn tại → `Optional.empty()`, tập rỗng hoặc `false`**, không ném lỗi. Tham số `null` → `NullPointerException`.
 3. **Nhân viên đã nghỉ việc (`TERMINATED`) không nằm trong tập kết quả nào.** `managerOf` vẫn tính được cho họ (xem lại đơn cũ).
+   Các trạng thái còn lại của `EmployeeStatus` (`ONBOARDING`, `ACTIVE`, `ON_LEAVE`) đều được tính là đang làm việc. Riêng
+   người **đứng duyệt** (trưởng team, trưởng phòng, HR) đang `ONBOARDING` / `ON_LEAVE` có coi như chỗ trống không: câu hỏi mở 7.
 4. **Trưởng team / trưởng phòng đã nghỉ việc coi như chỗ trống.**
 5. **Tập kết quả** (`Set`) không trùng, **không đảm bảo thứ tự**, không sửa được (immutable):
    - Cần hiển thị hoặc trả API theo thứ tự thì lấy tên qua `EmployeeQueryService` rồi **tự sắp xếp**; đừng trả thẳng `Set`
@@ -161,23 +163,43 @@ Kết quả mong đợi khác (có test trong `MockOrgQueryServiceTest`):
    @MockitoBean OrgQueryService orgQueryService;
    ```
    Lưu ý: `@MockitoBean` riêng ở một lớp sẽ tạo Spring context mới (chậm hơn), xem `support/AbstractIntegrationTest`.
-3. **Thử bằng tay trong giai đoạn giả lập:** user thật chưa có `employee_id` nên mọi hàm trả rỗng (đơn rơi về HR văn
-   phòng, phạm vi TEAM rỗng). Muốn thấy dữ liệu, gắn tài khoản mẫu với nhân viên giả lập **trên database local**
-   (cột `users.employee_id` chưa có khóa ngoại):
+3. **Thử bằng tay trong giai đoạn giả lập:** bản giả lập chỉ biết các id ở mục 5, nên nhân viên thật trong bảng
+   `employees` đều là "id lạ" (mọi hàm trả rỗng: đơn rơi về HR văn phòng, phạm vi TEAM rỗng). Muốn thấy dữ liệu, gắn tài
+   khoản mẫu với nhân viên giả lập **trên database local**. Có khóa ngoại `users.employee_id → employees.id` (migration
+   `V20261022_1__create_employees.sql`) nên phải thêm dòng `employees` trùng id giả lập trước:
    ```sql
+   -- 1. Thêm nhân viên trùng id giả lập (An, Bình, Hà); cột tổ chức dùng id ở mục 5
+   INSERT INTO employees (id, full_name, work_email, office_id, department_id, team_id, position_id,
+                          level, employment_type, status, hire_date)
+   VALUES ('00000000-0000-0000-0005-000000000001', 'An (giả lập)', 'an.mock@test.com',
+           '00000000-0000-0000-0001-000000000001', '00000000-0000-0000-0002-000000000001',
+           '00000000-0000-0000-0003-000000000001', '00000000-0000-0000-0004-000000000001',
+           'SENIOR', 'FULL_TIME', 'ACTIVE', DATE '2024-01-01'),
+          ('00000000-0000-0000-0005-000000000002', 'Bình (giả lập)', 'binh.mock@test.com',
+           '00000000-0000-0000-0001-000000000001', '00000000-0000-0000-0002-000000000001',
+           '00000000-0000-0000-0003-000000000001', '00000000-0000-0000-0004-000000000001',
+           'LEAD', 'FULL_TIME', 'ACTIVE', DATE '2022-01-01'),
+          ('00000000-0000-0000-0005-000000000004', 'Hà (giả lập)', 'ha.mock@test.com',
+           '00000000-0000-0000-0001-000000000001', '00000000-0000-0000-0002-000000000002',
+           NULL, '00000000-0000-0000-0004-000000000004',
+           'SENIOR', 'FULL_TIME', 'ACTIVE', DATE '2021-01-01')
+   ON CONFLICT (id) DO NOTHING;
+
+   -- 2. Gắn tài khoản mẫu
    UPDATE users SET employee_id = '00000000-0000-0000-0005-000000000001' WHERE email = 'employee@test.com'; -- An
    UPDATE users SET employee_id = '00000000-0000-0000-0005-000000000002' WHERE email = 'manager@test.com';  -- Bình (trưởng team)
    UPDATE users SET employee_id = '00000000-0000-0000-0005-000000000004' WHERE email = 'hr@test.com';       -- Hà (HR HN)
-   -- Gỡ ra khi xong:
+
+   -- 3. Gỡ ra khi xong (gỡ tài khoản trước, rồi mới xóa nhân viên)
    UPDATE users SET employee_id = NULL WHERE email IN ('employee@test.com', 'manager@test.com', 'hr@test.com');
+   DELETE FROM employees WHERE id::text LIKE '00000000-0000-0000-0005-%';
    ```
-   **Không chạy trên staging.** Ở 1.3, id thật đến từ seed, các id trên không còn ý nghĩa.
-   **Nhớ gỡ trước khi có khóa ngoại.** Khi `employees` có thật, sẽ có migration thêm khóa ngoại
-   `users.employee_id → employees.id`; database local nào còn giữ các id giả lập ở trên thì migration đó **chạy lỗi**.
-4. **Đổi `userId` → `employeeId`.** `AuthenticatedUser` hiện chỉ có `userId`, mà mọi hàm ở đây nhận `employeeId`. Mỗi
-   request kiểm tra phạm vi sẽ cần `users.employee_id` của người đang đăng nhập: nên lấy một lần (đưa vào
-   `CurrentUserProvider` / principal hoặc cache), đừng truy vấn lại ở mỗi lần gọi. Ngược lại, nếu bộ máy duyệt lưu người
-   duyệt bằng `userId` thì cần một hàm đổi **cả loạt** `employeeId → userId` ở module `user`.
+   Database chưa có bảng `employees` thì bỏ bước 1. **Không chạy trên staging.** Ở 1.3, id thật đến từ seed, các id trên
+   không còn ý nghĩa và phải gỡ trước khi chạy seed.
+4. **Đổi `userId` → `employeeId`.** Mọi hàm ở đây nhận `employeeId`. Người đang đăng nhập: dùng
+   `CurrentUserProvider.employeeId()` (`Optional`, rỗng với tài khoản chưa gắn hồ sơ như Admin; nhánh
+   `cuongvv/features/shared-schema` đã đưa `employeeId` vào JWT). Nếu bộ máy duyệt lưu người duyệt bằng `userId` thì cần
+   một hàm đổi **cả loạt** `employeeId → userId` ở module `user`.
 5. **Ứng dụng in cảnh báo `OrgQueryService is the in-memory MOCK` khi khởi động** cho tới khi có bản thật.
 6. **Cần thêm hàm?** Mở PR hoặc báo Quang. Thêm hàm mới thì an toàn; đổi chữ ký hàm đang có là đổi hợp đồng, phải báo
    mọi người dùng. Nguy hiểm nhất là **đổi nghĩa** mà không đổi chữ ký (code vẫn biên dịch, chạy sai), nên mọi thay đổi quy
@@ -200,6 +222,13 @@ Kết quả mong đợi khác (có test trong `MockOrgQueryServiceTest`):
 | 4 | Phân biệt HR toàn công ty và HR văn phòng bằng gì? (`hrOf` hiện là "role HR + cùng văn phòng", nên HR toàn công ty ngồi ở HN cũng nằm trong `hrOf` của người HN.) | Cường | `hrOf`, phạm vi `OFFICE`/`ALL` |
 | 5 | **Tránh vòng phụ thuộc:** bản thật gọi `EmployeeQueryService` (và một hàm "ai có role HR" ở module `user`). Nếu các service đó lại inject `DataScopeService` → `OrgQueryService` thì Spring không khởi động được. Đề nghị: `EmployeeQueryService` và hàm tra role **không lọc theo phạm vi**; lọc phạm vi làm ở controller / service nghiệp vụ. | Cường + Quang | 1.2, 1.3, 1.4 |
 | 6 | Đơn đang chờ duyệt khi tổ chức thay đổi (đổi trưởng team, điều chuyển): giữ người duyệt cũ hay tính lại? | Cường | 1.6, 1.9 |
+| 7 | Người đứng duyệt đang `ONBOARDING` / `ON_LEAVE` (ví dụ trưởng team nghỉ thai sản) có coi như chỗ trống để đơn chuyển lên cấp trên không? | Cường | `managerOf`, `departmentHeadOf`, `hrOf` |
+| 8 | Phạm vi TEAM: `idsInTeam` hiện **có** tính người đã nghỉ việc, `subordinatesOf` **không**. Khi 1.2 chuyển sang `subordinatesOf`, Manager có cần xem lịch sử của người đã nghỉ không? Nếu cần thì thêm hàm riêng, không đổi nghĩa hàm cũ. | Cường | 1.2 |
+| 9 | Bản thật `hrOf` cần một hàm ở module `user` trả "các `employeeId` có role HR" (không lọc phạm vi). Hiện chưa có. | Cường | 1.3 |
+
+**Lưu ý giai đoạn giả lập:** `DataScopeService` của Cường đang đọc bảng `employees` thật nên chạy đúng với seed. **Chưa nên
+chuyển sang `OrgQueryService` trước khi có bản thật 1.3**: bản giả lập chỉ biết 11 người mẫu, phạm vi TEAM của người dùng thật
+sẽ rỗng.
 
 ---
 
