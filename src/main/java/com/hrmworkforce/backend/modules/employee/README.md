@@ -54,6 +54,8 @@ Liên kết: `users.employee_id` → `employees.id`. Một nhân viên có **0 h
 
 ## 2. ERD
 
+> **ERD đầy đủ của mọi bảng dùng chung** (tài khoản, hồ sơ, phê duyệt, chính sách, audit) nằm ở [docs/07-bang-va-ham-dung-chung.md](../../../../../../../../docs/07-bang-va-ham-dung-chung.md). Sơ đồ dưới đây chỉ là phần liên quan tới `employees`.
+
 Đường liền là có khóa ngoại. Nét đứt (`..`) là tham chiếu `uuid` **chưa có FK**, theo C4: sẽ thêm FK sau khi bảng tổ chức của Quang (1.3) merge.
 
 ```mermaid
@@ -112,10 +114,7 @@ erDiagram
     }
 ```
 
-Các bảng dùng chung khác của 0.3:
-- **Đã có:** `audit_logs` (module `audit`, không có FK tới `users`), `user_sessions`, `roles` / `permissions`.
-- **`policy_definitions` / `policy_values`** (S4): tham số chính sách có ngày hiệu lực, cho phép ghi đè theo văn phòng. ERD và hướng dẫn xem [README module policy](../policy/README.md).
-- **`approval_requests` / `approval_steps` / `approval_step_approvers` / `approval_watchers` / `approval_history`** (S3): bộ máy phê duyệt dùng chung. Người tạo và người duyệt tham chiếu `users.id` (FK), `requester_employee_id` tham chiếu `employees.id` (FK). ERD và hướng dẫn xem [README module approval](../approval/README.md).
+Các bảng dùng chung khác của 0.3 (`audit_logs`, `user_sessions`, `roles` / `permissions`, `policy_*`, `approval_*`) xem ERD ở `docs/07` (link phía trên).
 
 ## 3. Các cột
 

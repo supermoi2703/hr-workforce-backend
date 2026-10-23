@@ -1,0 +1,153 @@
+# Quy định phê duyệt yêu cầu
+
+> Chính sách giả định của công ty cho đồ án (docs/04 mục 4.4, phần của Cường).
+> Viết cho nhân viên đọc và để trợ lý hỏi đáp chính sách (AI-2) trích dẫn.
+> Hệ thống thực hiện các quy định này ở module `approval` (xem `src/main/java/.../modules/approval/README.md`).
+> Con số nào là **tham số** thì ghi kèm tên tham số: HR thay đổi được theo ngày hiệu lực và theo văn phòng, nên con số thực tế có thể khác giá trị mặc định ghi ở đây.
+
+## 1. Những yêu cầu cần phê duyệt
+
+Các yêu cầu sau đi qua cùng một quy trình phê duyệt:
+- Đơn nghỉ phép, và yêu cầu hủy đơn nghỉ đã được duyệt.
+- Đăng ký làm việc từ xa (WFH).
+- Đổi giờ làm (đổi ca).
+- Giải trình chấm công (quên chấm, đi muộn, về sớm có lý do).
+- Đề xuất phân bổ nhân sự vào dự án.
+- Điều chuyển nhân sự.
+- Điều chỉnh lương.
+
+Điều kiện để **được gửi** yêu cầu (ví dụ phải xin nghỉ trước bao nhiêu ngày, được xin bù tối đa bao nhiêu ngày, mỗi tuần được WFH mấy ngày) do quy định riêng của từng loại đặt ra. Xem `leave.md`, `remote-work.md`, `attendance.md`, `flexible-hours.md` và `office.md`.
+
+## 2. Ai duyệt
+
+Mỗi yêu cầu có thể gồm **một hoặc nhiều bước duyệt**, làm lần lượt: bước sau chỉ bắt đầu khi bước trước đã duyệt xong. Người duyệt của mỗi bước được xác định **lúc bước đó bắt đầu**. Nếu sau đó sơ đồ tổ chức thay đổi, người duyệt của yêu cầu đang chờ vẫn giữ nguyên.
+
+### 2.1. Đơn nghỉ phép
+- **Bước 1:** quản lý trực tiếp duyệt.
+  - Thành viên team: quản lý trực tiếp là trưởng team.
+  - Trưởng team, hoặc người không thuộc team nào: quản lý trực tiếp là trưởng phòng.
+- **Bước 2 (chỉ áp dụng với đơn nghỉ dài):** đơn nghỉ **từ 3 ngày trở lên** cần thêm **HR văn phòng** duyệt sau quản lý.
+  - Con số 3 là tham số `approval.leave_hr_step_min_days`. Mỗi văn phòng có thể đặt khác.
+  - Ngưỡng được tính theo quy định đang có hiệu lực vào **ngày bắt đầu nghỉ**.
+
+### 2.2. Đề xuất phân bổ dự án
+- **Trưởng phòng của nhân viên** và **PM của dự án** cùng duyệt, và cần **cả hai** đồng ý.
+- Nếu chính PM là người tạo đề xuất thì việc tạo đề xuất được coi là PM đã đồng ý. Khi đó chỉ còn trưởng phòng phải duyệt.
+
+### 2.3. Người theo dõi
+Một yêu cầu có thể có **người theo dõi**, ví dụ PM được báo khi nhân viên trong dự án xin nghỉ. Người theo dõi nhận thông báo và xem được yêu cầu, nhưng **không duyệt**.
+
+## 3. Không ai tự duyệt yêu cầu của chính mình
+
+Nếu người tạo yêu cầu lại là người duyệt của một bước (ví dụ HR tự xin nghỉ ở bước "HR văn phòng"), hệ thống **không** cho người đó tự duyệt. Thay vào đó, yêu cầu được chuyển cho **cấp trên** theo thứ tự:
+
+1. Quản lý trực tiếp của người tạo.
+2. Trưởng phòng của người tạo.
+3. HR khác cùng văn phòng.
+4. HR ở văn phòng khác.
+5. Quản trị hệ thống (Admin).
+
+Hệ thống lấy **mức đầu tiên có người**. Nếu mức đó có nhiều người (ví dụ nhiều HR cùng văn phòng) thì tất cả cùng nhận yêu cầu, và **chỉ cần một người** duyệt.
+
+Ngoại lệ duy nhất là trường hợp ở mục 2.2: PM tạo đề xuất phân bổ cho chính dự án của mình.
+
+Dòng thời gian của yêu cầu ghi rõ việc chuyển lên cấp trên và lý do.
+
+## 4. Khi không tìm được người duyệt
+
+Nếu một bước không tìm được ai (ví dụ nhân viên chưa có quản lý trong sơ đồ tổ chức), yêu cầu được chuyển lên theo đúng thứ tự ở mục 3. Yêu cầu không bao giờ bị kẹt vì thiếu người duyệt.
+
+## 5. Duyệt và từ chối
+
+- Một bước có nhiều người duyệt sẽ theo một trong hai cách:
+  - **chỉ cần một người** đồng ý (ví dụ nhiều HR cùng văn phòng);
+  - **cần tất cả** đồng ý (ví dụ phân bổ dự án cần cả trưởng phòng và PM).
+- **Chỉ cần một người từ chối là cả yêu cầu bị từ chối.** Các bước còn lại bị hủy.
+- **Từ chối bắt buộc ghi lý do.** Duyệt thì ghi chú là không bắt buộc.
+- Mỗi người chỉ quyết định **một lần** cho một bước, và không sửa được quyết định đã đưa ra.
+- Khi bước cuối cùng được duyệt, thay đổi được áp dụng ngay, ví dụ trừ ngày phép, tính lại bảng công hoặc ghi phân bổ. Khi bị từ chối hoặc rút, số phép đang tạm giữ được trả lại.
+
+## 6. Rút và hủy yêu cầu
+
+- Người tạo được **rút** yêu cầu khi yêu cầu **chưa duyệt xong**. Rút thì không cần ai duyệt.
+- Yêu cầu **đã duyệt xong** không rút được. Muốn hủy (ví dụ hủy đơn nghỉ đã duyệt) thì gửi một **yêu cầu hủy mới**, và yêu cầu này được duyệt như bình thường.
+- Yêu cầu đang chờ **không sửa được**. Muốn sửa thì rút yêu cầu cũ rồi gửi lại.
+- Mỗi đơn chỉ có **một** yêu cầu đang chờ duyệt tại một thời điểm.
+
+## 7. Ai được xem yêu cầu
+
+- Người tạo yêu cầu.
+- Người duyệt ở bất kỳ bước nào của yêu cầu.
+- Người theo dõi.
+- HR và Admin: xem được mọi yêu cầu.
+
+Những người khác không thấy yêu cầu.
+
+## 8. Chưa áp dụng
+
+- Ủy quyền duyệt khi người duyệt vắng mặt.
+- Tự chuyển lên cấp trên khi quá hạn mà chưa ai duyệt.
+
+Hiện tại, nếu người duyệt nghỉ dài ngày, người tạo nên rút yêu cầu rồi gửi lại sau, hoặc liên hệ HR.
+
+---
+
+## 9. Kịch bản phê duyệt
+
+Các kịch bản dưới đây dùng làm mẫu cho kiểm thử và demo. Hệ thống có test tự động tương ứng trong `ApprovalServiceIntegrationTest` và `ApproverEscalationIntegrationTest`.
+
+**KB1. Một bước, được duyệt.**
+- **Tình huống:** An (nhân viên) xin nghỉ 1 ngày.
+- **Diễn biến:** đơn tới quản lý trực tiếp là Bình. Bình duyệt.
+- **Kết quả:** đơn **được duyệt**, ngày phép của An bị trừ.
+
+**KB2. Hai bước tuần tự.**
+- **Tình huống:** An xin nghỉ 4 ngày (từ 3 ngày trở lên).
+- **Diễn biến:**
+  - Bước 1: Bình (quản lý) duyệt. Trong lúc này HR **chưa** thấy đơn trong hộp việc.
+  - Khi Bình duyệt xong, đơn chuyển sang bước 2 cho HR văn phòng. HR duyệt.
+- **Kết quả:** đơn **được duyệt**.
+
+**KB3. Hai người cùng duyệt, cần cả hai.**
+- **Tình huống:** đề xuất đưa An vào dự án X.
+- **Diễn biến:** trưởng phòng đồng ý trước, đề xuất **vẫn đang chờ**. PM đồng ý sau.
+- **Kết quả:** đề xuất **được duyệt**.
+
+**KB3b. Nhiều người, chỉ cần một.**
+- **Tình huống:** bước "HR văn phòng" có 2 HR.
+- **Diễn biến:** một HR duyệt.
+- **Kết quả:** bước hoàn tất. HR còn lại không cần quyết định nữa.
+
+**KB4. Một người từ chối.**
+- **Tình huống:** An xin nghỉ 4 ngày.
+- **Diễn biến:** Bình từ chối với lý do "dự án đang gấp".
+- **Kết quả:** đơn **bị từ chối** ngay, bước HR bị hủy. An thấy lý do, phép tạm giữ được trả lại.
+
+**KB5. Không tìm được người duyệt.**
+- **Tình huống:** nhân viên chưa có quản lý trong sơ đồ tổ chức.
+- **Diễn biến:** bước "quản lý trực tiếp" được chuyển cho HR văn phòng. Một HR duyệt.
+- **Kết quả:** đơn **được duyệt**. Dòng thời gian ghi "chuyển lên cấp trên: không có người duyệt".
+
+**KB6. Hai người bấm duyệt cùng lúc.**
+- **Tình huống:** trưởng phòng và PM bấm "Duyệt" cùng một lúc.
+- **Kết quả:**
+  - Cả hai quyết định đều được ghi nhận, không ai ghi đè lên ai.
+  - Đề xuất được duyệt **đúng một lần**: phân bổ chỉ được ghi một lần, thông báo chỉ gửi một lần.
+  - Nếu bước chỉ cần một người: người bấm sau nhận thông báo "yêu cầu đã được xử lý".
+
+**KB7. Rút yêu cầu.**
+- **Tình huống:** An gửi đơn nghỉ rồi đổi kế hoạch khi Bình chưa duyệt.
+- **Diễn biến:** An rút đơn.
+- **Kết quả:** đơn chuyển sang **đã rút**, biến mất khỏi hộp việc của Bình, phép tạm giữ được trả lại.
+
+**KB8. HR tự xin nghỉ.**
+- **Tình huống:** Chi (HR Đà Nẵng) xin nghỉ, đơn có bước "HR văn phòng".
+- **Diễn biến:** Chi không tự duyệt được. Bước này chuyển cho HR Đà Nẵng khác.
+  - Nếu Đà Nẵng không còn HR nào: chuyển cho HR văn phòng khác.
+  - Nếu cả công ty không còn HR nào: chuyển cho Admin.
+- **Kết quả:** đơn được người khác duyệt.
+
+**KB9. PM tạo đề xuất phân bổ.**
+- **Tình huống:** PM tạo đề xuất đưa An vào dự án của chính PM.
+- **Diễn biến:** PM được ghi nhận là đã đồng ý ngay khi tạo. Trưởng phòng duyệt.
+- **Kết quả:** đề xuất **được duyệt**.
