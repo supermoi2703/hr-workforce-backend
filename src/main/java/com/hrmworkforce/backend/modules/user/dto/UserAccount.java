@@ -15,11 +15,17 @@ public record UserAccount(
         String displayName,
         String passwordHash,
         UserStatus status,
-        Set<String> roles
+        Set<String> roles,
+        String googleSub
 ) {
 
     public boolean hasPassword() {
         return passwordHash != null && !passwordHash.isBlank();
+    }
+
+    /** Đã liên kết với một tài khoản Google (google_sub). */
+    public boolean hasGoogleLinked() {
+        return googleSub != null && !googleSub.isBlank();
     }
 
     @Override

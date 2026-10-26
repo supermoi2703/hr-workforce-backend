@@ -12,6 +12,8 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
+import java.security.MessageDigest;
+
 /**
  * Encoder/decoder JWT ký bằng HS256 với secret dùng chung.
  */
@@ -20,8 +22,19 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 public class JwtConfig {
 
     @Bean
-    public JwtEncoder jwtEncoder(JwtProperties properties) {
+    public JwtEncoder jwtEncoder(JwtProperties properties, OtpProperties otpProperties) {
+        ensureDistinctSecrets(properties, otpProperties);
         return NimbusJwtEncoder.withSecretKey(properties.secretKey()).build();
+    }
+
+    /**
+     * Hai secret phải khác nhau: lộ khóa HMAC của OTP (vd qua dump Redis + dò ngược) không được kéo theo
+     * khả năng ký access token. Trùng → không khởi động.
+     */
+    static void ensureDistinctSecrets(JwtProperties jwt, OtpProperties otp) {
+        if (MessageDigest.isEqual(jwt.secretKey().getEncoded(), otp.hmacKey().getEncoded())) {
+            throw new IllegalStateException("app.otp.secret must be different from app.jwt.secret");
+        }
     }
 
     /**

@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.auth.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.modules.auth.dto.request.ActivateAccountRequest;
 import com.hrmworkforce.backend.modules.auth.dto.request.ResendActivationRequest;
 import com.hrmworkforce.backend.modules.auth.service.ActivationService;
@@ -29,12 +30,14 @@ public class ActivationController {
             "If the account is pending activation, a new code has been sent to its email";
 
     private final ActivationService activationService;
+    private final ClientIpResolver clientIpResolver;
 
     @Operation(summary = "Activate a pending account with the emailed code and a self-chosen password")
     @PostMapping("/api/auth/activation")
     public ApiResponse<Void> activate(@Valid @RequestBody ActivateAccountRequest request,
                                       HttpServletRequest httpRequest) {
-        activationService.activate(request.email(), request.otp(), request.password(), httpRequest.getRemoteAddr());
+        activationService.activate(request.email(), request.otp(), request.password(),
+                clientIpResolver.resolve(httpRequest));
         return ApiResponse.ok(null, "Account activated, please sign in");
     }
 
@@ -42,7 +45,7 @@ public class ActivationController {
     @PostMapping("/api/auth/activation/resend")
     public ApiResponse<Void> resend(@Valid @RequestBody ResendActivationRequest request,
                                     HttpServletRequest httpRequest) {
-        activationService.resendPublic(request.email(), httpRequest.getRemoteAddr());
+        activationService.resendPublic(request.email(), clientIpResolver.resolve(httpRequest));
         return ApiResponse.ok(null, RESEND_MESSAGE);
     }
 

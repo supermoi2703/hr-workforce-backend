@@ -4,6 +4,9 @@ import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.common.util.EmailUtils;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.dto.request.AssignRolesRequest;
@@ -32,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -60,6 +64,7 @@ public class UserAdminService {
     private final RoleRepository roleRepository;
     private final UserMapper userMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditService auditService;
 
     @Transactional(readOnly = true)
     public Page<UserResponse> search(String keyword, UserStatus status, String roleCode, Pageable pageable) {
@@ -110,8 +115,10 @@ public class UserAdminService {
         user.setRoles(new HashSet<>(resolveRoles(roleCodes)));
         User saved = userRepository.save(user);
 
-        log.info("User {} created account {} ({}) with roles {}", actor.userId(), saved.getId(), email,
-                new TreeSet<>(roleCodes));
+        // Không log email (dữ liệu cá nhân, log giữ lâu hơn audit); email đã có trong audit USER_CREATED
+        log.info("User {} created account {} with roles {}", actor.userId(), saved.getId(), new TreeSet<>(roleCodes));
+        auditService.record(AuditEvent.of(AuditAction.USER_CREATED)
+                .actor(actor).targetUser(saved.getId(), email).meta("roles", new TreeSet<>(roleCodes)));
         eventPublisher.publishEvent(new UserInvitedEvent(saved.getId()));
         return userMapper.toDetail(saved);
     }
@@ -120,29 +127,38 @@ public class UserAdminService {
     public UserDetailResponse updateProfile(AuthenticatedUser actor, UUID userId, UpdateUserRequest request) {
         User user = loadUser(userId);
         ensureCanManageAdmin(actor, user);
+        String previous = user.getDisplayName();
         user.setDisplayName(request.displayName().trim());
-        return userMapper.toDetail(userRepository.save(user));
+        UserDetailResponse response = userMapper.toDetail(userRepository.save(user));
+        if (!previous.equals(user.getDisplayName())) {
+            auditService.record(AuditEvent.of(AuditAction.USER_UPDATED).actor(actor)
+                    .targetUser(userId, user.getEmail())
+                    .meta("displayName", Map.of("from", previous, "to", user.getDisplayName())));
+        }
+        return response;
     }
 
     @Transactional
     public UserDetailResponse lock(AuthenticatedUser actor, UUID userId) {
-        return changeStatus(actor, userId, Set.of(UserStatus.ACTIVE), UserStatus.LOCKED, true);
+        return changeStatus(actor, userId, Set.of(UserStatus.ACTIVE), UserStatus.LOCKED, true, AuditAction.USER_LOCKED);
     }
 
     @Transactional
     public UserDetailResponse unlock(AuthenticatedUser actor, UUID userId) {
-        return changeStatus(actor, userId, Set.of(UserStatus.LOCKED), UserStatus.ACTIVE, false);
+        return changeStatus(actor, userId, Set.of(UserStatus.LOCKED), UserStatus.ACTIVE, false,
+                AuditAction.USER_UNLOCKED);
     }
 
     @Transactional
     public UserDetailResponse disable(AuthenticatedUser actor, UUID userId) {
-        return changeStatus(actor, userId, DISABLEABLE, UserStatus.DISABLED, true);
+        return changeStatus(actor, userId, DISABLEABLE, UserStatus.DISABLED, true, AuditAction.USER_DISABLED);
     }
 
     /** Chỉ ADMIN được gọi (kiểm tra ở controller bằng @PreAuthorize). */
     @Transactional
     public UserDetailResponse enable(AuthenticatedUser actor, UUID userId) {
-        return changeStatus(actor, userId, Set.of(UserStatus.DISABLED), UserStatus.ACTIVE, false);
+        return changeStatus(actor, userId, Set.of(UserStatus.DISABLED), UserStatus.ACTIVE, false,
+                AuditAction.USER_ENABLED);
     }
 
     /** Thay toàn bộ danh sách role của user. */
@@ -157,9 +173,14 @@ public class UserAdminService {
             throw new BusinessException(ErrorCode.ADMIN_ACCOUNT_PROTECTED);
         }
 
+        Set<String> previous = userMapper.toRoleCodes(user.getRoles());
         user.setRoles(new HashSet<>(resolveRoles(requested)));
         log.info("User {} changed roles of user {} to {}", actor.userId(), userId, new TreeSet<>(requested));
-        return userMapper.toDetail(userRepository.save(user));
+        UserDetailResponse response = userMapper.toDetail(userRepository.save(user));
+        auditService.record(AuditEvent.of(AuditAction.USER_ROLES_CHANGED).actor(actor)
+                .targetUser(userId, user.getEmail())
+                .meta("from", previous).meta("to", new TreeSet<>(requested)));
+        return response;
     }
 
     /**
@@ -174,7 +195,7 @@ public class UserAdminService {
     }
 
     private UserDetailResponse changeStatus(AuthenticatedUser actor, UUID userId, Set<UserStatus> allowedFrom,
-                                            UserStatus target, boolean revokeAccess) {
+                                            UserStatus target, boolean revokeAccess, AuditAction auditAction) {
         User user = loadUser(userId);
         ensureNotSelf(actor, user);
         ensureCanManageAdmin(actor, user);
@@ -187,6 +208,8 @@ public class UserAdminService {
         user.setStatus(target);
         UserDetailResponse response = userMapper.toDetail(userRepository.saveAndFlush(user));
         log.info("User {} changed status of user {}: {} -> {}", actor.userId(), userId, previous, target);
+        auditService.record(AuditEvent.of(auditAction).actor(actor).targetUser(userId, user.getEmail())
+                .meta("from", previous.name()).meta("to", target.name()));
 
         if (revokeAccess) {
             // Module auth thu hồi mọi refresh token (đồng bộ, cùng transaction)

@@ -1,0 +1,51 @@
+package com.hrmworkforce.backend.modules.user;
+
+import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Kiểm tra dữ liệu seed của migration (V4 và các migration thêm permission sau này).
+ * Quy tắc: migration nào thêm permission mới cũng phải gán nó cho ADMIN — quên thì test này đỏ.
+ */
+class RolePermissionSeedTest extends AbstractIntegrationTest {
+
+    private static final String PERMISSIONS_OF_ROLE = """
+            select p.code from permissions p
+            join role_permissions rp on rp.permission_id = p.id
+            join roles r on r.id = rp.role_id
+            where r.code = ? order by p.code
+            """;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    void adminHasEveryPermission() {
+        List<String> all = jdbcTemplate.queryForList("select code from permissions order by code", String.class);
+
+        assertThat(all).isNotEmpty().contains("audit:read");
+        assertThat(permissionsOf("ADMIN")).containsExactlyElementsOf(all);
+    }
+
+    @Test
+    void hrHasTheSeededAccountManagementPermissions() {
+        assertThat(permissionsOf("HR"))
+                .containsExactly("role:read", "user:create", "user:lock", "user:read", "user:update");
+    }
+
+    @Test
+    void systemRolesExist() {
+        assertThat(jdbcTemplate.queryForList("select code from roles where is_system order by code", String.class))
+                .containsExactly("ADMIN", "EMPLOYEE", "HR", "MANAGER");
+    }
+
+    private List<String> permissionsOf(String roleCode) {
+        return jdbcTemplate.queryForList(PERMISSIONS_OF_ROLE, String.class, roleCode);
+    }
+}

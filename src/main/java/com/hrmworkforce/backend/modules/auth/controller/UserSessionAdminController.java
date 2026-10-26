@@ -3,14 +3,13 @@ package com.hrmworkforce.backend.modules.auth.controller;
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.modules.auth.dto.response.SessionResponse;
-import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
+import com.hrmworkforce.backend.modules.auth.service.AuthService;
 import com.hrmworkforce.backend.modules.auth.service.SessionService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.service.UserAdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,7 +25,6 @@ import java.util.UUID;
  * Admin xem / thu hồi phiên đăng nhập của user khác. Đường dẫn thuộc /api/users nhưng dữ liệu là phiên
  * nên nằm ở module auth.
  */
-@Slf4j
 @Tag(name = "User administration")
 @RestController
 @RequestMapping("/api/users/{userId}")
@@ -34,6 +32,7 @@ import java.util.UUID;
 public class UserSessionAdminController {
 
     private final SessionService sessionService;
+    private final AuthService authService;
     private final UserAdminService userAdminService;
 
     @Operation(summary = "List active sessions of a user")
@@ -49,9 +48,7 @@ public class UserSessionAdminController {
     @PostMapping("/logout-all")
     public ApiResponse<Void> forceLogoutAll(@AuthenticationPrincipal AuthenticatedUser actor,
                                             @PathVariable UUID userId) {
-        userAdminService.ensureCanManage(actor, userId);
-        int revoked = sessionService.revokeAllForUser(userId, SessionRevokeReason.FORCED_BY_ADMIN);
-        log.info("User {} forced user {} to sign out ({} sessions revoked)", actor.userId(), userId, revoked);
+        authService.forceLogout(actor, userId);
         return ApiResponse.ok(null);
     }
 }

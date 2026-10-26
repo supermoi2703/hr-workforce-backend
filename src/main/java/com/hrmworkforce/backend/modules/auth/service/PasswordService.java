@@ -3,7 +3,11 @@ package com.hrmworkforce.backend.modules.auth.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.auth.enums.OtpPurpose;
 import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
 import com.hrmworkforce.backend.modules.auth.event.PasswordChangedEvent;
@@ -17,9 +21,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -55,6 +59,8 @@ public class PasswordService {
     private final OtpProperties otpProperties;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditService auditService;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     /** Gửi mã đặt lại mật khẩu nếu tài khoản tồn tại và ACTIVE; mọi trường hợp khác im lặng. */
@@ -66,13 +72,15 @@ public class PasswordService {
                     OtpService.IssueResult result = otpService.issue(OtpPurpose.PASSWORD_RESET, account.id(), false);
                     if (result.status() == OtpService.IssueStatus.ISSUED) {
                         mailer.sendPasswordResetCode(account.email(), account.displayName(), result.code());
+                        auditService.record(AuditEvent.of(AuditAction.PASSWORD_RESET_REQUESTED)
+                                .self(account.id(), account.email()));
                     } else {
                         log.info("Password reset code for user {} not sent: {}", account.id(), result.status());
                     }
                 });
     }
 
-    @Transactional
+    /** Như changePassword: BCrypt chạy ngoài transaction, chỉ phần ghi DB nằm trong transaction. */
     public void resetPassword(String email, String otp, String newPassword, String clientIp) {
         checkIpLimit(clientIp);
         PasswordPolicy.validate(newPassword);
@@ -85,21 +93,29 @@ public class PasswordService {
         }
         UserAccount account = found.get();
         ensureNotReused(account, newPassword);
+        String newHash = passwordEncoder.encode(newPassword);
 
-        Instant now = clock.instant();
-        userAccountService.changePassword(account.id(), passwordEncoder.encode(newPassword), now);
-        int revoked = sessionService.revokeAllForUser(account.id(), SessionRevokeReason.PASSWORD_CHANGED);
+        transactionTemplate.executeWithoutResult(status -> {
+            Instant now = clock.instant();
+            userAccountService.changePassword(account.id(), newHash, now);
+            int revoked = sessionService.revokeAllForUser(account.id(), SessionRevokeReason.PASSWORD_CHANGED);
+
+            log.info("User {} reset their password ({} sessions revoked)", account.id(), revoked);
+            auditService.record(AuditEvent.of(AuditAction.PASSWORD_RESET)
+                    .self(account.id(), account.email()).meta("sessionsRevoked", revoked));
+            eventPublisher.publishEvent(new PasswordChangedEvent(
+                    account.id(), account.email(), account.displayName(), now, clientIp));
+        });
+        // Xóa mã sau khi commit thành công (lỗi DB → mã còn dùng lại được)
         otpService.invalidate(OtpPurpose.PASSWORD_RESET, account.id());
-
-        log.info("User {} reset their password ({} sessions revoked)", account.id(), revoked);
-        eventPublisher.publishEvent(new PasswordChangedEvent(
-                account.id(), account.email(), account.displayName(), now, clientIp));
     }
 
     /**
+     * KHÔNG @Transactional ở cấp method: 2–3 lần BCrypt (mật khẩu hiện tại, trùng mật khẩu cũ, băm mật khẩu mới)
+     * và audit khi sai chạy ngoài transaction để không giữ kết nối DB; chỉ phần ghi DB nằm trong transaction.
+     *
      * @param currentRefreshToken cookie refresh_token của request (để giữ lại phiên hiện tại); null → thu hồi hết
      */
-    @Transactional
     public void changePassword(AuthenticatedUser actor, String currentPassword, String newPassword,
                                String currentRefreshToken, String clientIp) {
         if (!rateLimiter.tryAcquire(CHANGE_LIMIT_PREFIX + actor.userId(), CHANGE_LIMIT, CHANGE_WINDOW)) {
@@ -111,22 +127,31 @@ public class PasswordService {
             throw new BusinessException(ErrorCode.NO_PASSWORD_SET);
         }
         if (!passwordMatches(currentPassword, account.passwordHash())) {
+            // Có thể là access token bị đánh cắp đang dò mật khẩu → ghi lại (transaction riêng vì sắp rollback)
+            auditService.recordIndependent(AuditEvent.of(AuditAction.PASSWORD_CHANGE_FAILED).failure()
+                    .self(account.id(), account.email()).meta("reason", ErrorCode.CURRENT_PASSWORD_INCORRECT.getCode()));
             throw new BusinessException(ErrorCode.CURRENT_PASSWORD_INCORRECT);
         }
         PasswordPolicy.validate(newPassword);
         ensureNotReused(account, newPassword);
+        String newHash = passwordEncoder.encode(newPassword);
 
-        Instant now = clock.instant();
-        userAccountService.changePassword(account.id(), passwordEncoder.encode(newPassword), now);
-        Optional<UUID> currentFamily = sessionService.findActiveFamilyId(account.id(), currentRefreshToken);
-        int revoked = currentFamily
-                .map(family -> sessionService.revokeAllExceptFamily(
-                        account.id(), family, SessionRevokeReason.PASSWORD_CHANGED))
-                .orElseGet(() -> sessionService.revokeAllForUser(account.id(), SessionRevokeReason.PASSWORD_CHANGED));
+        transactionTemplate.executeWithoutResult(status -> {
+            Instant now = clock.instant();
+            userAccountService.changePassword(account.id(), newHash, now);
+            Optional<UUID> currentFamily = sessionService.findActiveFamilyId(account.id(), currentRefreshToken);
+            int revoked = currentFamily
+                    .map(family -> sessionService.revokeAllExceptFamily(
+                            account.id(), family, SessionRevokeReason.PASSWORD_CHANGED))
+                    .orElseGet(() -> sessionService.revokeAllForUser(account.id(), SessionRevokeReason.PASSWORD_CHANGED));
 
-        log.info("User {} changed their password ({} other sessions revoked)", account.id(), revoked);
-        eventPublisher.publishEvent(new PasswordChangedEvent(
-                account.id(), account.email(), account.displayName(), now, clientIp));
+            log.info("User {} changed their password ({} other sessions revoked)", account.id(), revoked);
+            auditService.record(AuditEvent.of(AuditAction.PASSWORD_CHANGED)
+                    .self(account.id(), account.email()).meta("sessionsRevoked", revoked));
+            // Phát trong transaction: listener AFTER_COMMIT gửi mail sau khi commit
+            eventPublisher.publishEvent(new PasswordChangedEvent(
+                    account.id(), account.email(), account.displayName(), now, clientIp));
+        });
     }
 
     /** Gửi email thông báo sau khi transaction đổi mật khẩu đã commit. */
@@ -153,7 +178,7 @@ public class PasswordService {
 
     private void checkIpLimit(String clientIp) {
         String ip = clientIp == null ? "unknown" : clientIp;
-        if (!rateLimiter.tryAcquire(RESET_IP_LIMIT_PREFIX + ip, otpProperties.ipLimitPerHour(), HOUR)) {
+        if (!rateLimiter.tryAcquire(RESET_IP_LIMIT_PREFIX + ClientIpResolver.rateLimitBucket(ip), otpProperties.ipLimitPerHour(), HOUR)) {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
         }
     }

@@ -2,6 +2,14 @@ package com.hrmworkforce.backend.config;
 
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.response.ApiResponseWriter;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
+import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
+import com.hrmworkforce.backend.modules.auth.oauth2.GoogleOidcUserService;
+import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2AuthorizationRateLimitFilter;
+import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2LoginFailureHandler;
+import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2LoginSuccessHandler;
+import com.hrmworkforce.backend.modules.auth.oauth2.RedisAuthorizationRequestRepository;
+import com.hrmworkforce.backend.modules.auth.security.AuthProperties;
 import com.hrmworkforce.backend.modules.auth.security.JwtToUserAuthenticationConverter;
 import com.hrmworkforce.backend.modules.auth.security.PublicAuthEndpointsBearerTokenResolver;
 import com.hrmworkforce.backend.modules.auth.security.RestAuthenticationEntryPoint;
@@ -16,8 +24,18 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.RequestCacheConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -50,12 +68,31 @@ public class SecurityConfig {
             "/v3/api-docs/**"
     };
 
+    /** Luồng đăng nhập Google do trình duyệt điều hướng (GET), Spring xử lý. */
+    private static final String[] OAUTH2_ENDPOINTS = {
+            OAuth2AuthorizationRequestRedirectFilter.DEFAULT_AUTHORIZATION_REQUEST_BASE_URI + "/**",
+            "/login/oauth2/code/**"
+    };
+
     private final RolePermissionService rolePermissionService;
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
     private final ApiResponseWriter apiResponseWriter;
+    private final AppProperties appProperties;
+    private final RedisAuthorizationRequestRepository authorizationRequestRepository;
+    private final GoogleOidcUserService googleOidcUserService;
+    private final OAuth2LoginSuccessHandler oauth2LoginSuccessHandler;
+    static final String PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()";
+    static final String API_CONTENT_SECURITY_POLICY = "default-src 'none'; frame-ancestors 'none'";
+
+    private final OAuth2LoginFailureHandler oauth2LoginFailureHandler;
+    private final RedisRateLimiter redisRateLimiter;
+    private final ClientIpResolver clientIpResolver;
+    private final AuthProperties authProperties;
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                                   ClientRegistrationRepository clientRegistrationRepository)
+            throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> {
@@ -63,8 +100,20 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(RequestCacheConfigurer::disable)
+                // Mặc định của Spring đã có X-Content-Type-Options, X-Frame-Options, Cache-Control: no-store,
+                // HSTS (chỉ khi request là https). Bổ sung thêm:
+                .headers(headers -> headers
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                        // Sau này chấm công bằng khuôn mặt cần camera → phải mở lại camera=(self)
+                        .permissionsPolicyHeader(permissions -> permissions.policy(PERMISSIONS_POLICY))
+                        // CSP chặt chỉ cho API trả JSON; không áp cho Swagger UI (cần script/style)
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                PathPatternRequestMatcher.withDefaults().matcher("/api/**"),
+                                new StaticHeadersWriter("Content-Security-Policy", API_CONTENT_SECURITY_POLICY))))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        .requestMatchers(HttpMethod.GET, OAUTH2_ENDPOINTS).permitAll()
                         .requestMatchers(HttpMethod.POST, PublicAuthEndpointsBearerTokenResolver.PUBLIC_AUTH_ENDPOINTS)
                         .permitAll()
                         .anyRequest().authenticated())
@@ -75,11 +124,37 @@ public class SecurityConfig {
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(
                                 new JwtToUserAuthenticationConverter(rolePermissionService)))
                         .authenticationEntryPoint(restAuthenticationEntryPoint))
+                // Đăng nhập Google: Authorization Code + PKCE + OIDC nonce; state lưu Redis (không HttpSession).
+                // loginPage trỏ về frontend để Spring không sinh trang /login mặc định; entry point JSON
+                // ở exceptionHandling vẫn được ưu tiên → API trả 401 JSON, không redirect sang Google.
+                .oauth2Login(oauth2 -> oauth2
+                        .loginPage(appProperties.frontendUrl() + OAuth2LoginFailureHandler.LOGIN_PATH)
+                        .authorizationEndpoint(endpoint -> endpoint
+                                .authorizationRequestRepository(authorizationRequestRepository)
+                                .authorizationRequestResolver(pkceAuthorizationRequestResolver(
+                                        clientRegistrationRepository)))
+                        .userInfoEndpoint(userInfo -> userInfo.oidcUserService(googleOidcUserService))
+                        .successHandler(oauth2LoginSuccessHandler)
+                        .failureHandler(oauth2LoginFailureHandler))
+                // Chặn spam bắt đầu đăng nhập Google TRƯỚC khi Spring ghi state vào Redis
+                .addFilterBefore(new OAuth2AuthorizationRateLimitFilter(redisRateLimiter, clientIpResolver,
+                                appProperties, authProperties.loginLimit().oauth2AuthorizePerMinute()),
+                        OAuth2AuthorizationRequestRedirectFilter.class)
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(restAuthenticationEntryPoint)
                         .accessDeniedHandler((request, response, accessDeniedException) ->
                                 apiResponseWriter.writeError(response, ErrorCode.FORBIDDEN)));
         return http.build();
+    }
+
+    /** PKCE bật tường minh (Google client là confidential nên Spring mặc định không thêm code_challenge). */
+    private static OAuth2AuthorizationRequestResolver pkceAuthorizationRequestResolver(
+            ClientRegistrationRepository clientRegistrationRepository) {
+        DefaultOAuth2AuthorizationRequestResolver resolver = new DefaultOAuth2AuthorizationRequestResolver(
+                clientRegistrationRepository,
+                OAuth2AuthorizationRequestRedirectFilter.DEFAULT_AUTHORIZATION_REQUEST_BASE_URI);
+        resolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
+        return resolver;
     }
 
     @Bean

@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.user.mapper;
 
+import com.hrmworkforce.backend.modules.user.dto.UserAccount;
 import com.hrmworkforce.backend.modules.user.dto.response.UserDetailResponse;
 import com.hrmworkforce.backend.modules.user.dto.response.UserResponse;
 import com.hrmworkforce.backend.modules.user.entity.Role;
@@ -16,6 +17,9 @@ public interface UserMapper {
     UserResponse toResponse(User user);
 
     UserDetailResponse toDetail(User user);
+
+    /** Ảnh chụp nội bộ cho module auth (có passwordHash — không bao giờ trả ra API). */
+    UserAccount toAccount(User user);
 
     /** Set&lt;Role&gt; → mã role đã sắp xếp (ví dụ ["ADMIN", "HR"]). */
     default Set<String> toRoleCodes(Set<Role> roles) {
