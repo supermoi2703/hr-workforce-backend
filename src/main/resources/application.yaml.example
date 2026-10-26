@@ -115,6 +115,18 @@ app:
     ttl: 5m
     max-attempts: 5              # nhập sai quá số lần này thì OTP bị hủy
     resend-cooldown: 60s         # chờ giữa 2 lần gửi mã
+  # Kho file (modules/file/README.md). enabled=false → app vẫn chạy, API file trả 503 STORAGE_UNAVAILABLE.
+  # Giá trị dưới đây khớp service "minio" (hoặc "rustfs" dự phòng) trong docker-compose.yml.
+  storage:
+    enabled: true
+    endpoint: http://localhost:9000
+    region: us-east-1            # kho local không quan tâm region; Supabase: region của project
+    access-key: hrm-storage
+    secret-key: hrm-storage-secret
+    bucket: hrm-files
+    path-style: true
+    presign-ttl: 10m
+    create-bucket-if-missing: true   # chỉ dùng ở local; Supabase tạo bucket trên dashboard
     max-sends-per-hour: 5        # người dùng tự yêu cầu mã tối đa / giờ (HR gửi lại không bị tính)
     ip-limit-per-hour: 20        # request OTP công khai tối đa mỗi IP / giờ (mỗi mục đích đếm riêng)
   auth:

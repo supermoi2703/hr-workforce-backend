@@ -44,10 +44,13 @@ src/main/java/com/hrmworkforce/backend/
 │                    GlobalExceptionHandler), response (ApiResponse, PageResponse),
 │                    security (AuthenticatedUser), util — no business logic
 ├── config/          Security, CORS, OpenAPI, JPA auditing, Clock...
-├── infrastructure/  mail, redis
+├── infrastructure/  mail, redis, storage (S3-compatible object storage)
 └── modules/<name>/  one package per business module
 ```
 
+Existing modules: `auth`, `user`, `file` (stored files on S3-compatible storage). Planned (names may change, see
+`docs/01-...md` §2 for owners): `employee`, `approval`, `audit`, `policy`,
+`attendance`, `timesheet`, `leave`, `payroll`, `organization`, `calendar`,
 Existing modules: `auth`, `user`, plus `organization` and `calendar` (public
 service interfaces with in-memory mocks only, until tasks 1.3 and 2.1 — see
 their `README.md`; inject the interface, never the `Mock*` class). Planned

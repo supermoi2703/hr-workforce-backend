@@ -26,6 +26,36 @@ services:
     image: axllent/mailpit
     ports: ["1025:1025", "8025:8025"]
 
+  # Kho file S3-compatible thay Supabase Storage khi chạy local. Bucket tự tạo khi backend khởi động
+  # (app.storage.create-bucket-if-missing). Giao diện quản lý: http://localhost:9001 (hrm-storage / hrm-storage-secret)
+  # MinIO đã ngừng phát hành image cộng đồng; bản Bitnami dưới đây là bản cuối (07/2025), không còn cập nhật.
+  # S3 API của MinIO mặc định cho mọi origin (CORS) nên trình duyệt PUT/GET thẳng qua presigned URL được.
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: hrm-storage
+      MINIO_ROOT_PASSWORD: hrm-storage-secret
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [miniodata:/bitnami/minio/data]
+
+  # Dự phòng khi image MinIO trên lỗi: RustFS (Apache-2.0), cùng cổng và cùng khóa nên không phải sửa application.yaml.
+  # Chạy thay MinIO: docker compose stop minio && docker compose --profile rustfs up -d rustfs
+  rustfs:
+    profiles: ["rustfs"]
+    image: rustfs/rustfs:1.0.1
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: hrm-storage
+      RUSTFS_SECRET_KEY: hrm-storage-secret
+      # Trình duyệt PUT/GET thẳng lên kho qua presigned URL → S3 API phải trả header CORS cho frontend
+      RUSTFS_CORS_ALLOWED_ORIGINS: http://localhost:3000
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: http://localhost:9001
+    ports: ["9000:9000", "9001:9001"]
+    volumes: [rustfsdata:/data]
+
   # Backend chạy bằng image (giống cloud, profile "cloud"). Chỉ bật khi cần thử image:
   #   docker compose --profile app up -d --build
   # Code hằng ngày thì chạy BackendApplication trong IntelliJ, không cần service này.
@@ -58,3 +88,5 @@ services:
 
 volumes:
   pgdata:
+  miniodata:
+  rustfsdata:

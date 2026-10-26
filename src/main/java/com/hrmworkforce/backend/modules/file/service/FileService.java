@@ -1,0 +1,198 @@
+package com.hrmworkforce.backend.modules.file.service;
+
+import com.hrmworkforce.backend.common.exception.BusinessException;
+import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.infrastructure.storage.ObjectStorage;
+import com.hrmworkforce.backend.infrastructure.storage.StorageProperties;
+import com.hrmworkforce.backend.modules.file.dto.request.CreateUploadUrlRequest;
+import com.hrmworkforce.backend.modules.file.dto.response.DownloadUrlResponse;
+import com.hrmworkforce.backend.modules.file.dto.response.StoredFileResponse;
+import com.hrmworkforce.backend.modules.file.dto.response.UploadUrlResponse;
+import com.hrmworkforce.backend.modules.file.entity.StoredFile;
+import com.hrmworkforce.backend.modules.file.enums.FilePurpose;
+import com.hrmworkforce.backend.modules.file.enums.FileStatus;
+import com.hrmworkforce.backend.modules.file.repository.StoredFileRepository;
+import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.UUID;
+
+/*
+ Service public của module file. Module khác (chấm công, đơn từ...) gọi service này, không gọi
+ ObjectStorage hay StoredFileRepository.
+ Quyền xem: chủ file, hoặc người có file:read-all (HR, Admin). Người khác nhận 404 như file không tồn tại,
+ để không dò được id file của người khác.
+ */
+@Service
+@RequiredArgsConstructor
+public class FileService {
+
+    // Ngày trong khóa object tính theo giờ Việt Nam để dễ tra trên kho.
+    static final ZoneId KEY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final DateTimeFormatter KEY_DATE = DateTimeFormatter.ofPattern("yyyy/MM/dd");
+    private static final String UPLOAD_METHOD = "PUT";
+
+    private final StoredFileRepository repository;
+    private final ObjectStorage objectStorage;
+    private final StorageProperties storageProperties;
+    private final Clock clock;
+
+    /*
+     Backend tự ghi file (vd ảnh chấm công). File ở trạng thái ACTIVE ngay.
+     Ghi object trước rồi mới lưu metadata: kho lỗi → không có dòng rác trong DB. Nếu transaction của nơi gọi
+     rollback sau đó thì object bị mồ côi trên kho (chấp nhận; job dọn dẹp xử lý sau).
+
+     @param ownerUserId tài khoản sở hữu file (vd nhân viên trong ảnh chấm công); có thể null
+     */
+    @Transactional
+    public StoredFileResponse store(FilePurpose purpose, byte[] content, String contentType, UUID ownerUserId) {
+        String type = normalizeContentType(contentType);
+        validate(purpose, type, content.length);
+
+        String key = buildObjectKey(purpose, type);
+        objectStorage.put(key, content, type);
+
+        StoredFile file = new StoredFile();
+        file.setPurpose(purpose);
+        file.setObjectKey(key);
+        file.setContentType(type);
+        file.setSizeBytes(content.length);
+        file.setChecksumSha256(sha256Hex(content));
+        file.setStatus(FileStatus.ACTIVE);
+        file.setOwnerUserId(ownerUserId);
+        file.setUploadedAt(clock.instant());
+        return StoredFileResponse.from(repository.save(file));
+    }
+
+    // Bước 1 của luồng trình duyệt tự tải lên: tạo dòng PENDING và trả presigned URL.
+    @Transactional
+    public UploadUrlResponse createUploadUrl(AuthenticatedUser currentUser, CreateUploadUrlRequest request) {
+        FilePurpose purpose = request.purpose();
+        if (!purpose.isClientUpload()) {
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_NOT_ALLOWED);
+        }
+        String type = normalizeContentType(request.contentType());
+        validate(purpose, type, request.sizeBytes());
+
+        String key = buildObjectKey(purpose, type);
+        var presigned = objectStorage.presignUpload(key, type, request.sizeBytes(), storageProperties.presignTtl());
+
+        StoredFile file = new StoredFile();
+        file.setPurpose(purpose);
+        file.setObjectKey(key);
+        file.setOriginalName(sanitizeFileName(request.fileName()));
+        file.setContentType(type);
+        file.setSizeBytes(request.sizeBytes());
+        file.setStatus(FileStatus.PENDING);
+        file.setOwnerUserId(currentUser.userId());
+        StoredFile saved = repository.save(file);
+
+        return new UploadUrlResponse(saved.getId(), presigned.url(), UPLOAD_METHOD, presigned.headers(),
+                presigned.expiresAt());
+    }
+
+    /*
+     Bước 2: trình duyệt báo đã PUT xong. Kiểm tra object có thật trên kho và đúng dung lượng rồi chuyển ACTIVE.
+     Gọi lại khi đã ACTIVE thì trả kết quả cũ (idempotent).
+     */
+    @Transactional
+    public StoredFileResponse completeUpload(AuthenticatedUser currentUser, UUID fileId) {
+        StoredFile file = repository.findById(fileId)
+                .filter(f -> f.isOwnedBy(currentUser.userId()))
+                .orElseThrow(FileService::notFound);
+        if (file.getStatus() == FileStatus.ACTIVE) {
+            return StoredFileResponse.from(file);
+        }
+        if (file.getStatus() != FileStatus.PENDING) {
+            throw notFound();
+        }
+        var info = objectStorage.head(file.getObjectKey())
+                .orElseThrow(() -> new BusinessException(ErrorCode.FILE_UPLOAD_INCOMPLETE));
+        if (info.sizeBytes() != file.getSizeBytes()) {
+            throw new BusinessException(ErrorCode.FILE_UPLOAD_INCOMPLETE);
+        }
+        file.setStatus(FileStatus.ACTIVE);
+        file.setUploadedAt(clock.instant());
+        return StoredFileResponse.from(file);
+    }
+
+    @Transactional(readOnly = true)
+    public StoredFileResponse get(AuthenticatedUser currentUser, UUID fileId) {
+        return StoredFileResponse.from(findReadable(currentUser, fileId));
+    }
+
+    // URL đọc file có hạn ngắn. Chỉ file ACTIVE.
+    @Transactional(readOnly = true)
+    public DownloadUrlResponse createDownloadUrl(AuthenticatedUser currentUser, UUID fileId) {
+        StoredFile file = findReadable(currentUser, fileId);
+        if (file.getStatus() != FileStatus.ACTIVE) {
+            throw notFound();
+        }
+        var presigned = objectStorage.presignDownload(file.getObjectKey(), storageProperties.presignTtl());
+        return new DownloadUrlResponse(presigned.url(), presigned.expiresAt());
+    }
+
+    private StoredFile findReadable(AuthenticatedUser currentUser, UUID fileId) {
+        return repository.findById(fileId)
+                .filter(f -> f.isOwnedBy(currentUser.userId())
+                        || currentUser.hasPermission(PermissionCodes.FILE_READ_ALL))
+                .orElseThrow(FileService::notFound);
+    }
+
+    private static void validate(FilePurpose purpose, String contentType, long sizeBytes) {
+        if (!purpose.allows(contentType)) {
+            throw new BusinessException(ErrorCode.FILE_TYPE_NOT_ALLOWED);
+        }
+        if (sizeBytes <= 0 || sizeBytes > purpose.getMaxSizeBytes()) {
+            throw new BusinessException(ErrorCode.FILE_TOO_LARGE);
+        }
+    }
+
+    // <prefix>/yyyy/MM/dd/<uuid>.<ext>: không chứa tên người hay tên file gốc.
+    String buildObjectKey(FilePurpose purpose, String contentType) {
+        String date = LocalDate.ofInstant(clock.instant(), KEY_ZONE).format(KEY_DATE);
+        return purpose.getKeyPrefix() + "/" + date + "/" + UUID.randomUUID() + "."
+                + FilePurpose.extensionOf(contentType);
+    }
+
+    // "IMAGE/JPEG; charset=..." → "image/jpeg".
+    static String normalizeContentType(String contentType) {
+        if (contentType == null) {
+            return null;
+        }
+        int semicolon = contentType.indexOf(';');
+        String type = semicolon >= 0 ? contentType.substring(0, semicolon) : contentType;
+        return type.trim().toLowerCase(Locale.ROOT);
+    }
+
+    // Bỏ đường dẫn và ký tự điều khiển, cắt còn 255 ký tự.
+    static String sanitizeFileName(String fileName) {
+        String name = fileName.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1);
+        name = name.replaceAll("\\p{Cntrl}", "").trim();
+        return name.length() > 255 ? name.substring(0, 255) : name;
+    }
+
+    private static String sha256Hex(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 is not available", ex);
+        }
+    }
+
+    private static BusinessException notFound() {
+        return new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "File not found");
+    }
+}

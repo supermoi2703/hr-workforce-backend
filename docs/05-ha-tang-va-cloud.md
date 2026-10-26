@@ -101,7 +101,7 @@ volumes:
 - Mật khẩu `hrm`, `hrm-redis` chỉ dùng ở local, được commit.
 - Container Redis cũ `hr-redis` (nếu có) phải dừng trước (`docker stop hr-redis`) vì trùng cổng 6379.
 - Service `api` (cách B) có trong `docker-compose.yml`, xem file để biết biến môi trường.
-- **Chưa làm, thêm khi cần:** S3 giả lập (SeaweedFS, vì MinIO bản cộng đồng đã ngừng phát hành image)
+- **Kho file local:** service `minio` (image `bitnamilegacy/minio`, bản cuối 07/2025 vì MinIO đã ngừng phát hành image cộng đồng); dự phòng `rustfs` (profile `rustfs`). Chi tiết: `modules/file/README.md`
   khi bắt đầu module file; `ai-service` khi có `face-service/`.
 
 ### 3.3. Quản lý DB local
@@ -227,6 +227,9 @@ code Java**. `application-cloud.yaml` giữ các giá trị không bí mật (TT
 | `APP_OTP_SECRET` | `app.otp.secret` | Như trên, **khác** `APP_JWT_SECRET` |
 | `APP_CORS_ALLOWED_ORIGINS` | `app.cors.allowed-origins` | URL Vercel của môi trường đó (nhiều giá trị cách nhau bằng dấu phẩy) |
 | `APP_FRONTEND_URL` | `app.frontend-url` | URL Vercel của môi trường đó |
+| `APP_STORAGE_ENABLED` | `app.storage.enabled` | `true` khi đã tạo bucket `hrm-files` (private) trên Supabase Storage; chưa đặt thì API file trả 503 |
+| `APP_STORAGE_ENDPOINT` / `_REGION` | `app.storage.endpoint` / `.region` | Supabase → Storage → Settings → S3 Connection (`https://<ref>.storage.supabase.co/storage/v1/s3`) |
+| `APP_STORAGE_ACCESS_KEY` / `_SECRET_KEY` | `app.storage.access-key` / `.secret-key` | Tạo ở cùng trang; toàn quyền mọi bucket, chỉ để ở backend (`modules/file/README.md` mục 5.2) |
 | `JAVA_TOOL_OPTIONS` | | `-XX:MaxRAMPercentage=75` (Render free 512 MB) |
 
 Đặt cố định trong `application-cloud.yaml`: `app.auth.cookie.secure: true`,
