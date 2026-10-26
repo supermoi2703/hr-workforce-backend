@@ -79,7 +79,46 @@ vào `FilePurpose` và cập nhật bảng này. Dự kiến sau này có: `CONT
   - **Không chứa tên người hay tên file gốc**: khóa xuất hiện trong log và URL, không được lộ dữ liệu cá nhân.
   - UUID ngẫu nhiên, không đoán được.
 
-### 2.4. Sơ đồ lớp
+### 2.4. Vì sao có bảng riêng, không để cột `avatar_url` trong bảng nghiệp vụ
+
+Cách quen thuộc là thêm cột `avatar_url` vào bảng `users`. Cách đó **vẫn đúng** khi file là **công khai** và cả hệ
+thống chỉ có một chỗ dùng file (ví dụ bucket public, URL dạng `https://cdn.../avatar.png` dùng mãi được). Hệ thống
+này khác ở hai điểm, nên không dùng được cách đó:
+
+**a) File là riêng tư, nên không có URL cố định để lưu.**
+
+- Ảnh khuôn mặt, giấy khám bệnh là dữ liệu cá nhân, nên bucket `hrm-files` để **private**. Ai có link là xem được,
+  vì vậy không thể có link vĩnh viễn.
+- Mỗi lần xem, backend kiểm tra quyền rồi mới **ký một URL mới có hạn 10 phút** (presigned URL). URL này chứa chữ ký
+  và thời điểm hết hạn, sau 10 phút trả 403. Lưu nó vào DB thì 10 phút sau thành link chết.
+- Cái cần lưu là **khóa object** (`attendance/checkin/2026/10/20/<uuid>.webp`). Khóa không đổi, và từ khóa backend
+  ký được URL mới bất cứ lúc nào.
+- Lưu khóa còn giúp **đổi kho mà không sửa dữ liệu**: MinIO lúc local, Supabase lúc deploy, khác host nhưng cùng khóa.
+  Nếu lưu URL đầy đủ thì đổi kho phải sửa từng dòng.
+
+**b) Nhiều module cùng cần file, và mỗi file cần nhiều hơn một đường dẫn.**
+
+| Cần gì | Để cột trong từng bảng nghiệp vụ | Bảng `stored_files` |
+|---|---|---|
+| Khóa, loại file, dung lượng, chủ sở hữu, trạng thái | Lặp 4–5 cột ở chấm công, đơn từ, hợp đồng, ảnh đại diện | Mỗi bảng nghiệp vụ chỉ thêm **một cột** `xxx_file_id` |
+| File tải lên **trước** khi có bản ghi nghiệp vụ (chọn đính kèm xong mới bấm "Gửi đơn") | Chưa có dòng `leave_requests` để ghi | File có dòng riêng ở trạng thái `PENDING`, form chỉ gửi `fileId` |
+| Kiểm tra quyền xem, ký URL có hạn | Mỗi module tự viết lại | Viết một lần trong `FileService` |
+| Dọn file bỏ dở, xóa ảnh hết thời hạn lưu | Quét nhiều bảng | Quét một bảng theo `(status, created_at)` |
+
+`FilePurpose` (2.2) **không phải lý do** tách bảng. Nó là thứ có được nhờ tách bảng: luật của từng loại file được gom
+về một chỗ.
+
+**Trong code:** entity `StoredFile` là bắt buộc. Entity nghiệp vụ không có `avatarUrl` + `avatarKey`, mà chỉ có một
+trường id:
+
+```java
+// AttendanceRecord (dự kiến)
+private UUID photoFileId;   // trỏ tới stored_files.id
+```
+
+**Đánh đổi:** thêm một bảng, và mỗi lần hiển thị file phải gọi thêm `GET /api/files/{id}/download-url`.
+
+### 2.5. Sơ đồ lớp
 
 ```mermaid
 classDiagram
@@ -277,7 +316,8 @@ app:
 
 1. `docker compose up -d` (đã có service `minio`).
 2. Thêm khối `app.storage` ở trên vào `application.yaml` (đã có trong `application.yaml.example`).
-3. Chạy backend: bucket `hrm-files` tự được tạo. Xem file tại http://localhost:9001 (`hrm-storage` / `hrm-storage-secret`).
+3. Chạy backend: bucket `hrm-files` tự được tạo. Image Bitnami bản cuối **không có giao diện web** (cổng 9001 không
+   lên), xem file bằng lệnh: `docker compose exec minio mc ls --recursive local/hrm-files`.
 4. Frontend ở `http://localhost:3000` PUT thẳng lên kho nên kho phải trả header CORS. MinIO mặc định cho mọi origin.
    Nếu dùng RustFS dự phòng (`docker compose stop minio && docker compose --profile rustfs up -d rustfs`) thì origin
    frontend phải có trong `RUSTFS_CORS_ALLOWED_ORIGINS`.
