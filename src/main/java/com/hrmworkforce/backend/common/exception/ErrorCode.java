@@ -35,6 +35,8 @@ public enum ErrorCode {
     REFRESH_TOKEN_ROTATED("REFRESH_TOKEN_ROTATED", HttpStatus.UNAUTHORIZED,
             "Refresh token was just rotated, retry with the latest cookie"),
     INVALID_ORIGIN("INVALID_ORIGIN", HttpStatus.FORBIDDEN, "Request origin is not allowed"),
+    EMPLOYEE_PROFILE_REQUIRED("EMPLOYEE_PROFILE_REQUIRED", HttpStatus.FORBIDDEN,
+            "This action requires an employee profile linked to your account"),
 
     // ===== Google login (dùng làm ?error= khi redirect về frontend) =====
     ACCOUNT_NOT_FOUND("ACCOUNT_NOT_FOUND", HttpStatus.FORBIDDEN, "No account is registered with this email"),
@@ -65,6 +67,23 @@ public enum ErrorCode {
     INVALID_OTP("INVALID_OTP", HttpStatus.BAD_REQUEST, "Invalid or expired verification code"),
     ACTIVATION_RESEND_TOO_SOON("ACTIVATION_RESEND_TOO_SOON", HttpStatus.TOO_MANY_REQUESTS,
             "Please wait before requesting another activation code"),
+
+    // ===== Policy =====
+    POLICY_NOT_FOUND("POLICY_NOT_FOUND", HttpStatus.NOT_FOUND, "Policy does not exist"),
+    INVALID_POLICY_VALUE("INVALID_POLICY_VALUE", HttpStatus.BAD_REQUEST, "Invalid policy value"),
+    POLICY_VALUE_IN_EFFECT("POLICY_VALUE_IN_EFFECT", HttpStatus.CONFLICT,
+            "Policy values already in effect cannot be changed, add a new value with a future date"),
+
+    // ===== Approval =====
+    APPROVAL_NOT_FOUND("APPROVAL_NOT_FOUND", HttpStatus.NOT_FOUND, "Approval request not found"),
+    APPROVAL_NOT_PENDING("APPROVAL_NOT_PENDING", HttpStatus.CONFLICT,
+            "This approval request has already been completed or withdrawn"),
+    APPROVAL_ALREADY_DECIDED("APPROVAL_ALREADY_DECIDED", HttpStatus.CONFLICT,
+            "You have already made a decision on this request"),
+    APPROVAL_ALREADY_ACTIVE("APPROVAL_ALREADY_ACTIVE", HttpStatus.CONFLICT,
+            "This record already has an approval request in progress"),
+    NOT_CURRENT_APPROVER("NOT_CURRENT_APPROVER", HttpStatus.FORBIDDEN,
+            "You are not an approver of the current step"),
 
     // ===== Role =====
     ROLE_NOT_FOUND("ROLE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Role does not exist"),

@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.user.repository;
 
+import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,6 +33,20 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
     boolean existsByEmail(String email);
 
     Optional<User> findByGoogleSub(String googleSub);
+
+    @Query("""
+            select new com.hrmworkforce.backend.modules.user.dto.ActiveAccount(u.id, u.employeeId) from User u
+            where u.employeeId in :employeeIds and u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.ACTIVE
+            """)
+    List<ActiveAccount> findActiveAccountsByEmployeeIds(@Param("employeeIds") Collection<UUID> employeeIds);
+
+    @Query("""
+            select new com.hrmworkforce.backend.modules.user.dto.ActiveAccount(u.id, u.employeeId)
+            from User u join u.roles r
+            where r.code = :roleCode and u.status = com.hrmworkforce.backend.modules.user.enums.UserStatus.ACTIVE
+            order by u.id
+            """)
+    List<ActiveAccount> findActiveAccountsByRole(@Param("roleCode") String roleCode);
 
     /** Load user kèm roles và permissions trong một query (tránh N+1) để dựng authorities. */
     @EntityGraph(attributePaths = {"roles", "roles.permissions"})

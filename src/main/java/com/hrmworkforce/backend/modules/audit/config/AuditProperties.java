@@ -14,20 +14,23 @@ import java.time.Duration;
 public record AuditProperties(Retention retention) {
 
     public AuditProperties {
-        retention = retention == null ? new Retention(null, null, null) : retention;
+        retention = retention == null ? new Retention(null, null, null, null) : retention;
     }
 
     /**
      * @param authentication đăng nhập / đăng xuất / phiên (mặc định 180 ngày)
      * @param account        kích hoạt, mật khẩu, liên kết Google (mặc định 365 ngày)
      * @param administration quản trị tài khoản / role (mặc định 365 ngày)
+     * @param workflow       gửi / duyệt / từ chối / rút yêu cầu (mặc định 365 ngày)
      */
-    public record Retention(Duration authentication, Duration account, Duration administration) {
+    public record Retention(Duration authentication, Duration account, Duration administration,
+                            Duration workflow) {
 
         public Retention {
             authentication = orDefault(authentication, Duration.ofDays(180), "authentication");
             account = orDefault(account, Duration.ofDays(365), "account");
             administration = orDefault(administration, Duration.ofDays(365), "administration");
+            workflow = orDefault(workflow, Duration.ofDays(365), "workflow");
         }
 
         public Duration of(AuditCategory category) {
@@ -35,6 +38,7 @@ public record AuditProperties(Retention retention) {
                 case AUTHENTICATION -> authentication;
                 case ACCOUNT -> account;
                 case ADMINISTRATION -> administration;
+                case WORKFLOW -> workflow;
             };
         }
 

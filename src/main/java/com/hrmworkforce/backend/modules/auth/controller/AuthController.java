@@ -101,7 +101,8 @@ public class AuthController {
                 user.displayName(),
                 user.status(),
                 user.roles(),
-                currentUser.permissions()));
+                currentUser.permissions(),
+                currentUser.employeeId()));
     }
 
     private ResponseEntity<ApiResponse<AuthResponse>> withRefreshCookie(AuthResult result) {

@@ -16,7 +16,8 @@ public record UserAccount(
         String passwordHash,
         UserStatus status,
         Set<String> roles,
-        String googleSub
+        String googleSub,
+        UUID employeeId
 ) {
 
     public boolean hasPassword() {

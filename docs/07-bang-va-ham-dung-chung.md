@@ -1,0 +1,327 @@
+# 07. Bảng dùng chung, hàm dùng chung và tài khoản demo
+
+> Bàn giao của **0.3** (bảng dùng chung + ERD) và **0.4** (hàm dùng chung) trong `04-phan-cong-nhiem-vu.md`.
+> Chủ sở hữu: Cường. **Trường và Quang approve ERD bằng cách approve PR của file này.**
+
+Tài liệu gồm ba phần:
+- **A. ERD:** các bảng đang có trong migration, cộng các bảng của người khác mà bảng dùng chung tham chiếu tới.
+- **B. Hàm dùng chung:** module khác gọi gì, bản nào còn là giả lập, đang chờ ai.
+- **C. Tài khoản demo:** dùng để thử API ở máy local.
+
+---
+
+## A. ERD các bảng dùng chung
+
+**Quy ước:**
+
+| Ký hiệu | Nghĩa |
+|---|---|
+| Đường liền `--` | Có khóa ngoại (FK) trong DB |
+| Đường đứt `..` | Chỉ lưu `uuid`, **chưa có FK**: bảng đích thuộc người khác và chưa merge (C4), hoặc cố ý không FK (audit) |
+| Bảng có ghi chú "placeholder" | Chưa có trong repo, do chủ sở hữu ghi bên cạnh tạo sau |
+
+**Chủ sở hữu** (`04` mục 4.1):
+- **Cường:** `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_*`.
+- **Quang:** `offices`, `departments`, `teams`, `positions`, `notifications`.
+
+**Thêm bảng mới phải cập nhật ERD ở file này.** Test `ErdDocumentationTest` kiểm tra mọi bảng trong DB đều có mặt ở đây, quên thì CI đỏ. Khi làm báo cáo đồ án, dán từng khối Mermaid vào [mermaid.live](https://mermaid.live) để xuất PNG.
+
+### A0. Tổng quan
+
+```mermaid
+erDiagram
+    users }o--o{ roles : "user_roles"
+    roles }o--o{ permissions : "role_permissions"
+    users ||--o{ user_sessions : "phiên đăng nhập"
+    users |o--o| employees : "employee_id"
+    employees }o..|| offices : "office_id"
+    employees }o..|| departments : "department_id"
+    employees }o..o| teams : "team_id"
+    employees }o..|| positions : "position_id"
+    users ||--o{ approval_requests : "người tạo"
+    approval_requests ||--|{ approval_steps : ""
+    approval_steps ||--o{ approval_step_approvers : "người duyệt (users)"
+    approval_requests ||--o{ approval_watchers : "người theo dõi (users)"
+    approval_requests ||--o{ approval_history : "dòng thời gian"
+    policy_definitions ||--o{ policy_values : ""
+    policy_values }o..o| offices : "ghi đè theo văn phòng"
+    audit_logs }o..o| users : "actor_id (snapshot)"
+    notifications }o..|| users : "placeholder (Quang)"
+```
+
+### A1. Tài khoản và quyền
+
+```mermaid
+erDiagram
+    users ||--o{ user_roles : "user_id"
+    roles ||--o{ user_roles : "role_id"
+    roles ||--o{ role_permissions : "role_id"
+    permissions ||--o{ role_permissions : "permission_id"
+    users ||--o{ user_sessions : "user_id"
+
+    users {
+        uuid id PK
+        citext email UK "lưu chữ thường"
+        varchar password_hash "null = chưa đặt mật khẩu"
+        varchar google_sub UK
+        varchar display_name
+        varchar status "PENDING ACTIVE LOCKED DISABLED"
+        uuid employee_id UK "FK employees"
+        timestamptz password_changed_at
+        timestamptz email_verified_at
+        timestamptz last_login_at
+    }
+    roles {
+        uuid id PK
+        varchar code UK "ADMIN HR MANAGER EMPLOYEE + role tự tạo"
+        varchar name
+        varchar description
+        boolean is_system
+    }
+    permissions {
+        uuid id PK
+        varchar code UK "resource:action"
+        varchar name
+        varchar description
+    }
+    user_roles {
+        uuid user_id PK, FK
+        uuid role_id PK, FK
+        timestamptz assigned_at
+    }
+    role_permissions {
+        uuid role_id PK, FK
+        uuid permission_id PK, FK
+    }
+    user_sessions {
+        uuid id PK
+        uuid user_id FK
+        varchar token_hash UK "SHA-256 của refresh token"
+        uuid family_id "phát hiện dùng lại token"
+        varchar ip_address
+        varchar user_agent
+        timestamptz expires_at
+        timestamptz last_used_at
+        timestamptz revoked_at
+        varchar revoked_reason
+    }
+```
+
+- Mọi bảng kế thừa `BaseEntity` có thêm `created_at`, `updated_at`, `created_by`, `updated_by`, `version`. Các sơ đồ không vẽ lại những cột này. Ngoại lệ: `user_roles`, `role_permissions` (bảng nối), `audit_logs` và `approval_history` (chỉ ghi thêm).
+- Chi tiết: [modules/auth/README.md](../src/main/java/com/hrmworkforce/backend/modules/auth/README.md), [modules/user/README.md](../src/main/java/com/hrmworkforce/backend/modules/user/README.md).
+
+### A2. Hồ sơ nhân viên và tổ chức
+
+```mermaid
+erDiagram
+    users |o--o| employees : "employee_id (FK)"
+    employees }o..|| offices : "office_id"
+    employees }o..|| departments : "department_id"
+    employees }o..o| teams : "team_id"
+    employees }o..|| positions : "position_id"
+    departments ||..o{ teams : "department_id"
+
+    employees {
+        uuid id PK
+        varchar employee_code UK "NV00001, DB cấp"
+        varchar full_name
+        citext work_email UK "nguồn gốc email"
+        uuid office_id
+        uuid department_id
+        uuid team_id "có thể trống"
+        uuid position_id
+        varchar level "INTERN ... PRINCIPAL"
+        varchar employment_type "FULL_TIME PROBATION INTERN CONTRACTOR"
+        varchar status "ONBOARDING ACTIVE ON_LEAVE TERMINATED"
+        date hire_date
+        date termination_date
+        varchar phone
+        citext personal_email
+        date date_of_birth
+        varchar gender
+        varchar address
+    }
+    offices {
+        uuid id PK "placeholder (Quang, 1.3)"
+    }
+    departments {
+        uuid id PK "placeholder (Quang, 1.3)"
+        uuid head_employee_id "trưởng phòng"
+    }
+    teams {
+        uuid id PK "placeholder (Quang, 1.3)"
+        uuid lead_employee_id "trưởng team"
+    }
+    positions {
+        uuid id PK "placeholder (Quang, 1.3)"
+    }
+```
+
+- **Không có `manager_id`.** Quản lý trực tiếp được suy ra: thành viên team có quản lý là trưởng team; trưởng team hoặc người không thuộc team có quản lý là trưởng phòng (C4).
+- **Thông tin nhạy cảm** (CCCD, mã số thuế, người phụ thuộc, tài khoản ngân hàng) sẽ nằm ở bảng riêng của 1.4.
+- Chi tiết cột và lý do tách `users` / `employees`: [modules/employee/README.md](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md).
+
+### A3. Phê duyệt, chính sách, audit, thông báo
+
+```mermaid
+erDiagram
+    approval_requests ||--|{ approval_steps : "request_id"
+    approval_steps ||--o{ approval_step_approvers : "step_id"
+    approval_requests ||--o{ approval_watchers : "request_id"
+    approval_requests ||--o{ approval_history : "request_id"
+    users ||--o{ approval_requests : "requester_user_id"
+    employees |o--o{ approval_requests : "requester_employee_id"
+    users ||--o{ approval_step_approvers : "approver_user_id"
+    users ||--o{ approval_watchers : "user_id"
+    policy_definitions ||--o{ policy_values : "policy_key"
+    users |o..o{ audit_logs : "actor_id (không FK)"
+    users ||..o{ notifications : "placeholder"
+
+    approval_requests {
+        uuid id PK
+        varchar type "LEAVE ALLOCATION ..."
+        uuid ref_id "id bản ghi ở module gốc"
+        uuid requester_user_id FK
+        uuid requester_employee_id FK
+        uuid office_id "snapshot lúc gửi"
+        varchar title "snapshot cho hộp việc"
+        varchar summary
+        varchar status "PENDING APPROVED REJECTED WITHDRAWN"
+        int current_step_no
+        timestamptz submitted_at
+        timestamptz completed_at
+    }
+    approval_steps {
+        uuid id PK
+        uuid request_id FK
+        int step_no
+        varchar name
+        varchar rule "DIRECT_MANAGER DEPARTMENT_HEAD OFFICE_HR SPECIFIC"
+        varchar mode "ALL ANY"
+        boolean requester_counts_as_approval
+        uuid_array specific_employee_ids
+        varchar status "WAITING IN_PROGRESS APPROVED REJECTED CANCELLED"
+        timestamptz started_at
+        timestamptz completed_at
+    }
+    approval_step_approvers {
+        uuid id PK
+        uuid step_id FK
+        uuid approver_user_id FK
+        uuid approver_employee_id
+        varchar decision "PENDING APPROVED REJECTED NOT_REQUIRED"
+        varchar assignment "RULE ESCALATED_* REQUESTER_PRE_APPROVED"
+        varchar comment
+        timestamptz decided_at
+    }
+    approval_watchers {
+        uuid id PK
+        uuid request_id FK
+        uuid user_id FK
+    }
+    approval_history {
+        uuid id PK
+        uuid request_id FK
+        int step_no
+        varchar action "SUBMITTED STEP_STARTED ESCALATED ..."
+        uuid actor_user_id "null = hệ thống"
+        varchar comment
+        jsonb metadata
+        timestamptz created_at
+    }
+    policy_definitions {
+        varchar key PK "module.ten_khoa"
+        varchar value_type "INTEGER DECIMAL BOOLEAN STRING DURATION"
+        varchar description
+        varchar owner_module
+        numeric min_value
+        numeric max_value
+        boolean office_overridable
+    }
+    policy_values {
+        uuid id PK
+        varchar policy_key FK
+        uuid office_id "null = toàn công ty"
+        varchar value
+        date valid_from
+    }
+    audit_logs {
+        uuid id PK
+        varchar action
+        varchar category "AUTHENTICATION ACCOUNT ADMINISTRATION WORKFLOW"
+        varchar outcome "SUCCESS FAILURE"
+        uuid actor_id
+        varchar actor_email "snapshot"
+        varchar target_type
+        varchar target_id
+        varchar target_label "snapshot"
+        varchar ip_address
+        varchar user_agent
+        jsonb metadata
+        timestamptz created_at
+    }
+    notifications {
+        uuid id PK "placeholder (Quang, 1.7)"
+    }
+    stored_files {
+        uuid id PK
+        varchar purpose "CHECKIN_PHOTO LEAVE_ATTACHMENT"
+        varchar object_key UK "khóa trên kho S3, không lưu URL"
+        varchar content_type
+        bigint size_bytes
+        varchar status "PENDING ACTIVE DELETED"
+        uuid owner_user_id
+        timestamptz uploaded_at
+    }
+```
+
+- **Phê duyệt:** mỗi bản ghi gốc chỉ có một yêu cầu đang chờ (index unique theo `(type, ref_id)` với `status = 'PENDING'`). Xem [modules/approval/README.md](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md).
+- **Chính sách:** giá trị có ngày hiệu lực, cho phép ghi đè theo văn phòng. Xem [modules/policy/README.md](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md).
+- **Audit:** chỉ ghi thêm, không FK tới `users`, để bản ghi vẫn còn khi tài khoản đổi hoặc bị xóa. Xem [modules/audit/README.md](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md).
+- **`notifications`:** do Quang tạo ở 1.7. Bộ máy duyệt chỉ phát event; module thông báo sẽ nghe event đó.
+- **File:** nội dung nằm trên kho S3 (MinIO / Supabase), bảng chỉ giữ metadata. Module khác lưu `xxx_file_id` trỏ tới `stored_files.id`, không lưu URL. Xem [modules/file/README.md](../src/main/java/com/hrmworkforce/backend/modules/file/README.md).
+
+---
+
+## B. Hàm dùng chung
+
+**Quy tắc:**
+- Module chỉ gọi **service public** của module khác, không gọi repository của module khác.
+- Đổi chữ ký, DTO hoặc hành vi của các service dưới đây thì phải ghi vào mục "Ảnh hưởng hàm dùng chung" của PR và báo người đang dùng.
+
+| Service | Dùng để làm gì | Hàm chính | Trạng thái | Bản thật | README |
+|---|---|---|---|---|---|
+| `CurrentUserProvider` (`common/security`) | Người đang đăng nhập | `current()`, `require()`, `userId()`, `employeeId()`, `requireEmployeeId()`, `hasPermission()`, `hasRole()` | **Thật** | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Giả lập**: theo role (EMPLOYEE → SELF, MANAGER → TEAM theo `team_id`, HR / ADMIN → ALL). OFFICE chưa dùng | 01/11 (1.2), cần `OrgQueryService` | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
+| `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
+| `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**, trừ phần tìm người: `DIRECT_MANAGER` / `DEPARTMENT_HEAD` hiện đẩy lên HR văn phòng | 08/11 (1.6), cần `managerOf` / `departmentHeadOf` | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
+| `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
+| `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
+
+**Đang chờ Quang** (`docs/de-xuat/c3-c4-...` mục 5): `OrgQueryService` gồm `managerOf(employeeId)`, `departmentHeadOf(employeeId)` và văn phòng / cấp trên.
+- Khi có, `DataScopeService` chuyển sang bản thật.
+- Bộ máy duyệt thay `StubOrgDirectory` bằng bản gọi `OrgQueryService`.
+- Code của các module đang dùng hai service này **không phải đổi**.
+
+**Khi chuyển từ giả lập sang thật**, những gì có thể đổi hành vi (để Trường và Quang chuẩn bị test):
+- Phạm vi TEAM của Manager tính theo dữ liệu tổ chức thật thay cho `team_id`.
+- Đơn có bước `DIRECT_MANAGER` sẽ tới quản lý thật thay vì HR văn phòng.
+
+---
+
+## C. Tài khoản demo (chỉ dùng ở local)
+
+DB local mới tạo không có tài khoản nào. Chạy [`scripts/dev/demo-accounts.sql`](../scripts/dev/demo-accounts.sql) sau khi app đã khởi động ít nhất một lần (để Flyway tạo bảng). Chạy lại nhiều lần cũng không lỗi.
+
+| Email | Role | Hồ sơ nhân viên |
+|---|---|---|
+| `admin@demo.local` | ADMIN | Không có |
+| `hr@demo.local` | HR | Văn phòng demo |
+| `manager@demo.local` | MANAGER | Văn phòng demo, team demo |
+| `employee@demo.local` | EMPLOYEE | Văn phòng demo, team demo (cùng team với Manager) |
+
+- Mật khẩu chung: `Password123`.
+- Tài khoản đã ACTIVE sẵn, không cần OTP. Riêng chức năng quên mật khẩu không thử được với các email `.local`.
+- Nếu đã có hồ sơ trùng `work_email` (ví dụ từ seed của Trường) thì script chỉ gắn tài khoản vào hồ sơ đó, không tạo trùng.
+- **Không chạy script này trên staging hoặc cloud.** Mật khẩu đã công khai trong repo.

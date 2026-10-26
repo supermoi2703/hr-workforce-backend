@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import static com.hrmworkforce.backend.modules.audit.enums.AuditCategory.ACCOUNT;
 import static com.hrmworkforce.backend.modules.audit.enums.AuditCategory.ADMINISTRATION;
 import static com.hrmworkforce.backend.modules.audit.enums.AuditCategory.AUTHENTICATION;
+import static com.hrmworkforce.backend.modules.audit.enums.AuditCategory.WORKFLOW;
 
 /**
  * Danh mục hành động được audit. Module mới thêm action của mình vào đây (kèm nhóm).
@@ -46,7 +47,17 @@ public enum AuditAction {
     // ===== Quản trị role =====
     ROLE_CREATED(ADMINISTRATION, false),
     ROLE_UPDATED(ADMINISTRATION, false),
-    ROLE_DELETED(ADMINISTRATION, false);
+    ROLE_DELETED(ADMINISTRATION, false),
+
+    // ===== Chính sách =====
+    POLICY_UPDATED(ADMINISTRATION, false),
+    POLICY_VALUE_DELETED(ADMINISTRATION, false),
+
+    // ===== Phê duyệt (từng quyết định của từng bước nằm ở approval_history) =====
+    APPROVAL_SUBMITTED(WORKFLOW, false),
+    APPROVAL_APPROVED(WORKFLOW, false),
+    APPROVAL_REJECTED(WORKFLOW, false),
+    APPROVAL_WITHDRAWN(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;

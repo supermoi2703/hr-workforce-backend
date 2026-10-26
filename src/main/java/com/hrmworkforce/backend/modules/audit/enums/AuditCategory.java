@@ -9,5 +9,7 @@ public enum AuditCategory {
     /** Kích hoạt, mật khẩu, liên kết Google (mặc định 365 ngày). */
     ACCOUNT,
     /** Hành động quản trị tài khoản / role (mặc định 365 ngày). */
-    ADMINISTRATION
+    ADMINISTRATION,
+    /** Kết quả các luồng nghiệp vụ: gửi / duyệt / từ chối / rút yêu cầu (mặc định 365 ngày). */
+    WORKFLOW
 }

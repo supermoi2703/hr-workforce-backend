@@ -48,6 +48,20 @@ class JwtServiceTest {
     }
 
     @Test
+    void employeeIdClaimIsPresentOnlyWhenLinked() {
+        JwtService jwtService = jwtService(properties, Clock.systemUTC());
+        UUID employeeId = UUID.randomUUID();
+
+        Jwt linked = decoder(properties).decode(jwtService
+                .issueAccessToken(UUID.randomUUID(), "e@test.com", Set.of("EMPLOYEE"), employeeId).value());
+        Jwt notLinked = decoder(properties).decode(jwtService
+                .issueAccessToken(UUID.randomUUID(), "admin@test.com", Set.of("ADMIN")).value());
+
+        assertThat(linked.getClaimAsString(JwtService.CLAIM_EMPLOYEE_ID)).isEqualTo(employeeId.toString());
+        assertThat(notLinked.hasClaim(JwtService.CLAIM_EMPLOYEE_ID)).isFalse();
+    }
+
+    @Test
     void expiredTokenIsRejected() {
         Clock oneHourAgo = Clock.fixed(Instant.now().minus(Duration.ofHours(1)), ZoneOffset.UTC);
         String token = jwtService(properties, oneHourAgo)

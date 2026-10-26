@@ -1,0 +1,20 @@
+package com.hrmworkforce.backend.modules.approval.enums;
+
+/**
+ * Loại yêu cầu duyệt. Danh mục dùng chung: module cần loại mới thì thêm vào đây trong PR của module đó
+ * (không có CHECK trong DB). Mỗi loại cần đúng một {@code ApprovalHandler}.
+ */
+public enum ApprovalType {
+    // Công / phép (Trường)
+    LEAVE,
+    /** Hủy đơn nghỉ ĐÃ duyệt: một yêu cầu mới, không sửa yêu cầu cũ. */
+    LEAVE_CANCEL,
+    WFH,
+    SHIFT_CHANGE,
+    ATTENDANCE_EXPLANATION,
+    // Tổ chức / dự án (Quang)
+    ALLOCATION,
+    TRANSFER,
+    // Lương
+    SALARY_ADJUSTMENT
+}

@@ -68,6 +68,14 @@ public final class AuditEvent {
         return this;
     }
 
+    /** Đối tượng bất kỳ (module mới thêm loại vào AuditTargetType). */
+    public AuditEvent target(AuditTargetType type, String id, String label) {
+        this.targetType = type;
+        this.targetId = id;
+        this.targetLabel = label;
+        return this;
+    }
+
     /** Người dùng tự thao tác trên tài khoản của mình (đăng nhập, đổi mật khẩu...): actor = target. */
     public AuditEvent self(UUID userId, String email) {
         return actor(userId, email).targetUser(userId, email);
