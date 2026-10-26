@@ -19,6 +19,9 @@ public final class PermissionCodes {
 
     public static final String AUDIT_READ = "audit:read";
 
+    // Xem/tải file của người khác (module file). Chủ file luôn xem được file của mình.
+    public static final String FILE_READ_ALL = "file:read-all";
+
     public static final String POLICY_READ = "policy:read";
     public static final String POLICY_MANAGE = "policy:manage";
 

@@ -66,6 +66,9 @@ app:
       ip-max-failures: 1000
       ip-max-requests-per-minute: 1000
       oauth2-authorize-per-minute: 20
+  # Mặc định tắt: test chung không cần kho file. FileStorageIntegrationTest tự bật và trỏ vào container MinIO.
+  storage:
+    enabled: false
 
 logging:
   level:

@@ -263,12 +263,23 @@ erDiagram
     notifications {
         uuid id PK "placeholder (Quang, 1.7)"
     }
+    stored_files {
+        uuid id PK
+        varchar purpose "CHECKIN_PHOTO LEAVE_ATTACHMENT"
+        varchar object_key UK "khóa trên kho S3, không lưu URL"
+        varchar content_type
+        bigint size_bytes
+        varchar status "PENDING ACTIVE DELETED"
+        uuid owner_user_id
+        timestamptz uploaded_at
+    }
 ```
 
 - **Phê duyệt:** mỗi bản ghi gốc chỉ có một yêu cầu đang chờ (index unique theo `(type, ref_id)` với `status = 'PENDING'`). Xem [modules/approval/README.md](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md).
 - **Chính sách:** giá trị có ngày hiệu lực, cho phép ghi đè theo văn phòng. Xem [modules/policy/README.md](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md).
 - **Audit:** chỉ ghi thêm, không FK tới `users`, để bản ghi vẫn còn khi tài khoản đổi hoặc bị xóa. Xem [modules/audit/README.md](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md).
 - **`notifications`:** do Quang tạo ở 1.7. Bộ máy duyệt chỉ phát event; module thông báo sẽ nghe event đó.
+- **File:** nội dung nằm trên kho S3 (MinIO / Supabase), bảng chỉ giữ metadata. Module khác lưu `xxx_file_id` trỏ tới `stored_files.id`, không lưu URL. Xem [modules/file/README.md](../src/main/java/com/hrmworkforce/backend/modules/file/README.md).
 
 ---
 
@@ -286,6 +297,7 @@ erDiagram
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**, trừ phần tìm người: `DIRECT_MANAGER` / `DEPARTMENT_HEAD` hiện đẩy lên HR văn phòng | 08/11 (1.6), cần `managerOf` / `departmentHeadOf` | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
+| `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
 
 **Đang chờ Quang** (`docs/de-xuat/c3-c4-...` mục 5): `OrgQueryService` gồm `managerOf(employeeId)`, `departmentHeadOf(employeeId)` và văn phòng / cấp trên.
 - Khi có, `DataScopeService` chuyển sang bản thật.

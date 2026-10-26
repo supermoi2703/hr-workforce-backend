@@ -89,6 +89,14 @@ app:
     session-retention: 30d
     cookie:
       secure: true
+  # Supabase Storage qua giao thức S3. Endpoint, region, khóa đọc từ biến môi trường
+  # APP_STORAGE_ENDPOINT, APP_STORAGE_REGION, APP_STORAGE_ACCESS_KEY, APP_STORAGE_SECRET_KEY (docs/05).
+  # Chưa đặt APP_STORAGE_ENABLED=true thì app vẫn chạy, API file trả 503.
+  storage:
+    bucket: hrm-files
+    path-style: true
+    presign-ttl: 10m
+    create-bucket-if-missing: false
 
 logging:
   level:
