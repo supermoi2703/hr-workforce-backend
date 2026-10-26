@@ -36,7 +36,7 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
     @Test
     void hrHasTheSeededAccountManagementPermissions() {
         assertThat(permissionsOf("HR"))
-                .containsExactly("role:read", "user:create", "user:lock", "user:read", "user:update");
+                .containsExactly("file:read-all", "role:read", "user:create", "user:lock", "user:read", "user:update");
     }
 
     @Test
