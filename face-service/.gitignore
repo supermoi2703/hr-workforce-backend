@@ -1,0 +1,8 @@
+# Model (khoảng 190 MB) và ảnh thử (dữ liệu sinh trắc học): không commit.
+models/
+eval/data/
+*.csv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
