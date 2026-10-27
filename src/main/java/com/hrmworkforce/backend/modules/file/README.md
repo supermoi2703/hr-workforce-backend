@@ -65,6 +65,7 @@ Permission mới: `file:read-all`, gán cho **ADMIN** và **HR**.
 | Giá trị | Thư mục trên kho | Ai tải lên | Content type | Tối đa | Dùng ở |
 |---|---|---|---|---|---|
 | `CHECKIN_PHOTO` | `attendance/checkin` | Chỉ backend (`FileService.store`) | `image/webp`, `image/jpeg` | 512 KB | Chấm công kiosk (ảnh đã thu nhỏ khoảng 320px) |
+| `FACE_ENROLLMENT` | `face/enrollment` | Chỉ backend (`FileService.store`) | `image/webp`, `image/jpeg` | 512 KB | Ảnh mẫu khi HR đăng ký khuôn mặt (ảnh vuông quanh mặt) |
 | `LEAVE_ATTACHMENT` | `leave/attachments` | Trình duyệt (presigned URL) | `application/pdf`, `image/jpeg`, `image/png` | 5 MB | Đính kèm đơn từ (giấy khám bệnh...) |
 
 Giới hạn dung lượng là giới hạn kỹ thuật, chỉnh khi có số liệu thật. **Module mới cần lưu file** thì thêm một giá trị

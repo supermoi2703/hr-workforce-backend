@@ -101,7 +101,27 @@ public enum ErrorCode {
     FILE_UPLOAD_NOT_ALLOWED("FILE_UPLOAD_NOT_ALLOWED", HttpStatus.BAD_REQUEST,
             "Files of this purpose cannot be uploaded directly"),
     FILE_UPLOAD_INCOMPLETE("FILE_UPLOAD_INCOMPLETE", HttpStatus.CONFLICT,
-            "The file has not been uploaded or does not match the declared size and type");
+            "The file has not been uploaded or does not match the declared size and type"),
+
+    // ===== Face recognition (face-service) =====
+    FEATURE_DISABLED("FEATURE_DISABLED", HttpStatus.SERVICE_UNAVAILABLE, "This feature is turned off"),
+    FACE_SERVICE_UNAVAILABLE("FACE_SERVICE_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE,
+            "Face recognition is not available, please try again later"),
+    FACE_IMAGE_INVALID("FACE_IMAGE_INVALID", HttpStatus.BAD_REQUEST, "The image cannot be read"),
+    FACE_NOT_DETECTED("FACE_NOT_DETECTED", HttpStatus.UNPROCESSABLE_CONTENT, "No face found in the image"),
+    FACE_MULTIPLE("FACE_MULTIPLE", HttpStatus.UNPROCESSABLE_CONTENT, "Only one person at a time"),
+    FACE_TOO_SMALL("FACE_TOO_SMALL", HttpStatus.UNPROCESSABLE_CONTENT, "The face is too small, move closer"),
+    FACE_CONSENT_REQUIRED("FACE_CONSENT_REQUIRED", HttpStatus.BAD_REQUEST,
+            "The employee's consent is required to register a face"),
+    FACE_ENROLL_PHOTO_COUNT("FACE_ENROLL_PHOTO_COUNT", HttpStatus.BAD_REQUEST, "Wrong number of enrollment photos"),
+    FACE_ENROLL_INCONSISTENT("FACE_ENROLL_INCONSISTENT", HttpStatus.UNPROCESSABLE_CONTENT,
+            "Enrollment photos do not look like the same person"),
+    FACE_NOT_ENROLLED("FACE_NOT_ENROLLED", HttpStatus.CONFLICT, "No face is registered for this employee"),
+    FACE_NOT_MATCHED("FACE_NOT_MATCHED", HttpStatus.UNPROCESSABLE_CONTENT, "The face does not match"),
+
+    // ===== Attendance =====
+    PUNCH_CONFIRMATION_NOT_FOUND("PUNCH_CONFIRMATION_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "The confirmation has expired, please scan again");
 
     private final String code;
     private final HttpStatus httpStatus;

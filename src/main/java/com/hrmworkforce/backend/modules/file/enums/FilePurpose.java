@@ -16,6 +16,9 @@ public enum FilePurpose {
     // Ảnh chấm công đã được backend thu nhỏ (khoảng 320px). Chỉ backend ghi, trình duyệt không tự tải lên.
     CHECKIN_PHOTO("attendance/checkin", false, Set.of("image/webp", "image/jpeg"), 512 * Sizes.KB),
 
+    // Ảnh mẫu lúc HR đăng ký khuôn mặt (ảnh vuông quanh mặt). Giữ để người xem và để tính lại embedding khi đổi model.
+    FACE_ENROLLMENT("face/enrollment", false, Set.of("image/webp", "image/jpeg"), 512 * Sizes.KB),
+
     // Đính kèm của đơn từ (giấy khám bệnh...). Trình duyệt tải lên qua presigned URL.
     LEAVE_ATTACHMENT("leave/attachments", true, Set.of("application/pdf", "image/jpeg", "image/png"), 5 * Sizes.MB);
 

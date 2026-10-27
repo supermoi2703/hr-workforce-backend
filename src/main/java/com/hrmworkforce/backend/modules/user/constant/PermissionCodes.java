@@ -27,6 +27,12 @@ public final class PermissionCodes {
 
     public static final String APPROVAL_READ_ALL = "approval:read-all";
 
+    // Chấm công khuôn mặt (modules attendance, face).
+    public static final String ATTENDANCE_PUNCH = "attendance:punch";
+    public static final String ATTENDANCE_READ = "attendance:read";
+    public static final String ATTENDANCE_KIOSK = "attendance:kiosk";
+    public static final String FACE_MANAGE = "face:manage";
+
     private PermissionCodes() {
     }
 }

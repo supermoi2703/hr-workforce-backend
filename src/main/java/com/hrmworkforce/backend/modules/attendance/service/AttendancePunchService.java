@@ -1,0 +1,143 @@
+package com.hrmworkforce.backend.modules.attendance.service;
+
+import com.hrmworkforce.backend.common.exception.BusinessException;
+import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.PunchResponse;
+import com.hrmworkforce.backend.modules.attendance.entity.AttendancePunch;
+import com.hrmworkforce.backend.modules.attendance.enums.PunchSource;
+import com.hrmworkforce.backend.modules.attendance.repository.AttendancePunchRepository;
+import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
+import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.face.enums.MatchLevel;
+import com.hrmworkforce.backend.modules.file.enums.FilePurpose;
+import com.hrmworkforce.backend.modules.file.service.FileService;
+import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
+import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
+import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
+import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/*
+ Ghi và đọc các lần chấm công. Người gọi (FacePunchService) đã nhận diện xong; ở đây chỉ chặn chấm trùng,
+ lưu ảnh và ghi dòng attendance_punches.
+ */
+@Service
+@RequiredArgsConstructor
+public class AttendancePunchService {
+
+    public static final String READ_PERMISSION = PermissionCodes.ATTENDANCE_READ;
+    static final String DUPLICATE_WINDOW = "attendance.duplicate_punch_window";
+    // Văn phòng chưa có lịch (bản giả lập của calendar chỉ biết HN/ĐN) thì dùng giờ Việt Nam.
+    static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final int MAX_RANGE_DAYS = 62;
+
+    private final AttendancePunchRepository repository;
+    private final EmployeeQueryService employeeQueryService;
+    private final OfficeCalendarService officeCalendarService;
+    private final UserDirectoryService userDirectoryService;
+    private final FileService fileService;
+    private final PolicySettings policySettings;
+    private final DataScopeService dataScopeService;
+    private final JdbcTemplate jdbcTemplate;
+    private final Clock clock;
+
+    /*
+     @param photoWebp ảnh vuông quanh mặt (từ face-service); null thì không lưu ảnh
+     */
+    public record NewPunch(UUID employeeId, PunchSource source, double score, MatchLevel level, boolean userConfirmed,
+                           byte[] photoWebp, String clientIp, UUID recordedBy) {
+    }
+
+    public record Recorded(AttendancePunch punch, boolean duplicate) {
+    }
+
+    @Transactional
+    public Recorded record(NewPunch command) {
+        // Khóa theo nhân viên trong transaction: hai lần quét gần như cùng lúc không tạo hai dòng.
+        jdbcTemplate.query("select pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null,
+                "attendance:" + command.employeeId());
+        Instant now = clock.instant();
+
+        Optional<AttendancePunch> last = repository.findTopByEmployeeIdOrderByPunchedAtDesc(command.employeeId());
+        Duration window = policySettings.getDuration(DUPLICATE_WINDOW);
+        if (last.isPresent() && last.get().getPunchedAt().isAfter(now.minus(window))) {
+            return new Recorded(last.get(), true);
+        }
+
+        EmployeeSummary employee = employeeQueryService.findById(command.employeeId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Employee not found"));
+        ZoneId zone = employee.officeId() == null ? DEFAULT_ZONE
+                : officeCalendarService.zoneOf(employee.officeId()).orElse(DEFAULT_ZONE);
+
+        AttendancePunch punch = new AttendancePunch();
+        punch.setEmployeeId(employee.id());
+        punch.setOfficeId(employee.officeId());
+        punch.setWorkDate(LocalDate.ofInstant(now, zone));
+        punch.setPunchedAt(now);
+        punch.setSource(command.source());
+        punch.setMatchScore(BigDecimal.valueOf(command.score()).setScale(4, RoundingMode.HALF_UP));
+        punch.setMatchLevel(command.level());
+        punch.setUserConfirmed(command.userConfirmed());
+        punch.setClientIp(command.clientIp());
+        punch.setRecordedBy(command.recordedBy());
+        if (command.photoWebp() != null) {
+            UUID owner = userDirectoryService.activeAccountsOfEmployees(List.of(employee.id())).stream()
+                    .findFirst().map(ActiveAccount::userId).orElse(null);
+            punch.setPhotoFileId(fileService.store(FilePurpose.CHECKIN_PHOTO, command.photoWebp(), "image/webp", owner).id());
+        }
+        return new Recorded(repository.save(punch), false);
+    }
+
+    /*
+     Lịch sử chấm công trong khoảng ngày, lọc theo phạm vi dữ liệu (EMPLOYEE thấy mình, MANAGER thấy đội, HR tất cả).
+     @param employeeId null = mọi người trong phạm vi
+     */
+    @Transactional(readOnly = true)
+    public Page<PunchResponse> list(LocalDate from, LocalDate to, UUID employeeId, Pageable pageable) {
+        if (to.isBefore(from) || from.plusDays(MAX_RANGE_DAYS).isBefore(to)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Date range must be valid and at most %d days".formatted(MAX_RANGE_DAYS));
+        }
+        Page<AttendancePunch> page;
+        if (employeeId != null) {
+            dataScopeService.requireAccess(READ_PERMISSION, employeeId);
+            page = repository.findByEmployeeIdInAndWorkDateBetween(Set.of(employeeId), from, to, pageable);
+        } else {
+            Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(READ_PERMISSION);
+            page = visible
+                    .map(ids -> ids.isEmpty() ? Page.<AttendancePunch>empty(pageable)
+                            : repository.findByEmployeeIdInAndWorkDateBetween(ids, from, to, pageable))
+                    .orElseGet(() -> repository.findByWorkDateBetween(from, to, pageable));
+        }
+        Set<UUID> ids = page.stream().map(AttendancePunch::getEmployeeId).collect(Collectors.toSet());
+        Map<UUID, EmployeeSummary> employees = employeeQueryService.findByIds(ids).stream()
+                .collect(Collectors.toMap(EmployeeSummary::id, Function.identity()));
+        return page.map(punch -> PunchResponse.of(punch, employees.get(punch.getEmployeeId())));
+    }
+
+    public PunchResponse toResponse(AttendancePunch punch) {
+        return PunchResponse.of(punch, employeeQueryService.findById(punch.getEmployeeId()).orElse(null));
+    }
+}
