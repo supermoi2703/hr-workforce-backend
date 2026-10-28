@@ -27,6 +27,9 @@ public final class PermissionCodes {
 
     public static final String APPROVAL_READ_ALL = "approval:read-all";
 
+    // Tạo / sửa / ngừng dùng văn phòng, phòng ban, team, chức vụ (module organization). Xem thì không cần permission.
+    public static final String ORG_MANAGE = "org:manage";
+
     private PermissionCodes() {
     }
 }

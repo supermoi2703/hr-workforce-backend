@@ -101,7 +101,18 @@ public enum ErrorCode {
     FILE_UPLOAD_NOT_ALLOWED("FILE_UPLOAD_NOT_ALLOWED", HttpStatus.BAD_REQUEST,
             "Files of this purpose cannot be uploaded directly"),
     FILE_UPLOAD_INCOMPLETE("FILE_UPLOAD_INCOMPLETE", HttpStatus.CONFLICT,
-            "The file has not been uploaded or does not match the declared size and type");
+            "The file has not been uploaded or does not match the declared size and type"),
+
+    // ===== Organization =====
+    ORG_CODE_EXISTS("ORG_CODE_EXISTS", HttpStatus.CONFLICT, "Code is already in use"),
+    INVALID_TIMEZONE("INVALID_TIMEZONE", HttpStatus.BAD_REQUEST,
+            "Unknown timezone, use an IANA id such as Asia/Ho_Chi_Minh"),
+    DEPARTMENT_NOT_FOUND("DEPARTMENT_NOT_FOUND", HttpStatus.BAD_REQUEST, "Department does not exist"),
+    DEPARTMENT_INACTIVE("DEPARTMENT_INACTIVE", HttpStatus.CONFLICT, "The department is no longer in use"),
+    DEPARTMENT_HAS_ACTIVE_TEAMS("DEPARTMENT_HAS_ACTIVE_TEAMS", HttpStatus.CONFLICT,
+            "Deactivate the department's active teams first"),
+    TEAM_DEPARTMENT_IMMUTABLE("TEAM_DEPARTMENT_IMMUTABLE", HttpStatus.CONFLICT,
+            "A team cannot be moved to another department");
 
     private final String code;
     private final HttpStatus httpStatus;

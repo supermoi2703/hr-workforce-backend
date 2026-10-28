@@ -3,9 +3,11 @@
 Module này trả lời câu hỏi **"người này thuộc đơn vị nào, sếp là ai?"**: văn phòng, phòng ban, team, chức vụ, trưởng
 mỗi đơn vị, và các quan hệ suy ra từ đó (sếp trực tiếp, cấp dưới, HR văn phòng). Chủ sở hữu: Quang (việc 1.3).
 
-> **Trạng thái (21/10/2026): mới có interface + bản giả lập.** `OrgQueryService` đang chạy bằng `MockOrgQueryService`
-> (một công ty mẫu trong bộ nhớ, mục 5). Bản thật đọc database làm ở **1.3**, dự kiến **~29/10**; khi đó **interface
-> giữ nguyên**, code của người gọi không phải sửa.
+> **Trạng thái (26/10/2026): đã có bảng tổ chức + API quản trị (mục 9); `OrgQueryService` vẫn là bản giả lập.**
+> `OrgQueryService` đang chạy bằng `MockOrgQueryService` (một công ty mẫu trong bộ nhớ, mục 5). **Riêng các hàm
+> `*Exists` đã đọc bảng thật** (đơn vị HR tạo qua API được công nhận ngay, mục 9.2); các hàm về nhân viên (`managerOf`,
+> `subordinatesOf`, ...) vẫn chỉ biết công ty mẫu. Bản thật cần bảng `employees` (nhánh `shared-schema`), dự kiến
+> **~29/10**; khi đó **interface giữ nguyên**, code của người gọi không phải sửa.
 >
 > Đặc tả bảng và cột: [`docs/de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`](../../../../../../../../docs/de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md);
 > nghiệp vụ: `docs/06-dac-ta-phan-vung-va-luong-nghiep-vu.md` mục C1.
@@ -16,15 +18,23 @@ mỗi đơn vị, và các quan hệ suy ra từ đó (sếp trực tiếp, cấ
 
 ```
 organization/
+├── constant/OrgConstants      mẫu mã đơn vị, múi giờ mặc định
+├── controller/                Office-, Department-, Team-, PositionController (mục 9)
+├── dto/request, dto/response  OfficeRequest, ... / OfficeResponse, ...
+├── entity/                    Office, Department, Team, Position
+├── enums/MinWageRegion        vùng lương tối thiểu I–IV
+├── mapper/OrgMapper           MapStruct
+├── repository/                *Repository, TeamSpecifications
 └── service/
     ├── OrgQueryService        interface — service public cho module khác (Javadoc ghi đủ quy tắc)
     ├── ManagerResolver        luật suy ra sếp trực tiếp, dùng chung cho bản giả lập và bản thật
     ├── MockOrgQueryService    bản giả lập (@Service) — bị thay ở 1.3
-    └── OrgMockData            công ty mẫu của bản giả lập (id cố định)
+    ├── OrgMockData            công ty mẫu của bản giả lập (id cố định)
+    └── *AdminService          CRUD văn phòng, phòng ban, team, chức vụ (chỉ controller của module này gọi)
 ```
 
-Ở 1.3 sẽ thêm `entity/`, `repository/`, `controller/` (CRUD văn phòng, phòng ban, team, chức vụ; cây tổ chức) và
-migration `V<yyyyMMdd>_<n>__create_org_tables.sql`.
+Migration: `V20261026_1__create_org_tables.sql`. Seed local: `scripts/dev/demo-org.sql` (mục 9.4). Còn lại của 1.3:
+`OrgQueryServiceImpl`, gán trưởng đơn vị, cây tổ chức có nhân viên (mục 8).
 
 ---
 
@@ -225,6 +235,11 @@ Kết quả mong đợi khác (có test trong `MockOrgQueryServiceTest`):
 | 7 | Người đứng duyệt đang `ONBOARDING` / `ON_LEAVE` (ví dụ trưởng team nghỉ thai sản) có coi như chỗ trống để đơn chuyển lên cấp trên không? | Cường | `managerOf`, `departmentHeadOf`, `hrOf` |
 | 8 | Phạm vi TEAM: `idsInTeam` hiện **có** tính người đã nghỉ việc, `subordinatesOf` **không**. Khi 1.2 chuyển sang `subordinatesOf`, Manager có cần xem lịch sử của người đã nghỉ không? Nếu cần thì thêm hàm riêng, không đổi nghĩa hàm cũ. | Cường | 1.2 |
 | 9 | Bản thật `hrOf` cần một hàm ở module `user` trả "các `employeeId` có role HR" (không lọc phạm vi). Hiện chưa có. | Cường | 1.3 |
+| 10 | **Có cần "tổ chức tại ngày D" không?** (KPI theo kỳ 3.3, báo cáo tháng trước 3.6: "tháng 9 ai là trưởng phòng", "team thuộc phòng nào lúc đó".) Bảng hiện chỉ lưu trạng thái hôm nay; thêm lịch sử về sau thì dữ liệu trước đó không khôi phục được (trừ dựng lại từ audit). **Nên chốt trước khi làm phần 2 của 1.3** | Cả nhóm | 1.3, 3.3, 3.6 |
+| 11 | Có cần phó phòng / "quyền trưởng phòng" (người duyệt thay khi trưởng phòng nghỉ dài) không? Hiện mỗi phòng / team chỉ một trưởng (một cột). Liên quan câu 7 | Cường + Quang | 1.3, 1.6 |
+| 12 | Đơn vị còn nhân viên đang làm việc: **chặn** ngừng dùng, hay cho ngừng dùng rồi HR điều chuyển dần? | Cả nhóm | 1.3, 1.9 |
+| 13 | Có cần chuyển team sang phòng khác (tái cơ cấu) không? Nếu có: chuyển luôn thành viên, có cần duyệt (A7) không? Hiện bị chặn (mục 9.3) | Cả nhóm | 1.3, 1.9 |
+| 14 | Mã của đơn vị đã ngừng dùng có được dùng lại cho đơn vị mới không? Hiện **không** (một mã luôn chỉ một đơn vị, báo cáo cũ không nhầm) | Cả nhóm | 1.3 |
 
 **Lưu ý giai đoạn giả lập:** `DataScopeService` của Cường đang đọc bảng `employees` thật nên chạy đúng với seed. **Chưa nên
 chuyển sang `OrgQueryService` trước khi có bản thật 1.3**: bản giả lập chỉ biết 11 người mẫu, phạm vi TEAM của người dùng thật
@@ -234,14 +249,103 @@ sẽ rỗng.
 
 ## 8. Kế hoạch bản thật (1.3, ~29/10)
 
-- Bảng `offices`, `departments`, `teams`, `positions` (Quang) theo đặc tả đề xuất; cột sang `employees` để `uuid`, chưa có
-  khóa ngoại.
+- ✅ (26/10) Bảng `offices`, `departments`, `teams`, `positions` (Quang) theo đặc tả đề xuất, có cột `active`; cột
+  sang `employees` để `uuid`, chưa có khóa ngoại. CRUD + API quản trị: mục 9.
+- Còn lại: gán trưởng phòng / trưởng team (kiểm tra người được gán thuộc đúng phòng / team và đang làm việc), chặn
+  ngừng dùng đơn vị còn nhân viên, cây tổ chức có nhân viên ("theo văn phòng" và "theo phòng ban → team"), migration
+  thêm khóa ngoại `employees` → bảng tổ chức. Tất cả cần bảng `employees`.
 - `OrgQueryServiceImpl` đọc bảng tổ chức và gọi `EmployeeQueryService` của Cường (nhân viên thuộc văn phòng, phòng,
   team nào; ai có role HR), **dùng lại `ManagerResolver`**.
 - `MockOrgQueryService` và `OrgMockData` chuyển sang `src/test` (bản giả cho unit test) hoặc xóa, **trong cùng PR** —
   Spring không khởi động được nếu có hai bean `OrgQueryService`.
 - Bản thật phải cho đúng các kết quả ở mục 5 khi nạp cùng dữ liệu.
-- `departments`, `teams`, `positions` cần cột `active` (giống `offices`) để `*Exists` đúng nghĩa "chưa ngừng dùng".
+- ✅ (26/10) `departments`, `teams`, `positions` có cột `active` (giống `offices`) để `*Exists` đúng nghĩa "chưa ngừng
+  dùng".
 - Hiệu năng: `DataScopeService` gọi `subordinatesOf` gần như mọi request. Tính bằng một truy vấn (không gọi lặp từng tầng);
   nếu cache thì phải xóa cache khi đổi trưởng đơn vị **và** khi nhân viên đổi văn phòng / phòng / team / trạng thái (việc
   của module employee → cần Spring event từ Cường).
+
+---
+
+## 9. Bảng tổ chức và API quản trị (1.3, phần không cần `employees`)
+
+### 9.1. Bảng
+
+Migration `V20261026_1__create_org_tables.sql`, cột theo đặc tả đề xuất mục 2. Mọi bảng có `code` (unique) và `active`.
+
+| Bảng | Cột riêng | Ghi chú |
+|---|---|---|
+| `offices` | `name`, `city`, `address`, `timezone` (mặc định `Asia/Ho_Chi_Minh`), `min_wage_region` (`I`–`IV`, cho phép trống) | Trục địa điểm, độc lập với phòng ban |
+| `departments` | `name`, `head_employee_id` | Trưởng phòng; **chưa gán được qua API** (cần `employees`) |
+| `teams` | `name`, `department_id` → `departments` (FK), `lead_employee_id` | Trưởng team; **chưa gán được qua API** |
+| `positions` | `name` | Chức danh, không kèm cấp bậc |
+
+Không xóa đơn vị: chỉ **ngừng dùng** (`active = false`), vì hồ sơ, đơn từ cũ vẫn tham chiếu tới.
+
+### 9.2. API
+
+Bốn nhóm giống nhau: `/api/offices`, `/api/departments`, `/api/teams`, `/api/positions`.
+
+| Method | Đường dẫn | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/api/<nhóm>` | Đã đăng nhập | **Mặc định chỉ đơn vị đang dùng** (cho ô chọn); `?includeInactive=true` lấy cả đơn vị đã ngừng dùng (màn hình quản trị). Sắp theo `code`, không phân trang. Team lọc thêm `?departmentId=` |
+| GET | `/api/<nhóm>/{id}` | Đã đăng nhập | Không có → `404 RESOURCE_NOT_FOUND` |
+| POST | `/api/<nhóm>` | `org:manage` | `201` |
+| PUT | `/api/<nhóm>/{id}` | `org:manage` | Gửi đủ các trường (thay toàn bộ); sửa được cả `code` |
+| POST | `/api/<nhóm>/{id}/deactivate` | `org:manage` | Đã ngừng dùng rồi thì trả về như cũ, không ghi audit |
+| POST | `/api/<nhóm>/{id}/activate` | `org:manage` | Như trên |
+
+- Permission mới **`org:manage`**: ADMIN và HR (06 mục C1: "Admin/HR thiết lập; mọi người xem cây tổ chức").
+- Mã đơn vị: 2–20 ký tự, chữ, số, `-`, `_` (ví dụ `HN1`, `PTPM`, `BACKEND`). Gửi chữ thường cũng được: backend **tự viết
+  hoa** khi lưu và khi kiểm tra trùng (`hn1` và `HN1` là một mã). Database có `CHECK` cùng định dạng, nên seed ghi thẳng
+  bằng SQL cũng phải dùng mã viết hoa.
+- `timezone`: chỉ nhận tên vùng IANA (`Asia/Ho_Chi_Minh`, `Asia/Tokyo`), không nhận độ lệch cố định (`+07:00`), vì độ lệch
+  không theo được giờ mùa hè của văn phòng ở nước ngoài.
+- `OrgQueryService.officeExists` / `departmentExists` / `teamExists` / `positionExists` trả `true` cho đơn vị **đang dùng**
+  trong bảng thật (hoặc id của công ty mẫu, trong giai đoạn giả lập). Ngừng dùng qua API thì trả `false` ngay.
+- Mỗi lần tạo / sửa / ngừng dùng / dùng lại ghi audit: `ORG_UNIT_CREATED|UPDATED|DEACTIVATED|ACTIVATED`, target
+  `OFFICE` hoặc `ORG_UNIT` (kèm `metadata.kind` = `DEPARTMENT` / `TEAM` / `POSITION`); sửa thì có `before` / `after`.
+
+### 9.3. Luật
+
+| Luật | Lỗi |
+|---|---|
+| Trùng mã trong cùng bảng | `409 ORG_CODE_EXISTS` |
+| `timezone` không phải IANA id | `400 INVALID_TIMEZONE` |
+| Tạo team với `departmentId` không tồn tại | `400 DEPARTMENT_NOT_FOUND` |
+| Tạo team / dùng lại team trong phòng ban đã ngừng dùng | `409 DEPARTMENT_INACTIVE` |
+| Ngừng dùng phòng ban còn team đang dùng | `409 DEPARTMENT_HAS_ACTIVE_TEAMS` |
+| Sửa team mà đổi `departmentId` | `409 TEAM_DEPARTMENT_IMMUTABLE` |
+
+**Luật nào là tạm thời?** Khi chưa chốt, module chọn cách **chặt hơn**: nới ra về sau chỉ là sửa một điều kiện trong
+service, còn siết lại khi dữ liệu đã lộn xộn thì phải dọn dữ liệu trước.
+
+| Luật | Chốt hay tạm | Nới ra về sau |
+|---|---|---|
+| Không xóa, chỉ ngừng dùng | Chốt (hồ sơ, đơn cũ cần tham chiếu) | Thêm API xóa đơn vị chưa ai tham chiếu (cho đơn vị tạo nhầm) |
+| Phòng còn team đang dùng thì không ngừng dùng được | Tạm | Đổi thành "tắt phòng thì tắt luôn các team": sửa `DepartmentAdminService` |
+| Không chuyển team sang phòng khác | Tạm, câu hỏi 13 | Thêm API "chuyển team" riêng; bảng không đổi |
+| Mã đã ngừng dùng không dùng lại được | Tạm, câu hỏi 14 | Migration đổi `UNIQUE (code)` thành unique index `WHERE active` |
+| Chưa chặn ngừng dùng khi còn nhân viên | Chưa làm, câu hỏi 12 | TODO trong `*AdminService`, cần `EmployeeQueryService` |
+
+- Thành viên team phải cùng phòng với team (mục 6, ý 7), nên chuyển team kéo theo điều chuyển cả thành viên (A7).
+- Chức vụ đã ngừng dùng: người đang giữ vẫn giữ, chỉ không chọn được cho hồ sơ mới (`positionExists = false`).
+- Hai người cùng sửa một đơn vị cùng lúc thì người lưu sau ghi đè (PUT chưa gửi `version`). Chấp nhận vì dữ liệu tổ chức ít
+  khi sửa; cần thì thêm trường `version` (không bắt buộc) vào request.
+
+### 9.4. Seed local: `scripts/dev/demo-org.sql`
+
+Tạo bốn đơn vị mã `DEMO` với **đúng các id cố định** mà `scripts/dev/demo-accounts.sql` (Cường, nhánh `shared-schema`)
+đang dùng:
+
+| Đơn vị | Id |
+|---|---|
+| Văn phòng | `00000000-0000-0000-0000-00000000d001` |
+| Phòng ban | `00000000-0000-0000-0000-00000000d002` |
+| Chức vụ | `00000000-0000-0000-0000-00000000d003` |
+| Team (thuộc phòng `…d002`) | `00000000-0000-0000-0000-00000000d004` |
+
+- Chạy **trước** `demo-accounts.sql` (khi có khóa ngoại, hồ sơ demo cần đơn vị có sẵn). Chạy lại không lỗi.
+- Là script dev, **không phải migration**: không đưa dữ liệu demo lên staging. Dữ liệu tổ chức thật (10 văn phòng) thuộc
+  bộ sinh seed 0.5.
+- Chưa gán trưởng team: khi có `employees`, Demo Manager phải là trưởng team `…d004`, nếu không đội của họ rỗng (mục 4).

@@ -5,6 +5,7 @@ import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Employe
 import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Team;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
@@ -23,6 +24,10 @@ import java.util.stream.Collectors;
  * Bản giả lập của {@link OrgQueryService}: đọc công ty mẫu {@link OrgMockData} trong bộ nhớ, không đọc database.
  * Áp dụng đúng các quy tắc của interface (luật suy ra sếp đi qua {@link ManagerResolver}, dùng chung với bản
  * thật). Bị thay bằng bản thật ở việc 1.3; khi đó lớp này chuyển sang {@code src/test} hoặc bị xóa.
+ * <p>
+ * Ngoại lệ: các hàm {@code *Exists} trả {@code true} cho id của công ty mẫu <b>hoặc</b> đơn vị đang dùng trong bảng
+ * thật ({@link OrgUnitLookup}), để đơn vị HR tạo qua API {@code /api/offices}, ... được công nhận ngay, không phải chờ
+ * bản thật.
  */
 @Slf4j
 @Service
@@ -34,8 +39,17 @@ public class MockOrgQueryService implements OrgQueryService {
     private final Set<UUID> offices;
     private final Set<UUID> positions;
     private final Map<UUID, Set<UUID>> directReports;
+    /** null khi unit test tự {@code new}: khi đó chỉ biết công ty mẫu. */
+    private final OrgUnitLookup units;
 
+    /** Cho unit test: chỉ công ty mẫu, không đọc database. */
     public MockOrgQueryService() {
+        this(null);
+    }
+
+    @Autowired
+    public MockOrgQueryService(OrgUnitLookup units) {
+        this.units = units;
         employees = indexById(OrgMockData.EMPLOYEES, Employee::id);
         teams = indexById(OrgMockData.TEAMS, Team::id);
         departments = indexById(OrgMockData.DEPARTMENTS, Department::id);
@@ -114,22 +128,26 @@ public class MockOrgQueryService implements OrgQueryService {
 
     @Override
     public boolean officeExists(UUID officeId) {
-        return offices.contains(Objects.requireNonNull(officeId, "officeId"));
+        return offices.contains(Objects.requireNonNull(officeId, "officeId"))
+                || units != null && units.officeActive(officeId);
     }
 
     @Override
     public boolean departmentExists(UUID departmentId) {
-        return departments.containsKey(Objects.requireNonNull(departmentId, "departmentId"));
+        return departments.containsKey(Objects.requireNonNull(departmentId, "departmentId"))
+                || units != null && units.departmentActive(departmentId);
     }
 
     @Override
     public boolean teamExists(UUID teamId) {
-        return teams.containsKey(Objects.requireNonNull(teamId, "teamId"));
+        return teams.containsKey(Objects.requireNonNull(teamId, "teamId"))
+                || units != null && units.teamActive(teamId);
     }
 
     @Override
     public boolean positionExists(UUID positionId) {
-        return positions.contains(Objects.requireNonNull(positionId, "positionId"));
+        return positions.contains(Objects.requireNonNull(positionId, "positionId"))
+                || units != null && units.positionActive(positionId);
     }
 
     /** Trưởng team còn làm việc của nhân viên; {@code null} nếu không có team, team trống hoặc trưởng team đã nghỉ. */
