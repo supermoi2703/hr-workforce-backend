@@ -48,15 +48,15 @@ src/main/java/com/hrmworkforce/backend/
 └── modules/<name>/  one package per business module
 ```
 
-Existing modules: `auth`, `user`, `file` (stored files on S3-compatible storage). Planned (names may change, see
-`docs/01-...md` §2 for owners): `employee`, `approval`, `audit`, `policy`,
-`attendance`, `timesheet`, `leave`, `payroll`, `organization`, `calendar`,
-Existing modules: `auth`, `user`, plus `organization` and `calendar` (public
-service interfaces with in-memory mocks only, until tasks 1.3 and 2.1 — see
-their `README.md`; inject the interface, never the `Mock*` class). Planned
-(names may change, see `docs/01-...md` §2 for owners): `employee`,
-`approval`, `audit`, `policy`, `attendance`, `timesheet`, `leave`, `payroll`,
-`skill`, `project`, `allocation`, `dashboard`, `notification`, `ai`.
+Existing modules: `auth`, `user`, `audit`, `file` (stored files on
+S3-compatible storage), `organization` (offices, departments, teams,
+positions with CRUD; `OrgQueryService` is still an in-memory mock until the
+rest of task 1.3) and `calendar` (`OfficeCalendarService` mock only, until
+task 2.1). See each module's `README.md`; inject the service interface, never
+a `Mock*` class. Planned (names may change, see `docs/01-...md` §2 for
+owners): `employee`, `approval`, `policy`, `attendance`, `timesheet`,
+`leave`, `payroll`, `skill`, `project`, `allocation`, `dashboard`,
+`notification`, `ai`.
 
 Inside a module, create only the subpackages you need: `controller/`,
 `dto/request/`, `dto/response/`, `service/`, `repository/`, `entity/`,
