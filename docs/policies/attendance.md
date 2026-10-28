@@ -1,0 +1,122 @@
+# Quy định chấm công
+
+> Chính sách giả định của công ty cho đồ án (docs/04 mục 4.4, phần của Trường).
+> Viết cho nhân viên đọc và để trợ lý hỏi đáp chính sách (AI-2) trích dẫn.
+> Hệ thống thực hiện các quy định này ở module `attendance` và `face` (xem `src/main/java/.../modules/attendance/README.md`).
+> Con số nào là **tham số** thì ghi kèm tên tham số: HR thay đổi được theo ngày hiệu lực, nên con số thực tế có thể khác giá trị mặc định ghi ở đây.
+>
+> **Trạng thái: bản nháp 29/10/2026.** Các điểm chưa chốt nằm ở [mục 11](#11-điểm-chờ-chốt-xóa-mục-này-khi-chốt-xong).
+
+## 1. Giờ làm việc
+
+- Giờ làm việc theo **văn phòng** nơi nhân viên làm việc, xem `office.md`. Mặc định: thứ Hai đến thứ Sáu, sáng 8:30–12:00, chiều 13:30–17:30.
+- Ngày lễ, Tết theo lịch của văn phòng. Ngày lễ không cần chấm công và vẫn được hưởng lương.
+- Công ty **không** có ca đêm và **không** chia nhiều ca trong một ngày.
+
+## 2. Cách chấm công
+
+Công ty chấm công **bằng khuôn mặt**. Có hai cách:
+
+| Cách | Ở đâu | Dùng khi nào |
+|---|---|---|
+| **Máy chấm công văn phòng** | Thiết bị đặt cố định ở văn phòng | Ngày làm việc tại văn phòng. Đứng trước máy, máy tự nhận ra, không cần đăng nhập |
+| **Chấm công cá nhân** | Điện thoại hoặc máy tính của nhân viên, đã đăng nhập | Ngày làm việc ngoài văn phòng có đơn đã duyệt (làm từ xa, đi công tác, làm tại khách hàng). Hệ thống so khuôn mặt với khuôn mặt đã đăng ký **của chính tài khoản đó** |
+
+- Giờ chấm công là **giờ của máy chủ**, không phải giờ trên điện thoại hay máy tính của nhân viên.
+- **Lần chấm đầu tiên** trong ngày là giờ vào, **lần chấm cuối cùng** là giờ ra. Chấm thêm ở giữa ngày (ví dụ đi ăn trưa) không ảnh hưởng gì.
+- Chấm lại trong vòng **2 phút** sau lần trước thì không ghi thêm. Tham số `attendance.duplicate_punch_window`.
+- Máy chấm công mỗi lần chỉ nhận **một người**. Có từ hai khuôn mặt trở lên trong khung hình thì máy không chấm.
+
+### 2.1. Khi máy nhận diện không chắc chắn
+
+| Kết quả | Máy làm gì |
+|---|---|
+| Nhận ra chắc chắn | Ghi chấm công, hiện tên và giờ |
+| Gần giống, chưa chắc chắn | Hỏi "Đây có phải bạn không? *Tên*". Bấm "Đúng" thì ghi chấm công và đánh dấu **"người dùng xác nhận"**. Bấm "Không phải tôi" thì không ghi |
+| Không nhận ra | Báo "Không nhận diện được". Không ghi gì, không lưu ảnh |
+
+- Các lần chấm có dấu "người dùng xác nhận" được HR **rà soát hằng tuần**. Bấm "Đúng" cho người khác là hành vi gian lận chấm công.
+- Chấm công cá nhân **chỉ ghi khi nhận ra chắc chắn**, không có bước hỏi lại.
+
+## 3. Đăng ký khuôn mặt
+
+- HR đăng ký khuôn mặt cho nhân viên **vào ngày nhận việc**, chụp 3–5 ảnh. Nhân viên không tự đăng ký.
+- Nhân viên phải **đồng ý** cho công ty xử lý dữ liệu khuôn mặt trước khi đăng ký. HR ghi nhận việc đồng ý trên hệ thống.
+- Khuôn mặt thay đổi nhiều (để râu, phẫu thuật, đổi kính...) và máy hay không nhận ra thì nhân viên liên hệ HR để **đăng ký lại**.
+- Nhân viên có quyền **rút lại sự đồng ý**. Khi đó HR gỡ khuôn mặt, và nhân viên chấm công theo [mục 8](#8-nhân-viên-không-đăng-ký-khuôn-mặt).
+- Khi nhân viên **nghỉ việc**, khuôn mặt được gỡ khỏi hệ thống.
+
+## 4. Đi muộn và về sớm
+
+- **Đi muộn:** lần chấm đầu tiên muộn hơn giờ bắt đầu làm việc quá **15 phút**. Tham số `attendance.late_grace_minutes`.
+- **Về sớm:** lần chấm cuối cùng sớm hơn giờ kết thúc làm việc quá **15 phút**. Cùng tham số trên.
+- Đi muộn, về sớm được **ghi lại** trên bảng công (số phút) và **tổng hợp trong báo cáo tháng**.
+- Công ty **không phạt tiền** và **không trừ lương** vì đi muộn, về sớm. Bộ luật Lao động 2019 (Điều 127) cấm phạt tiền, cắt lương thay cho xử lý kỷ luật lao động.
+- Biết trước sẽ đến muộn hoặc phải về sớm: xin **nghỉ nửa ngày** (`leave.md`) hoặc gửi **giải trình** ([mục 5](#5-thiếu-lần-chấm-và-giải-trình)).
+
+## 5. Thiếu lần chấm và giải trình
+
+| Tình huống | Bảng công ghi | Nhân viên làm gì |
+|---|---|---|
+| Có giờ vào, không có giờ ra (quên chấm khi về) | Thiếu giờ ra | Gửi giải trình |
+| Không có lần chấm nào, cũng không có đơn | Vắng | Gửi giải trình hoặc đơn nghỉ |
+| Máy không nhận ra mặt | Thiếu lần chấm | Gửi giải trình |
+| Đi công tác, làm ở khách hàng mà chưa có đơn | Vắng | Gửi giải trình |
+
+- **Giải trình** là một yêu cầu có duyệt (`approval.md`): ghi ngày, giờ vào/ra thực tế và lý do. Duyệt xong thì bảng công ngày đó được tính lại theo giờ giải trình.
+- Giải trình phải gửi **trước khi HR chốt công** của tháng đó. Sau khi chốt, xem [mục 9](#9-sau-khi-chốt-công).
+- HR có thể **sửa công** trực tiếp, nhưng bắt buộc ghi lý do. Mọi lần sửa đều được lưu vết.
+
+## 6. Sự cố hệ thống chấm công
+
+Khi **cả văn phòng** không chấm được (mất mạng, mất điện, máy chấm công hỏng, hệ thống nhận diện lỗi):
+
+- HR **ghi nhận sự cố** cho văn phòng đó, kèm khung giờ bị ảnh hưởng và lý do.
+- Ngày nào của nhân viên văn phòng đó bị thiếu lần chấm **trong khung giờ sự cố** thì **không bị tính vắng hay thiếu giờ**. Bảng công ghi "sự cố hệ thống".
+- Nhân viên không cần gửi giải trình cho sự cố đã được ghi nhận.
+
+Lỗi của **riêng một người** (quên chấm, máy không nhận ra mặt) thì dùng giải trình như [mục 5](#5-thiếu-lần-chấm-và-giải-trình), không dùng sự cố.
+
+## 7. Làm việc từ xa và làm ngoài văn phòng
+
+- Ngày **làm việc từ xa (WFH)** có đơn đã duyệt được tính là ngày làm việc. Điều kiện xin WFH xem `remote-work.md`.
+- Ngày WFH **không bắt buộc** chấm công bằng khuôn mặt. Nếu nhân viên có chấm công cá nhân thì giờ chấm chỉ dùng để tham khảo, không làm thay đổi kết quả ngày công. Tham số `attendance.remote_requires_punch` (mặc định: không bắt buộc).
+- Chấm công cá nhân vào ngày **không có** đơn làm ngoài văn phòng vẫn được ghi, nhưng bị đánh dấu **"chấm ngoài văn phòng"** để HR rà soát.
+
+## 8. Nhân viên không đăng ký khuôn mặt
+
+Nhân viên **không đồng ý** cung cấp dữ liệu khuôn mặt, hoặc tạm thời không thể đăng ký (ví dụ chấn thương vùng mặt), được HR bật **cách chấm công thay thế** cho riêng mình:
+
+- Chấm công cá nhân bằng tài khoản đã đăng nhập, không cần khuôn mặt.
+- Mọi lần chấm theo cách này được đánh dấu và HR rà soát.
+
+Không có nút chấm công không cần khuôn mặt cho mọi người. Đây là ngoại lệ HR bật theo từng người.
+
+## 9. Sau khi chốt công
+
+- Cuối tháng HR **chốt công**. Nhân viên được xem bảng công và bấm "Xác nhận" hoặc "Thắc mắc" trước khi chốt.
+- Sau khi chốt, bảng công của tháng đó **không sửa được nữa**.
+- Sai sót phát hiện sau khi chốt (giải trình gửi muộn, đơn được duyệt muộn) được xử lý thành **khoản điều chỉnh ở kỳ lương sau**. Ngày công của tháng cũ không bị sửa.
+
+## 10. Ảnh chấm công
+
+- Mỗi lần chấm công thành công, hệ thống lưu **ảnh khuôn mặt cắt vuông, khổ nhỏ** để đối soát. Lần không nhận ra thì không lưu ảnh.
+- Ai được xem ảnh: **chính nhân viên đó** và **HR**. Quản lý xem được giờ chấm công của đội nhưng không xem ảnh.
+- Ảnh được lưu trong kho riêng tư, chỉ mở qua đường dẫn có hạn.
+- Thời hạn lưu ảnh: tham số `attendance.photo_retention_days`.
+
+---
+
+## 11. Điểm chờ chốt (xóa mục này khi chốt xong)
+
+| # | Điểm | Đề xuất trong bản nháp | Hiện trạng code |
+|---|---|---|---|
+| 1 | Số phút cho phép đi muộn / về sớm | 15 phút, tham số `attendance.late_grace_minutes` (tham số mới) | Chưa có, làm cùng bảng công 2.3 |
+| 2 | WFH có bắt buộc chấm công không | Không bắt buộc, tham số `attendance.remote_requires_punch` (tham số mới) | Chưa có |
+| 3 | Ghi nhận sự cố (mục 6) | Có, HR ghi nhận theo văn phòng và khung giờ | Chưa có |
+| 4 | Cách chấm thay thế (mục 8) | HR bật theo từng người | Chưa có. Quyết định 28/10 là không có nút không cần mặt; mục 8 là ngoại lệ theo người, cần chốt lại |
+| 5 | Đánh dấu "chấm ngoài văn phòng" (mục 7) | Có | Chưa có, cần đơn WFH (2.5) |
+| 6 | Ai xem ảnh (mục 10) | Bản thân và HR | Đang xem theo phạm vi dữ liệu: Manager xem được ảnh của đội |
+| 7 | Thời hạn lưu ảnh | 90 ngày, chỉ giữ ảnh lần đầu và lần cuối mỗi ngày | Chưa có tham số; hiện không xóa |
+| 8 | Giờ chấm công | Lúc máy chủ **nhận ảnh** | Hiện lấy lúc nhận diện xong; khớp vừa thì lấy lúc bấm xác nhận (`AttendancePunchService.record`) |
+| 9 | Hạn gửi giải trình | Trước khi chốt công | — |
