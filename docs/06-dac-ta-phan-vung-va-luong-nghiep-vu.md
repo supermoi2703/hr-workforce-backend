@@ -261,7 +261,7 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
 | Hình thức | Ở đâu | Xác minh "ai" | Xác minh "ở đâu" |
 |---|---|---|---|
 | **Kiosk văn phòng** | Máy tính bảng hoặc laptop chạy trang kiosk, cắm cố định ở văn phòng | Nhận diện khuôn mặt **1:N** trong nhân viên của văn phòng đó | Thiết bị đã được HR đăng ký vào văn phòng (mã thiết bị) |
-| **Check-in cá nhân** | Điện thoại hoặc máy tính của nhân viên, đã đăng nhập | Phiên đăng nhập (có thể thêm khuôn mặt 1:1) | Ở văn phòng: IP thuộc dải văn phòng. WFH/onsite: phải có đơn đã duyệt (B2); ghi lại IP để tra cứu, không chặn |
+| **Check-in cá nhân** | Điện thoại hoặc máy tính của nhân viên, đã đăng nhập | Phiên đăng nhập + khuôn mặt **1:1** (bắt buộc, chốt 28/10) | WFH/onsite: phải có đơn đã duyệt (B2), không có đơn thì gắn cờ "chấm ngoài văn phòng". Kiểm tra IP văn phòng: hoãn |
 
 - **Luồng chính — kiosk:**
   1. Trang kiosk luôn bật camera. Trình duyệt phát hiện chuyển động và khuôn mặt, chỉ khi có mặt người mới
@@ -289,15 +289,19 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
   tải ảnh thẳng lên kho file. Ảnh được thu nhỏ (khoảng 320px, WebP) trước khi lưu. Kho file đi qua
   module `file` (interface `ObjectStorage`, giao thức S3): MinIO khi chạy ở máy, Supabase Storage trên cloud.
   Thời hạn lưu ảnh là tham số; giai đoạn hiện tại để **không xóa**.
-- **Dữ liệu:** `attendance_records` (nguồn KIOSK/WEB, mã thiết bị, IP, điểm khớp, `photo_file_id` trỏ tới
-  `stored_files`, cờ "người dùng xác nhận"), `face_embeddings`,
-  `kiosk_devices`.
+- **Dữ liệu:** `attendance_punches` (mỗi lần quét một dòng: nguồn KIOSK/WEB, mã thiết bị, IP, điểm khớp, ảnh
+  trỏ tới `stored_files`, cờ "người dùng xác nhận"), `face_profiles` (trạng thái, đồng ý), `face_templates`
+  (embedding + ảnh mẫu). Thiết bị kiosk (`kiosk_devices`) làm sau. Kết quả theo ngày nằm ở `timesheet_days` (B5).
+  ERD: `docs/07` mục A4.
 - **Cần từ:** A5 (nhân viên, văn phòng), C2 (giờ làm mặc định, dải IP), B2 (giờ làm cá nhân sau khi đổi,
   đơn WFH/onsite đã duyệt).
 - **Cung cấp cho:** B5.
-- **Ngoài phạm vi:** máy chấm công chuyên dụng, chống giả mạo khuôn mặt (liveness), định vị GPS, VPN và hạ
-  tầng mạng cho người làm từ xa.
-- **Quy tắc:** `face-service` không chạy thì check-in cá nhân vẫn dùng được.
+- **Ngoài phạm vi:** máy chấm công chuyên dụng, định vị GPS, VPN và hạ tầng mạng cho người làm từ xa.
+  Chống giả mạo khuôn mặt chỉ ở mức cơ bản: luật gắn cờ để HR rà soát và kiểm tra ngầm ở server.
+- **Khi không chấm được (chốt 28/10):** không có nút chấm công không cần khuôn mặt. Lỗi của một người → đơn giải
+  trình (B2) hoặc HR sửa công có lý do (B5). Lỗi cả văn phòng (mất mạng, `face-service` hỏng) → HR ghi nhận sự cố
+  theo văn phòng và khung giờ. Người không đồng ý dữ liệu khuôn mặt → HR bật cách chấm thay thế cho riêng người đó.
+  Chi tiết: `docs/policies/attendance.md`.
 
 #### B2. Đơn từ thời gian · `2.5` + bổ sung · Bắt buộc
 - **Mục đích:** mọi yêu cầu làm thay đổi thời gian làm việc dùng **một khung đơn chung**: phần đầu đơn
@@ -309,7 +313,7 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
 |---|---|---|
 | Nghỉ (theo loại nghỉ) | Phép năm, ốm, không lương, cưới... | Trừ phép (B3), ngày đó thành "nghỉ có/không lương" (B5) |
 | Làm từ xa (WFH) | Làm ở nhà | Ngày đó thành `REMOTE`, không bị tính vắng; giới hạn số ngày/tuần là tham số |
-| Đi muộn / về sớm có phép | Biết trước sẽ đến muộn | Không bị tính đi muộn trong khoảng đã xin |
+| ~~Đi muộn / về sớm có phép~~ | Biết trước sẽ đến muộn | **Bỏ (29/10):** dùng nghỉ nửa ngày hoặc giải trình. Đi muộn / về sớm chỉ được ghi lại và thống kê, không phạt tiền (BLLĐ 2019 Điều 127) |
 | Giải trình công | Quên chấm, chấm sai, đi công tác | Bảng công ngày đó được tính lại theo giờ giải trình |
 | Làm thêm giờ (OT) | Làm ngoài giờ được yêu cầu | Giờ OT được ghi nhận cho lương (nếu chưa làm B4) |
 | **Đổi giờ làm** (mới) | Muốn làm 9:00–18:00 thay vì giờ văn phòng | Từ **ngày hiệu lực**, giờ làm cá nhân thay giờ mặc định. Học theo `HistoryWorkingTime` của NCC |
@@ -371,6 +375,9 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
 
 #### B6. Cấu hình lương · `2.7` · Bắt buộc
 - **Mục đích:** định nghĩa **cách tính lương bằng cấu hình**, để đổi quy chế hay luật không phải sửa code.
+- **Thu hẹp (đề xuất 29/10, chờ Trường chốt):** công thức **cố định trong code** có unit test; chỉ **con số** (tỷ lệ BH,
+  trần, giảm trừ, biểu thuế, hệ số OT, ngày công chuẩn) là tham số có ngày hiệu lực. Bỏ phần HR tự viết công thức
+  và "phiên bản bộ luật". Quy chế cụ thể: `docs/policies/payroll.md`. Các mục bên dưới giữ để tham khảo hướng mở rộng.
 - **Actor:** HR (người có quyền payroll).
 - **Nội dung cấu hình:**
   - **Thành phần lương**: mỗi khoản có `code` (không đổi sau khi tạo), tính chất (thu nhập chịu thuế /
@@ -648,7 +655,7 @@ Bổ sung vào `04` mục 7 sau khi thống nhất.
 | D9 | Ngày công chuẩn | Là tham số; mặc định theo số ngày làm việc thực tế của tháng | B | |
 | D10 | Vùng lương tối thiểu và trần BHTN theo văn phòng | Thêm mã vùng vào `offices` (C1/C2); tra NĐ 293/2025 để gán vùng cho từng văn phòng | B, C | |
 | D11 | Tham số pháp lý 2026 | Dùng làm "giả định mô phỏng", ghi rõ nguồn và ngày hiệu lực trong `docs/policies/payroll.md`; chưa đối chiếu Công báo | B | |
-| D12 | `04` đang ghi "Không làm nhận diện 1:N" | Đổi: kiosk văn phòng nhận diện 1:N, giới hạn trong nhân viên của văn phòng đó; check-in cá nhân giữ 1:1 | B | |
+| D12 | `04` đang ghi "Không làm nhận diện 1:N" | Đổi: kiosk văn phòng nhận diện 1:N, giới hạn trong nhân viên của văn phòng đó; check-in cá nhân giữ 1:1 | B | Đã chốt 28/10 (Trường): làm cả hai; `04` đã sửa 29/10. Lọc theo văn phòng chưa làm |
 | D13 | Mô hình tổ chức | Văn phòng và phòng ban → team là hai trục độc lập; chức vụ là thuộc tính; không có cấp khối; quản lý trực tiếp suy ra (theo `docs/de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`) | A, B, C | |
 | D14 | Kho file dùng chung (`FileStorage`) | Đặt ở `infrastructure/storage`, cụm B làm trước vì B1 cần; dùng lại cho đính kèm đơn, scan hợp đồng (presigned URL cho file người dùng tải lên) | A, B | |
 

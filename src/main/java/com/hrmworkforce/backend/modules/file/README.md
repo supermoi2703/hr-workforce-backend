@@ -2,7 +2,7 @@
 
 Module này trả lời câu hỏi **"file này nằm ở đâu, của ai, ai được xem?"**. Nội dung file nằm trên **kho object
 S3-compatible**, còn bảng `stored_files` chỉ giữ metadata. Module khác lưu `id` của file (ví dụ
-`attendance_records.photo_file_id`), không lưu đường dẫn hay URL.
+`attendance_punches.photo_file_id`), không lưu đường dẫn hay URL.
 
 | Môi trường | Kho object | Ghi chú |
 |---|---|---|
@@ -206,7 +206,7 @@ sequenceDiagram
         else OK
             F->>DB: INSERT stored_files (ACTIVE)
             F-->>A: StoredFileResponse (id)
-            A->>DB: INSERT attendance_records (photo_file_id = id)
+            A->>DB: INSERT attendance_punches (photo_file_id = id)
         end
     else khớp thấp / "không phải tôi"
         A-->>K: không lưu ảnh, camera chạy tiếp
