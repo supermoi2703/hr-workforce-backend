@@ -32,6 +32,7 @@ public class PositionAdminService {
     private static final String KIND = "POSITION";
 
     private final PositionRepository positionRepository;
+    private final WorkingEmployees workingEmployees;
     private final OrgMapper orgMapper;
     private final AuditService auditService;
 
@@ -83,14 +84,21 @@ public class PositionAdminService {
 
     /**
      * Ngừng dùng hoặc dùng lại; gọi lại với trạng thái hiện tại thì không làm gì.
-     * Nhân viên đang giữ chức vụ vẫn giữ nguyên; chức vụ đã ngừng dùng chỉ không chọn được cho hồ sơ mới
-     * (positionExists = false). TODO(1.3): nếu nhóm muốn chặn khi còn người giữ chức vụ thì cần EmployeeQueryService.
+     * Chỉ ngừng dùng được khi không còn ai đang làm việc giữ chức vụ này (HR đổi chức vụ cho họ trước), để không có
+     * người giữ chức vụ "không tồn tại" (positionExists = false).
      */
     @Transactional
     public PositionResponse setActive(UUID id, boolean active) {
         Position position = load(id);
         if (position.isActive() == active) {
             return orgMapper.toResponse(position);
+        }
+        if (!active) {
+            long holders = workingEmployees.countInPosition(id);
+            if (holders > 0) {
+                throw new BusinessException(ErrorCode.ORG_UNIT_HAS_EMPLOYEES, "Position " + position.getCode()
+                        + " is still held by " + holders + " working employee(s); change their position first");
+            }
         }
         position.setActive(active);
         Position saved = positionRepository.saveAndFlush(position);

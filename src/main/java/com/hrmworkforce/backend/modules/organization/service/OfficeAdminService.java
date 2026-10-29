@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
 import com.hrmworkforce.backend.modules.audit.service.AuditService;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.organization.dto.request.OfficeRequest;
 import com.hrmworkforce.backend.modules.organization.dto.response.OfficeResponse;
@@ -32,6 +33,7 @@ import java.util.UUID;
 public class OfficeAdminService {
 
     private final OfficeRepository officeRepository;
+    private final WorkingEmployees workingEmployees;
     private final OrgMapper orgMapper;
     private final AuditService auditService;
 
@@ -81,14 +83,20 @@ public class OfficeAdminService {
 
     /**
      * Ngừng dùng hoặc dùng lại; gọi lại với trạng thái hiện tại thì không làm gì.
-     * TODO(1.3): chặn ngừng dùng khi văn phòng còn nhân viên đang làm việc — cần EmployeeQueryService
-     *  (nhánh shared-schema). Nhân viên đó xử lý thế nào (bắt điều chuyển trước?) chưa chốt, hỏi nhóm.
+     * Chỉ ngừng dùng được khi văn phòng không còn nhân viên đang làm việc (HR điều chuyển hết trước).
      */
     @Transactional
     public OfficeResponse setActive(UUID id, boolean active) {
         Office office = load(id);
         if (office.isActive() == active) {
             return orgMapper.toResponse(office);
+        }
+        if (!active) {
+            long working = workingEmployees.count(new EmployeeSearchCriteria(id, null, null, null, null));
+            if (working > 0) {
+                throw new BusinessException(ErrorCode.ORG_UNIT_HAS_EMPLOYEES, "Office " + office.getCode()
+                        + " still has " + working + " working employee(s); transfer them first");
+            }
         }
         office.setActive(active);
         Office saved = officeRepository.saveAndFlush(office);

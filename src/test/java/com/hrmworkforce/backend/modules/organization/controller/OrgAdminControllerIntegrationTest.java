@@ -276,8 +276,8 @@ class OrgAdminControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(orgQueryService.departmentExists(department)).isTrue();
         assertThat(orgQueryService.teamExists(team)).isTrue();
         assertThat(orgQueryService.positionExists(position)).isTrue();
-        // Công ty mẫu của bản giả lập vẫn được công nhận (người đang thử bằng id giả lập không bị ảnh hưởng)
-        assertThat(orgQueryService.officeExists(OrgMockData.OFFICE_HN)).isTrue();
+        // Bản thật chỉ biết bảng thật: id của công ty mẫu (bản giả lập cũ) không còn được công nhận
+        assertThat(orgQueryService.officeExists(OrgMockData.OFFICE_HN)).isFalse();
 
         mockMvc.perform(post("/api/offices/" + office + "/deactivate").header(HttpHeaders.AUTHORIZATION, hr))
                 .andExpect(status().isOk());

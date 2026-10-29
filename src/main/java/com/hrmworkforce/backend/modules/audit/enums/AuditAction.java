@@ -49,6 +49,8 @@ public enum AuditAction {
     ORG_UNIT_UPDATED(ADMINISTRATION, false),
     ORG_UNIT_DEACTIVATED(ADMINISTRATION, false),
     ORG_UNIT_ACTIVATED(ADMINISTRATION, false),
+    /** Gán / đổi / bỏ trưởng phòng hoặc trưởng team; meta "before", "after" là employees.id (null = trống). */
+    ORG_UNIT_HEAD_CHANGED(ADMINISTRATION, false),
 
     // ===== Quản trị role =====
     ROLE_CREATED(ADMINISTRATION, false),

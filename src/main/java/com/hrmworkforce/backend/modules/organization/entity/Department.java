@@ -11,6 +11,7 @@ import java.util.UUID;
 
 /**
  * Phòng ban, dùng chung cho mọi văn phòng. Không có cấp khối: "trưởng khối" = trưởng phòng.
+ * Tối đa một phòng là Ban Giám đốc ({@link #executive}): trưởng của nó là quản lý của trưởng các phòng khác.
  */
 @Getter
 @Setter
@@ -27,6 +28,10 @@ public class Department extends BaseEntity {
     /** employees.id của trưởng phòng; chưa có khóa ngoại (C4). */
     @Column(name = "head_employee_id")
     private UUID headEmployeeId;
+
+    /** true = Ban Giám đốc (cấp cao nhất). DB bảo đảm tối đa một phòng. */
+    @Column(name = "is_executive", nullable = false)
+    private boolean executive;
 
     /** false = ngừng dùng (không xóa). */
     @Column(name = "active", nullable = false)

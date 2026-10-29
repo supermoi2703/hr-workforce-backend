@@ -1,8 +1,11 @@
 package com.hrmworkforce.backend.modules.organization.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
+import com.hrmworkforce.backend.modules.organization.dto.request.HeadAssignmentRequest;
 import com.hrmworkforce.backend.modules.organization.dto.request.TeamRequest;
+import com.hrmworkforce.backend.modules.organization.dto.response.HeadHistoryResponse;
 import com.hrmworkforce.backend.modules.organization.dto.response.TeamResponse;
+import com.hrmworkforce.backend.modules.organization.service.OrgUnitHeadService;
 import com.hrmworkforce.backend.modules.organization.service.TeamAdminService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,6 +34,7 @@ import java.util.UUID;
 public class TeamController {
 
     private final TeamAdminService teamAdminService;
+    private final OrgUnitHeadService orgUnitHeadService;
 
     @Operation(summary = "List teams in use, ordered by code, optionally of one department "
             + "(includeInactive=true adds inactive ones)")
@@ -75,5 +79,19 @@ public class TeamController {
     @PostMapping("/{id}/activate")
     public ApiResponse<TeamResponse> activate(@PathVariable UUID id) {
         return ApiResponse.ok(teamAdminService.setActive(id, true));
+    }
+
+    @Operation(summary = "Assign the team lead (an ACTIVE member of the team); employeeId null clears it")
+    @PreAuthorize("hasAuthority('" + PermissionCodes.ORG_MANAGE + "')")
+    @PutMapping("/{id}/lead")
+    public ApiResponse<TeamResponse> assignLead(@PathVariable UUID id, @RequestBody HeadAssignmentRequest request) {
+        return ApiResponse.ok(orgUnitHeadService.assignTeamLead(id, request.employeeId()));
+    }
+
+    @Operation(summary = "Who led the team and when, newest first")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/{id}/lead-history")
+    public ApiResponse<List<HeadHistoryResponse>> leadHistory(@PathVariable UUID id) {
+        return ApiResponse.ok(orgUnitHeadService.teamLeadHistory(id));
     }
 }

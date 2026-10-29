@@ -13,8 +13,9 @@
 --   position    00000000-0000-0000-0000-00000000d003   DEMO   Chức vụ demo
 --   team        00000000-0000-0000-0000-00000000d004   DEMO   Team demo (thuộc phòng demo)
 --
--- Chưa gán trưởng team / trưởng phòng: cần bảng employees (chưa merge). Khi có, Demo Manager phải là trưởng team demo
--- (luật "role Manager = trưởng team hoặc trưởng phòng", modules/organization/README.md mục 4), nếu không đội của họ rỗng.
+-- Trưởng team demo gán ở demo-org-leads.sql, chạy SAU demo-accounts.sql (cần hồ sơ Demo Manager): Demo Manager phải là
+-- trưởng team demo (luật "role Manager = trưởng team hoặc trưởng phòng", modules/organization/README.md mục 4), nếu
+-- không đội của họ rỗng.
 -- Test: DemoOrgScriptTest (chạy script 2 lần).
 -- =====================================================================================================
 

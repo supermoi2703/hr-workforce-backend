@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.organization.constant;
 
+import java.time.ZoneId;
 import java.util.Locale;
 
 /**
@@ -17,6 +18,13 @@ public final class OrgConstants {
 
     /** Múi giờ mặc định của văn phòng (đặc tả C4). */
     public static final String DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh";
+
+    /**
+     * Múi giờ tính "ngày nghiệp vụ" của công ty (ngày bắt đầu / kết thúc giữ chức trưởng đơn vị). Đồng hồ hệ thống là
+     * UTC, nên {@code LocalDate.now(clock)} lệch một ngày từ 0h đến 7h sáng giờ Việt Nam; luôn dùng
+     * {@code LocalDate.now(clock.withZone(BUSINESS_ZONE))}.
+     */
+    public static final ZoneId BUSINESS_ZONE = ZoneId.of(DEFAULT_TIMEZONE);
 
     private OrgConstants() {
     }

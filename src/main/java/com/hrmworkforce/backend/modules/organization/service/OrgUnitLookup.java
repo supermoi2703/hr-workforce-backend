@@ -11,8 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 /**
- * Kiểm tra đơn vị tổ chức có trong bảng thật và chưa ngừng dùng. Nội bộ module: {@link MockOrgQueryService} dùng ngay
- * bây giờ cho các hàm {@code *Exists}; bản thật {@code OrgQueryServiceImpl} (1.3) dùng lại.
+ * Kiểm tra đơn vị tổ chức có trong bảng thật và chưa ngừng dùng. Nội bộ module: các hàm {@code *Exists} của
+ * {@link OrgQueryServiceImpl}.
  */
 @Component
 @RequiredArgsConstructor

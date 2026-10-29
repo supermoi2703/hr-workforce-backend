@@ -2,8 +2,11 @@ package com.hrmworkforce.backend.modules.organization.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.modules.organization.dto.request.DepartmentRequest;
+import com.hrmworkforce.backend.modules.organization.dto.request.HeadAssignmentRequest;
 import com.hrmworkforce.backend.modules.organization.dto.response.DepartmentResponse;
+import com.hrmworkforce.backend.modules.organization.dto.response.HeadHistoryResponse;
 import com.hrmworkforce.backend.modules.organization.service.DepartmentAdminService;
+import com.hrmworkforce.backend.modules.organization.service.OrgUnitHeadService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,6 +34,7 @@ import java.util.UUID;
 public class DepartmentController {
 
     private final DepartmentAdminService departmentAdminService;
+    private final OrgUnitHeadService orgUnitHeadService;
 
     @Operation(summary = "List departments in use, ordered by code (includeInactive=true adds inactive ones)")
     @PreAuthorize("isAuthenticated()")
@@ -74,5 +78,20 @@ public class DepartmentController {
     @PostMapping("/{id}/activate")
     public ApiResponse<DepartmentResponse> activate(@PathVariable UUID id) {
         return ApiResponse.ok(departmentAdminService.setActive(id, true));
+    }
+
+    @Operation(summary = "Assign the department head (an ACTIVE member of the department); employeeId null clears it")
+    @PreAuthorize("hasAuthority('" + PermissionCodes.ORG_MANAGE + "')")
+    @PutMapping("/{id}/head")
+    public ApiResponse<DepartmentResponse> assignHead(@PathVariable UUID id,
+                                                     @RequestBody HeadAssignmentRequest request) {
+        return ApiResponse.ok(orgUnitHeadService.assignDepartmentHead(id, request.employeeId()));
+    }
+
+    @Operation(summary = "Who headed the department and when, newest first")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/{id}/head-history")
+    public ApiResponse<List<HeadHistoryResponse>> headHistory(@PathVariable UUID id) {
+        return ApiResponse.ok(orgUnitHeadService.departmentHeadHistory(id));
     }
 }
