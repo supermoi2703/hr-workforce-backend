@@ -49,14 +49,14 @@ src/main/java/com/hrmworkforce/backend/
 ```
 
 Existing modules: `auth`, `user`, `audit`, `file` (stored files on
-S3-compatible storage), `organization` (offices, departments, teams,
-positions with CRUD; `OrgQueryService` is still an in-memory mock until the
-rest of task 1.3) and `calendar` (`OfficeCalendarService` mock only, until
-task 2.1). See each module's `README.md`; inject the service interface, never
-a `Mock*` class. Planned (names may change, see `docs/01-...md` §2 for
-owners): `employee`, `approval`, `policy`, `attendance`, `timesheet`,
-`leave`, `payroll`, `skill`, `project`, `allocation`, `dashboard`,
-`notification`, `ai`.
+S3-compatible storage), `employee`, `datascope`, `policy`, `approval`,
+`organization` (offices, departments, teams, positions, executive board,
+department heads / team leads; real `OrgQueryService`) and `calendar`
+(`OfficeCalendarService` mock only, until task 2.1). See each module's
+`README.md`; inject the service interface, never a `Mock*` class. Planned
+(names may change, see `docs/01-...md` §2 for owners): `attendance`,
+`timesheet`, `leave`, `payroll`, `skill`, `project`, `allocation`,
+`dashboard`, `notification`, `ai`.
 
 Inside a module, create only the subpackages you need: `controller/`,
 `dto/request/`, `dto/response/`, `service/`, `repository/`, `entity/`,
