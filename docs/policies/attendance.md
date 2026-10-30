@@ -9,8 +9,11 @@
 
 ## 1. Giờ làm việc
 
-- Giờ làm việc theo **văn phòng** nơi nhân viên làm việc, xem `office.md`. Mặc định: thứ Hai đến thứ Sáu, sáng 8:30–12:00, chiều 13:30–17:30.
-- Ngày lễ, Tết theo lịch của văn phòng. Ngày lễ không cần chấm công và vẫn được hưởng lương.
+- Mỗi văn phòng có **giờ làm mặc định**. Mặc định công ty: thứ Hai đến thứ Sáu, 8:30–17:30.
+- **Nghỉ trưa cố định 12:00–13:00** cho mọi người, mọi văn phòng. Một ngày làm việc là **8 giờ** (chưa tính nghỉ trưa).
+- Nhân viên có thể **đăng ký giờ làm riêng** (ví dụ 9:00–18:00), có duyệt. Từ ngày hiệu lực, giờ đã đăng ký thay giờ mặc định của văn phòng. Xem `flexible-hours.md`.
+- **Giờ làm áp dụng** cho một ngày = giờ đã đăng ký đang có hiệu lực, nếu không có thì giờ mặc định của văn phòng.
+- Ngày lễ, ngày nghỉ bù, ngày làm bù do HR nhập theo thông báo của Nhà nước. Ngày lễ không cần chấm công và vẫn được hưởng lương.
 - Công ty **không** có ca đêm và **không** chia nhiều ca trong một ngày.
 
 ## 2. Cách chấm công
@@ -48,11 +51,14 @@ Công ty chấm công **bằng khuôn mặt**. Có hai cách:
 
 ## 4. Đi muộn và về sớm
 
-- **Đi muộn:** lần chấm đầu tiên muộn hơn giờ bắt đầu làm việc quá **15 phút**. Tham số `attendance.late_grace_minutes`.
-- **Về sớm:** lần chấm cuối cùng sớm hơn giờ kết thúc làm việc quá **15 phút**. Cùng tham số trên.
-- Đi muộn, về sớm được **ghi lại** trên bảng công (số phút) và **tổng hợp trong báo cáo tháng**.
+- So với **giờ làm áp dụng** của ngày đó ([mục 1](#1-giờ-làm-việc)), tính đến **giây**.
+- **Đi muộn:** lần chấm đầu tiên **sau** giờ bắt đầu, dù chỉ 1 giây. Giờ bắt đầu 9:00 thì phải chấm **trước hoặc đúng** 9:00:00; chấm lúc 9:00:01 là muộn. Số phút muộn làm tròn lên (9:00:01 là muộn 1 phút).
+- **Về sớm:** lần chấm cuối cùng **trước** giờ kết thúc, dù chỉ 1 giây. Giờ kết thúc 18:00 thì chấm lúc 17:59:59 là về sớm 1 phút.
+- Đến muộn rồi ở lại muộn hơn **không bù** cho đi muộn.
+- Nghỉ nửa ngày có duyệt: nửa còn lại so với giờ của buổi đó (buổi sáng kết thúc 12:00, buổi chiều bắt đầu 13:00).
+- Đi muộn, về sớm được **ghi lại** trên bảng công (số phút) và **tổng hợp trong báo cáo tháng**. Nhân viên có thể gửi **giải trình** kèm lý do ([mục 5](#5-thiếu-lần-chấm-và-giải-trình)).
 - Công ty **không phạt tiền** và **không trừ lương** vì đi muộn, về sớm. Bộ luật Lao động 2019 (Điều 127) cấm phạt tiền, cắt lương thay cho xử lý kỷ luật lao động.
-- Biết trước sẽ đến muộn hoặc phải về sớm: xin **nghỉ nửa ngày** (`leave.md`) hoặc gửi **giải trình** ([mục 5](#5-thiếu-lần-chấm-và-giải-trình)).
+- Biết trước sẽ đến muộn hoặc phải về sớm: phải xin **nghỉ nửa ngày** trước (`leave.md`), được duyệt thì buổi đó không tính muộn / sớm. Không được tự ý đến muộn rồi báo sau.
 
 ## 5. Thiếu lần chấm và giải trình
 
@@ -111,7 +117,7 @@ Không có nút chấm công không cần khuôn mặt cho mọi người. Đây
 
 | # | Điểm | Đề xuất trong bản nháp | Hiện trạng code |
 |---|---|---|---|
-| 1 | Số phút cho phép đi muộn / về sớm | 15 phút, tham số `attendance.late_grace_minutes` (tham số mới) | Chưa có, làm cùng bảng công 2.3 |
+| 1 | Số phút cho phép đi muộn / về sớm | **Đã chốt 30/10:** không có thời gian cho phép, muộn từ giây đầu tiên (số phút làm tròn lên); nghỉ trưa cố định 12:00–13:00 | Làm ở nhánh `feature/work-schedule` |
 | 2 | WFH có bắt buộc chấm công không | Không bắt buộc, tham số `attendance.remote_requires_punch` (tham số mới) | Chưa có |
 | 3 | Ghi nhận sự cố (mục 6) | Có, HR ghi nhận theo văn phòng và khung giờ | Chưa có |
 | 4 | Cách chấm thay thế (mục 8) | HR bật theo từng người | Chưa có. Quyết định 28/10 là không có nút không cần mặt; mục 8 là ngoại lệ theo người, cần chốt lại |

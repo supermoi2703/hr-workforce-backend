@@ -76,7 +76,7 @@ có thể vừa là Employee vừa là PM của một dự án).
 | **HR** (toàn công ty hoặc HR văn phòng) | Hệ thống | Lập hồ sơ, hợp đồng; cấu hình phép, lịch làm việc, lương; chốt công, chạy lương, phát phiếu lương; xác nhận các biến động nhân sự |
 | **Manager / Trưởng bộ phận** | Hệ thống + suy ra từ tổ chức | Duyệt đơn của cấp dưới; xem công, phép, hiệu suất của đội; đồng ý cho người của mình vào dự án; đánh giá cấp dưới |
 | **PM** | Suy ra từ dự án | Quản lý thành viên dự án; đề xuất cần người; duyệt nhật ký công việc của thành viên; tham gia đánh giá |
-| **Giám đốc văn phòng** | Suy ra từ tổ chức | Duyệt cấp 2 với đơn vượt ngưỡng; xem số liệu văn phòng mình |
+| **Giám đốc** | Suy ra từ tổ chức (trưởng phòng Ban Giám đốc, `docs/de-xuat/to-chuc-va-luat-duyet.md` mục 1) | Cấp trên của các trưởng phòng: duyệt đơn của trưởng phòng |
 | **Employee** | Hệ thống | Check-in/out; ghi nhật ký công việc; xin nghỉ, làm từ xa, đổi giờ làm, giải trình; xem bảng công, phiếu lương, KPI, dự án của mình |
 | **Hệ thống** (tác vụ tự động) | — | Tính công mỗi ngày, cộng phép định kỳ, khóa nhật ký theo tuần, nhắc quên check-out, gửi thông báo, gợi ý nhân sự |
 

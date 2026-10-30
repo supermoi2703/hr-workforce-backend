@@ -31,8 +31,11 @@ Nghỉ lễ, Tết theo lịch văn phòng, không cần xin và không trừ ph
 - Nghỉ **cả ngày** hoặc **nửa ngày** (sáng hoặc chiều). Không có nghỉ theo giờ.
 - Hệ thống **tự trừ** thứ Bảy, Chủ nhật và ngày lễ khỏi số ngày nghỉ.
 - Một ngày (hoặc một buổi) chỉ thuộc **một đơn**. Không gửi được đơn trùng ngày với đơn đang chờ duyệt hoặc đã duyệt.
-- Đơn nghỉ có thể gửi **sau** ngày nghỉ (ví dụ ốm đột xuất), nhưng phải gửi **trước khi HR chốt công** của tháng đó.
-- Nghỉ ốm cần đính kèm giấy của cơ sở y tế.
+- Nghỉ cả ngày hay **nửa ngày** đều phải có đơn. Không có đơn được duyệt thì đến muộn vẫn tính là đi muộn (`attendance.md` mục 4).
+- Phép năm, việc riêng, nghỉ không lương phải gửi đơn **trước ít nhất 2 ngày** so với ngày bắt đầu nghỉ. Ví dụ nghỉ thứ Năm
+  thì gửi chậm nhất thứ Ba. Tham số `leave.min_notice_days`.
+- **Nghỉ ốm** là ngoại lệ: được gửi đơn sau ngày nghỉ, kèm giấy của cơ sở y tế, nhưng phải gửi **trước khi HR chốt công**
+  của tháng đó.
 
 ## 4. Không đủ phép
 
@@ -74,3 +77,4 @@ Nghỉ lễ, Tết theo lịch văn phòng, không cần xin và không trừ ph
 | 5 | Thanh toán phép chưa nghỉ khi nghỉ việc (mục 7) | Khoản nhập tay có mã ở kỳ lương cuối |
 | 6 | Số ngày việc riêng có lương (Điều 115) | Cần đối chiếu văn bản gốc trước khi chốt |
 | 7 | Nghỉ ốm: công ty có trả lương những ngày đầu không | Không trả (đơn giản). Có công ty trả một số ngày, nếu cần thì thêm loại nghỉ riêng |
+| 8 | Báo trước bao nhiêu ngày | **Đã chốt 30/10:** ít nhất 2 ngày (tham số, công ty gấp có thể giảm còn 1). Nghỉ ốm được gửi sau: đề xuất, chờ chốt |
