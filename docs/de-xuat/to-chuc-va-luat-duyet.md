@@ -117,7 +117,10 @@ và truyền bằng `SPECIFIC`, bảo đảm phía An luôn có người. Cách 
 | Ai duyệt | Trưởng phòng của nhân viên + PM, cần cả hai (như `approval.md` 2.2). Bên nào tạo thì coi như bên đó đã đồng ý | Thực tế chỉ còn một người duyệt |
 | Trưởng team | Chỉ nhận thông báo, không duyệt | Trưởng team không có quyền điều người giữa các team |
 | Vừa là PM vừa là trưởng phòng của nhân viên | **Cho qua**, ghi rõ trong dòng thời gian. **Cần Cường đồng ý** (ngoại lệ thứ hai của luật "không tự duyệt") | Hai bên cần đồng thuận là cùng một người; đẩy lên HR chỉ thêm thủ tục |
-| Phòng của nhân viên trống trưởng | Phía nhân viên đi lên: giám đốc, không có thì HR văn phòng của nhân viên (không phải phía PM) | Xem mục 3 |
+| Phòng của nhân viên trống trưởng, hoặc trưởng phòng vắng dài | Phía nhân viên đi lên theo sơ đồ (bỏ qua người vắng dài): giám đốc, không có thì HR văn phòng của nhân viên (không phải phía PM) | Xem mục 3 |
+| PM nghỉ ngắn | Chờ PM, như mọi đơn khác | Hiếm khi gặp: phần lớn đề xuất do chính PM tạo, nên phía PM đã đồng ý sẵn. Chỉ xảy ra khi trưởng phòng tạo đề xuất |
+| PM vắng dài (`ON_LEAVE`, `ONBOARDING`) hoặc tài khoản bị khóa | Phía dự án chuyển cho **quản lý trực tiếp của PM**, theo cùng chuỗi bỏ qua người vắng dài. **Không** dùng "trưởng phòng ở văn phòng của PM": phòng ban không gắn với văn phòng | Người quản lý PM thường là người giao dự án, có thẩm quyền quyết thay. Lâu dài: dự án có PM vắng dài thì **đổi PM** (3.1), đề xuất mới tự tới PM mới |
+| Bảo đảm mỗi phía có người | Module phân bổ tự tính người duyệt của **cả hai phía** trước khi gửi, truyền bằng `SPECIFIC`; phía nào không tìm được ai thì đi lên tới HR văn phòng của người được phân bổ | Tránh lỗi "bỏ ghế" ở mục 3 (đề xuất qua chỉ với một bên) |
 | Nhập % | Bội số của 5, từ 5 đến 100 | Ngoài đời dùng 25 / 50 / 75 / 100; % không phụ thuộc giờ làm của từng văn phòng |
 | Tăng / giảm theo giai đoạn | Kết thúc sớm phân bổ cũ, tạo phân bổ mới | Đúng luồng "kết thúc sớm, gia hạn" (`06` C5) |
 | Kiểm tra ≤ 100% | Lúc tạo: tính cả đề xuất đang chờ (giống phép "tạm giữ"). Lúc duyệt xong: kiểm tra lại. Ngưỡng trong `PolicySettings` | Hai PM không cùng xin 60% của An |
@@ -197,3 +200,4 @@ Ban Giám đốc; xóa dòng 79 "Giám đốc văn phòng" ở `06`.
 | Ngày | Thay đổi | Người |
 |---|---|---|
 | 30/10/2026 | Bản đầu. Làm phần của module organization (mục 1, 2, 6 câu 7, 10a, 12) | Quang |
+| 30/10/2026 | Mục 4: luật khi PM vắng (ngắn: chờ; dài: quản lý trực tiếp của PM; lâu dài: đổi PM) và bảo đảm mỗi phía duyệt có người | Quang |
