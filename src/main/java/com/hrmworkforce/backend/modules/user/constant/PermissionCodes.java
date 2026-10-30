@@ -39,6 +39,13 @@ public final class PermissionCodes {
     // Tạo / sửa / ngừng dùng văn phòng, phòng ban, team, chức vụ (module organization). Xem thì không cần permission.
     public static final String ORG_MANAGE = "org:manage";
 
+    // Kỹ năng (module skill). Xem danh mục và tự khai kỹ năng của mình thì không cần permission.
+    public static final String SKILL_MANAGE = "skill:manage";
+    // Xác nhận / sửa kỹ năng người khác, trong phạm vi DataScopeService (TEAM = cấp dưới mọi tầng theo sơ đồ tổ chức)
+    public static final String SKILL_VERIFY = "skill:verify";
+    // Xem kỹ năng người khác, tìm nhân viên theo kỹ năng (toàn công ty)
+    public static final String SKILL_READ = "skill:read";
+
     private PermissionCodes() {
     }
 }
