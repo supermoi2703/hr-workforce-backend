@@ -119,7 +119,8 @@ và truyền bằng `SPECIFIC`, bảo đảm phía An luôn có người. Cách 
 | Vừa là PM vừa là trưởng phòng của nhân viên | **Cho qua**, ghi rõ trong dòng thời gian. **Cần Cường đồng ý** (ngoại lệ thứ hai của luật "không tự duyệt") | Hai bên cần đồng thuận là cùng một người; đẩy lên HR chỉ thêm thủ tục |
 | Phòng của nhân viên trống trưởng, hoặc trưởng phòng vắng dài | Phía nhân viên đi lên theo sơ đồ (bỏ qua người vắng dài): giám đốc, không có thì HR văn phòng của nhân viên (không phải phía PM) | Xem mục 3 |
 | PM nghỉ ngắn | Chờ PM, như mọi đơn khác | Hiếm khi gặp: phần lớn đề xuất do chính PM tạo, nên phía PM đã đồng ý sẵn. Chỉ xảy ra khi trưởng phòng tạo đề xuất |
-| PM vắng dài (`ON_LEAVE`, `ONBOARDING`) hoặc tài khoản bị khóa | Phía dự án chuyển cho **quản lý trực tiếp của PM**, theo cùng chuỗi bỏ qua người vắng dài. **Không** dùng "trưởng phòng ở văn phòng của PM": phòng ban không gắn với văn phòng | Người quản lý PM thường là người giao dự án, có thẩm quyền quyết thay. Lâu dài: dự án có PM vắng dài thì **đổi PM** (3.1), đề xuất mới tự tới PM mới |
+| PM vắng dài (`ON_LEAVE`, `ONBOARDING`) hoặc tài khoản bị khóa | Phía dự án chuyển cho **người chỉ định PM** (nếu 3.1 lưu và người đó còn có mặt), không có thì **trưởng phòng của PM** (`departmentHeadOf(PM)`, bỏ qua người vắng dài, trống thì giám đốc). **Không** dùng "trưởng phòng ở văn phòng của PM" (phòng ban không gắn với văn phòng), cũng không dùng sếp trực tiếp của PM (có thể chỉ là trưởng team, không liên quan dự án) | Trưởng phòng có thẩm quyền và thường nắm các dự án của phòng. Ví dụ: Lan vắng → Chi; nếu An cũng ở PTPM thì Chi duyệt cả hai phía. Lâu dài: dự án có PM vắng dài thì **đổi PM** (3.1) |
+| Ai được tạo dự án và chỉ định PM (chốt ở 3.1) | Đề xuất: chỉ trưởng phòng hoặc giám đốc; lưu người chỉ định khi gán PM | Người chỉ định PM là "người giao dự án" thật, là người dự phòng tự nhiên nhất khi PM vắng |
 | Bảo đảm mỗi phía có người | Module phân bổ tự tính người duyệt của **cả hai phía** trước khi gửi, truyền bằng `SPECIFIC`; phía nào không tìm được ai thì đi lên tới HR văn phòng của người được phân bổ | Tránh lỗi "bỏ ghế" ở mục 3 (đề xuất qua chỉ với một bên) |
 | Nhập % | Bội số của 5, từ 5 đến 100 | Ngoài đời dùng 25 / 50 / 75 / 100; % không phụ thuộc giờ làm của từng văn phòng |
 | Tăng / giảm theo giai đoạn | Kết thúc sớm phân bổ cũ, tạo phân bổ mới | Đúng luồng "kết thúc sớm, gia hạn" (`06` C5) |
@@ -201,3 +202,4 @@ Ban Giám đốc; xóa dòng 79 "Giám đốc văn phòng" ở `06`.
 |---|---|---|
 | 30/10/2026 | Bản đầu. Làm phần của module organization (mục 1, 2, 6 câu 7, 10a, 12) | Quang |
 | 30/10/2026 | Mục 4: luật khi PM vắng (ngắn: chờ; dài: quản lý trực tiếp của PM; lâu dài: đổi PM) và bảo đảm mỗi phía duyệt có người | Quang |
+| 30/10/2026 | Mục 4: PM vắng dài thì chuyển cho người chỉ định PM, không có thì trưởng phòng của PM (thay "quản lý trực tiếp của PM"); đề xuất chỉ trưởng phòng / giám đốc được chỉ định PM | Quang |
