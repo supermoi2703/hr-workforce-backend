@@ -52,10 +52,11 @@ Existing modules: `auth`, `user`, `audit`, `file` (stored files on
 S3-compatible storage), `employee`, `datascope`, `policy`, `approval`,
 `organization` (offices, departments, teams, positions, executive board,
 department heads / team leads; real `OrgQueryService`) and `calendar`
-(`OfficeCalendarService` mock only, until task 2.1). See each module's
+(`OfficeCalendarService` mock only, until task 2.1), `skill` (skill catalog,
+employee self-declared / manager-confirmed skills, `SkillQueryService`). See each module's
 `README.md`; inject the service interface, never a `Mock*` class. Planned
 (names may change, see `docs/01-...md` §2 for owners): `attendance`,
-`timesheet`, `leave`, `payroll`, `skill`, `project`, `allocation`,
+`timesheet`, `leave`, `payroll`, `project`, `allocation`,
 `dashboard`, `notification`, `ai`.
 
 Inside a module, create only the subpackages you need: `controller/`,

@@ -22,7 +22,7 @@ Tài liệu gồm ba phần:
 
 **Chủ sở hữu** (`04` mục 4.1):
 - **Cường:** `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_*`.
-- **Quang:** `offices`, `departments`, `teams`, `positions`, `notifications`.
+- **Quang:** `offices`, `departments`, `teams`, `positions`, `org_unit_head_history`, `skills`, `employee_skills`, `notifications`.
 
 **Thêm bảng mới phải cập nhật ERD ở file này.** Test `ErdDocumentationTest` kiểm tra mọi bảng trong DB đều có mặt ở đây, quên thì CI đỏ. Khi làm báo cáo đồ án, dán từng khối Mermaid vào [mermaid.live](https://mermaid.live) để xuất PNG.
 
@@ -46,6 +46,8 @@ erDiagram
     policy_definitions ||--o{ policy_values : ""
     policy_values }o..o| offices : "ghi đè theo văn phòng"
     audit_logs }o..o| users : "actor_id (snapshot)"
+    employees ||..o{ employee_skills : "employee_id"
+    skills ||--o{ employee_skills : "skill_id"
     notifications }o..|| users : "placeholder (Quang)"
 ```
 
@@ -189,6 +191,39 @@ erDiagram
 - **Bảng tổ chức (Quang, 1.3):** không xóa đơn vị, chỉ ngừng dùng (`active`); đơn vị còn nhân viên đang làm việc thì không ngừng dùng được. `org_unit_head_history` ghi ai làm trưởng phòng / trưởng team từ ngày nào đến ngày nào (giờ Việt Nam). Chi tiết: [modules/organization/README.md](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) mục 9.
 - **Thông tin nhạy cảm** (CCCD, mã số thuế, người phụ thuộc, tài khoản ngân hàng) sẽ nằm ở bảng riêng của 1.4.
 - Chi tiết cột và lý do tách `users` / `employees`: [modules/employee/README.md](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md).
+
+### A2b. Kỹ năng (Quang, 3.9)
+
+```mermaid
+erDiagram
+    skills ||--o{ employee_skills : "skill_id (FK)"
+    employees ||..o{ employee_skills : "employee_id"
+    employees ||..o{ employee_skills : "confirmed_by_employee_id"
+
+    skills {
+        uuid id PK
+        varchar code UK "JAVA, SPRING_BOOT (lưu chữ HOA)"
+        varchar name "unique không phân biệt hoa thường"
+        varchar category "PROGRAMMING_LANGUAGE FRAMEWORK DATABASE ..."
+        varchar description
+        boolean active "false = ngừng dùng, không cho khai mới"
+    }
+    employee_skills {
+        uuid id PK
+        uuid employee_id "employees.id; unique cùng skill_id"
+        uuid skill_id FK
+        integer self_level "1-5 nhân viên tự khai; null = quản lý thêm hộ"
+        integer confirmed_level "1-5 quản lý chốt; null = chưa xác nhận"
+        numeric years_experience
+        varchar note
+        uuid confirmed_by_employee_id "người xác nhận"
+        timestamptz confirmed_at
+    }
+```
+
+- **Mức hiệu lực** = `confirmed_level` nếu có, không thì `self_level`. Module khác đọc qua `SkillQueryService` (mức + cờ `confirmed`), không đọc thẳng bảng. Thang mức: [`policies/skill.md`](policies/skill.md).
+- Nhân viên đổi mức tự khai thì xác nhận cũ bị xóa (trừ khi mức mới bằng mức đã chốt). Lịch sử thay đổi nằm ở `audit_logs`, không có bảng lịch sử riêng.
+- Chi tiết: [modules/skill/README.md](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md).
 
 ### A3. Phê duyệt, chính sách, audit, thông báo
 
@@ -486,6 +521,7 @@ erDiagram
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
+| `SkillQueryService` (Quang) | Kỹ năng của nhân viên cho AI-3, phân bổ 3.4 | `skillsOf(employeeId)`, `skillsOf(ids)`, `employeesMatching(requirements, confirmedOnly)`, `skillExists` | **Thật** (31/10) | — | [skill](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md) |
 | `OfficeCalendarService` (Trường; IP: Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `schedulesOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Thật** (31/10, #16): giờ theo tham số `calendar.work_start`, ngày lễ / làm bù ở `calendar_special_days`. `isOfficeIp` luôn `false` (IP hoãn) | — | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |
 | `LeaveQueryService` (Trường) | Ngày nghỉ đã duyệt của nhân viên (bảng công, dashboard, gợi ý nhân sự) | `approvedLeaveDays(employeeIds, from, to)` | **Thật** (không tự lọc phạm vi) | — | [leave](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md) |
 | `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
