@@ -78,8 +78,8 @@ trong cùng ngày của cùng một nhánh. Lý do: nhiều người thêm migra
 trùng số kiểu `V8`, `V9`. Các file `V1`–`V7` đã có giữ nguyên (số mới luôn lớn hơn).
 
 Nhánh merge sau có thể mang migration với ngày sớm hơn migration đã chạy trên staging, nên cấu hình
-cloud bật `spring.flyway.out-of-order: true`. Vì vậy hai migration song song không được phụ thuộc
-vào nhau; cần phụ thuộc thì rebase lên `main` rồi đặt lại ngày.
+cloud và `application.yaml.example` (local) đều bật `spring.flyway.out-of-order: true`. Vì vậy hai
+migration song song không được phụ thuộc vào nhau; cần phụ thuộc thì rebase lên `main` rồi đặt lại ngày.
 
 ## 3. Cấu trúc thư mục frontend (Next.js App Router)
 
