@@ -91,8 +91,23 @@ public class ShiftChangeService {
         request.setStatus(ShiftChangeStatus.PENDING);
         request = requestRepository.save(request);
 
-        approvalService.submit(new SubmitApproval(ApprovalType.SHIFT_CHANGE, request.getId(), titleOf(request.getStartTime()),
-                command.reason(), List.of(StepSpec.of("Quản lý trực tiếp", ApproverRule.DIRECT_MANAGER)), List.of()));
+        approvalService.submit(new SubmitApproval(ApprovalType.SHIFT_CHANGE, request.getId(),
+                employee.fullName() + " · " + titleOf(request.getStartTime()), command.reason(),
+                List.of(StepSpec.of("Quản lý trực tiếp", ApproverRule.DIRECT_MANAGER)), List.of()));
+        return ShiftChangeResponse.of(request);
+    }
+
+    // Rút đơn đăng ký giờ đang chờ duyệt (chỉ người gửi). ShiftChangeApprovalHandler ghi trạng thái WITHDRAWN.
+    @Transactional
+    public ShiftChangeResponse withdraw(UUID id, String reason) {
+        UUID employeeId = currentUserProvider.requireEmployeeId();
+        ShiftChangeRequest request = requestRepository.findById(id)
+                .filter(r -> r.getEmployeeId().equals(employeeId))
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Schedule request not found"));
+        if (request.getStatus() != ShiftChangeStatus.PENDING) {
+            throw new BusinessException(ErrorCode.APPROVAL_NOT_PENDING);
+        }
+        approvalService.withdrawByModule(ApprovalType.SHIFT_CHANGE, id, reason);
         return ShiftChangeResponse.of(request);
     }
 

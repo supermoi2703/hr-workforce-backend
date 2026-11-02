@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.timesheet.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
+import com.hrmworkforce.backend.modules.approval.dto.ApprovalDtos.WithdrawRequest;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.MyWorkScheduleResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.ShiftChangeCreateRequest;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.ShiftChangeResponse;
@@ -11,11 +12,13 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 @Tag(name = "Work schedule")
 @RestController
@@ -36,6 +39,14 @@ public class WorkScheduleController {
     @PreAuthorize("hasAuthority('attendance:punch')")
     public ApiResponse<ShiftChangeResponse> submit(@Valid @RequestBody ShiftChangeCreateRequest request) {
         return ApiResponse.ok(shiftChangeService.submit(request));
+    }
+
+    @Operation(summary = "Withdraw my schedule request while it waits for approval")
+    @PostMapping("/api/shift-change-requests/{id}/withdraw")
+    @PreAuthorize("hasAuthority('attendance:punch')")
+    public ApiResponse<ShiftChangeResponse> withdraw(@PathVariable UUID id,
+                                                     @Valid @RequestBody(required = false) WithdrawRequest body) {
+        return ApiResponse.ok(shiftChangeService.withdraw(id, body == null ? null : body.reason()));
     }
 
     @Operation(summary = "My schedule requests, newest first")
