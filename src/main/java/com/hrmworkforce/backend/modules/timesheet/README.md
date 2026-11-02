@@ -9,7 +9,7 @@ Luật: `docs/policies/attendance.md` (mục 1, 4, 5) và `docs/policies/flexibl
 |---|---|
 | Giờ làm áp dụng | `WorkScheduleService`: giờ riêng đã duyệt (nếu có, cùng văn phòng) đè lên lịch văn phòng (`OfficeCalendarService`). Loại ngày luôn theo lịch văn phòng |
 | Đăng ký giờ riêng | `ShiftChangeService`: nhân viên chọn giờ bắt đầu (7:30–9:30, bước 30 phút); quản lý trực tiếp duyệt (`ApprovalType.SHIFT_CHANGE`); `ShiftChangeApprovalHandler` ghi giờ mới, áp dụng từ **ngày hôm sau ngày duyệt** |
-| Bảng công ngày | `TimesheetService`: mỗi lần đọc thì tính lại từ lịch áp dụng + lần chấm (`AttendancePunchService.dailyPunches`) và upsert `timesheet_days` cho các ngày đã tới. Có lần chấm mới thì `TimesheetPunchListener` tính lại ngày đó |
+| Bảng công ngày | `TimesheetService`: mỗi lần đọc thì tính lại từ lịch áp dụng + đơn nghỉ đã duyệt (`LeaveQueryService`) + lần chấm (`AttendancePunchService.dailyPunches`) và upsert `timesheet_days` cho các ngày đã tới. Có lần chấm mới thì `TimesheetPunchListener` tính lại ngày đó; đơn nghỉ được duyệt / hủy thì `TimesheetLeaveListener` tính lại các ngày của đơn |
 | Luật tính một ngày | `TimesheetCalculator` (không đọc DB, có unit test) |
 
 Nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ: mọi lịch chỉ cần **giờ bắt đầu** (`WorkSchedule.ofStart`).
@@ -20,12 +20,18 @@ Nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ: mọi lịch chỉ
 |---|---|---|
 | Ngày lễ, nghỉ bù | `HOLIDAY` | 1 |
 | Thứ Bảy, Chủ nhật (trừ ngày làm bù) | `OFF` | 0 |
+| Ngày làm việc, nghỉ cả ngày có đơn đã duyệt | `LEAVE_PAID` / `LEAVE_UNPAID` | 1 / 0 |
+| Ngày làm việc, nghỉ nửa ngày có đơn | Trạng thái của buổi còn lại (dòng dưới) | 0,5 nếu đủ lần chấm + 0,5 nếu buổi nghỉ có lương |
 | Ngày làm việc, ≥ 2 lần chấm | `WORK` / `LATE` / `EARLY` / `LATE_EARLY` | 1 |
 | Ngày làm việc, 1 lần chấm | Đã qua: `MISSING_OUT`; hôm nay: `IN_PROGRESS` | 0 (chưa chốt, xem mục 4) |
 | Ngày làm việc, không chấm | Đã qua: `ABSENT`; hôm nay / tương lai: `UPCOMING` | 0 |
 
 - Vào = lần chấm đầu, ra = lần chấm cuối. So đến **giây**: vào sau giờ bắt đầu 1 giây là muộn; số phút làm tròn lên.
 - Ở lại muộn không bù đi muộn. Giờ đã làm không tính 12:00–13:00.
+- **Không đếm "đủ 8 tiếng" riêng.** Giờ kết thúc = giờ bắt đầu + 9 tiếng (8 giờ làm + 1 giờ nghỉ trưa); vào đúng giờ và
+  ra đúng giờ là đủ 8 tiếng. `worked_minutes` chỉ để tham khảo.
+- Nghỉ nửa ngày: nghỉ sáng thì khung phải có mặt là 13:00 → giờ kết thúc; nghỉ chiều thì giờ bắt đầu → 12:00.
+  `scheduledStart` / `scheduledEnd` trả về khung này.
 
 ## 3. API
 
@@ -35,6 +41,7 @@ Nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ: mọi lịch chỉ
 | GET | `/api/timesheet-days/team?from&to&officeId` (tối đa 31 ngày, 200 người; HR phải chọn văn phòng) | `attendance:read` + phạm vi dữ liệu |
 | GET | `/api/work-schedules/me` (giờ hôm nay, giờ sắp áp dụng, đơn đang chờ, lịch sử, các giờ được chọn) | `attendance:punch` |
 | POST | `/api/shift-change-requests` `{startTime: "09:00" \| null, reason}` | `attendance:punch` |
+| POST | `/api/shift-change-requests/{id}/withdraw` `{reason?}` (chỉ người gửi, khi đang chờ) | `attendance:punch` |
 | GET | `/api/shift-change-requests/me` | `attendance:punch` |
 
 Tham số (`policy_settings`): `schedule.start_earliest`, `schedule.start_latest`, `schedule.start_step_minutes`,
@@ -42,7 +49,8 @@ Tham số (`policy_settings`): `schedule.start_earliest`, `schedule.start_latest
 
 ## 4. Chưa làm
 
-- Đơn nghỉ / WFH / giải trình (2.5): `TimesheetCalculator` chưa xét; khi có thì thêm vào trước bước xét lần chấm.
+- WFH / giải trình (phần còn lại của 2.5): `TimesheetCalculator` chưa xét; khi có thì thêm vào sau bước nghỉ cả ngày,
+  trước bước xét lần chấm. Đơn nghỉ đã xét (module `leave`).
 - Ghi nhận sự cố chấm công (`attendance.md` mục 6).
 - Khóa kỳ (2.6): khi có thì không tính lại các ngày của kỳ đã khóa.
 - **Chưa chốt:** ngày thiếu giờ ra (`MISSING_OUT`) có được tính công khi chưa giải trình không. Tạm tính 0.

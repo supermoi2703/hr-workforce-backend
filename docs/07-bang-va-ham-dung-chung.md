@@ -408,6 +408,8 @@ erDiagram
         int early_minutes
         int worked_minutes
         numeric paid_units "0 / 0.5 / 1"
+        varchar leave_part "FULL_DAY MORNING AFTERNOON; null = không nghỉ"
+        varchar leave_type_code
         timestamptz computed_at
     }
 ```
@@ -416,6 +418,57 @@ erDiagram
 - **Giờ riêng** chỉ lưu bản đã duyệt, theo khoảng hiệu lực; đổi giờ thì đóng dòng cũ, thêm dòng mới.
 - **`timesheet_days`** tính lại mỗi lần đọc và sau mỗi lần chấm (upsert), cho tới khi có khóa kỳ (2.6).
 - Xem [modules/timesheet/README.md](../src/main/java/com/hrmworkforce/backend/modules/timesheet/README.md).
+
+### A6. Nghỉ phép: loại nghỉ, đơn nghỉ, sổ phép năm (Trường)
+
+```mermaid
+erDiagram
+    leave_types ||--o{ leave_requests : "leave_type_code"
+    employees ||--o{ leave_requests : "employee_id"
+    employees ||--o{ leave_balance_entries : "employee_id"
+    leave_requests |o--o{ leave_balance_entries : "request_id"
+
+    leave_types {
+        varchar code PK "ANNUAL PERSONAL_PAID SICK UNPAID"
+        varchar name
+        boolean paid
+        boolean deducts_balance "trừ quỹ phép năm"
+        boolean notice_required "gửi muộn thì đánh dấu gấp"
+        boolean backdate_allowed "được gửi sau (nghỉ ốm)"
+        numeric max_days_per_request
+        int sort_order
+        boolean active
+    }
+    leave_requests {
+        uuid id PK
+        uuid employee_id FK
+        varchar leave_type_code FK
+        date start_date
+        date end_date
+        varchar part "FULL_DAY MORNING AFTERNOON; nửa ngày chỉ khi một ngày"
+        numeric days "số ngày làm việc thực"
+        varchar reason
+        boolean short_notice
+        varchar status "PENDING APPROVED REJECTED WITHDRAWN CANCELLED"
+        timestamptz decided_at
+        varchar cancel_status "yêu cầu hủy: PENDING APPROVED REJECTED WITHDRAWN"
+        varchar cancel_reason
+    }
+    leave_balance_entries {
+        uuid id PK
+        uuid employee_id FK
+        int leave_year
+        varchar kind "ACCRUAL HOLD RELEASE DEDUCT REFUND ADJUSTMENT"
+        numeric days "có dấu; số dư = tổng theo năm"
+        uuid request_id FK
+        date period "ACCRUAL: tháng được cộng, UK cùng employee_id"
+        varchar note
+    }
+```
+
+- **Đơn nghỉ** là bản ghi gốc của yêu cầu duyệt `LEAVE`; hủy đơn đã duyệt là yêu cầu `LEAVE_CANCEL` cùng `ref_id`.
+- **Sổ phép** chỉ ghi thêm: gửi đơn thì tạm giữ (`HOLD`), duyệt thì trả tạm giữ và trừ (`RELEASE` + `DEDUCT`), từ chối / rút thì trả tạm giữ, hủy đơn đã duyệt thì hoàn (`REFUND`). Cộng phép tháng (`ACCRUAL`) được bù khi đọc số dư.
+- Xem [modules/leave/README.md](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md).
 
 ---
 
@@ -433,7 +486,8 @@ erDiagram
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
-| `OfficeCalendarService` (Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Giả lập**: một lịch chung cho mọi văn phòng có thật | 01/11 (2.1) | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |
+| `OfficeCalendarService` (Trường; IP: Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `schedulesOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Thật** (31/10, #16): giờ theo tham số `calendar.work_start`, ngày lễ / làm bù ở `calendar_special_days`. `isOfficeIp` luôn `false` (IP hoãn) | — | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |
+| `LeaveQueryService` (Trường) | Ngày nghỉ đã duyệt của nhân viên (bảng công, dashboard, gợi ý nhân sự) | `approvedLeaveDays(employeeIds, from, to)` | **Thật** (không tự lọc phạm vi) | — | [leave](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md) |
 | `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
 | `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
 

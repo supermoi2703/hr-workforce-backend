@@ -11,11 +11,14 @@ public enum TimesheetStatus {
     MISSING_OUT,
     // Hôm nay, mới có lần chấm vào.
     IN_PROGRESS,
-    // Ngày làm việc đã qua mà không có lần chấm nào (chưa có đơn nghỉ / giải trình: việc 2.5).
+    // Ngày làm việc đã qua mà không có lần chấm nào và không có đơn nghỉ (giải trình: chưa làm).
     ABSENT,
     // Ngày làm việc chưa tới (hoặc hôm nay chưa chấm).
     UPCOMING,
     HOLIDAY,
     // Ngày nghỉ hằng tuần.
-    OFF
+    OFF,
+    // Nghỉ cả ngày có đơn đã duyệt: loại có lương / không lương. Nghỉ nửa ngày thì trạng thái là của buổi còn lại.
+    LEAVE_PAID,
+    LEAVE_UNPAID
 }

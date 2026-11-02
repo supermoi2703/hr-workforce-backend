@@ -9,6 +9,9 @@ import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
+import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
+import com.hrmworkforce.backend.modules.leave.service.LeaveQueryService;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeRef;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeTimesheet;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
@@ -26,6 +29,7 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -38,8 +42,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /*
- Bảng công theo ngày (việc 2.3). Mỗi lần đọc thì tính lại từ lịch áp dụng + lần chấm rồi upsert timesheet_days cho
- các ngày đã tới (ngày tương lai chỉ trả về để vẽ lịch). Thêm lần chấm thì TimesheetPunchListener tính lại ngày đó.
+ Bảng công theo ngày (việc 2.3). Mỗi lần đọc thì tính lại từ lịch áp dụng + đơn nghỉ đã duyệt + lần chấm rồi upsert
+ timesheet_days cho các ngày đã tới (ngày tương lai chỉ trả về để vẽ lịch). Có lần chấm mới thì TimesheetPunchListener
+ tính lại ngày đó; đơn nghỉ được duyệt / hủy thì TimesheetLeaveListener tính lại các ngày của đơn.
  Chưa có khóa kỳ (2.6): khi có thì bỏ qua các ngày của kỳ đã khóa.
  */
 @Service
@@ -50,23 +55,26 @@ public class TimesheetService {
     static final int MAX_RANGE_DAYS = 62;
     static final int MAX_TEAM_RANGE_DAYS = 31;
     static final int MAX_TEAM_SIZE = 200;
+    private static final BigDecimal HALF = new BigDecimal("0.5");
 
     private static final String UPSERT = """
             insert into timesheet_days (employee_id, work_date, office_id, day_type, status, scheduled_start, scheduled_end,
                                         first_in, last_out, late_minutes, early_minutes, worked_minutes, paid_units,
-                                        computed_at)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        leave_part, leave_type_code, computed_at)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             on conflict on constraint uk_timesheet_days_employee_day do update
             set office_id = excluded.office_id, day_type = excluded.day_type, status = excluded.status,
                 scheduled_start = excluded.scheduled_start, scheduled_end = excluded.scheduled_end,
                 first_in = excluded.first_in, last_out = excluded.last_out, late_minutes = excluded.late_minutes,
                 early_minutes = excluded.early_minutes, worked_minutes = excluded.worked_minutes,
-                paid_units = excluded.paid_units, computed_at = excluded.computed_at, updated_at = now(),
+                paid_units = excluded.paid_units, leave_part = excluded.leave_part,
+                leave_type_code = excluded.leave_type_code, computed_at = excluded.computed_at, updated_at = now(),
                 version = timesheet_days.version + 1
             """;
 
     private final WorkScheduleService workScheduleService;
     private final AttendancePunchService attendancePunchService;
+    private final LeaveQueryService leaveQueryService;
     private final EmployeeQueryService employeeQueryService;
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
@@ -113,15 +121,29 @@ public class TimesheetService {
     // Tính lại một ngày của một người (sau khi có lần chấm mới).
     @Transactional
     public void recompute(UUID employeeId, LocalDate day) {
-        employeeQueryService.findById(employeeId).ifPresent(employee -> refresh(List.of(employee), day, day));
+        recompute(employeeId, day, day);
+    }
+
+    // Tính lại các ngày đã tới trong [from, to] của một người (sau khi đơn nghỉ được duyệt / hủy).
+    @Transactional
+    public void recompute(UUID employeeId, LocalDate from, LocalDate to) {
+        employeeQueryService.findById(employeeId).ifPresent(employee -> {
+            LocalDate today = workScheduleService.today(employee);
+            LocalDate last = to.isAfter(today) ? today : to;
+            if (!from.isAfter(last)) {
+                refresh(List.of(employee), from, last);
+            }
+        });
     }
 
     private List<EmployeeTimesheet> refresh(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
         Map<UUID, Map<LocalDate, AppliedSchedule>> schedules = workScheduleService.schedulesOf(employees, from, to);
+        List<UUID> ids = employees.stream().map(EmployeeSummary::id).toList();
         Map<UUID, Map<LocalDate, DailyPunches>> punches = attendancePunchService
-                .dailyPunches(employees.stream().map(EmployeeSummary::id).toList(), from, to).stream()
+                .dailyPunches(ids, from, to).stream()
                 .collect(Collectors.groupingBy(DailyPunches::employeeId,
                         Collectors.toMap(DailyPunches::workDate, Function.identity())));
+        Map<UUID, Map<LocalDate, LeaveDay>> leaves = leaveQueryService.approvedLeaveDays(ids, from, to);
         Instant now = clock.instant();
         List<Object[]> rows = new ArrayList<>();
         List<EmployeeTimesheet> result = new ArrayList<>();
@@ -129,10 +151,11 @@ public class TimesheetService {
             ZoneId zone = workScheduleService.zoneOf(employee);
             LocalDate today = LocalDate.ofInstant(now, zone);
             Map<LocalDate, DailyPunches> mine = punches.getOrDefault(employee.id(), Map.of());
+            Map<LocalDate, LeaveDay> myLeaves = leaves.getOrDefault(employee.id(), Map.of());
             List<TimesheetDayResponse> days = new ArrayList<>();
             schedules.get(employee.id()).forEach((day, applied) -> {
                 DailyPunches p = mine.get(day);
-                TimesheetDayResponse response = computeDay(day, today, applied, p, zone);
+                TimesheetDayResponse response = computeDay(day, today, applied, p, myLeaves.get(day), zone);
                 days.add(response);
                 if (!day.isAfter(today)) {
                     rows.add(upsertRow(employee, response, now));
@@ -147,22 +170,27 @@ public class TimesheetService {
     }
 
     static TimesheetDayResponse computeDay(LocalDate day, LocalDate today, AppliedSchedule applied, DailyPunches p,
-                                           ZoneId zone) {
+                                           LeaveDay leave, ZoneId zone) {
         WorkSchedule schedule = applied.schedule();
         Instant first = p == null ? null : p.firstIn();
         Instant last = p == null ? null : p.lastOut();
         long count = p == null ? 0 : p.count();
+        // Đơn nghỉ chỉ có nghĩa vào ngày làm việc (ngày lễ / nghỉ tuần nằm trong khoảng đơn không tính là nghỉ phép).
+        LeaveDay applies = schedule.isWorkingDay() ? leave : null;
         TimesheetCalculator.Result r = TimesheetCalculator.compute(
-                new TimesheetCalculator.Input(day, today, schedule, first, last, count, zone));
-        return new TimesheetDayResponse(day, schedule.dayType(), r.status(), applied.source(), schedule.morningStart(),
-                schedule.afternoonEnd(), first, count >= 2 ? last : null, r.lateMinutes(), r.earlyMinutes(),
-                r.workedMinutes(), r.paidUnits());
+                new TimesheetCalculator.Input(day, today, schedule, first, last, count, zone, applies));
+        LocalTime start = r.expectedStart() != null ? r.expectedStart() : schedule.morningStart();
+        LocalTime end = r.expectedEnd() != null ? r.expectedEnd() : schedule.afternoonEnd();
+        return new TimesheetDayResponse(day, schedule.dayType(), r.status(), applied.source(), start, end, first,
+                count >= 2 ? last : null, r.lateMinutes(), r.earlyMinutes(), r.workedMinutes(), r.paidUnits(),
+                applies == null ? null : applies.part(), applies == null ? null : applies.leaveTypeCode());
     }
 
     private static Object[] upsertRow(EmployeeSummary employee, TimesheetDayResponse d, Instant now) {
         return new Object[]{employee.id(), d.workDate(), employee.officeId(), d.dayType().name(), d.status().name(),
                 d.scheduledStart(), d.scheduledEnd(), timestamp(d.firstIn()), timestamp(d.lastOut()), d.lateMinutes(),
-                d.earlyMinutes(), d.workedMinutes(), d.paidUnits(), Timestamp.from(now)};
+                d.earlyMinutes(), d.workedMinutes(), d.paidUnits(), d.leavePart() == null ? null : d.leavePart().name(),
+                d.leaveTypeCode(), Timestamp.from(now)};
     }
 
     private static Timestamp timestamp(Instant instant) {
@@ -171,9 +199,13 @@ public class TimesheetService {
 
     static TimesheetSummary summarize(List<TimesheetDayResponse> days) {
         BigDecimal paid = BigDecimal.ZERO;
+        BigDecimal leaveDays = BigDecimal.ZERO;
         int lateCount = 0, lateMinutes = 0, earlyCount = 0, earlyMinutes = 0, absent = 0, missingOut = 0;
         for (TimesheetDayResponse d : days) {
             paid = paid.add(d.paidUnits());
+            if (d.leavePart() != null) {
+                leaveDays = leaveDays.add(d.leavePart() == LeavePart.FULL_DAY ? BigDecimal.ONE : HALF);
+            }
             if (d.lateMinutes() > 0) {
                 lateCount++;
                 lateMinutes += d.lateMinutes();
@@ -189,7 +221,8 @@ public class TimesheetService {
                 missingOut++;
             }
         }
-        return new TimesheetSummary(paid, lateCount, lateMinutes, earlyCount, earlyMinutes, absent, missingOut);
+        return new TimesheetSummary(paid, lateCount, lateMinutes, earlyCount, earlyMinutes, absent, missingOut,
+                leaveDays);
     }
 
     private static void checkRange(LocalDate from, LocalDate to, int maxDays) {
