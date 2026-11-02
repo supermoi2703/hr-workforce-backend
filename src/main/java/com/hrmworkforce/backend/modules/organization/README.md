@@ -3,9 +3,10 @@
 Module này trả lời câu hỏi **"người này thuộc đơn vị nào, sếp là ai?"**: văn phòng, phòng ban, team, chức vụ, trưởng
 mỗi đơn vị, và các quan hệ suy ra từ đó (sếp trực tiếp, cấp dưới, HR văn phòng). Chủ sở hữu: Quang (việc 1.3).
 
-> **Trạng thái (30/10/2026): bản thật.** Bảng tổ chức, API quản trị và gán trưởng đơn vị (mục 9); `OrgQueryService` đọc
-> dữ liệu thật (`OrgQueryServiceImpl`); bộ máy duyệt tìm sếp theo sơ đồ thật (`ApprovalOrgDirectory`, mục 5). Còn lại:
-> API cây tổ chức, khóa ngoại `employees` → bảng tổ chức (mục 8).
+> **Trạng thái (03/11/2026): bản thật.** Bảng tổ chức, API quản trị và gán trưởng đơn vị (mục 9); `OrgQueryService` đọc
+> dữ liệu thật (`OrgQueryServiceImpl`); bộ máy duyệt tìm sếp theo sơ đồ thật (`ApprovalOrgDirectory`, mục 5); API cây tổ
+> chức chỉ đọc cho màn hình `/organization` (mục 11). Còn lại: khóa ngoại `employees` → bảng tổ chức, màn hình frontend
+> (mục 8).
 >
 > - Lý do các luật mới (Ban Giám đốc, bỏ qua người vắng dài, chặn ngừng dùng đơn vị còn người, lịch sử trưởng đơn vị) và
 >   đề xuất cho module khác: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../../../docs/de-xuat/to-chuc-va-luat-duyet.md).
@@ -19,8 +20,9 @@ mỗi đơn vị, và các quan hệ suy ra từ đó (sếp trực tiếp, cấ
 ```
 organization/
 ├── constant/OrgConstants      mẫu mã đơn vị, múi giờ mặc định, BUSINESS_ZONE ("hôm nay" theo giờ Việt Nam)
-├── controller/                Office-, Department-, Team-, PositionController (mục 9)
-├── dto/request, dto/response  OfficeRequest, HeadAssignmentRequest, ... / OfficeResponse, HeadHistoryResponse, ...
+├── controller/                Office-, Department-, Team-, PositionController (mục 9); OrgChartController (mục 11)
+├── dto/request, dto/response  OfficeRequest, HeadAssignmentRequest, ... / OfficeResponse, HeadHistoryResponse,
+│                              OrgChart*Response (cây tổ chức), ...
 ├── entity/                    Office, Department, Team, Position, OrgUnitHeadHistory
 ├── enums/                     MinWageRegion (vùng lương I–IV), OrgUnitType (DEPARTMENT, TEAM)
 ├── event/                     OrgUnitHeadChangedEvent (trưởng đơn vị vừa đổi)
@@ -29,9 +31,11 @@ organization/
 └── service/
     ├── OrgQueryService        interface — service public cho module khác (Javadoc ghi đủ quy tắc)
     ├── OrgQueryServiceImpl    bản thật: bảng tổ chức + hồ sơ nhân viên (qua EmployeeQueryService)
+    ├── Leadership             trưởng còn hợp lệ của mọi đơn vị (mục 3, quy tắc 4), dùng chung với cây tổ chức
     ├── ManagerResolver        luật suy ra sếp trực tiếp, viết một lần (mục 4)
     ├── ApprovalOrgDirectory   nối bộ máy duyệt với sơ đồ tổ chức, bỏ qua người vắng dài (mục 5)
     ├── OrgUnitHeadService     gán trưởng phòng / trưởng team, lịch sử, audit, event
+    ├── OrgChartService        cây tổ chức chỉ đọc cho màn hình /organization (mục 11)
     ├── WorkingEmployees       đọc nhân viên cho module này ("đang làm việc", "có mặt")
     ├── OrgUnitLookup          đơn vị còn dùng (cho *Exists)
     └── *AdminService          CRUD văn phòng, phòng ban, team, chức vụ (chỉ controller của module này gọi)
@@ -196,10 +200,9 @@ Lý do từng câu: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../
 
 ## 8. Việc còn lại của 1.3
 
-- **API cây tổ chức** cho màn hình `/organization`: theo phòng ban → team (kèm trưởng, số người) và theo văn phòng.
 - **Khóa ngoại** `employees` → `offices` / `departments` / `teams` / `positions` (và `org_unit_head_history.employee_id` →
   `employees`): cần sửa `TestEmployeeFactory` (đang dùng id tổ chức ngẫu nhiên) cùng lúc, nên làm cùng Cường.
-- Màn hình frontend: cây tổ chức, quản trị đơn vị, gán trưởng.
+- Màn hình frontend `/organization`: cây tổ chức (API mục 11), quản trị đơn vị, gán trưởng.
 - Nếu chậm: cache `subordinatesOf` (mục 3, quy tắc 8).
 
 ---
@@ -308,3 +311,83 @@ Phòng HCNS ── trưởng phòng: Hà (HN, HR): Nga (ĐN, HR)
 ```
 
 Bản thật được kiểm tra trên công ty dựng trong DB (có Ban Giám đốc): `OrgQueryServiceImplIntegrationTest`.
+
+---
+
+## 11. API cây tổ chức (màn hình `/organization`)
+
+Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: "mọi người xem cây tổ chức"), nên:
+
+- **Không lọc theo phạm vi dữ liệu** (`DataScopeService`): Employee cũng thấy cả công ty.
+- Chỉ trả **cột danh bạ**: mã, họ tên, email công việc, chức vụ, văn phòng, phòng ban, team, có phải trưởng không. **Không**
+  trả cấp bậc, loại nhân viên, trạng thái (ví dụ nghỉ dài), ngày vào làm, thông tin cá nhân. Muốn thêm cột thì cân nhắc lại
+  điểm này trước.
+
+| Method | Đường dẫn | Trả về |
+|---|---|---|
+| GET | `/api/org-chart` | Cây phòng ban → team, kèm trưởng và số người. `?officeId=` = cây của một văn phòng |
+| GET | `/api/org-chart/offices` | Văn phòng đang dùng kèm số người, sắp theo mã |
+| GET | `/api/org-chart/members` | Người của một nút trên cây, phân trang |
+
+### 11.1. Luật chung
+
+- "Người" = nhân viên **đang làm việc**: mọi trạng thái trừ `TERMINATED` (gồm `ONBOARDING`, `ON_LEAVE`), giống
+  `OrgQueryService`.
+- **Trưởng** là trưởng **còn hợp lệ** (mục 3, quy tắc 4), tính cùng một chỗ với `managerOf` (`Leadership`): đã nghỉ việc
+  hoặc không còn thuộc đơn vị thì hiện là trống (`null`). API quản trị (mục 9.2) vẫn trả id đã gán, để HR thấy cần gán lại.
+- Chỉ đơn vị **đang dùng**. Đọc lại mỗi lần gọi, không cache (~1.000 người, ~100 team).
+- Người thuộc phòng ban đã ngừng dùng hoặc không có trong bảng (dữ liệu lệch, hết khi có khóa ngoại ở mục 8) không nằm dưới
+  phòng nào trên cây, nhưng vẫn được tính trong `employeeCount` ở gốc và vẫn tìm được qua `/members` (`officeId`,
+  `keyword`).
+
+### 11.2. `GET /api/org-chart`
+
+```json
+{
+  "employeeCount": 12,
+  "departments": [
+    {
+      "id": "…", "code": "BGD", "name": "Ban Giám đốc", "executive": true,
+      "head": { "id": "…", "employeeCode": "NV00001", "fullName": "…" },
+      "employeeCount": 3, "withoutTeamCount": 3, "teams": []
+    },
+    {
+      "id": "…", "code": "PTPM", "name": "Phòng Phát triển phần mềm", "executive": false,
+      "head": { "id": "…", "employeeCode": "NV00004", "fullName": "…" },
+      "employeeCount": 9, "withoutTeamCount": 2,
+      "teams": [{ "id": "…", "code": "BACKEND", "name": "Team Backend", "lead": null, "employeeCount": 7 }]
+    }
+  ]
+}
+```
+
+- Ban Giám đốc trước, còn lại theo mã; team theo mã.
+- `employeeCount` của phòng gồm cả trưởng phòng và người trong các team. `withoutTeamCount` = người của phòng không thuộc
+  team nào **đang dùng** của phòng (gồm người còn trỏ tới team đã ngừng dùng hoặc team của phòng khác), để ai thuộc phòng
+  cũng hiện ở một nút. Dữ liệu đúng thì `employeeCount` = tổng `employeeCount` các team + `withoutTeamCount`.
+- `?officeId=`: chỉ đếm người của văn phòng đó và **bỏ** phòng / team không có ai ở đó. Trưởng vẫn hiện dù làm ở văn phòng
+  khác (trưởng là của cả đơn vị). Văn phòng không tồn tại → `404 RESOURCE_NOT_FOUND`; đã ngừng dùng → cây rỗng.
+
+### 11.3. `GET /api/org-chart/offices`
+
+`[{ "id", "code", "name", "city", "employeeCount" }]`: chỉ văn phòng đang dùng, sắp theo mã.
+
+### 11.4. `GET /api/org-chart/members`
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `departmentId`, `teamId`, `officeId` | Lọc theo đơn vị, kết hợp với nhau (AND). Để trống = không lọc; id không tồn tại → trang rỗng |
+| `withoutTeam=true` | Nút "chưa thuộc team" của `departmentId` (cùng định nghĩa với `withoutTeamCount`). Thiếu `departmentId` hoặc có `teamId` → `400 VALIDATION_ERROR` |
+| `keyword` | Mã nhân viên hoặc một phần họ tên, không phân biệt hoa thường (có phân biệt dấu) |
+| `page`, `size` | Mặc định `size=50`, tối đa 100. **`sort` bị bỏ qua** |
+
+- Thứ tự cố định: **trưởng phòng** (kể cả giám đốc) → **trưởng team** → còn lại theo **họ tên, bảng chữ cái tiếng Việt**
+  (Ă, Â sau A; Đ sau D), rồi theo mã nhân viên.
+- Mỗi dòng: `id`, `employeeCode`, `fullName`, `workEmail`; `position`, `office`, `department`, `team` dạng
+  `{ "id", "code", "name" }` (`null` nếu không có); `departmentHead`, `teamLead` (trưởng còn hợp lệ của đơn vị mình).
+
+**Cách màn hình dùng:** tải `/api/org-chart` (và `/api/org-chart/offices` cho chế độ xem theo văn phòng) một lần; mở một nút
+thì gọi `/members` với `teamId`, hoặc `departmentId` + `withoutTeam=true` cho nút "chưa thuộc team"; đang xem theo văn phòng
+thì thêm `officeId`. Ô tìm người: `/members?keyword=`.
+
+Test: `OrgChartIntegrationTest`.
