@@ -28,9 +28,18 @@ Mỗi kỹ năng được đánh giá từ **1 đến 5**, theo **việc làm đ
 
 Mức kỹ năng **không** gắn với cấp bậc (Junior, Senior...) trong hồ sơ: một Senior Java có thể chỉ ở mức 1 với React.
 
+> **Nguồn tham khảo:** thang 5 mức mô tả theo việc làm được là cách làm phổ biến. Bài hướng dẫn khung năng lực của
+> MISA AMIS đưa ví dụ 5 cấp độ gần giống bảng trên (mới bắt đầu → làm được khi có hướng dẫn → tự làm độc lập → hướng
+> dẫn người khác → chuyên gia). Nền tảng của các thang này là mô hình 5 giai đoạn học một kỹ năng của Dreyfus, từ
+> người mới đến chuyên gia.
+> - [Khung năng lực là gì? (MISA AMIS)](https://amis.misa.vn/36711/khung-nang-luc/)
+> - [Dreyfus & Dreyfus (1980), mô hình 5 giai đoạn](https://www.uio.no/studier/emner/matnat/ifi/IN3220/v22/pensumliste/dreyfus.pdf)
+
 ## 3. Nhân viên tự khai
 
 - Mỗi nhân viên tự khai kỹ năng của mình: mức (bắt buộc), số năm kinh nghiệm và ghi chú (không bắt buộc).
+- **Ngoại ngữ:** chọn mức theo bảng ở mục 2 như các kỹ năng khác. Có chứng chỉ thì ghi vào ô ghi chú (ví dụ
+  "IELTS 6.5", "TOEIC 850", "JLPT N2") để người xác nhận và người tìm người tham khảo.
 - Kỹ năng vừa khai ở trạng thái **chờ xác nhận**.
 - Nhân viên **đổi mức** của kỹ năng đã được xác nhận thì kỹ năng quay về chờ xác nhận, trừ khi mức mới đúng bằng mức quản
   lý đã chốt. Chỉ sửa số năm hoặc ghi chú thì vẫn giữ xác nhận.
