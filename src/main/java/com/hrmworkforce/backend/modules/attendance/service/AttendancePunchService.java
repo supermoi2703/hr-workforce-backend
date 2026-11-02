@@ -3,8 +3,10 @@ package com.hrmworkforce.backend.modules.attendance.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.PunchResponse;
+import com.hrmworkforce.backend.modules.attendance.dto.DailyPunches;
 import com.hrmworkforce.backend.modules.attendance.entity.AttendancePunch;
 import com.hrmworkforce.backend.modules.attendance.enums.PunchSource;
+import com.hrmworkforce.backend.modules.attendance.event.AttendancePunchRecordedEvent;
 import com.hrmworkforce.backend.modules.attendance.repository.AttendancePunchRepository;
 import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
@@ -18,6 +20,7 @@ import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
 import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,6 +34,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,6 +65,7 @@ public class AttendancePunchService {
     private final PolicySettings policySettings;
     private final DataScopeService dataScopeService;
     private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     /*
@@ -107,7 +112,18 @@ public class AttendancePunchService {
                     .findFirst().map(ActiveAccount::userId).orElse(null);
             punch.setPhotoFileId(fileService.store(FilePurpose.CHECKIN_PHOTO, command.photoWebp(), "image/webp", owner).id());
         }
-        return new Recorded(repository.save(punch), false);
+        AttendancePunch saved = repository.save(punch);
+        eventPublisher.publishEvent(new AttendancePunchRecordedEvent(saved.getEmployeeId(), saved.getWorkDate()));
+        return new Recorded(saved, false);
+    }
+
+    /*
+     Lần chấm đầu / cuối theo ngày của nhiều người (cho bảng công). Không kiểm tra phạm vi dữ liệu: người gọi
+     (module timesheet) đã kiểm tra trước.
+     */
+    @Transactional(readOnly = true)
+    public List<DailyPunches> dailyPunches(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
+        return employeeIds.isEmpty() ? List.of() : repository.summarizeByDay(employeeIds, from, to);
     }
 
     /*

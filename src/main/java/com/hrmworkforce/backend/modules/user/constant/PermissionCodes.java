@@ -32,6 +32,10 @@ public final class PermissionCodes {
     public static final String ATTENDANCE_READ = "attendance:read";
     public static final String ATTENDANCE_KIOSK = "attendance:kiosk";
     public static final String FACE_MANAGE = "face:manage";
+
+    // Lịch văn phòng: ngày lễ, ngày làm bù (module calendar).
+    public static final String CALENDAR_MANAGE = "calendar:manage";
+
     // Tạo / sửa / ngừng dùng văn phòng, phòng ban, team, chức vụ (module organization). Xem thì không cần permission.
     public static final String ORG_MANAGE = "org:manage";
 

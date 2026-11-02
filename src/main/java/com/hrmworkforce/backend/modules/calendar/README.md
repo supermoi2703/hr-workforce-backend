@@ -4,9 +4,14 @@ Module này giữ **luật thời gian của từng văn phòng**: giờ làm m�
 văn phòng, múi giờ. Chủ sở hữu: Quang (việc 2.1). Người dùng chính: chấm công (2.2), bảng công (2.3), đơn nghỉ (2.5)
 của Trường.
 
-> **Trạng thái (21/10/2026): mới có interface + bản giả lập.** `OfficeCalendarService` đang chạy bằng
-> `MockOfficeCalendarService` (một lịch cố định cho mọi văn phòng, mục 5). Bản thật do HR cấu hình làm ở **2.1**
-> (hạn **01/11**); **interface giữ nguyên**.
+> **Trạng thái (30/10/2026): đã có bản thật phần giờ làm và ngày lễ** (`OfficeCalendarServiceImpl`, Trường làm theo
+> thống nhất với Quang; nhánh `feature/work-schedule`). Bản giả lập chuyển sang `src/test`. IP văn phòng vẫn hoãn:
+> tạm giữ cách của bản giả lập (mạng nội bộ = văn phòng).
+>
+> Luật đã chốt (thay đề xuất ở mục 7): **không có ca linh hoạt**; thứ Hai–Sáu làm việc, thứ Bảy / Chủ nhật nghỉ;
+> nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ, nên lịch chỉ cần **giờ bắt đầu**. Giờ bắt đầu mặc định là tham số
+> `calendar.work_start` (theo văn phòng, có ngày hiệu lực, HR sửa qua API chính sách). Ngày lễ / nghỉ bù / làm bù HR
+> nhập ở `calendar_special_days`. Giờ riêng của nhân viên: module `timesheet`. Chi tiết: `docs/policies/attendance.md`.
 >
 > Nghiệp vụ: `docs/06-dac-ta-phan-vung-va-luong-nghiep-vu.md` mục C2 và B1.
 
@@ -16,11 +21,14 @@ của Trường.
 
 ```
 calendar/
-├── dto/WorkSchedule                 loại ngày + giờ làm sáng/chiều của văn phòng trong một ngày
-├── enums/DayType                    WORKING_DAY, WEEKLY_OFF, HOLIDAY
+├── controller/CalendarSpecialDayController   /api/calendar/special-days (đọc: đã đăng nhập; ghi: calendar:manage)
+├── dto/WorkSchedule                 loại ngày + giờ làm sáng/chiều; WorkSchedule.ofStart(dayType, giờ bắt đầu)
+├── entity/CalendarSpecialDay        ngày lễ / nghỉ bù (HOLIDAY), ngày làm bù (WORKDAY); office_id null = mọi văn phòng
+├── enums/DayType, SpecialDayKind
 └── service/
-    ├── OfficeCalendarService        interface — service public cho module khác
-    └── MockOfficeCalendarService    bản giả lập (@Service) — bị thay ở 2.1
+    ├── OfficeCalendarService        interface — service public cho module khác (thêm schedulesOf theo khoảng ngày)
+    ├── OfficeCalendarServiceImpl    bản thật
+    └── CalendarSpecialDayService    HR thêm / xóa ngày đặc biệt
 ```
 
 ---

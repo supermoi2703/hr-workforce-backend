@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +26,10 @@ public interface OfficeCalendarService {
 
     /** Loại ngày và giờ làm mặc định của văn phòng trong ngày {@code date}. */
     Optional<WorkSchedule> scheduleOf(UUID officeId, LocalDate date);
+
+    // Lịch từng ngày trong [from, to] (dùng khi tính bảng công cả tháng). officeId null hoặc văn phòng không tồn tại
+    // → lịch chung của công ty (nhân viên chưa gắn văn phòng vẫn có lịch).
+    Map<LocalDate, WorkSchedule> schedulesOf(UUID officeId, LocalDate from, LocalDate to);
 
     /** {@code date} có phải ngày lễ của văn phòng không. */
     boolean isHoliday(UUID officeId, LocalDate date);

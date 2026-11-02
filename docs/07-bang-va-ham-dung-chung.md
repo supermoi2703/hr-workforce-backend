@@ -359,6 +359,64 @@ erDiagram
 - **Gỡ khuôn mặt** xóa `face_templates` (dữ liệu sinh trắc học), giữ dòng `face_profiles` trạng thái `REVOKED`.
 - Xem [modules/attendance/README.md](../src/main/java/com/hrmworkforce/backend/modules/attendance/README.md).
 
+### A5. Lịch văn phòng, giờ làm riêng, bảng công ngày (Trường)
+
+```mermaid
+erDiagram
+    employees ||--o{ shift_change_requests : "employee_id"
+    employees ||--o{ employee_work_schedules : "employee_id"
+    shift_change_requests |o--o| employee_work_schedules : "request_id"
+    employees ||--o{ timesheet_days : "employee_id"
+
+    calendar_special_days {
+        uuid id PK
+        uuid office_id "null = mọi văn phòng"
+        date day
+        varchar kind "HOLIDAY WORKDAY"
+        varchar name
+    }
+    shift_change_requests {
+        uuid id PK
+        uuid employee_id FK
+        time start_time "null = về giờ văn phòng"
+        varchar reason
+        varchar status "PENDING APPROVED REJECTED WITHDRAWN"
+        date effective_from "ghi khi duyệt"
+        timestamptz decided_at
+    }
+    employee_work_schedules {
+        uuid id PK
+        uuid employee_id FK
+        uuid office_id "văn phòng lúc duyệt"
+        time start_time
+        date effective_from
+        date effective_to "không gồm; null = đang dùng"
+        uuid request_id FK
+    }
+    timesheet_days {
+        uuid id PK
+        uuid employee_id FK
+        date work_date "UK cùng employee_id"
+        uuid office_id
+        varchar day_type "WORKING_DAY WEEKLY_OFF HOLIDAY"
+        varchar status "WORK LATE EARLY ..."
+        time scheduled_start
+        time scheduled_end
+        timestamptz first_in
+        timestamptz last_out
+        int late_minutes
+        int early_minutes
+        int worked_minutes
+        numeric paid_units "0 / 0.5 / 1"
+        timestamptz computed_at
+    }
+```
+
+- **Giờ bắt đầu mặc định của văn phòng** là tham số `calendar.work_start` (`policy_values`, theo văn phòng, có ngày hiệu lực). Nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ, nên chỉ cần lưu giờ bắt đầu.
+- **Giờ riêng** chỉ lưu bản đã duyệt, theo khoảng hiệu lực; đổi giờ thì đóng dòng cũ, thêm dòng mới.
+- **`timesheet_days`** tính lại mỗi lần đọc và sau mỗi lần chấm (upsert), cho tới khi có khóa kỳ (2.6).
+- Xem [modules/timesheet/README.md](../src/main/java/com/hrmworkforce/backend/modules/timesheet/README.md).
+
 ---
 
 ## B. Hàm dùng chung

@@ -3,28 +3,24 @@ package com.hrmworkforce.backend.modules.calendar.service;
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
-import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.util.matcher.InetAddressMatcher;
 import org.springframework.security.util.matcher.InetAddressMatchers;
-import org.springframework.stereotype.Service;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Bản giả lập của {@link OfficeCalendarService}: mọi văn phòng có thật (hỏi {@link OrgQueryService}) dùng chung một
- * lịch cố định. Các giá trị dưới đây chỉ để chạy thử, <b>không phải chính sách</b>; lịch thật do HR khai ở việc 2.1,
- * khi đó lớp này chuyển sang {@code src/test} hoặc bị xóa.
+ * Bản giả lập của {@link OfficeCalendarService} cho unit test: mọi văn phòng có thật (hỏi {@link OrgQueryService})
+ * dùng chung một lịch cố định. Bản thật: {@code OfficeCalendarServiceImpl} (việc 2.1). Không phải bean Spring.
  */
-@Slf4j
-@Service
 public class MockOfficeCalendarService implements OfficeCalendarService {
 
     // Giờ làm lấy theo ví dụ văn phòng Đà Nẵng trong docs/06 mục 4 (8:30–12:00, 13:30–17:30).
@@ -54,12 +50,6 @@ public class MockOfficeCalendarService implements OfficeCalendarService {
         this.orgQueryService = orgQueryService;
     }
 
-    /** Nhắc khi ứng dụng khởi động là đang chạy bản giả lập (không chạy khi test tự {@code new}). */
-    @PostConstruct
-    void warnMockInUse() {
-        log.warn("OfficeCalendarService is the in-memory MOCK (one fixed schedule for every office); the real implementation comes with task 2.1");
-    }
-
     @Override
     public Optional<WorkSchedule> scheduleOf(UUID officeId, LocalDate date) {
         Objects.requireNonNull(date, "date");
@@ -67,6 +57,15 @@ public class MockOfficeCalendarService implements OfficeCalendarService {
             return Optional.empty();
         }
         return Optional.of(new WorkSchedule(dayTypeOf(date), MORNING_START, MORNING_END, AFTERNOON_START, AFTERNOON_END));
+    }
+
+    @Override
+    public Map<LocalDate, WorkSchedule> schedulesOf(UUID officeId, LocalDate from, LocalDate to) {
+        Map<LocalDate, WorkSchedule> result = new LinkedHashMap<>();
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+            result.put(day, new WorkSchedule(dayTypeOf(day), MORNING_START, MORNING_END, AFTERNOON_START, AFTERNOON_END));
+        }
+        return result;
     }
 
     @Override

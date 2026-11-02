@@ -122,7 +122,18 @@ public enum ErrorCode {
     // ===== Attendance =====
     PUNCH_CONFIRMATION_NOT_FOUND("PUNCH_CONFIRMATION_NOT_FOUND", HttpStatus.NOT_FOUND,
             "The confirmation has expired, please scan again"),
-  
+
+    // ===== Calendar, work schedule =====
+    CALENDAR_DAY_EXISTS("CALENDAR_DAY_EXISTS", HttpStatus.CONFLICT,
+            "This day is already set for the same office"),
+    SHIFT_START_OUT_OF_RANGE("SHIFT_START_OUT_OF_RANGE", HttpStatus.BAD_REQUEST,
+            "The start time is outside the allowed range"),
+    SHIFT_UNCHANGED("SHIFT_UNCHANGED", HttpStatus.BAD_REQUEST, "This is already your working schedule"),
+    SHIFT_REQUEST_PENDING("SHIFT_REQUEST_PENDING", HttpStatus.CONFLICT,
+            "You already have a schedule request waiting for approval"),
+    SHIFT_CHANGE_LIMIT_REACHED("SHIFT_CHANGE_LIMIT_REACHED", HttpStatus.CONFLICT,
+            "You have reached the number of schedule changes allowed this month"),
+
     // ===== Organization =====
     ORG_CODE_EXISTS("ORG_CODE_EXISTS", HttpStatus.CONFLICT, "Code is already in use"),
     INVALID_TIMEZONE("INVALID_TIMEZONE", HttpStatus.BAD_REQUEST,

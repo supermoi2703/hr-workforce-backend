@@ -1,0 +1,78 @@
+package com.hrmworkforce.backend.modules.timesheet.entity;
+
+import com.hrmworkforce.backend.common.entity.BaseEntity;
+import com.hrmworkforce.backend.modules.calendar.enums.DayType;
+import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.Setter;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.type.descriptor.jdbc.LocalTimeJdbcType;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.UUID;
+
+/*
+ Kết quả công một ngày. TimesheetService ghi bằng upsert (tính lại được cho tới khi khóa kỳ ở việc 2.6); entity này để
+ các phần sau (chốt công, lương) đọc.
+ */
+@Getter
+@Setter
+@Entity
+@Table(name = "timesheet_days")
+public class TimesheetDay extends BaseEntity {
+
+    @Column(name = "employee_id", nullable = false)
+    private UUID employeeId;
+
+    @Column(name = "work_date", nullable = false)
+    private LocalDate workDate;
+
+    @Column(name = "office_id")
+    private UUID officeId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "day_type", nullable = false, length = 20)
+    private DayType dayType;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 20)
+    private TimesheetStatus status;
+
+    // Giờ trong ngày đọc/ghi thẳng, không đổi múi giờ (hibernate.jdbc.time_zone = UTC sẽ làm lệch 7 tiếng).
+    @JdbcType(LocalTimeJdbcType.class)
+    @Column(name = "scheduled_start")
+    private LocalTime scheduledStart;
+
+    @JdbcType(LocalTimeJdbcType.class)
+    @Column(name = "scheduled_end")
+    private LocalTime scheduledEnd;
+
+    @Column(name = "first_in")
+    private Instant firstIn;
+
+    @Column(name = "last_out")
+    private Instant lastOut;
+
+    @Column(name = "late_minutes", nullable = false)
+    private int lateMinutes;
+
+    @Column(name = "early_minutes", nullable = false)
+    private int earlyMinutes;
+
+    @Column(name = "worked_minutes", nullable = false)
+    private int workedMinutes;
+
+    @Column(name = "paid_units", nullable = false, precision = 2, scale = 1)
+    private BigDecimal paidUnits;
+
+    @Column(name = "computed_at", nullable = false)
+    private Instant computedAt;
+}
