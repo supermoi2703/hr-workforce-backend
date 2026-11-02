@@ -38,7 +38,8 @@ class RolePermissionServiceTest extends AbstractIntegrationTest {
                         PermissionCodes.APPROVAL_READ_ALL, PermissionCodes.FILE_READ_ALL, PermissionCodes.ORG_MANAGE,
                         PermissionCodes.ATTENDANCE_PUNCH, PermissionCodes.ATTENDANCE_READ,
                         PermissionCodes.ATTENDANCE_KIOSK, PermissionCodes.FACE_MANAGE,
-                        PermissionCodes.CALENDAR_MANAGE);
+                        PermissionCodes.CALENDAR_MANAGE,
+                        PermissionCodes.SKILL_MANAGE, PermissionCodes.SKILL_VERIFY, PermissionCodes.SKILL_READ);
     }
 
     @Test
