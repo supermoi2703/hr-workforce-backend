@@ -52,6 +52,17 @@ public enum AuditAction {
     /** Gán / đổi / bỏ trưởng phòng hoặc trưởng team; meta "before", "after" là employees.id (null = trống). */
     ORG_UNIT_HEAD_CHANGED(ADMINISTRATION, false),
 
+    // ===== Kỹ năng =====
+    // Danh mục: target SKILL
+    SKILL_CREATED(ADMINISTRATION, false),
+    SKILL_UPDATED(ADMINISTRATION, false),
+    SKILL_DEACTIVATED(ADMINISTRATION, false),
+    SKILL_ACTIVATED(ADMINISTRATION, false),
+    // Kỹ năng của nhân viên: target EMPLOYEE, meta "skill" (mã), "before" / "after" (mức)
+    EMPLOYEE_SKILL_DECLARED(WORKFLOW, false),
+    EMPLOYEE_SKILL_REMOVED(WORKFLOW, false),
+    EMPLOYEE_SKILL_CONFIRMED(WORKFLOW, false),
+
     // ===== Quản trị role =====
     ROLE_CREATED(ADMINISTRATION, false),
     ROLE_UPDATED(ADMINISTRATION, false),

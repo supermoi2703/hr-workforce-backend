@@ -167,7 +167,21 @@ public enum ErrorCode {
     ORG_HEAD_NOT_FOUND("ORG_HEAD_NOT_FOUND", HttpStatus.BAD_REQUEST, "The employee to assign does not exist"),
     ORG_HEAD_NOT_ACTIVE("ORG_HEAD_NOT_ACTIVE", HttpStatus.CONFLICT, "Only an active employee can head a unit"),
     ORG_HEAD_NOT_MEMBER("ORG_HEAD_NOT_MEMBER", HttpStatus.CONFLICT,
-            "The employee must belong to the department or team they head");
+            "The employee must belong to the department or team they head"),
+
+    // ===== Skill =====
+    SKILL_NOT_FOUND("SKILL_NOT_FOUND", HttpStatus.NOT_FOUND, "Skill does not exist"),
+    SKILL_CODE_EXISTS("SKILL_CODE_EXISTS", HttpStatus.CONFLICT, "Skill code is already in use"),
+    SKILL_NAME_EXISTS("SKILL_NAME_EXISTS", HttpStatus.CONFLICT, "Skill name is already in use"),
+    SKILL_INACTIVE("SKILL_INACTIVE", HttpStatus.CONFLICT, "The skill is no longer in use and cannot be declared"),
+    EMPLOYEE_SKILL_NOT_FOUND("EMPLOYEE_SKILL_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "The employee has not declared this skill"),
+    SKILL_NOT_SELF_DECLARED("SKILL_NOT_SELF_DECLARED", HttpStatus.CONFLICT,
+            "The employee has not declared a level to confirm; set the level instead"),
+    SKILL_VERIFY_SELF("SKILL_VERIFY_SELF", HttpStatus.FORBIDDEN, "You cannot verify your own skills"),
+    SKILL_VERIFY_OUT_OF_SCOPE("SKILL_VERIFY_OUT_OF_SCOPE", HttpStatus.FORBIDDEN,
+            "You can only verify skills of employees you manage"),
+    EMPLOYEE_NOT_WORKING("EMPLOYEE_NOT_WORKING", HttpStatus.CONFLICT, "The employee has left the company");
 
     private final String code;
     private final HttpStatus httpStatus;
