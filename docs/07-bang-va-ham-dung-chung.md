@@ -428,7 +428,7 @@ erDiagram
 | Service | Dùng để làm gì | Hàm chính | Trạng thái | Bản thật | README |
 |---|---|---|---|---|---|
 | `CurrentUserProvider` (`common/security`) | Người đang đăng nhập | `current()`, `require()`, `userId()`, `employeeId()`, `requireEmployeeId()`, `hasPermission()`, `hasRole()` | **Thật** | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
-| `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Giả lập**: theo role (EMPLOYEE → SELF, MANAGER → TEAM theo `team_id`, HR / ADMIN → ALL). OFFICE chưa dùng | 01/11 (1.2), cần `OrgQueryService` | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
+| `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Thật** (1.2): phạm vi theo cột `roles.data_scope` (EMPLOYEE SELF, MANAGER TEAM theo sơ đồ tổ chức, HR **OFFICE**, `HR_COMPANY` / ADMIN ALL) | — | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
 | `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
@@ -438,13 +438,15 @@ erDiagram
 | `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
 
 **`OrgQueryService` đã là bản thật (30/10, Quang):**
-- Bộ máy duyệt dùng `ApprovalOrgDirectory` (đánh dấu `@Primary`, thay `StubOrgDirectory`; bản stub xóa được). Code gửi duyệt của các module **không phải đổi**.
-- `DataScopeService` vẫn là giả lập theo `team_id`; chuyển sang `subordinatesOf` là việc 1.2 (Cường).
+- Bộ máy duyệt dùng `ApprovalOrgDirectory` (`StubOrgDirectory` đã xóa ở 1.2). Code gửi duyệt của các module **không phải đổi**.
+- `DataScopeService` đã chuyển sang `subordinatesOf` (1.2).
 - Đề xuất thay đổi tiếp theo cho bộ máy duyệt, phạm vi dữ liệu, điều chuyển: [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md).
 
-**Khi chuyển từ giả lập sang thật**, những gì có thể đổi hành vi (để Trường và Quang chuẩn bị test):
-- Phạm vi TEAM của Manager tính theo dữ liệu tổ chức thật thay cho `team_id`.
-- Đơn có bước `DIRECT_MANAGER` sẽ tới quản lý thật thay vì HR văn phòng.
+**Thay đổi hành vi từ 1.2** (Trường, Quang kiểm tra lại test của mình):
+- **HR chỉ còn thấy văn phòng mình.** Muốn thấy toàn công ty: gán **thêm** role `HR_COMPANY` (giữ cả `HR`). Test cần HR thấy cả công ty thì gán thêm `HR_COMPANY` cho user test.
+- Phạm vi TEAM của Manager tính theo sơ đồ tổ chức (cấp dưới nhiều tầng) thay cho `team_id`. Manager không làm trưởng team / phòng nào chỉ thấy mình.
+- **Permission mới cấp cho HR thì cấp cả cho `HR_COMPANY`** (`RolePermissionSeedTest` kiểm tra).
+- `Clock` của app theo giờ Việt Nam (`common/time/BusinessTime.ZONE`): `LocalDate.now(clock)` là ngày Việt Nam.
 
 ---
 
@@ -455,7 +457,8 @@ DB local mới tạo không có tài khoản nào. Chạy [`scripts/dev/demo-acc
 | Email | Role | Hồ sơ nhân viên |
 |---|---|---|
 | `admin@demo.local` | ADMIN | Không có |
-| `hr@demo.local` | HR | Văn phòng demo |
+| `hr@demo.local` | HR | Văn phòng demo (HR văn phòng: chỉ thấy văn phòng này) |
+| `hr.company@demo.local` | HR + HR_COMPANY | Văn phòng demo (HR toàn công ty: thấy tất cả) |
 | `manager@demo.local` | MANAGER | Văn phòng demo, team demo |
 | `employee@demo.local` | EMPLOYEE | Văn phòng demo, team demo (cùng team với Manager) |
 

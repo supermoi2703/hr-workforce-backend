@@ -1,5 +1,8 @@
 package com.hrmworkforce.backend.modules.user.controller;
 
+import com.hrmworkforce.backend.common.security.DataScope;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.repository.AuditLogRepository;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
@@ -16,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
@@ -37,6 +41,8 @@ class RoleControllerIntegrationTest extends AbstractIntegrationTest {
     private TestTokens tokens;
     @Autowired
     private RolePermissionService rolePermissionService;
+    @Autowired
+    private AuditLogRepository auditRepository;
 
     private User admin;
     private User hr;
@@ -85,6 +91,7 @@ class RoleControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.code").value("ACCOUNTANT"))
                 .andExpect(jsonPath("$.data.system").value(false))
+                .andExpect(jsonPath("$.data.dataScope").value("SELF")) // mặc định
                 .andExpect(jsonPath("$.data.permissionCodes", contains("user:read")))
                 .andExpect(jsonPath("$.data.userCount").value(0));
 
@@ -102,6 +109,42 @@ class RoleControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PERMISSION_NOT_FOUND"))
                 .andExpect(jsonPath("$.message").value("Permission does not exist: payroll:fly"));
+    }
+
+    @Test
+    void roleDataScopeCanBeSetAndChanged() throws Exception {
+        mockMvc.perform(post("/api/roles")
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"code": "TEAM_VIEWER", "name": "Team viewer", "permissionCodes": ["user:read"],
+                                 "dataScope": "TEAM"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.dataScope").value("TEAM"));
+        assertThat(rolePermissionService.getDataScope("TEAM_VIEWER")).isEqualTo(DataScope.TEAM);
+
+        mockMvc.perform(put("/api/roles/{code}", "TEAM_VIEWER")
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "Team viewer", "permissionCodes": ["user:read"], "dataScope": "OFFICE"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.dataScope").value("OFFICE"));
+        assertThat(rolePermissionService.getDataScope("TEAM_VIEWER")).isEqualTo(DataScope.OFFICE); // cache đã xóa
+        assertThat(auditRepository.findAll()).anySatisfy(log -> {
+            assertThat(log.getAction()).isEqualTo(AuditAction.ROLE_UPDATED);
+            assertThat(log.getMetadata()).contains("\"dataScopeFrom\"").contains("TEAM").contains("OFFICE");
+        });
+
+        // Không gửi dataScope → giữ nguyên
+        updateRole("TEAM_VIEWER", "[\"user:read\"]").andExpect(jsonPath("$.data.dataScope").value("OFFICE"));
+        mockMvc.perform(post("/api/roles")
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"code\": \"BAD_SCOPE\", \"name\": \"X\", \"permissionCodes\": [], \"dataScope\": \"WORLD\"}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

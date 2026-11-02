@@ -5,13 +5,15 @@ import java.util.UUID;
 
 /**
  * Cấp trên trong sơ đồ tổ chức, dùng cho quy tắc DIRECT_MANAGER / DEPARTMENT_HEAD và chuỗi đẩy lên.
- * Bản hiện tại là {@link StubOrgDirectory} (luôn rỗng → đẩy lên HR văn phòng). Khi module tổ chức của Quang có
- * {@code OrgQueryService.managerOf / departmentHeadOf}, thêm một implementation gọi sang đó (đánh dấu @Primary
- * hoặc xóa bản stub) — ApprovalService không phải sửa.
+ * Bản cài đặt: {@code organization.service.ApprovalOrgDirectory} (Quang) — đọc sơ đồ tổ chức thật qua OrgQueryService,
+ * bỏ qua người đang vắng dài (ON_LEAVE, ONBOARDING) và đi tiếp lên cấp trên.
  */
 public interface OrgDirectory {
 
-    /** Quản lý trực tiếp (thành viên team → trưởng team; trưởng team / không thuộc team → trưởng phòng). */
+    /**
+     * Quản lý trực tiếp (thành viên team → trưởng team; trưởng team / không thuộc team → trưởng phòng;
+     * trưởng phòng → giám đốc của Ban Giám đốc).
+     */
     Optional<UUID> managerOf(UUID employeeId);
 
     /** Trưởng phòng ban của nhân viên; rỗng nếu chính họ là trưởng phòng. */
