@@ -134,6 +134,19 @@ public enum ErrorCode {
     SHIFT_CHANGE_LIMIT_REACHED("SHIFT_CHANGE_LIMIT_REACHED", HttpStatus.CONFLICT,
             "You have reached the number of schedule changes allowed this month"),
 
+    // ===== Leave =====
+    LEAVE_TYPE_NOT_FOUND("LEAVE_TYPE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Unknown leave type"),
+    LEAVE_INVALID_RANGE("LEAVE_INVALID_RANGE", HttpStatus.BAD_REQUEST,
+            "Invalid dates: half a day is only for a single day, and a request cannot be longer than allowed"),
+    LEAVE_IN_PAST("LEAVE_IN_PAST", HttpStatus.BAD_REQUEST, "This leave type cannot be requested for past days"),
+    LEAVE_NO_WORKING_DAY("LEAVE_NO_WORKING_DAY", HttpStatus.BAD_REQUEST, "There is no working day in these dates"),
+    LEAVE_TYPE_MAX_DAYS("LEAVE_TYPE_MAX_DAYS", HttpStatus.BAD_REQUEST,
+            "This leave type allows fewer days in one request"),
+    LEAVE_OVERLAP("LEAVE_OVERLAP", HttpStatus.CONFLICT, "Another leave request already covers some of these days"),
+    LEAVE_INSUFFICIENT_BALANCE("LEAVE_INSUFFICIENT_BALANCE", HttpStatus.CONFLICT, "Not enough annual leave left"),
+    LEAVE_NOT_CANCELLABLE("LEAVE_NOT_CANCELLABLE", HttpStatus.CONFLICT,
+            "Only an approved request without a pending cancellation can be cancelled"),
+
     // ===== Organization =====
     ORG_CODE_EXISTS("ORG_CODE_EXISTS", HttpStatus.CONFLICT, "Code is already in use"),
     INVALID_TIMEZONE("INVALID_TIMEZONE", HttpStatus.BAD_REQUEST,
