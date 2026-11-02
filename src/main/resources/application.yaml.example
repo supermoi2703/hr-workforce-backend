@@ -27,6 +27,7 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+    out-of-order: true           # nhánh merge sau có thể mang migration ngày sớm hơn (docs/01 mục 2)
 
   data:
     web:
