@@ -4,6 +4,7 @@
 > Trạng thái: **nghiên cứu, chưa code** (03/11/2026). Phần **phân tích giao diện, phân quyền và ảnh hưởng tới hệ
 > thống hiện tại** ở [`du-an-task-worklog-thiet-ke.md`](du-an-task-worklog-thiet-ke.md); danh sách quyết định cần chốt
 > đầy đủ ở mục 8 của file đó (thay cho mục 10 dưới đây).
+> Luồng màn hình theo vai trò, phác thảo từng màn và thiết kế API: [`du-an-task-worklog-giao-dien-api.md`](du-an-task-worklog-giao-dien-api.md).
 > Liên quan: `00` mục 3.2, `04` (3.1, 3.2, 3.4, 3.6, AI-3, 3.3+3.5), `06` B4, C4–C8,
 > `research_notes/Luồng nghiệp vụ HRM tham khảo/ncc_erp.md` mục 2, 5.
 

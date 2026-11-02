@@ -354,7 +354,8 @@ Thêm so với bản nháp trước:
 | `overtime_plans` | `project_id`, `employee_id`, `work_date`, `max_minutes`, `reason`, `status`, `approval_request_id` | Mục 5.2 |
 | `worklog_submissions` | thay `worklog_weeks`: `employee_id`, `project_id`, `week_start`, `status`, `auto_submitted`, `decided_by`, `comment` | Mục 4.2 |
 
-API chính (đề xuất, chốt khi code):
+API chính (bản tóm tắt; chi tiết theo từng màn, ví dụ JSON, mã lỗi ở
+[`du-an-task-worklog-giao-dien-api.md`](du-an-task-worklog-giao-dien-api.md)):
 
 | Method | Path | Module |
 |---|---|---|
