@@ -4,12 +4,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Công ty mẫu của {@link MockOrgQueryService}, dùng trong giai đoạn giả lập (trước việc 1.3). Sơ đồ và kết quả
- * mong đợi: {@code modules/organization/README.md} mục 5.
- * <p>
- * Id cố định để thử bằng tay (ví dụ gắn tài khoản mẫu với một nhân viên). Test tự động của module khác
- * <b>không</b> nên dùng các hằng số này mà tự giả lập {@link OrgQueryService}: lớp này bị bỏ khỏi
- * {@code src/main} khi có bản thật.
+ * Công ty mẫu của {@link MockOrgQueryService} (chỉ dùng trong test của module tổ chức). Sơ đồ và kết quả mong đợi:
+ * {@code modules/organization/README.md} mục 5. Từ 30/10 không còn ở {@code src/main}: ứng dụng dùng bản thật
+ * {@link OrgQueryServiceImpl}. Test của module khác nên tự giả lập {@link OrgQueryService} (Mockito) hoặc tạo dữ liệu
+ * thật, không dùng các hằng số này.
  */
 public final class OrgMockData {
 

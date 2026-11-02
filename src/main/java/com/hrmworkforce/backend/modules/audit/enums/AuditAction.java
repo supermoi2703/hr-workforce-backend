@@ -44,6 +44,14 @@ public enum AuditAction {
     USER_ENABLED(ADMINISTRATION, true),
     USER_ROLES_CHANGED(ADMINISTRATION, true),
 
+    // ===== Cơ cấu tổ chức (target OFFICE, hoặc ORG_UNIT kèm meta "kind": DEPARTMENT / TEAM / POSITION) =====
+    ORG_UNIT_CREATED(ADMINISTRATION, false),
+    ORG_UNIT_UPDATED(ADMINISTRATION, false),
+    ORG_UNIT_DEACTIVATED(ADMINISTRATION, false),
+    ORG_UNIT_ACTIVATED(ADMINISTRATION, false),
+    /** Gán / đổi / bỏ trưởng phòng hoặc trưởng team; meta "before", "after" là employees.id (null = trống). */
+    ORG_UNIT_HEAD_CHANGED(ADMINISTRATION, false),
+
     // ===== Quản trị role =====
     ROLE_CREATED(ADMINISTRATION, false),
     ROLE_UPDATED(ADMINISTRATION, false),
