@@ -62,7 +62,8 @@ CREATE INDEX idx_employee_skills_skill ON employee_skills (skill_id);
 CREATE INDEX idx_employee_skills_pending ON employee_skills (employee_id) WHERE confirmed_level IS NULL;
 
 -- Xem danh mục: mọi người đã đăng nhập. Sửa danh mục: HR, Admin.
--- Xác nhận / sửa kỹ năng người khác: Manager (cấp dưới mọi tầng), HR, Admin (mọi người) — phạm vi theo DataScopeService.
+-- Xác nhận / sửa kỹ năng người khác: Manager (cấp dưới mọi tầng), HR, Admin, trong phạm vi DataScopeService của
+-- skill:verify (HR văn phòng: văn phòng mình; HR toàn công ty, Admin: mọi người).
 -- Xem kỹ năng người khác, tìm theo kỹ năng: Manager, HR, Admin, trên toàn công ty.
 INSERT INTO permissions (code, name, description)
 VALUES ('skill:manage', 'Manage skill catalog', 'Create, update, deactivate skills in the catalog'),
@@ -70,14 +71,17 @@ VALUES ('skill:manage', 'Manage skill catalog', 'Create, update, deactivate skil
        ('skill:read', 'Read employee skills', 'View other employees'' skills and search employees by skill');
 
 -- QUY TẮC (V4): permission mới phải gán cho ADMIN.
+-- QUY TẮC (1.2, role HR_COMPANY = HR toàn công ty): quyền cấp cho HR thì cấp cả cho HR_COMPANY. Ghi HR_COMPANY ở đây để
+-- đúng với mọi thứ tự chạy (cloud bật out-of-order): role chưa có thì không có dòng nào được thêm, và migration tạo role
+-- sẽ chép quyền của HR sang; role đã có thì được cấp ngay ở đây.
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id
 FROM roles r
          JOIN permissions p ON p.code = 'skill:manage'
-WHERE r.code IN ('ADMIN', 'HR');
+WHERE r.code IN ('ADMIN', 'HR', 'HR_COMPANY');
 
 INSERT INTO role_permissions (role_id, permission_id)
 SELECT r.id, p.id
 FROM roles r
          JOIN permissions p ON p.code IN ('skill:verify', 'skill:read')
-WHERE r.code IN ('ADMIN', 'HR', 'MANAGER');
+WHERE r.code IN ('ADMIN', 'HR', 'HR_COMPANY', 'MANAGER');
