@@ -36,6 +36,9 @@ public final class PermissionCodes {
     // Lịch văn phòng: ngày lễ, ngày làm bù (module calendar).
     public static final String CALENDAR_MANAGE = "calendar:manage";
 
+    // Tạo / sửa / ngừng dùng văn phòng, phòng ban, team, chức vụ (module organization). Xem thì không cần permission.
+    public static final String ORG_MANAGE = "org:manage";
+
     private PermissionCodes() {
     }
 }

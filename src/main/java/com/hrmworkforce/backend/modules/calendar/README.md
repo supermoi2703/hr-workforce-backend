@@ -158,6 +158,17 @@ thử, không phải chính sách.** Chính sách thật ghi ở `docs/policies/
 | 3 | Văn phòng có làm sáng thứ Bảy không? **Nên chốt sớm**: nếu có, ngày đó chỉ có buổi sáng, `WorkSchedule` phải cho phép thiếu buổi chiều → ảnh hưởng cách Trường tính công (2.3) | Nhóm (`office.md`) | Hình dạng `WorkSchedule` |
 | 4 | Đổi giờ làm của văn phòng có **ngày hiệu lực** (đổi từ 01/12 không làm sai bảng công tháng 11)? | Quang (2.1) | Bảng giờ làm có `effective_from` |
 
+**Đề xuất trả lời (30/10, chờ Trường góp ý; chi tiết `docs/de-xuat/to-chuc-va-luat-duyet.md` mục 7, 8):**
+1. Ca linh hoạt = vào trong một khung (ví dụ 8:00–9:00) + làm đủ số giờ (ví dụ 8 giờ, không tính nghỉ trưa). Ca cố định:
+   vào / ra đúng giờ, ở lại muộn không bù đi muộn.
+2. Ngày lễ, ngày nghỉ bù và **ngày làm bù** (thứ Bảy đi làm) do **HR nhập tay** mỗi năm theo thông báo của Nhà nước, không tự
+   tính (Tết âm lịch, hoán đổi ngày thay đổi từng năm).
+3. Mặc định không làm thứ Bảy, nhưng giờ làm khai **theo từng thứ trong tuần** để cấu hình được.
+4. Có: giờ làm của văn phòng có `effective_from`.
+
+Thêm: "hôm nay" của chấm công theo múi giờ văn phòng (`zoneOf`); ngày cấp công ty theo `Asia/Ho_Chi_Minh` (đồng hồ hệ thống
+là UTC).
+
 ---
 
 ## 8. Kế hoạch bản thật (2.1, hạn 01/11)

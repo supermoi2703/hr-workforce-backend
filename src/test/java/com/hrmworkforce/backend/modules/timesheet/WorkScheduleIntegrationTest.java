@@ -7,7 +7,7 @@ import com.hrmworkforce.backend.modules.approval.enums.ApprovalType;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
-import com.hrmworkforce.backend.modules.organization.service.OrgMockData;
+import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.MyWorkScheduleResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.ShiftChangeCreateRequest;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.ShiftChangeResponse;
@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -57,15 +58,19 @@ class WorkScheduleIntegrationTest extends AbstractIntegrationTest {
     private EmployeeQueryService employeeQueryService;
     @Autowired
     private RolePermissionService rolePermissionService;
+    @Autowired
+    private OrgTestData org;
 
+    private UUID hanoi;
     private User an;
     private User hr;
 
     @BeforeEach
     void setUp() {
         rolePermissionService.evictAll();
-        an = people.person("ws.an@test.com", RoleCodes.EMPLOYEE, OrgMockData.OFFICE_HN);
-        hr = people.person("ws.hr@test.com", RoleCodes.HR, OrgMockData.OFFICE_HN);
+        hanoi = org.office("WS-HN");
+        an = people.person("ws.an@test.com", RoleCodes.EMPLOYEE, hanoi);
+        hr = people.person("ws.hr@test.com", RoleCodes.HR, hanoi);
     }
 
     @AfterEach

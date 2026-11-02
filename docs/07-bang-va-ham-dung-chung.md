@@ -119,7 +119,9 @@ erDiagram
     employees }o..|| departments : "department_id"
     employees }o..o| teams : "team_id"
     employees }o..|| positions : "position_id"
-    departments ||..o{ teams : "department_id"
+    departments ||--o{ teams : "department_id"
+    departments ||..o{ org_unit_head_history : "unit_id (DEPARTMENT)"
+    teams ||..o{ org_unit_head_history : "unit_id (TEAM)"
 
     employees {
         uuid id PK
@@ -142,22 +144,49 @@ erDiagram
         varchar address
     }
     offices {
-        uuid id PK "placeholder (Quang, 1.3)"
+        uuid id PK
+        varchar code UK "HN, DN... (lưu chữ HOA)"
+        varchar name
+        varchar city
+        varchar address
+        varchar timezone "IANA, mặc định Asia/Ho_Chi_Minh"
+        varchar min_wage_region "I II III IV, có thể trống"
+        boolean active "false = ngừng dùng"
     }
     departments {
-        uuid id PK "placeholder (Quang, 1.3)"
-        uuid head_employee_id "trưởng phòng"
+        uuid id PK
+        varchar code UK
+        varchar name
+        uuid head_employee_id "trưởng phòng (employees.id)"
+        boolean is_executive "Ban Giám đốc, tối đa một phòng"
+        boolean active
     }
     teams {
-        uuid id PK "placeholder (Quang, 1.3)"
-        uuid lead_employee_id "trưởng team"
+        uuid id PK
+        varchar code UK
+        varchar name
+        uuid department_id FK
+        uuid lead_employee_id "trưởng team (employees.id)"
+        boolean active
     }
     positions {
-        uuid id PK "placeholder (Quang, 1.3)"
+        uuid id PK
+        varchar code UK
+        varchar name "chức danh, không có level"
+        boolean active
+    }
+    org_unit_head_history {
+        uuid id PK
+        varchar unit_type "DEPARTMENT TEAM"
+        uuid unit_id "departments.id hoặc teams.id"
+        uuid employee_id "người giữ"
+        date valid_from
+        date valid_to "null = đang giữ"
     }
 ```
 
-- **Không có `manager_id`.** Quản lý trực tiếp được suy ra: thành viên team có quản lý là trưởng team; trưởng team hoặc người không thuộc team có quản lý là trưởng phòng (C4).
+- **Không có `manager_id`.** Quản lý trực tiếp được suy ra: thành viên team có quản lý là trưởng team; trưởng team hoặc người không thuộc team có quản lý là trưởng phòng (C4); trưởng phòng có quản lý là **giám đốc** (trưởng phòng Ban Giám đốc, `departments.is_executive`); giám đốc không có quản lý. Cấp nào trống thì lên cấp kế tiếp. Lý do: [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md) mục 2.
+- **Bảng tổ chức (Quang, 1.3):** không xóa đơn vị, chỉ ngừng dùng (`active`); đơn vị còn nhân viên đang làm việc thì không ngừng dùng được. `org_unit_head_history` ghi ai làm trưởng phòng / trưởng team từ ngày nào đến ngày nào (giờ Việt Nam). Chi tiết: [modules/organization/README.md](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) mục 9.
 - **Thông tin nhạy cảm** (CCCD, mã số thuế, người phụ thuộc, tài khoản ngân hàng) sẽ nằm ở bảng riêng của 1.4.
 - Chi tiết cột và lý do tách `users` / `employees`: [modules/employee/README.md](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md).
 
@@ -402,14 +431,16 @@ erDiagram
 | `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Giả lập**: theo role (EMPLOYEE → SELF, MANAGER → TEAM theo `team_id`, HR / ADMIN → ALL). OFFICE chưa dùng | 01/11 (1.2), cần `OrgQueryService` | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
 | `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
-| `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**, trừ phần tìm người: `DIRECT_MANAGER` / `DEPARTMENT_HEAD` hiện đẩy lên HR văn phòng | 08/11 (1.6), cần `managerOf` / `departmentHeadOf` | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
+| `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
+| `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
+| `OfficeCalendarService` (Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Giả lập**: một lịch chung cho mọi văn phòng có thật | 01/11 (2.1) | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |
 | `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
 | `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
 
-**Đang chờ Quang** (`docs/de-xuat/c3-c4-...` mục 5): `OrgQueryService` gồm `managerOf(employeeId)`, `departmentHeadOf(employeeId)` và văn phòng / cấp trên.
-- Khi có, `DataScopeService` chuyển sang bản thật.
-- Bộ máy duyệt thay `StubOrgDirectory` bằng bản gọi `OrgQueryService`.
-- Code của các module đang dùng hai service này **không phải đổi**.
+**`OrgQueryService` đã là bản thật (30/10, Quang):**
+- Bộ máy duyệt dùng `ApprovalOrgDirectory` (đánh dấu `@Primary`, thay `StubOrgDirectory`; bản stub xóa được). Code gửi duyệt của các module **không phải đổi**.
+- `DataScopeService` vẫn là giả lập theo `team_id`; chuyển sang `subordinatesOf` là việc 1.2 (Cường).
+- Đề xuất thay đổi tiếp theo cho bộ máy duyệt, phạm vi dữ liệu, điều chuyển: [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md).
 
 **Khi chuyển từ giả lập sang thật**, những gì có thể đổi hành vi (để Trường và Quang chuẩn bị test):
 - Phạm vi TEAM của Manager tính theo dữ liệu tổ chức thật thay cho `team_id`.

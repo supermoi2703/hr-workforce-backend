@@ -2,10 +2,11 @@ package com.hrmworkforce.backend.modules.calendar.service;
 
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
-import com.hrmworkforce.backend.modules.organization.service.OrgMockData;
+import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -31,6 +32,17 @@ class OfficeCalendarServiceImplTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private PolicySettings policySettings;
+    @Autowired
+    private OrgTestData org;
+
+    private UUID hanoi;
+    private UUID danang;
+
+    @BeforeEach
+    void setUp() {
+        hanoi = org.office("CAL-HN");
+        danang = org.office("CAL-DN");
+    }
 
     @AfterEach
     void tearDown() {
@@ -40,7 +52,7 @@ class OfficeCalendarServiceImplTest extends AbstractIntegrationTest {
 
     @Test
     void weekdaysWorkAndWeekendsOffWithCompanyStart() {
-        Map<LocalDate, WorkSchedule> week = calendar.schedulesOf(OrgMockData.OFFICE_HN, MON, SUN);
+        Map<LocalDate, WorkSchedule> week = calendar.schedulesOf(hanoi, MON, SUN);
         assertThat(week).hasSize(7);
         assertThat(week.get(MON).dayType()).isEqualTo(DayType.WORKING_DAY);
         assertThat(week.get(MON).morningStart()).isEqualTo(LocalTime.of(8, 30));
@@ -54,28 +66,28 @@ class OfficeCalendarServiceImplTest extends AbstractIntegrationTest {
     @Test
     void officeRowOverridesCompanyRowOnTheSameDay() {
         specialDay(null, MON, "HOLIDAY");
-        specialDay(OrgMockData.OFFICE_HN, MON, "WORKDAY");
+        specialDay(hanoi, MON, "WORKDAY");
         specialDay(null, MON.plusDays(5), "WORKDAY");
 
-        assertThat(calendar.scheduleOf(OrgMockData.OFFICE_HN, MON).orElseThrow().dayType()).isEqualTo(DayType.WORKING_DAY);
-        assertThat(calendar.scheduleOf(OrgMockData.OFFICE_DN, MON).orElseThrow().dayType()).isEqualTo(DayType.HOLIDAY);
-        assertThat(calendar.isHoliday(OrgMockData.OFFICE_DN, MON)).isTrue();
-        assertThat(calendar.scheduleOf(OrgMockData.OFFICE_DN, MON.plusDays(5)).orElseThrow().dayType())
+        assertThat(calendar.scheduleOf(hanoi, MON).orElseThrow().dayType()).isEqualTo(DayType.WORKING_DAY);
+        assertThat(calendar.scheduleOf(danang, MON).orElseThrow().dayType()).isEqualTo(DayType.HOLIDAY);
+        assertThat(calendar.isHoliday(danang, MON)).isTrue();
+        assertThat(calendar.scheduleOf(danang, MON.plusDays(5)).orElseThrow().dayType())
                 .isEqualTo(DayType.WORKING_DAY);
     }
 
     @Test
     void officeStartTimeHasAnEffectiveDate() {
         jdbcTemplate.update("insert into policy_values (policy_key, office_id, value, valid_from) values (?, ?, ?, ?)",
-                "calendar.work_start", OrgMockData.OFFICE_HN, "09:00", MON.plusDays(2));
+                "calendar.work_start", hanoi, "09:00", MON.plusDays(2));
         policySettings.evict();
 
-        assertThat(calendar.scheduleOf(OrgMockData.OFFICE_HN, MON.plusDays(1)).orElseThrow().morningStart())
+        assertThat(calendar.scheduleOf(hanoi, MON.plusDays(1)).orElseThrow().morningStart())
                 .isEqualTo(LocalTime.of(8, 30));
-        WorkSchedule wednesday = calendar.scheduleOf(OrgMockData.OFFICE_HN, MON.plusDays(2)).orElseThrow();
+        WorkSchedule wednesday = calendar.scheduleOf(hanoi, MON.plusDays(2)).orElseThrow();
         assertThat(wednesday.morningStart()).isEqualTo(LocalTime.of(9, 0));
         assertThat(wednesday.afternoonEnd()).isEqualTo(LocalTime.of(18, 0));
-        assertThat(calendar.scheduleOf(OrgMockData.OFFICE_DN, MON.plusDays(2)).orElseThrow().morningStart())
+        assertThat(calendar.scheduleOf(danang, MON.plusDays(2)).orElseThrow().morningStart())
                 .isEqualTo(LocalTime.of(8, 30));
     }
 

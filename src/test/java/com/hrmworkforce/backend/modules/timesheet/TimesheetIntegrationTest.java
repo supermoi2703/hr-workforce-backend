@@ -1,6 +1,6 @@
 package com.hrmworkforce.backend.modules.timesheet;
 
-import com.hrmworkforce.backend.modules.organization.service.OrgMockData;
+import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
@@ -20,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.UUID;
 import java.time.ZoneId;
 import java.time.temporal.TemporalAdjusters;
 
@@ -48,7 +49,10 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private RolePermissionService rolePermissionService;
+    @Autowired
+    private OrgTestData org;
 
+    private UUID hanoi;
     private User an;
     private String anToken;
     private String hrToken;
@@ -58,10 +62,11 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         rolePermissionService.evictAll();
-        an = people.person("ts.an@test.com", RoleCodes.EMPLOYEE, OrgMockData.OFFICE_HN);
+        hanoi = org.office("TS-HN");
+        an = people.person("ts.an@test.com", RoleCodes.EMPLOYEE, hanoi);
         anToken = tokens.bearer(an);
-        hrToken = tokens.bearer(people.person("ts.hr@test.com", RoleCodes.HR, OrgMockData.OFFICE_HN));
-        outsiderToken = tokens.bearer(people.person("ts.out@test.com", RoleCodes.EMPLOYEE, OrgMockData.OFFICE_HN));
+        hrToken = tokens.bearer(people.person("ts.hr@test.com", RoleCodes.HR, hanoi));
+        outsiderToken = tokens.bearer(people.person("ts.out@test.com", RoleCodes.EMPLOYEE, hanoi));
         monday = LocalDate.now(ZONE).minusDays(7).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
     }
 
@@ -117,7 +122,7 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
         // Giờ riêng 9:00 từ thứ Tư (ghi thẳng như sau khi được duyệt).
         jdbcTemplate.update("""
                 insert into employee_work_schedules (employee_id, office_id, start_time, effective_from)
-                values (?, ?, ?, ?)""", an.getEmployeeId(), OrgMockData.OFFICE_HN, LocalTime.of(9, 0), monday.plusDays(2));
+                values (?, ?, ?, ?)""", an.getEmployeeId(), hanoi, LocalTime.of(9, 0), monday.plusDays(2));
         punch(monday.plusDays(1), "08:50:00");
         punch(monday.plusDays(1), "17:30:00");
         punch(monday.plusDays(2), "08:50:00");
@@ -154,7 +159,7 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.days[0].status").value("HOLIDAY"));
         mockMvc.perform(get("/api/timesheet-days/team")
                         .param("from", monday.toString()).param("to", monday.toString())
-                        .param("officeId", OrgMockData.OFFICE_HN.toString())
+                        .param("officeId", hanoi.toString())
                         .header("Authorization", hrToken))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/timesheet-days")
@@ -175,7 +180,7 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
         jdbcTemplate.update("""
                         insert into attendance_punches (employee_id, office_id, work_date, punched_at, source)
                         values (?, ?, ?, ?, 'KIOSK')""",
-                an.getEmployeeId(), OrgMockData.OFFICE_HN, day,
+                an.getEmployeeId(), hanoi, day,
                 Timestamp.from(day.atTime(LocalTime.parse(time)).atZone(ZONE).toInstant()));
     }
 }

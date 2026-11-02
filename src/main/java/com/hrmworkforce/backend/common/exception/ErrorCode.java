@@ -132,7 +132,29 @@ public enum ErrorCode {
     SHIFT_REQUEST_PENDING("SHIFT_REQUEST_PENDING", HttpStatus.CONFLICT,
             "You already have a schedule request waiting for approval"),
     SHIFT_CHANGE_LIMIT_REACHED("SHIFT_CHANGE_LIMIT_REACHED", HttpStatus.CONFLICT,
-            "You have reached the number of schedule changes allowed this month");
+            "You have reached the number of schedule changes allowed this month"),
+
+    // ===== Organization =====
+    ORG_CODE_EXISTS("ORG_CODE_EXISTS", HttpStatus.CONFLICT, "Code is already in use"),
+    INVALID_TIMEZONE("INVALID_TIMEZONE", HttpStatus.BAD_REQUEST,
+            "Unknown timezone, use an IANA id such as Asia/Ho_Chi_Minh"),
+    DEPARTMENT_NOT_FOUND("DEPARTMENT_NOT_FOUND", HttpStatus.BAD_REQUEST, "Department does not exist"),
+    DEPARTMENT_INACTIVE("DEPARTMENT_INACTIVE", HttpStatus.CONFLICT, "The department is no longer in use"),
+    DEPARTMENT_HAS_ACTIVE_TEAMS("DEPARTMENT_HAS_ACTIVE_TEAMS", HttpStatus.CONFLICT,
+            "Deactivate the department's active teams first"),
+    TEAM_DEPARTMENT_IMMUTABLE("TEAM_DEPARTMENT_IMMUTABLE", HttpStatus.CONFLICT,
+            "A team cannot be moved to another department"),
+    TEAM_INACTIVE("TEAM_INACTIVE", HttpStatus.CONFLICT, "The team is no longer in use"),
+    ORG_UNIT_HAS_EMPLOYEES("ORG_UNIT_HAS_EMPLOYEES", HttpStatus.CONFLICT,
+            "The unit still has working employees; transfer them first"),
+    EXECUTIVE_DEPARTMENT_EXISTS("EXECUTIVE_DEPARTMENT_EXISTS", HttpStatus.CONFLICT,
+            "Another department is already the executive board"),
+    EXECUTIVE_DEPARTMENT_IN_USE("EXECUTIVE_DEPARTMENT_IN_USE", HttpStatus.CONFLICT,
+            "Unmark the executive board before deactivating it"),
+    ORG_HEAD_NOT_FOUND("ORG_HEAD_NOT_FOUND", HttpStatus.BAD_REQUEST, "The employee to assign does not exist"),
+    ORG_HEAD_NOT_ACTIVE("ORG_HEAD_NOT_ACTIVE", HttpStatus.CONFLICT, "Only an active employee can head a unit"),
+    ORG_HEAD_NOT_MEMBER("ORG_HEAD_NOT_MEMBER", HttpStatus.CONFLICT,
+            "The employee must belong to the department or team they head");
 
     private final String code;
     private final HttpStatus httpStatus;
