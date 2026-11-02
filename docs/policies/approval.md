@@ -79,7 +79,8 @@ Nếu một bước không tìm được ai (ví dụ nhân viên chưa có qu�
 - Người tạo yêu cầu.
 - Người duyệt ở bất kỳ bước nào của yêu cầu.
 - Người theo dõi.
-- HR và Admin: xem được mọi yêu cầu.
+- HR văn phòng: xem được yêu cầu của nhân viên cùng văn phòng.
+- HR toàn công ty và Admin: xem được mọi yêu cầu.
 
 Những người khác không thấy yêu cầu.
 

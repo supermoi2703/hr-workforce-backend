@@ -35,7 +35,7 @@ class DemoAccountsScriptTest extends AbstractIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Test
-    void createsFourActiveDemoAccountsAndIsIdempotent() {
+    void createsActiveDemoAccountsAndIsIdempotent() {
         runScript();
         runScript(); // chạy lại không lỗi, không tạo trùng
 
@@ -46,11 +46,12 @@ class DemoAccountsScriptTest extends AbstractIntegrationTest {
                 join roles r on r.id = ur.role_id
                 left join employees e on e.id = u.employee_id
                 where u.email like '%@demo.local'
-                order by u.email::text
+                order by u.email::text, r.code
                 """);
 
         assertThat(accounts).extracting(a -> a.get("email") + ":" + a.get("role")).containsExactly(
                 "admin@demo.local:ADMIN", "employee@demo.local:EMPLOYEE",
+                "hr.company@demo.local:HR", "hr.company@demo.local:HR_COMPANY",
                 "hr@demo.local:HR", "manager@demo.local:MANAGER");
         assertThat(accounts).allSatisfy(a -> {
             assertThat(a.get("status")).isEqualTo("ACTIVE");
@@ -64,7 +65,7 @@ class DemoAccountsScriptTest extends AbstractIntegrationTest {
         assertThat(byEmail.get("manager@demo.local").get("team_id")).isNotNull()
                 .isEqualTo(byEmail.get("employee@demo.local").get("team_id"));
         assertThat(jdbcTemplate.queryForObject("select count(*) from employees where work_email like '%@demo.local'",
-                Integer.class)).isEqualTo(3);
+                Integer.class)).isEqualTo(4);
     }
 
     @Test

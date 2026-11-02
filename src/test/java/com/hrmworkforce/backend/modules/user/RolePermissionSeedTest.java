@@ -48,6 +48,23 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 .containsExactly("ADMIN", "EMPLOYEE", "HR", "MANAGER");
     }
 
+    @Test
+    void rolesHaveTheirDataScope() {
+        assertThat(jdbcTemplate.queryForList("""
+                select code || ':' || data_scope from roles
+                where code in ('ADMIN', 'EMPLOYEE', 'HR', 'HR_COMPANY', 'MANAGER') order by code
+                """, String.class))
+                .containsExactly("ADMIN:ALL", "EMPLOYEE:SELF", "HR:OFFICE", "HR_COMPANY:ALL", "MANAGER:TEAM");
+        assertThat(jdbcTemplate.queryForObject("select is_system from roles where code = 'HR_COMPANY'",
+                Boolean.class)).isFalse();
+    }
+
+    /** Quy tắc: permission mới cấp cho HR thì cấp cả cho HR_COMPANY (HR toàn công ty) — quên thì test này đỏ. */
+    @Test
+    void companyHrHasEveryPermissionOfHr() {
+        assertThat(permissionsOf("HR_COMPANY")).containsAll(permissionsOf("HR"));
+    }
+
     private List<String> permissionsOf(String roleCode) {
         return jdbcTemplate.queryForList(PERMISSIONS_OF_ROLE, String.class, roleCode);
     }

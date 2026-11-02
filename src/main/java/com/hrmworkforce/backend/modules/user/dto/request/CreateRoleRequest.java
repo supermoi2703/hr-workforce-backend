@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.user.dto.request;
 
+import com.hrmworkforce.backend.common.security.DataScope;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -9,6 +10,8 @@ import java.util.Set;
 
 /**
  * Tạo role tùy chỉnh. Mã role viết HOA, không đổi được sau khi tạo.
+ *
+ * @param dataScope phạm vi dữ liệu của role; null → SELF
  */
 public record CreateRoleRequest(
         @NotBlank
@@ -17,6 +20,7 @@ public record CreateRoleRequest(
         String code,
         @NotBlank @Size(max = 100) String name,
         @Size(max = 500) String description,
-        @NotNull Set<@NotBlank String> permissionCodes
+        @NotNull Set<@NotBlank String> permissionCodes,
+        DataScope dataScope
 ) {
 }
