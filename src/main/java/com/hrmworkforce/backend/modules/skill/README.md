@@ -76,12 +76,15 @@ Lịch sử thay đổi: `audit_logs` (mục 5), không có bảng lịch sử r
 
 Phạm vi lấy độ rộng từ `DataScopeService.scopeOf("skill:verify")`, nhưng **TEAM tính theo sơ đồ tổ chức**:
 
-| Phạm vi | Ai (hiện nay) | Xác nhận được cho |
+| Phạm vi | Ai | Xác nhận được cho |
 |---|---|---|
-| ALL | HR, Admin | Mọi nhân viên (dự phòng khi team chưa có trưởng) |
-| OFFICE | (chưa role nào) | Nhân viên cùng văn phòng |
+| ALL | Admin, HR toàn công ty (`HR_COMPANY`) | Mọi nhân viên (dự phòng khi team chưa có trưởng) |
+| OFFICE | HR văn phòng | Nhân viên cùng văn phòng |
 | TEAM | Manager | Cấp dưới **mọi tầng**: `OrgQueryService.subordinatesOf(me, false)` |
 | SELF | — | Không ai |
+
+Cột "Ai" theo phân quyền thật 1.2 (Cường: cột `roles.data_scope`, HR = OFFICE, role `HR_COMPANY`). Trước khi 1.2 merge,
+bản giả lập của `DataScopeService` cho role HR phạm vi ALL. Code ở đây không phân biệt: chỉ đọc phạm vi.
 
 - **Vì sao không dùng thẳng `visibleEmployeeIds` cho TEAM:** bản giả lập của `DataScopeService` hiểu TEAM là "cùng
   `team_id`", nên trưởng phòng Chi (không ở team nào) sẽ không thấy An. Khi 1.2 chuyển TEAM sang `subordinatesOf` thì hai

@@ -21,8 +21,8 @@ import java.util.UUID;
  * ({@code OrgQueryService.subordinatesOf(me, false)}: mọi tầng cấp dưới), không theo {@code team_id} như bản giả lập
  * của DataScopeService, để trưởng phòng xác nhận được cho người trong các team của phòng.
  * <ul>
- *   <li>ALL (HR, Admin hiện nay): mọi nhân viên.</li>
- *   <li>OFFICE: nhân viên cùng văn phòng.</li>
+ *   <li>ALL (Admin, HR toàn công ty; role HR khi DataScopeService còn là bản giả lập): mọi nhân viên.</li>
+ *   <li>OFFICE (HR văn phòng, phân quyền 1.2): nhân viên cùng văn phòng.</li>
  *   <li>TEAM (Manager): cấp dưới mọi tầng.</li>
  *   <li>SELF: không ai (không tự xác nhận).</li>
  * </ul>

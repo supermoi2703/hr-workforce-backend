@@ -43,7 +43,8 @@ Mức kỹ năng **không** gắn với cấp bậc (Junior, Senior...) trong h�
 - Quản lý có thể **xác nhận** đúng mức nhân viên khai, hoặc **chốt mức khác** nếu thấy chưa đúng. Mức tự khai của nhân viên
   vẫn được giữ để đối chiếu.
 - Quản lý có thể thêm hộ kỹ năng nhân viên chưa khai; kỹ năng đó coi như đã xác nhận.
-- **HR** là người dự phòng: xác nhận hoặc sửa được cho mọi nhân viên (ví dụ khi team chưa có trưởng).
+- **HR** là người dự phòng (ví dụ khi team chưa có trưởng): HR văn phòng xác nhận hoặc sửa được cho nhân viên cùng văn
+  phòng; HR toàn công ty cho mọi nhân viên.
 - **Không ai tự xác nhận kỹ năng của chính mình**, kể cả quản lý và HR.
 - Xác nhận không đi qua quy trình phê duyệt: quản lý bấm xác nhận là xong.
 

@@ -51,13 +51,16 @@ src/main/java/com/hrmworkforce/backend/
 Existing modules: `auth`, `user`, `audit`, `file` (stored files on
 S3-compatible storage), `employee`, `datascope`, `policy`, `approval`,
 `organization` (offices, departments, teams, positions, executive board,
-department heads / team leads; real `OrgQueryService`) and `calendar`
-(`OfficeCalendarService` mock only, until task 2.1), `skill` (skill catalog,
-employee self-declared / manager-confirmed skills, `SkillQueryService`). See each module's
+department heads / team leads; real `OrgQueryService`), `calendar` (office
+working hours and holidays; real `OfficeCalendarService`, office IP check
+postponed), `attendance` and `face` (face check-in: office kiosk 1:N,
+personal punch 1:1), `timesheet` (personal working hours, daily timesheet),
+`leave` (leave types, annual leave balance, leave requests with approval;
+`LeaveQueryService`) and `skill` (skill catalog, employee self-declared /
+manager-confirmed skills; `SkillQueryService`). See each module's
 `README.md`; inject the service interface, never a `Mock*` class. Planned
-(names may change, see `docs/01-...md` §2 for owners): `attendance`,
-`timesheet`, `leave`, `payroll`, `project`, `allocation`,
-`dashboard`, `notification`, `ai`.
+(names may change, see `docs/01-...md` §2 for owners): `payroll`,
+`project`, `allocation`, `dashboard`, `notification`, `ai`.
 
 Inside a module, create only the subpackages you need: `controller/`,
 `dto/request/`, `dto/response/`, `service/`, `repository/`, `entity/`,
