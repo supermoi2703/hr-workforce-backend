@@ -23,7 +23,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.contains;
-import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItems;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -61,13 +60,13 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void employeeHasNoPermissions() throws Exception {
+    void employeeOnlyHasAttendancePermissions() throws Exception {
         User employee = createUser("employee.me@test.com", "Employee", RoleCodes.EMPLOYEE);
 
         callMe(tokenFor(employee))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roles", contains("EMPLOYEE")))
-                .andExpect(jsonPath("$.data.permissions", empty()));
+                .andExpect(jsonPath("$.data.permissions", contains("attendance:punch", "attendance:read")));
     }
 
     @Test

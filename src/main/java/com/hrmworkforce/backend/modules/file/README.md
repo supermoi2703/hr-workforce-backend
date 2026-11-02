@@ -2,7 +2,7 @@
 
 Module này trả lời câu hỏi **"file này nằm ở đâu, của ai, ai được xem?"**. Nội dung file nằm trên **kho object
 S3-compatible**, còn bảng `stored_files` chỉ giữ metadata. Module khác lưu `id` của file (ví dụ
-`attendance_records.photo_file_id`), không lưu đường dẫn hay URL.
+`attendance_punches.photo_file_id`), không lưu đường dẫn hay URL.
 
 | Môi trường | Kho object | Ghi chú |
 |---|---|---|
@@ -65,6 +65,7 @@ Permission mới: `file:read-all`, gán cho **ADMIN** và **HR**.
 | Giá trị | Thư mục trên kho | Ai tải lên | Content type | Tối đa | Dùng ở |
 |---|---|---|---|---|---|
 | `CHECKIN_PHOTO` | `attendance/checkin` | Chỉ backend (`FileService.store`) | `image/webp`, `image/jpeg` | 512 KB | Chấm công kiosk (ảnh đã thu nhỏ khoảng 320px) |
+| `FACE_ENROLLMENT` | `face/enrollment` | Chỉ backend (`FileService.store`) | `image/webp`, `image/jpeg` | 512 KB | Ảnh mẫu khi HR đăng ký khuôn mặt (ảnh vuông quanh mặt) |
 | `LEAVE_ATTACHMENT` | `leave/attachments` | Trình duyệt (presigned URL) | `application/pdf`, `image/jpeg`, `image/png` | 5 MB | Đính kèm đơn từ (giấy khám bệnh...) |
 
 Giới hạn dung lượng là giới hạn kỹ thuật, chỉnh khi có số liệu thật. **Module mới cần lưu file** thì thêm một giá trị
@@ -205,7 +206,7 @@ sequenceDiagram
         else OK
             F->>DB: INSERT stored_files (ACTIVE)
             F-->>A: StoredFileResponse (id)
-            A->>DB: INSERT attendance_records (photo_file_id = id)
+            A->>DB: INSERT attendance_punches (photo_file_id = id)
         end
     else khớp thấp / "không phải tôi"
         A-->>K: không lưu ảnh, camera chạy tiếp

@@ -190,7 +190,9 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | — | Tích hợp đầu–cuối | Cường | 4 | 04/12 | M5 | Bắt buộc |
 | — | Kịch bản demo tổng | Quang | 4 | 04/12 | M5 | Bắt buộc |
 
-**Không làm** trong đồ án này: onboarding/offboarding, worklog, quên mật khẩu qua email, chống giả mạo khuôn mặt (liveness), nhận diện 1:N, tích hợp hệ thống ngoài.
+**Không làm** trong đồ án này: onboarding/offboarding, worklog, quên mật khẩu qua email, tích hợp hệ thống ngoài.
+
+Chấm công khuôn mặt **có** cả hai chế độ (chốt 28/10): kiosk văn phòng nhận diện **1:N**, chấm công cá nhân **1:1**. Chống giả mạo khuôn mặt làm ở mức cơ bản (luật gắn cờ + kiểm tra ngầm), chi tiết ở `docs/policies/attendance.md`.
 
 ---
 
@@ -310,7 +312,7 @@ Vì vậy có thể làm AI ở dạng **thử nghiệm (Lab)** cùng lúc với
   - Đã chốt `FACE_MATCH_THRESHOLD`.
 - **Sprint 2 (tích hợp, 2.10.2):**
   - Đăng ký có ô xác nhận đồng ý.
-  - Check-in khuôn mặt ghi vào `attendance_records` với `source=FACE`; vẫn kiểm tra IP văn phòng.
+  - Check-in khuôn mặt ghi vào `attendance_punches` (mỗi lần quét một dòng, `source` = `KIOSK` / `WEB`). Kiểm tra IP văn phòng hoãn (chốt 28/10).
 - **Không qua cổng:** đổi model hoặc chỉnh ngưỡng, thêm ảnh khi đăng ký; lùi tích hợp sang đầu Sprint 3. **Không cắt.**
 
 #### AI-2 · Hỏi đáp chính sách — Cường
@@ -418,4 +420,5 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 14/10/2026 | Chốt C1 (tên migration theo thời gian), C2 (hạ tầng: Testcontainers trong CI, docker-compose local, Render + Supabase + Upstash + Vercel), phần cổng của C7 (frontend 3000). Thêm `05-ha-tang-va-cloud.md` | Trường |
 | 15/10/2026 | Thêm đề xuất của Quang cho C3, C4 (`de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`) | Quang |
 | 19/10/2026 | Cập nhật đề xuất C3, C4 cho khớp `06`: `level` chuyển sang `employees`, thêm vùng lương ở `offices`, lịch bản giả lập `OrgQueryService` và `OfficeCalendarService` | Quang |
+| 29/10/2026 | Chấm công khuôn mặt: bỏ "1:N" và "liveness" khỏi danh sách không làm (kiosk 1:N, cá nhân 1:1; chống giả mạo mức cơ bản); bảng `attendance_punches` thay `attendance_records`; kiểm tra IP hoãn. Thêm bản nháp `docs/policies/attendance.md`, `leave.md`, `payroll.md` | Trường |
 | 30/10/2026 | Thêm điểm cần chốt C8–C13 (đề xuất [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md)): Ban Giám đốc, người duyệt vắng dài, người được đề xuất trong bộ máy duyệt, phạm vi HR, đơn đang chờ khi tổ chức đổi, phân bổ, lịch văn phòng | Quang |

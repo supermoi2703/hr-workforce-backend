@@ -143,6 +143,15 @@ app:
     presign-ttl: 10m
     create-bucket-if-missing: true   # chỉ dùng ở local; Supabase tạo bucket trên dashboard
 
+  # Nhận diện khuôn mặt (face-service Python, README trong thư mục face-service/).
+  # enabled=false → app vẫn chạy, API khuôn mặt trả 503 FEATURE_DISABLED.
+  ai:
+    face:
+      enabled: false
+      url: http://localhost:8000
+      internal-key: dev-face-key     # trùng biến FACE_SERVICE_KEY khi chạy face-service
+      timeout: 10s
+
 # Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
 # server.forward-headers-strategy: native
 

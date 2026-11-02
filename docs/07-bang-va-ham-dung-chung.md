@@ -310,6 +310,55 @@ erDiagram
 - **`notifications`:** do Quang tạo ở 1.7. Bộ máy duyệt chỉ phát event; module thông báo sẽ nghe event đó.
 - **File:** nội dung nằm trên kho S3 (MinIO / Supabase), bảng chỉ giữ metadata. Module khác lưu `xxx_file_id` trỏ tới `stored_files.id`, không lưu URL. Xem [modules/file/README.md](../src/main/java/com/hrmworkforce/backend/modules/file/README.md).
 
+### A4. Chấm công khuôn mặt (Trường, bản demo)
+
+```mermaid
+erDiagram
+    employees ||--o| face_profiles : "employee_id"
+    face_profiles ||--o{ face_templates : "profile_id"
+    stored_files |o--o| face_templates : "photo_file_id"
+    employees ||--o{ attendance_punches : "employee_id"
+    stored_files |o--o| attendance_punches : "photo_file_id"
+
+    face_profiles {
+        uuid id PK
+        uuid employee_id UK "FK employees"
+        varchar status "ACTIVE REVOKED"
+        varchar model "buffalo_l: embedding khác model không so được"
+        varchar consent_version
+        timestamptz consented_at
+        uuid consent_recorded_by "HR ghi nhận đồng ý"
+        timestamptz enrolled_at
+        timestamptz revoked_at
+    }
+    face_templates {
+        uuid id PK
+        uuid profile_id FK
+        real_array embedding "512 số"
+        numeric det_score
+        uuid photo_file_id FK "ảnh mẫu"
+    }
+    attendance_punches {
+        uuid id PK
+        uuid employee_id FK
+        uuid office_id "snapshot"
+        date work_date "theo giờ văn phòng"
+        timestamptz punched_at "giờ máy chủ"
+        varchar source "KIOSK WEB"
+        numeric match_score
+        varchar match_level "HIGH MEDIUM"
+        boolean user_confirmed
+        uuid photo_file_id FK
+        varchar client_ip
+        uuid kiosk_device_id "làm sau"
+        uuid recorded_by "tài khoản trên thiết bị"
+    }
+```
+
+- **Một lần quét = một dòng** `attendance_punches`, chỉ ghi thêm; check-in = lần đầu trong ngày, check-out = lần cuối. Không có cột vào/ra.
+- **Gỡ khuôn mặt** xóa `face_templates` (dữ liệu sinh trắc học), giữ dòng `face_profiles` trạng thái `REVOKED`.
+- Xem [modules/attendance/README.md](../src/main/java/com/hrmworkforce/backend/modules/attendance/README.md).
+
 ---
 
 ## B. Hàm dùng chung

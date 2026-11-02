@@ -427,7 +427,7 @@ Mỗi thứ Hai, xem trang Usage của Render, Supabase và Upstash (khoảng 2 
 - [ ] Mô hình nhận diện khuôn mặt, chọn theo số đo độ chính xác và RAM (mục 10.3).
 - [ ] Sao lưu DB prod: thêm bước `pg_dump` vào CD (làm ở P3 hoặc P5).
 - [ ] Xác minh: presigned PUT/GET với endpoint S3 của Supabase; cú pháp SeaweedFS local; R2 có bắt buộc thẻ không.
-- [ ] Cập nhật schema chấm công: `attendance_punches` (mỗi lần quẹt một dòng) và `attendance_records` (mỗi ngày một dòng, `first_in`/`last_out`, giờ OT); bỏ ràng buộc mỗi ngày chỉ check-in một lần.
+- [x] Cập nhật schema chấm công: `attendance_punches` (mỗi lần quẹt một dòng, đã có 28/10). Bảng theo ngày đổi tên thành `timesheet_days`, làm ở việc 2.3 (bảng công).
 
 ---
 
