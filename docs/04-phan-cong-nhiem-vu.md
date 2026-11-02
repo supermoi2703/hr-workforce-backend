@@ -159,7 +159,7 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 1.1 | Đăng nhập | Cường | 1 | 25/10 | 0.4 | Bắt buộc |
 | 1.2 | Phân quyền + phạm vi (có OFFICE) | Cường | 1 | 01/11 | 1.1, 1.3 | Bắt buộc |
 | 1.3 | Tổ chức + văn phòng | Quang | 1 | 01/11 | 0.3 | Bắt buộc |
-| 2.1 | Lịch văn phòng, ca, lễ, IP | Quang | 1 | 01/11 | 1.3 | Bắt buộc |
+| 2.1 | Lịch văn phòng (giờ làm, ngày lễ); dải IP văn phòng | Trường (giờ làm, lễ: xong ở #16); Quang (IP, đang hoãn) | 1 | 01/11 | 1.3 | Bắt buộc |
 | 2.2 | Check-in/out + IP | Trường | 1 | 25/10 | 0.4 (2.1 giả lập) | Bắt buộc |
 | 2.4 | Loại nghỉ, quỹ phép, WFH | Trường | 1 | 01/11 | 0.5 | Bắt buộc |
 | 3.9 | Kỹ năng | Quang | 1 | 01/11 | 0.3 | Bắt buộc |
@@ -205,9 +205,10 @@ Chỉ chủ sở hữu được sửa. Người khác cần thay đổi thì m�
 | Phần dùng chung | Chủ sở hữu |
 |---|---|
 | Backend `common/`, `config/`, `infrastructure/`; module `auth`, `user` và phần dùng chung `datascope`, `approval`, `audit`, `policy` (đặt dưới `modules/`) | Cường |
-| Module `organization`, `calendar`, `notification` (dưới `modules/`) | Quang |
+| Module `organization`, `notification` (dưới `modules/`); dải IP văn phòng khi làm lại | Quang |
+| Module `calendar` (giờ làm văn phòng, ngày lễ / nghỉ bù / làm bù), bảng `calendar_special_days` | Trường |
 | Bảng `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_settings` | Cường |
-| Bảng `offices`, `departments`, `teams`, `positions`, `shifts`, `holidays`, `notifications` | Quang |
+| Bảng `offices`, `departments`, `teams`, `positions`, `notifications` | Quang |
 | Frontend `components/shared/`, `lib/` (layout, menu, API client, component chung) | Quang |
 | Frontend `lib/auth/` (phiên đăng nhập, token, `useCurrentUser`) | Cường |
 | `face-service/`, `db/seed/`, `docs/policies/` | Trường |
@@ -422,3 +423,4 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 19/10/2026 | Cập nhật đề xuất C3, C4 cho khớp `06`: `level` chuyển sang `employees`, thêm vùng lương ở `offices`, lịch bản giả lập `OrgQueryService` và `OfficeCalendarService` | Quang |
 | 29/10/2026 | Chấm công khuôn mặt: bỏ "1:N" và "liveness" khỏi danh sách không làm (kiosk 1:N, cá nhân 1:1; chống giả mạo mức cơ bản); bảng `attendance_punches` thay `attendance_records`; kiểm tra IP hoãn. Thêm bản nháp `docs/policies/attendance.md`, `leave.md`, `payroll.md` | Trường |
 | 30/10/2026 | Thêm điểm cần chốt C8–C13 (đề xuất [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md)): Ban Giám đốc, người duyệt vắng dài, người được đề xuất trong bộ máy duyệt, phạm vi HR, đơn đang chờ khi tổ chức đổi, phân bổ, lịch văn phòng | Quang |
+| 02/11/2026 | 2.1: phần giờ làm văn phòng và ngày lễ (module `calendar`, bảng `calendar_special_days`) do Trường làm ở #16; dải IP văn phòng vẫn hoãn, giữ cho Quang. Sửa mục 3 và 4.1 cho đúng người làm; bỏ bảng `shifts`, `holidays` (không có ca linh hoạt, ngày lễ nằm ở `calendar_special_days`) | Trường |
