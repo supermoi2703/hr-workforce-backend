@@ -30,11 +30,16 @@ public class TestEmployeeFactory {
     }
 
     public Employee create(String workEmail, UUID teamId, UUID officeId) {
+        return create(workEmail, UUID.randomUUID(), teamId, officeId);
+    }
+
+    /** Nhân viên thuộc đúng phòng ban (dùng với bảng departments / teams thật, vd test phạm vi TEAM). */
+    public Employee create(String workEmail, UUID departmentId, UUID teamId, UUID officeId) {
         Employee employee = new Employee();
         employee.setFullName("Test " + workEmail);
         employee.setWorkEmail(EmailUtils.normalize(workEmail));
         employee.setOfficeId(officeId);
-        employee.setDepartmentId(UUID.randomUUID());
+        employee.setDepartmentId(departmentId);
         employee.setTeamId(teamId);
         employee.setPositionId(UUID.randomUUID());
         employee.setLevel(EmployeeLevel.JUNIOR);

@@ -7,8 +7,8 @@ Việc chia như sau:
 - Bộ máy **tìm người duyệt**, giữ trạng thái và dòng thời gian.
 - Khi có kết quả, bộ máy gọi lại module qua `ApprovalHandler`.
 
-> **Trạng thái (S3):** máy trạng thái là bản **thật**: gửi, duyệt / từ chối từng bước, rút, khóa, event, dòng thời gian.
-> Chỉ phần tìm **quản lý trực tiếp / trưởng phòng** là giả lập (`StubOrgDirectory` luôn trả rỗng), vì chưa có `OrgQueryService` của Quang. Hiện tại các bước `DIRECT_MANAGER` / `DEPARTMENT_HEAD` được **đẩy lên HR văn phòng**. Khi Quang có `managerOf` / `departmentHeadOf`, chỉ cần thay `OrgDirectory`, code của các module không đổi.
+> **Trạng thái: bản thật.** Máy trạng thái (S3): gửi, duyệt / từ chối từng bước, rút, khóa, event, dòng thời gian.
+> Tìm quản lý trực tiếp / trưởng phòng theo **sơ đồ tổ chức thật** qua `ApprovalOrgDirectory` (module organization của Quang, bỏ qua người đang vắng dài). Danh sách đơn của HR lọc theo phạm vi dữ liệu (1.2).
 
 ```
 approval/
@@ -17,7 +17,7 @@ approval/
 ├── entity/       ApprovalRequest, ApprovalStep, ApprovalStepApprover, ApprovalWatcher, ApprovalHistory (@Immutable)
 ├── repository/   ... + ApprovalSpecifications (inbox / mine / all)
 ├── spi/          ApprovalHandler, ApprovalOutcome   ← module nghiệp vụ implement
-│                 OrgDirectory, StubOrgDirectory     ← cấp trên trong tổ chức (giả lập)
+│                 OrgDirectory                       ← cấp trên trong tổ chức (bản cài đặt: organization.ApprovalOrgDirectory)
 ├── service/      ApprovalService       ← module khác gọi (submit, findActiveOrLatest, withdrawByModule)
 │                 ApproverResolver      ← tìm người + chuỗi đẩy lên
 │                 ApprovalQueryService  ← inbox, mine, all, detail + quyền xem
@@ -107,12 +107,12 @@ stateDiagram-v2
 
 ## 3. Tìm người duyệt và không bao giờ tự duyệt
 
-| Quy tắc | Hiện tại (S3) | Khi có `OrgQueryService` |
-|---|---|---|
-| `SPECIFIC` | Tài khoản ACTIVE của các nhân viên truyền vào | Như cũ |
-| `OFFICE_HR` | User role HR, ACTIVE, có hồ sơ ở **văn phòng của người tạo** | Như cũ |
-| `DIRECT_MANAGER` | Rỗng → đẩy lên | Trưởng team, hoặc trưởng phòng |
-| `DEPARTMENT_HEAD` | Rỗng → đẩy lên | Trưởng phòng |
+| Quy tắc | Người duyệt |
+|---|---|
+| `SPECIFIC` | Tài khoản ACTIVE của các nhân viên truyền vào |
+| `OFFICE_HR` | User role HR, ACTIVE, có hồ sơ ở **văn phòng của người tạo** (gồm cả người mang thêm `HR_COMPANY`) |
+| `DIRECT_MANAGER` | Quản lý trực tiếp theo sơ đồ tổ chức: trưởng team → trưởng phòng → giám đốc (Ban Giám đốc). Người đang vắng dài (`ON_LEAVE`, `ONBOARDING`) được thay bằng cấp trên của họ |
+| `DEPARTMENT_HEAD` | Trưởng phòng (vắng dài thì cấp trên của trưởng phòng); rỗng nếu chính người tạo là trưởng phòng |
 
 **Người tạo nằm trong bước duyệt:**
 - **Mặc định:** bỏ người tạo ra. Nếu bước là `ALL`, hoặc không còn ai, thì **chỗ của họ được thay bằng cấp trên** (`ESCALATED_REQUESTER_IS_APPROVER`).
@@ -128,11 +128,11 @@ stateDiagram-v2
 | Tình huống | Ai duyệt |
 |---|---|
 | HR Đà Nẵng tự xin nghỉ (bước `OFFICE_HR`) | HR Đà Nẵng khác. Không còn ai thì HR văn phòng khác. Không còn HR nào thì ADMIN |
-| PM tạo phân bổ, bước `ALL` gồm [trưởng phòng, PM], **không** khai báo | Trưởng phòng + cấp trên của PM (hiện là HR văn phòng) |
+| PM tạo phân bổ, bước `ALL` gồm [trưởng phòng, PM], **không** khai báo | Trưởng phòng + cấp trên của PM (quản lý trực tiếp của PM) |
 | Như trên, **có** khai báo `requesterCountsAsApproval` | Chỉ trưởng phòng (PM được ghi là đã đồng ý) |
 | Admin không có hồ sơ gửi yêu cầu | HR toàn công ty |
 
-> **Giám đốc văn phòng:** hiện chưa có (C5 giữ 4 role). Khi Quang thêm `offices.head_employee_id`, chèn một mức vào chuỗi trên, nằm giữa HR toàn công ty và ADMIN. Interface không đổi.
+> **Giám đốc:** không có "giám đốc văn phòng". Cấp cao nhất là trưởng **Ban Giám đốc** (phòng có `departments.is_executive`): là quản lý trực tiếp của các trưởng phòng, nên đơn của trưởng phòng tới giám đốc (`docs/de-xuat/to-chuc-va-luat-duyet.md` mục 1).
 
 ## 4. Dùng ở module nghiệp vụ
 
@@ -192,14 +192,14 @@ class LeaveApprovalHandler implements ApprovalHandler {
 |---|---|---|---|
 | GET | `/inbox?type=` | Đăng nhập | Yêu cầu chờ **tôi** quyết định ở bước hiện tại |
 | GET | `/mine?status=&type=` | Đăng nhập | Yêu cầu tôi đã gửi |
-| GET | `?type=&status=&officeId=` | `approval:read-all` | Mọi yêu cầu |
+| GET | `?type=&status=&officeId=` | `approval:read-all` | Mọi yêu cầu trong phạm vi dữ liệu (HR văn phòng: văn phòng mình) |
 | GET | `/{id}` | Người liên quan | Các bước, người duyệt, quyết định, dòng thời gian |
 | POST | `/{id}/approve` | Người duyệt bước hiện tại | Body `{"comment": "..."}` không bắt buộc |
 | POST | `/{id}/reject` | Người duyệt bước hiện tại | Body `{"comment": "..."}` **bắt buộc** |
 | POST | `/{id}/withdraw` | Người tạo | Body `{"reason": "..."}` không bắt buộc |
 
 - Danh sách hỗ trợ `page`, `size`, `sort`. Mặc định `submittedAt,desc`.
-- **Ai được xem một yêu cầu:** người tạo, người duyệt ở bất kỳ bước nào, người theo dõi, người có `approval:read-all` (cấp cho ADMIN và HR). Người khác nhận `404 APPROVAL_NOT_FOUND`, không trả 403, để không lộ là yêu cầu có tồn tại.
+- **Ai được xem một yêu cầu:** người tạo, người duyệt ở bất kỳ bước nào, người theo dõi, người có `approval:read-all` **trong phạm vi dữ liệu của mình** (tính theo người tạo đơn): HR văn phòng thấy đơn của người cùng văn phòng; HR toàn công ty (`HR_COMPANY`) và ADMIN thấy mọi đơn. Người khác nhận `404 APPROVAL_NOT_FOUND`, không trả 403, để không lộ là yêu cầu có tồn tại.
 - **Tạo yêu cầu không có API chung.** Module gốc gọi `submit()` trong API của nó.
 
 | Mã lỗi | HTTP | Khi nào |
@@ -226,7 +226,7 @@ class LeaveApprovalHandler implements ApprovalHandler {
 | `ApprovalServiceIntegrationTest` | 7 kịch bản: một bước; nhiều bước tuần tự; `ALL` cần đủ người (và `ANY` chỉ cần một); một người từ chối là từ chối cả yêu cầu; bước rỗng → HR văn phòng; rút đơn. Kèm các ràng buộc: gửi trùng, bấm 2 lần, quyền duyệt, loại chưa có handler, người theo dõi |
 | `ApprovalConcurrencyIntegrationTest` | (6) Hai người duyệt đồng thời: `ALL` thì cả hai quyết định đều được giữ, `ANY` thì một thắng một nhận 409. Handler và event chỉ chạy một lần. Handler ném lỗi → cả quyết định quay lại. `submit` ngoài transaction → lỗi |
 | `ApproverEscalationIntegrationTest` | Không tự duyệt; chuỗi đẩy lên tới HR văn phòng khác / ADMIN; nhóm đẩy lên tính là một chỗ; `requesterCountsAsApproval` |
-| `ApprovalControllerIntegrationTest` | Inbox, mine, detail; người ngoài nhận 404; `read-all`; từ chối thiếu lý do → 400; rút đơn |
+| `ApprovalControllerIntegrationTest` | Inbox, mine, detail; người ngoài nhận 404; `read-all` theo phạm vi (HR văn phòng khác không thấy, `HR_COMPANY` thấy); từ chối thiếu lý do → 400; rút đơn |
 
 - Test dùng `RecordingApprovalHandler` (loại `SALARY_ADJUSTMENT`, chỉ có trong test) và `TestApprovalPeople` (tạo người + đăng nhập giả lập).
 - Khi có handler thật cho `SALARY_ADJUSTMENT`, đổi `RecordingApprovalHandler.TYPE` sang loại chưa có handler.

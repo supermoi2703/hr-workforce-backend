@@ -30,7 +30,7 @@ Mục nào không liên quan thì ghi "N/A", đừng xóa. Quy trình: docs/02-q
 ## Migration (nếu có)
 - [ ] Tên theo C1: `V<yyyyMMdd>_<n>__mo_ta.sql`
 - [ ] Không sửa migration đã merge / đã chạy trên môi trường chung
-- [ ] Permission mới đã gán cho `ADMIN`
+- [ ] Permission mới đã gán cho `ADMIN`; gán cho `HR` thì gán cả `HR_COMPANY`
 - [ ] Bảng mới đã vẽ vào ERD ở `docs/07-bang-va-ham-dung-chung.md` (`ErdDocumentationTest` kiểm tra)
 
 ## Dùng AI agent (docs/03 mục 5)

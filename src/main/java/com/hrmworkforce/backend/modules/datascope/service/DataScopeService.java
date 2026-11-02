@@ -1,14 +1,14 @@
 package com.hrmworkforce.backend.modules.datascope.service;
 
-import com.hrmworkforce.backend.modules.datascope.enums.DataScope;
+import com.hrmworkforce.backend.common.security.DataScope;
 
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
- * Phạm vi dữ liệu của người đang đăng nhập với một permission (06 A2). HỢP ĐỒNG dùng chung: giữ nguyên khi
- * bản giả lập ({@link RoleBasedDataScopeService}) được thay bằng bản thật ở 1.2.
+ * Phạm vi dữ liệu của người đang đăng nhập với một permission (06 A2). HỢP ĐỒNG dùng chung, bản cài đặt:
+ * {@link OrgDataScopeService} (phạm vi theo cột roles.data_scope, TEAM / OFFICE theo sơ đồ tổ chức).
  * <p>
  * Cách dùng ở module nghiệp vụ (bảng có cột employee_id) — xem README module datascope:
  * <pre>

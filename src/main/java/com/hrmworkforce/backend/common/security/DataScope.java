@@ -1,4 +1,4 @@
-package com.hrmworkforce.backend.modules.datascope.enums;
+package com.hrmworkforce.backend.common.security;
 
 /**
  * Phạm vi dữ liệu, xếp từ hẹp đến rộng (thứ tự khai báo = độ rộng, dùng {@link #widest} để gộp nhiều role).

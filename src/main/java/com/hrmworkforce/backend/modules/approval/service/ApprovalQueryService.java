@@ -18,6 +18,7 @@ import com.hrmworkforce.backend.modules.approval.repository.ApprovalRequestRepos
 import com.hrmworkforce.backend.modules.approval.repository.ApprovalSpecifications;
 import com.hrmworkforce.backend.modules.approval.repository.ApprovalStepApproverRepository;
 import com.hrmworkforce.backend.modules.approval.repository.ApprovalWatcherRepository;
+import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,12 +32,15 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
  * Đọc yêu cầu duyệt cho API. Ai được xem một yêu cầu: người tạo, người duyệt ở bất kỳ bước nào, người theo dõi, người
- * có {@code approval:read-all}. Người khác nhận 404 (không lộ là yêu cầu có tồn tại).
+ * có {@code approval:read-all} TRONG PHẠM VI DỮ LIỆU của mình (HR văn phòng: đơn của người cùng văn phòng; HR toàn công
+ * ty / Admin: mọi đơn). Người khác nhận 404 (không lộ là yêu cầu có tồn tại).
  */
 @Slf4j
 @Service
@@ -53,6 +57,7 @@ public class ApprovalQueryService {
     private final ApprovalHistoryRepository historyRepository;
     private final ApprovalMapper mapper;
     private final CurrentUserProvider currentUser;
+    private final DataScopeService dataScopeService;
     private final JsonMapper jsonMapper;
 
     /** Yêu cầu đang chờ người đang đăng nhập quyết định ở bước hiện tại. */
@@ -67,10 +72,18 @@ public class ApprovalQueryService {
                 ApprovalSpecifications.type(type));
     }
 
-    /** Mọi yêu cầu (controller kiểm tra quyền approval:read-all). */
+    /**
+     * Mọi yêu cầu trong phạm vi dữ liệu của {@code approval:read-all} (controller kiểm tra quyền). Phạm vi tính theo
+     * người TẠO yêu cầu; yêu cầu của tài khoản không có hồ sơ chỉ người có phạm vi ALL thấy.
+     */
     public Page<ApprovalSummary> all(ApprovalType type, ApprovalStatus status, UUID officeId, Pageable pageable) {
+        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(PermissionCodes.APPROVAL_READ_ALL);
+        if (visible.isPresent() && visible.get().isEmpty()) {
+            return Page.empty(pageable);
+        }
         return search(pageable, ApprovalSpecifications.type(type), ApprovalSpecifications.status(status),
-                ApprovalSpecifications.officeId(officeId));
+                ApprovalSpecifications.officeId(officeId),
+                visible.map(ApprovalSpecifications::requesterEmployeeIn).orElse(null));
     }
 
     public ApprovalDetail detail(UUID id) {
@@ -87,9 +100,19 @@ public class ApprovalQueryService {
 
     boolean canView(ApprovalRequest request, AuthenticatedUser user) {
         return request.getRequesterUserId().equals(user.userId())
-                || user.hasPermission(PermissionCodes.APPROVAL_READ_ALL)
+                || canViewAll(request, user)
                 || approverRepository.existsByStep_Request_IdAndApproverUserId(request.getId(), user.userId())
                 || watcherRepository.existsByRequestIdAndUserId(request.getId(), user.userId());
+    }
+
+    /** approval:read-all chỉ có tác dụng trong phạm vi dữ liệu (theo người tạo yêu cầu). */
+    private boolean canViewAll(ApprovalRequest request, AuthenticatedUser user) {
+        if (!user.hasPermission(PermissionCodes.APPROVAL_READ_ALL)) {
+            return false;
+        }
+        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(PermissionCodes.APPROVAL_READ_ALL);
+        return visible.isEmpty() || (request.getRequesterEmployeeId() != null
+                && visible.get().contains(request.getRequesterEmployeeId()));
     }
 
     @SafeVarargs

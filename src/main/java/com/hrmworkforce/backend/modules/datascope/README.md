@@ -8,8 +8,8 @@ Cùng một API, mỗi người gọi phải nhận về dữ liệu khác nhau 
 
 Mọi module dùng chung **một** `DataScopeService` để không bị mỗi nơi tự viết một kiểu.
 
-> **Trạng thái: bản giả lập (0.4)** `RoleBasedDataScopeService`. Bản giả lập đọc dữ liệu thật từ bảng `employees` nên đã dùng được với dữ liệu seed.
-> Bản thật làm ở **1.2**. **Interface `DataScopeService` sẽ giữ nguyên**, nên code của module khác không phải sửa.
+> **Trạng thái: bản thật (1.2)** `OrgDataScopeService`. Phạm vi lấy từ cột `roles.data_scope`. TEAM tính theo sơ đồ tổ chức thật (`OrgQueryService` của Quang).
+> Interface `DataScopeService` giữ nguyên như bản giả lập 0.4, nên code của module khác không phải sửa.
 
 ## 1. Interface
 
@@ -20,21 +20,39 @@ Mọi module dùng chung **một** `DataScopeService` để không bị mỗi n�
 | `canAccessEmployee(permission, employeeId)` | `true` / `false` |
 | `requireAccess(permission, employeeId)` | Ném `BusinessException(FORBIDDEN)` nếu không được xem |
 
-## 2. Quy tắc của bản giả lập
+Enum `DataScope` nằm ở `common/security`.
 
-| Role | Phạm vi | Danh sách thấy được |
+## 2. Phạm vi của từng role
+
+Mỗi role có cột **`data_scope`**. Admin đổi được qua API role (`dataScope` trong `POST` / `PUT /api/roles`).
+
+| Role | `data_scope` | Ghi chú |
 |---|---|---|
-| `EMPLOYEE` | SELF | Chính mình |
-| `MANAGER` | TEAM | Mọi người cùng `team_id` với mình, gồm cả mình. Không thuộc team nào thì chỉ thấy mình |
-| `HR` | ALL | Tất cả. Phân biệt HR văn phòng với HR toàn công ty làm ở 1.2 |
-| `ADMIN` | ALL | Tất cả |
-| Role tự tạo | SELF | Chính mình |
+| `EMPLOYEE` | SELF | |
+| `MANAGER` | TEAM | |
+| `HR` | **OFFICE** | HR văn phòng |
+| `HR_COMPANY` | ALL | **HR toàn công ty.** Role **không phải hệ thống**, có cùng permission với HR. Gán **thêm** cho HR trụ sở, tức là người đó mang cả `HR` và `HR_COMPANY`, để vẫn được tính là HR văn phòng khi tìm người duyệt |
+| `ADMIN` | ALL | |
+| Role tự tạo | Tự chọn | Mặc định SELF |
 
+**Quy tắc chung:**
 - **Chỉ tính những role có cấp permission đang hỏi.** Người có nhiều role thì lấy phạm vi rộng nhất. Ví dụ Manager không có quyền `payroll:read` thì không thấy lương của ai, kể cả người trong đội.
 - **Tài khoản chưa gắn hồ sơ**, ví dụ Admin, mà phạm vi là SELF, TEAM hoặc OFFICE thì nhận **tập rỗng**, tuyệt đối không phải "xem tất cả". Riêng phạm vi ALL thì không cần hồ sơ.
 - **Không có người đăng nhập** (job chạy nền, async): mọi hàm trả về rỗng.
 
-## 3. Dùng ở module nghiệp vụ
+## 3. Cách tính tập nhân viên
+
+| Phạm vi | Tập nhân viên (luôn gồm chính mình) |
+|---|---|
+| SELF | Chính mình |
+| TEAM | Mình và **mọi cấp dưới nhiều tầng** theo sơ đồ tổ chức (`OrgQueryService.subordinatesOf(me, false)`). Trưởng team thấy cả team. Trưởng phòng thấy cả phòng. Giám đốc (trưởng Ban Giám đốc) thấy cả công ty. Người có role MANAGER mà không làm trưởng đơn vị nào thì **chỉ thấy mình**. **Người đã nghỉ việc không tính** |
+| OFFICE | Mọi người cùng văn phòng (`employees.office_id`), **kể cả người đã nghỉ việc**, vì HR còn phải chốt công và lương cuối cho họ |
+| ALL | Tất cả (`Optional.empty()`) |
+
+- **Ghi nhớ trong một request:** kết quả của `visibleEmployeeIds` được lưu trong request hiện tại, nên gọi nhiều lần (danh sách rồi kiểm tra từng dòng) chỉ tính một lần. Request sau sẽ tính lại, vì vậy đổi tổ chức có hiệu lực ngay, không cần xóa cache. Ngoài request (job) thì tính lại ở mỗi lần gọi.
+- **Đổi role hoặc phạm vi của role:** role của một người nằm trong JWT, nên có hiệu lực từ lần refresh token tiếp theo (tối đa 15 phút). Permission và phạm vi **của role** được cache và xóa ngay khi Admin sửa role.
+
+## 4. Dùng ở module nghiệp vụ
 
 ```java
 @Service
@@ -64,28 +82,27 @@ class LeaveRequestQueryService {
 ```
 
 - **Controller vẫn chặn trước** bằng `@PreAuthorize("hasAuthority('leave:read')")`, để người không có quyền nhận 403 rõ ràng thay vì một danh sách rỗng.
-- **Thêm permission cho module mới:** tạo một migration (tên theo C1, ví dụ `V20261025_1__seed_leave_permissions.sql`):
+- **Thêm permission cho module mới:** tạo một migration (tên theo C1):
   - `INSERT` vào bảng `permissions`.
-  - Gán permission đó cho **ADMIN** (bắt buộc theo quy tắc V4; `RolePermissionSeedTest` sẽ đỏ nếu quên).
-  - Gán thêm cho những role cần dùng (EMPLOYEE / MANAGER / HR).
+  - Gán permission đó cho **ADMIN** (bắt buộc theo quy tắc V4).
+  - Gán thêm cho những role cần dùng. **Nếu gán cho `HR` thì phải gán cả cho `HR_COMPANY`.** Quên một trong hai thì `RolePermissionSeedTest` đỏ.
   - Khai báo hằng số trong `PermissionCodes`.
 - **Danh sách khoảng 1.000 id** dùng `IN (...)` vẫn ổn. Nếu bảng rất lớn thì join theo `employee_id`.
-
-## 4. Bản thật (1.2) sẽ thay gì
-
-| Phần | Bản giả lập | Bản thật |
-|---|---|---|
-| TEAM | Cùng `team_id` | `OrgQueryService.subordinatesOf` (Quang): trưởng team thấy team, trưởng phòng thấy cả phòng |
-| HR | ALL | HR văn phòng thấy OFFICE, HR toàn công ty thấy ALL. Cách phân biệt chốt ở 1.2 |
-| Role tự tạo | Luôn SELF | Role có cột `scope` để cấu hình |
-
-Interface và cách gọi ở mục 3 **không đổi**.
+- **Đơn duyệt:** `GET /api/approvals` (`approval:read-all`) cũng lọc theo phạm vi, tính theo người tạo đơn. HR văn phòng chỉ thấy đơn của người cùng văn phòng.
+- **Chưa lọc phạm vi:** API tài khoản `/api/users`. Việc này làm ở 1.4, khi tài khoản được tạo từ hồ sơ nhân viên.
+- **Chưa hỗ trợ:** phạm vi theo dự án, ví dụ PM xem ngày nghỉ của thành viên dự án.
 
 ## 5. Test
 
-`DataScopeServiceIntegrationTest` tạo permission tạm `test:read` gán cho cả 4 role, rồi kiểm tra từng dòng của bảng ở mục 2:
-- Phạm vi theo role, kể cả role tự tạo.
-- Người có nhiều role thì lấy phạm vi rộng nhất.
-- Không có hồ sơ thì nhận tập rỗng; không có permission thì không thấy gì.
-- `requireAccess` ném 403.
-- Không có người đăng nhập.
+`DataScopeServiceIntegrationTest` dựng một phòng, một team và người trưởng của từng đơn vị trên bảng tổ chức thật. Permission tạm `test:read` được gán cho các role. Test kiểm tra:
+- EMPLOYEE thấy chính mình.
+- Trưởng team thấy team, không thấy người đã nghỉ việc.
+- Trưởng phòng thấy cả phòng.
+- MANAGER không làm trưởng đơn vị nào chỉ thấy mình.
+- HR văn phòng thấy văn phòng mình, kể cả người đã nghỉ việc, và không thấy văn phòng khác.
+- `HR` + `HR_COMPANY` và ADMIN thấy tất cả.
+- Role tự tạo có phạm vi TEAM.
+- Người có nhiều role được phạm vi rộng nhất.
+- Không có hồ sơ, không có permission, không có người đăng nhập.
+- `requireAccess` trả 403.
+- Kết quả được ghi nhớ trong một request.
