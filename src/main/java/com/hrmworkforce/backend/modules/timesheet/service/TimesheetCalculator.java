@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.timesheet.service;
 
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
+import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
 
 import java.math.BigDecimal;
@@ -8,28 +9,39 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
 /*
- Tính công một ngày từ lịch áp dụng và lần chấm đầu / cuối. Không đọc DB để test được từng luật
- (docs/policies/attendance.md mục 4, 5):
+ Tính công một ngày từ lịch áp dụng, đơn nghỉ đã duyệt và lần chấm đầu / cuối. Không đọc DB để test được từng luật
+ (docs/policies/attendance.md mục 4, 5; leave.md mục 3). Thứ tự: ngày lễ > nghỉ tuần > nghỉ cả ngày > lần chấm.
   - so đến giây: vào sau giờ bắt đầu 1 giây là muộn; số phút muộn / sớm làm tròn lên;
-  - ở lại muộn không bù đi muộn; giờ đã làm không tính 12:00–13:00.
- Chưa xét đơn nghỉ, WFH, giải trình (việc 2.5) và sự cố.
+  - ở lại muộn không bù đi muộn; giờ đã làm không tính 12:00–13:00;
+  - nghỉ nửa ngày: chỉ xét buổi còn lại (nghỉ sáng → làm 13:00 tới giờ kết thúc; nghỉ chiều → làm từ giờ bắt đầu tới
+    12:00). Công = 0,5 của buổi làm (khi đủ lần chấm) + phần có lương của buổi nghỉ.
+ Chưa xét WFH, giải trình (việc 2.5) và sự cố.
  */
 public final class TimesheetCalculator {
+
+    private static final BigDecimal HALF = new BigDecimal("0.5");
 
     private TimesheetCalculator() {
     }
 
-    // punchCount = 0 thì firstIn / lastOut null.
+    // punchCount = 0 thì firstIn / lastOut null. leave null = không có đơn nghỉ đã duyệt trong ngày.
     public record Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
-                        long punchCount, ZoneId zone) {
+                        long punchCount, ZoneId zone, LeaveDay leave) {
+
+        public Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
+                     long punchCount, ZoneId zone) {
+            this(day, today, schedule, firstIn, lastOut, punchCount, zone, null);
+        }
     }
 
+    // expectedStart / expectedEnd: khung giờ phải có mặt (null khi không phải làm: lễ, nghỉ tuần, nghỉ cả ngày).
     public record Result(TimesheetStatus status, int lateMinutes, int earlyMinutes, int workedMinutes,
-                         BigDecimal paidUnits) {
+                         BigDecimal paidUnits, LocalTime expectedStart, LocalTime expectedEnd) {
     }
 
     public static Result compute(Input in) {
@@ -37,10 +49,10 @@ public final class TimesheetCalculator {
         int worked = in.punchCount() >= 2 ? workedMinutes(in) : 0;
         switch (schedule.dayType()) {
             case HOLIDAY -> {
-                return new Result(TimesheetStatus.HOLIDAY, 0, 0, worked, BigDecimal.ONE);
+                return new Result(TimesheetStatus.HOLIDAY, 0, 0, worked, BigDecimal.ONE, null, null);
             }
             case WEEKLY_OFF -> {
-                return new Result(TimesheetStatus.OFF, 0, 0, worked, BigDecimal.ZERO);
+                return new Result(TimesheetStatus.OFF, 0, 0, worked, BigDecimal.ZERO, null, null);
             }
             case WORKING_DAY -> {
                 return workingDay(in, worked);
@@ -50,32 +62,35 @@ public final class TimesheetCalculator {
     }
 
     private static Result workingDay(Input in, int worked) {
+        LeaveDay leave = in.leave();
+        if (leave != null && leave.fullDay()) {
+            boolean paid = leave.paidUnits().signum() > 0;
+            return new Result(paid ? TimesheetStatus.LEAVE_PAID : TimesheetStatus.LEAVE_UNPAID, 0, 0, worked,
+                    leave.paidUnits(), null, null);
+        }
+        // Khung phải có mặt: cả ngày, hoặc buổi còn lại khi nghỉ nửa ngày.
+        LocalTime start = leave != null && leave.morning() ? WorkSchedule.LUNCH_END : in.schedule().morningStart();
+        LocalTime end = leave != null && leave.afternoon() ? WorkSchedule.LUNCH_START : in.schedule().afternoonEnd();
+        BigDecimal workUnits = leave == null ? BigDecimal.ONE : HALF;
+        BigDecimal leaveUnits = leave == null ? BigDecimal.ZERO : leave.paidUnits();
+
         boolean past = in.day().isBefore(in.today());
         if (in.punchCount() == 0) {
-            return new Result(past ? TimesheetStatus.ABSENT : TimesheetStatus.UPCOMING, 0, 0, 0, BigDecimal.ZERO);
+            return new Result(past ? TimesheetStatus.ABSENT : TimesheetStatus.UPCOMING, 0, 0, 0, leaveUnits, start,
+                    end);
         }
-        int late = lateMinutes(in);
+        int late = minutesRoundedUp(in.day().atTime(start), local(in.firstIn(), in.zone()));
         if (in.punchCount() == 1) {
             // TODO(2.5): thiếu giờ ra có được tính công khi chưa giải trình không — chưa chốt, tạm tính 0.
             return new Result(past ? TimesheetStatus.MISSING_OUT : TimesheetStatus.IN_PROGRESS, late, 0, 0,
-                    BigDecimal.ZERO);
+                    leaveUnits, start, end);
         }
-        int early = earlyMinutes(in);
+        int early = minutesRoundedUp(local(in.lastOut(), in.zone()), in.day().atTime(end));
         TimesheetStatus status = late > 0 && early > 0 ? TimesheetStatus.LATE_EARLY
                 : late > 0 ? TimesheetStatus.LATE
                 : early > 0 ? TimesheetStatus.EARLY
                 : TimesheetStatus.WORK;
-        return new Result(status, late, early, worked, BigDecimal.ONE);
-    }
-
-    static int lateMinutes(Input in) {
-        LocalDateTime start = in.day().atTime(in.schedule().morningStart());
-        return minutesRoundedUp(start, local(in.firstIn(), in.zone()));
-    }
-
-    static int earlyMinutes(Input in) {
-        LocalDateTime end = in.day().atTime(in.schedule().afternoonEnd());
-        return minutesRoundedUp(local(in.lastOut(), in.zone()), end);
+        return new Result(status, late, early, worked, workUnits.add(leaveUnits), start, end);
     }
 
     // Từ vào tới ra, trừ phần trùng giờ nghỉ trưa.

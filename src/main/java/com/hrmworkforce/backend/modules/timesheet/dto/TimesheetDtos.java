@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.timesheet.dto;
 
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
+import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.timesheet.entity.EmployeeWorkSchedule;
@@ -29,16 +30,21 @@ public final class TimesheetDtos {
         }
     }
 
-    // Một ngày trên bảng công. Ngày tương lai cũng trả (giờ làm áp dụng) để vẽ lịch, nhưng không lưu.
+    /*
+     Một ngày trên bảng công. Ngày tương lai cũng trả (giờ làm áp dụng) để vẽ lịch, nhưng không lưu.
+     scheduledStart / scheduledEnd: khung phải có mặt; nghỉ nửa ngày thì là buổi còn lại.
+     leavePart / leaveTypeCode: đơn nghỉ đã duyệt của ngày (null nếu không có).
+     */
     public record TimesheetDayResponse(LocalDate workDate, DayType dayType, TimesheetStatus status,
                                        ScheduleSource scheduleSource, LocalTime scheduledStart, LocalTime scheduledEnd,
                                        Instant firstIn, Instant lastOut, int lateMinutes, int earlyMinutes,
-                                       int workedMinutes, BigDecimal paidUnits) {
+                                       int workedMinutes, BigDecimal paidUnits, LeavePart leavePart,
+                                       String leaveTypeCode) {
     }
 
-    // Tổng cuối bảng công.
+    // Tổng cuối bảng công. leaveDays: số ngày nghỉ có đơn (nửa ngày = 0,5), có hay không lương.
     public record TimesheetSummary(BigDecimal paidUnits, int lateCount, int lateMinutes, int earlyCount,
-                                   int earlyMinutes, int absentCount, int missingOutCount) {
+                                   int earlyMinutes, int absentCount, int missingOutCount, BigDecimal leaveDays) {
     }
 
     public record EmployeeTimesheet(EmployeeRef employee, List<TimesheetDayResponse> days, TimesheetSummary summary) {

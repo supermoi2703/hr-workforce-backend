@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.timesheet.service;
 
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
+import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetCalculator.Input;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetCalculator.Result;
@@ -15,7 +16,8 @@ import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-// Luật: docs/policies/attendance.md mục 4 (so đến giây, phút làm tròn lên, ở lại muộn không bù, trừ nghỉ trưa).
+// Luật: docs/policies/attendance.md mục 4 (so đến giây, phút làm tròn lên, ở lại muộn không bù, trừ nghỉ trưa)
+// và nghỉ có đơn (leave.md mục 3).
 class TimesheetCalculatorTest {
 
     private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -119,6 +121,79 @@ class TimesheetCalculatorTest {
         assertThat(s.morningEnd()).isEqualTo(LocalTime.NOON);
         assertThat(s.afternoonStart()).isEqualTo(LocalTime.of(13, 0));
         assertThat(s.afternoonEnd()).isEqualTo(LocalTime.of(16, 30));
+    }
+
+    // ===== Đơn nghỉ đã duyệt (leave.md mục 3, attendance.md mục 4) =====
+
+    @Test
+    void approvedFullDayLeaveIsPaidLeaveWithoutPunches() {
+        Result r = withLeave(null, null, 0, leave(true, true, "1"));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.LEAVE_PAID);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(r.expectedStart()).isNull();
+    }
+
+    @Test
+    void unpaidFullDayLeaveIsNotPaid() {
+        Result r = withLeave(null, null, 0, leave(true, true, "0"));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.LEAVE_UNPAID);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void morningLeaveMeansTheDayStartsAtOnePm() {
+        // Nghỉ sáng có lương, chiều vào 12:58, ra 18:00: không muộn, đủ 1 công.
+        Result r = withLeave("12:58:00", "18:00:00", 2, leave(true, false, "0.5"));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.WORK);
+        assertThat(r.expectedStart()).isEqualTo(LocalTime.of(13, 0));
+        assertThat(r.expectedEnd()).isEqualTo(LocalTime.of(18, 0));
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+
+        Result late = withLeave("13:00:01", "18:00:00", 2, leave(true, false, "0.5"));
+        assertThat(late.status()).isEqualTo(TimesheetStatus.LATE);
+        assertThat(late.lateMinutes()).isEqualTo(1);
+    }
+
+    @Test
+    void afternoonLeaveMeansTheDayEndsAtNoon() {
+        Result r = withLeave("09:00:00", "12:00:00", 2, leave(false, true, "0.5"));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.WORK);
+        assertThat(r.expectedEnd()).isEqualTo(LocalTime.NOON);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+
+        Result early = withLeave("09:00:00", "11:30:00", 2, leave(false, true, "0.5"));
+        assertThat(early.status()).isEqualTo(TimesheetStatus.EARLY);
+        assertThat(early.earlyMinutes()).isEqualTo(30);
+    }
+
+    @Test
+    void unpaidHalfDayLeavePaysOnlyTheWorkedHalf() {
+        Result r = withLeave("13:00:00", "18:00:00", 2, leave(true, false, "0"));
+        assertThat(r.paidUnits()).isEqualByComparingTo("0.5");
+    }
+
+    @Test
+    void halfDayLeaveWithoutPunchesOnAPastDayIsAbsentForTheOtherHalf() {
+        Result r = withLeave(null, null, 0, leave(true, false, "0.5"));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.ABSENT);
+        assertThat(r.paidUnits()).isEqualByComparingTo("0.5");
+    }
+
+    @Test
+    void holidayWinsOverLeave() {
+        WorkSchedule holiday = WorkSchedule.ofStart(DayType.HOLIDAY, LocalTime.of(8, 30));
+        Result r = TimesheetCalculator.compute(new Input(DAY, TODAY, holiday, null, null, 0, ZONE,
+                leave(true, true, "1")));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.HOLIDAY);
+    }
+
+    private static Result withLeave(String in, String out, long count, LeaveDay leave) {
+        return TimesheetCalculator.compute(new Input(DAY, TODAY, NINE_TO_SIX, in == null ? null : at(in),
+                out == null ? null : at(out), count, ZONE, leave));
+    }
+
+    private static LeaveDay leave(boolean morning, boolean afternoon, String paidUnits) {
+        return new LeaveDay(DAY, morning, afternoon, new BigDecimal(paidUnits), "ANNUAL");
     }
 
     private static Result compute(WorkSchedule schedule, String in, String out) {
