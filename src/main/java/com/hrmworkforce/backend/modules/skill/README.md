@@ -90,7 +90,10 @@ bản giả lập của `DataScopeService` cho role HR phạm vi ALL. Code ở �
   `team_id`", nên trưởng phòng Chi (không ở team nào) sẽ không thấy An. Khi 1.2 chuyển TEAM sang `subordinatesOf` thì hai
   cách cho cùng kết quả.
 - **Không bao giờ tự xác nhận** (`SKILL_VERIFY_SELF`), kể cả HR. HR sửa kỹ năng của chính mình qua `/me` = tự khai.
-- Nhân viên đã nghỉ việc → `EMPLOYEE_NOT_WORKING`.
+- **Kiểm tra phạm vi trước**, sau đó mới tới hồ sơ người được xác nhận. Người ngoài phạm vi, kể cả id không tồn tại, đều
+  nhận `SKILL_VERIFY_OUT_OF_SCOPE` (403), để không dò được ai có trong hệ thống. Người đã nghỉ việc **còn trong phạm vi**
+  thì nhận `EMPLOYEE_NOT_WORKING` (409); với phạm vi ALL, id không tồn tại thì nhận 404. TEAM tính bằng `subordinatesOf`
+  (không gồm người đã nghỉ), nên Manager nhận 403 với cấp dưới cũ đã nghỉ việc.
 - `confirm` chốt đúng mức tự khai (dòng do quản lý thêm hộ thì `SKILL_NOT_SELF_DECLARED`); `PUT` chốt mức khác hoặc
   thêm kỹ năng nhân viên chưa khai. Cả hai không đổi mức tự khai, số năm, ghi chú của nhân viên.
 - Không đi qua bộ máy duyệt (`ApprovalService`): bấm là xong.
