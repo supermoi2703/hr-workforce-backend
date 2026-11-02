@@ -15,7 +15,9 @@ import java.util.UUID;
  *   <li>Id không tồn tại → {@code Optional.empty()}, tập rỗng hoặc {@code false}; không ném lỗi.
  *       Tham số {@code null} là lỗi lập trình → {@link NullPointerException}.</li>
  *   <li>Nhân viên đã nghỉ việc ({@code TERMINATED}) không nằm trong tập kết quả nào; trưởng team / trưởng phòng
- *       đã nghỉ việc coi như chỗ trống.</li>
+ *       đã nghỉ việc, hoặc không còn thuộc đơn vị mình đứng đầu (đã điều chuyển đi), coi như chỗ trống.</li>
+ *   <li>Người vắng dài ({@code ONBOARDING}, {@code ON_LEAVE}) vẫn tính như bình thường: đây là sơ đồ tổ chức. Bộ máy
+ *       duyệt bỏ qua họ khi tìm người duyệt ({@link ApprovalOrgDirectory}).</li>
  *   <li>Tập kết quả không trùng, không đảm bảo thứ tự, không sửa được; {@code contains(null)} ném
  *       {@link NullPointerException} (tập bất biến của Java), nên kiểm tra {@code null} trước khi hỏi.</li>
  *   <li>Đây là tra cứu dữ liệu, không lọc người gửi yêu cầu: {@link #departmentHeadOf} và {@link #hrOf} có thể
@@ -26,7 +28,8 @@ public interface OrgQueryService {
 
     /**
      * Quản lý trực tiếp, suy ra từ tổ chức (không lưu cột riêng): thành viên team → trưởng team; trưởng team,
-     * người không thuộc team hoặc team chưa có trưởng → trưởng phòng; trưởng phòng → không có.
+     * người không thuộc team hoặc team chưa có trưởng → trưởng phòng; trưởng phòng hoặc phòng chưa có trưởng → giám
+     * đốc (trưởng phòng Ban Giám đốc); giám đốc, hoặc công ty chưa có Ban Giám đốc → không có.
      * Vẫn tính được cho nhân viên đã nghỉ việc (để xem lại đơn cũ). Không bao giờ trả về chính nhân viên đó.
      */
     Optional<UUID> managerOf(UUID employeeId);

@@ -3,9 +3,6 @@ package com.hrmworkforce.backend.modules.organization.service;
 import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Department;
 import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Employee;
 import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Team;
-import jakarta.annotation.PostConstruct;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -20,12 +17,12 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Bản giả lập của {@link OrgQueryService}: đọc công ty mẫu {@link OrgMockData} trong bộ nhớ, không đọc database.
- * Áp dụng đúng các quy tắc của interface (luật suy ra sếp đi qua {@link ManagerResolver}, dùng chung với bản
- * thật). Bị thay bằng bản thật ở việc 1.3; khi đó lớp này chuyển sang {@code src/test} hoặc bị xóa.
+ * Bản giả của {@link OrgQueryService} cho unit test: đọc công ty mẫu {@link OrgMockData} trong bộ nhớ, không đọc
+ * database. Dùng bằng {@code new MockOrgQueryService()}; <b>không</b> phải Spring bean (bản thật là
+ * {@link OrgQueryServiceImpl}). Luật suy ra sếp đi qua {@link ManagerResolver}, dùng chung với bản thật.
+ * <p>
+ * Công ty mẫu không có Ban Giám đốc, nên trưởng phòng không có sếp.
  */
-@Slf4j
-@Service
 public class MockOrgQueryService implements OrgQueryService {
 
     private final Map<UUID, Employee> employees;
@@ -44,12 +41,6 @@ public class MockOrgQueryService implements OrgQueryService {
         directReports = buildDirectReports();
     }
 
-    /** Nhắc khi ứng dụng khởi động là đang chạy bản giả lập (không chạy khi test tự {@code new}). */
-    @PostConstruct
-    void warnMockInUse() {
-        log.warn("OrgQueryService is the in-memory MOCK (fixed sample company); the real implementation comes with task 1.3");
-    }
-
     @Override
     public Optional<UUID> managerOf(UUID employeeId) {
         Objects.requireNonNull(employeeId, "employeeId");
@@ -57,7 +48,7 @@ public class MockOrgQueryService implements OrgQueryService {
         if (employee == null) {
             return Optional.empty();
         }
-        return ManagerResolver.resolve(employeeId, activeTeamLeadOf(employee), activeDepartmentHeadOf(employee));
+        return ManagerResolver.resolve(employeeId, activeTeamLeadOf(employee), activeDepartmentHeadOf(employee), null);
     }
 
     @Override

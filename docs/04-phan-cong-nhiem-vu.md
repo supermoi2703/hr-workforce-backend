@@ -400,6 +400,12 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | C5 | "PM", "Trưởng khối", "HR văn phòng" là role riêng hay suy ra từ dữ liệu (thành viên dự án, trưởng phòng ban, văn phòng) | Cường (1.2, 1.6), Quang (3.1, 3.4) | Giữ 4 role hệ thống; PM/Trưởng khối/HR văn phòng suy ra từ dữ liệu tổ chức và dự án | |
 | C6 | Ranh giới frontend giữa API client (Quang) và auth (Cường): lưu token, refresh khi 401 `TOKEN_EXPIRED`, `useCurrentUser` | Cả nhóm (mọi màn hình) | API client có chỗ cắm sẵn, dùng auth giả lập; `useCurrentUser` trả dữ liệu khớp `MeResponse`; Cường thay bằng bản thật | |
 | C7 | Frontend gọi backend: proxy `rewrites` của Next hay gọi thẳng (CORS). Next chạy cổng 3000 | Cả nhóm | Dùng proxy `/api` → `localhost:8080`; sửa file `.example` về cổng 3000 | Cổng: đã sửa về 3000 (14/10, cả `.example`, test và README auth). Proxy hay CORS: chưa chốt |
+| C8 | Người đứng đầu công ty: trưởng phòng không có sếp nên đơn của họ rơi về HR duyệt | Cường (1.2, 1.6), Trường (seed) | Phòng **Ban Giám đốc** (`departments.is_executive`): giám đốc là sếp của trưởng phòng. Đã làm ở module organization. Chi tiết: [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md) mục 1 | |
+| C9 | Người duyệt vắng dài (thai sản, nghỉ không lương), giám đốc vắng | Cường (1.6) | Bỏ qua người `ON_LEAVE` / `ONBOARDING` khi tìm người duyệt (đã làm); giao quyền tạm bằng API gán trưởng; ủy quyền có thời hạn để sau. Mục 2 | |
+| C10 | Bộ máy duyệt tìm người theo người tạo đơn: sai với phân bổ, điều chuyển (người tạo khác người được đề xuất) | Cường (1.6, 1.9), Quang (3.4) | Thêm `subjectEmployeeId` (không bắt buộc) vào `SubmitApproval`; không bỏ ghế người duyệt chỉ định. Mục 3 | |
+| C11 | HR toàn công ty khác HR văn phòng thế nào; người đã nghỉ có nằm trong phạm vi TEAM | Cường (1.2) | HR mặc định phạm vi OFFICE, "xem toàn công ty" là quyền riêng; người đã nghỉ không thuộc TEAM. Mục 6 | |
+| C12 | Đơn đang chờ khi tổ chức đổi; điều chuyển có cần bên nhận đồng ý | Cường (1.6, 1.9) | Giữ người đã giao, tính lại khi người đó không còn hợp lệ hoặc người được đề xuất đổi đơn vị; điều chuyển cần trưởng phòng nơi đến. Mục 5, 6 | |
+| C13 | Luật phân bổ (ai tạo, nhập %, PM đồng thời là trưởng phòng); lịch văn phòng (ca linh hoạt, lễ, ngày làm bù, thứ Bảy); "hôm nay" theo giờ Việt Nam | Cả nhóm | Mục 4, 7, 8 | |
 
 ---
 
@@ -412,3 +418,4 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 14/10/2026 | Chốt C1 (tên migration theo thời gian), C2 (hạ tầng: Testcontainers trong CI, docker-compose local, Render + Supabase + Upstash + Vercel), phần cổng của C7 (frontend 3000). Thêm `05-ha-tang-va-cloud.md` | Trường |
 | 15/10/2026 | Thêm đề xuất của Quang cho C3, C4 (`de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`) | Quang |
 | 19/10/2026 | Cập nhật đề xuất C3, C4 cho khớp `06`: `level` chuyển sang `employees`, thêm vùng lương ở `offices`, lịch bản giả lập `OrgQueryService` và `OfficeCalendarService` | Quang |
+| 30/10/2026 | Thêm điểm cần chốt C8–C13 (đề xuất [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md)): Ban Giám đốc, người duyệt vắng dài, người được đề xuất trong bộ máy duyệt, phạm vi HR, đơn đang chờ khi tổ chức đổi, phân bổ, lịch văn phòng | Quang |
