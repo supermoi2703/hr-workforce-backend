@@ -2,6 +2,8 @@ package com.hrmworkforce.backend.modules.policy.enums;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
 /**
@@ -58,9 +60,23 @@ public enum PolicyValueType {
         public Object parse(String raw) {
             return Duration.parse(raw.trim().toUpperCase(Locale.ROOT));
         }
+    },
+    /** LocalTime, đúng dạng HH:mm (24 giờ): nhận "08:30"; không nhận "8:30", "8h30", "08:30:00" */
+    TIME {
+        @Override
+        public Object parse(String raw) {
+            return LocalTime.parse(raw.trim(), HH_MM);
+        }
+
+        @Override
+        public String normalize(String raw) {
+            return ((LocalTime) parse(raw)).format(HH_MM);
+        }
     };
 
-    /** @throws IllegalArgumentException (gồm cả NumberFormatException, DateTimeParseException) nếu sai định dạng */
+    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+
+    /** @throws IllegalArgumentException (gồm cả NumberFormatException) hoặc DateTimeParseException nếu sai định dạng */
     public abstract Object parse(String raw);
 
     public String normalize(String raw) {

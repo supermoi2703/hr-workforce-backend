@@ -18,6 +18,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -74,6 +76,10 @@ public class PolicySettings {
         return getString(key, null, today());
     }
 
+    public LocalTime getTime(String key) {
+        return getTime(key, null, today());
+    }
+
     // ===== Theo văn phòng (null = toàn công ty) và ngày =====
 
     public int getInt(String key, UUID officeId, LocalDate date) {
@@ -92,8 +98,13 @@ public class PolicySettings {
         return (Duration) resolve(key, PolicyValueType.DURATION, officeId, date);
     }
 
+    /** Khóa TIME cũng đọc được bằng hàm này (trả "HH:mm"), để code đang đọc giờ dạng chuỗi không phải sửa. */
     public String getString(String key, UUID officeId, LocalDate date) {
-        return (String) resolve(key, PolicyValueType.STRING, officeId, date);
+        return find(key, Set.of(PolicyValueType.STRING, PolicyValueType.TIME), officeId, date).raw();
+    }
+
+    public LocalTime getTime(String key, UUID officeId, LocalDate date) {
+        return (LocalTime) resolve(key, PolicyValueType.TIME, officeId, date);
     }
 
     /** Giá trị dạng chuỗi (để hiển thị), rỗng nếu chưa có giá trị hiệu lực. */
@@ -137,16 +148,19 @@ public class PolicySettings {
     }
 
     private Object resolve(String key, PolicyValueType expectedType, UUID officeId, LocalDate date) {
+        return find(key, Set.of(expectedType), officeId, date).parsed();
+    }
+
+    private CachedValue find(String key, Set<PolicyValueType> allowedTypes, UUID officeId, LocalDate date) {
         CachedPolicy policy = snapshot().get(key);
         if (policy == null) {
             throw new IllegalStateException("Unknown policy key: " + key);
         }
-        if (policy.type() != expectedType) {
+        if (!allowedTypes.contains(policy.type())) {
             throw new IllegalStateException(
-                    "Policy " + key + " is " + policy.type() + ", not " + expectedType);
+                    "Policy " + key + " is " + policy.type() + ", not " + allowedTypes);
         }
         return policy.find(officeId, date)
-                .map(CachedValue::parsed)
                 .orElseThrow(() -> new IllegalStateException(
                         "Policy " + key + " has no value effective on " + date));
     }
