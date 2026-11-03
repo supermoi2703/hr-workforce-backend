@@ -51,7 +51,8 @@ src/main/java/com/hrmworkforce/backend/
 Existing modules: `auth`, `user`, `audit`, `file` (stored files on
 S3-compatible storage), `employee`, `datascope`, `policy`, `approval`,
 `organization` (offices, departments, teams, positions, executive board,
-department heads / team leads; real `OrgQueryService`), `calendar` (office
+department heads / team leads; real `OrgQueryService`; read-only org chart
+API `/api/org-chart`), `calendar` (office
 working hours and holidays; real `OfficeCalendarService`, office IP check
 postponed), `attendance` and `face` (face check-in: office kiosk 1:N,
 personal punch 1:1), `timesheet` (personal working hours, daily timesheet),
