@@ -5,8 +5,8 @@ mỗi đơn vị, và các quan hệ suy ra từ đó (sếp trực tiếp, cấ
 
 > **Trạng thái (03/11/2026): bản thật.** Bảng tổ chức, API quản trị và gán trưởng đơn vị (mục 9); `OrgQueryService` đọc
 > dữ liệu thật (`OrgQueryServiceImpl`); bộ máy duyệt tìm sếp theo sơ đồ thật (`ApprovalOrgDirectory`, mục 5); API cây tổ
-> chức chỉ đọc cho màn hình `/organization` (mục 11). Còn lại: khóa ngoại `employees` → bảng tổ chức, màn hình frontend
-> (mục 8).
+> chức chỉ đọc cho màn hình `/organization` (mục 11). Còn lại: khóa ngoại `employees` → bảng tổ chức, dùng lại đơn vị
+> đã ngừng dùng trên giao diện, ảnh đại diện (mục 8).
 >
 > - Lý do các luật mới (Ban Giám đốc, bỏ qua người vắng dài, chặn ngừng dùng đơn vị còn người, lịch sử trưởng đơn vị) và
 >   đề xuất cho module khác: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../../../docs/de-xuat/to-chuc-va-luat-duyet.md).
@@ -202,7 +202,10 @@ Lý do từng câu: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../
 
 - **Khóa ngoại** `employees` → `offices` / `departments` / `teams` / `positions` (và `org_unit_head_history.employee_id` →
   `employees`): cần sửa `TestEmployeeFactory` (đang dùng id tổ chức ngẫu nhiên) cùng lúc, nên làm cùng Cường.
-- Màn hình frontend: cây tổ chức `/organization` đã có (API mục 11); còn quản trị đơn vị, gán trưởng.
+- Màn hình frontend `/organization` đã có (repo frontend, `src/features/organization`): cây tổ chức (API mục 11) và quản
+  trị ngay trên cây cho người có `org:manage` (thêm / sửa phòng ban, team; đổi trưởng; ngừng dùng; API mục 9.2). Còn thiếu:
+  **dùng lại đơn vị đã ngừng dùng** (đơn vị đó không còn trên cây; cần danh sách có `?includeInactive=true`), quản trị văn
+  phòng và chức vụ trên giao diện.
 - **Ảnh đại diện trên cây tổ chức** (chờ hồ sơ 1.4 của Cường): hiện frontend hiện chữ cái đầu trên nền màu riêng
   (`UserAvatar`, đã nhận sẵn `imageUrl`). Khi hồ sơ có ảnh:
   - Hồ sơ lưu `avatar_file_id` trỏ `stored_files` (loại file `AVATAR` đã dự kiến ở README `file` mục 2.2, 2.4), không
@@ -303,7 +306,8 @@ service, còn siết lại khi dữ liệu đã lộn xộn thì phải dọn d�
 | `scripts/dev/demo-org-chart.sql` | Bất kỳ lúc nào sau khi app tạo bảng (độc lập với ba script trên) | Công ty mẫu cho màn hình `/organization`: 3 văn phòng, 5 phòng (có Ban Giám đốc), 6 team, 40 hồ sơ; gắn `employee@` / `manager@` / `hr@test.com` nếu có. Trưởng ghi thẳng bằng SQL, không có lịch sử |
 
 - Chạy lại không lỗi. Là script dev, **không phải migration**: không đưa dữ liệu demo lên staging. Dữ liệu tổ chức thật
-  (10 văn phòng) thuộc bộ sinh seed 0.5. Test: `DemoOrgScriptTest`.
+  (10 văn phòng) thuộc bộ sinh seed 0.5. Test: `DemoOrgScriptTest` (ba script đầu), `DemoOrgChartScriptTest`
+  (`demo-org-chart.sql`).
 
 ---
 
@@ -402,5 +406,7 @@ Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: 
 **Cách màn hình dùng:** tải `/api/org-chart` (và `/api/org-chart/offices` cho chế độ xem theo văn phòng) một lần; mở một nút
 thì gọi `/members` với `teamId`, hoặc `departmentId` + `withoutTeam=true` cho nút "trực thuộc phòng"; đang xem theo văn phòng
 thì thêm `officeId`. Ô tìm người: `/members?keyword=`.
+
+Màn hình dùng các API này: repo frontend, `src/features/organization` (thao tác quản trị trên trang gọi API mục 9.2).
 
 Test: `OrgChartIntegrationTest`.
