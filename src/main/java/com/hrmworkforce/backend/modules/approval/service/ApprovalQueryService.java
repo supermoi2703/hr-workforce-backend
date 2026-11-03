@@ -9,6 +9,7 @@ import com.hrmworkforce.backend.modules.approval.dto.ApprovalDtos.ApprovalSummar
 import com.hrmworkforce.backend.modules.approval.dto.ApprovalDtos.HistoryResponse;
 import com.hrmworkforce.backend.modules.approval.entity.ApprovalHistory;
 import com.hrmworkforce.backend.modules.approval.entity.ApprovalRequest;
+import com.hrmworkforce.backend.modules.approval.entity.ApprovalStepApprover;
 import com.hrmworkforce.backend.modules.approval.entity.ApprovalWatcher;
 import com.hrmworkforce.backend.modules.approval.enums.ApprovalStatus;
 import com.hrmworkforce.backend.modules.approval.enums.ApprovalType;
@@ -20,6 +21,7 @@ import com.hrmworkforce.backend.modules.approval.repository.ApprovalStepApprover
 import com.hrmworkforce.backend.modules.approval.repository.ApprovalWatcherRepository;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
+import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -59,6 +62,7 @@ public class ApprovalQueryService {
     private final CurrentUserProvider currentUser;
     private final DataScopeService dataScopeService;
     private final JsonMapper jsonMapper;
+    private final UserDirectoryService userDirectory;
 
     /** Yêu cầu đang chờ người đang đăng nhập quyết định ở bước hiện tại. */
     public Page<ApprovalSummary> inbox(ApprovalType type, Pageable pageable) {
@@ -91,11 +95,25 @@ public class ApprovalQueryService {
         ApprovalRequest request = requestRepository.findById(id)
                 .filter(r -> canView(r, me))
                 .orElseThrow(() -> new BusinessException(ErrorCode.APPROVAL_NOT_FOUND));
+        List<ApprovalHistory> history = historyRepository.findByRequestIdOrderByCreatedAtAsc(id);
+        // Tên của người tạo, mọi người duyệt và mọi người trên dòng thời gian: một truy vấn
+        Map<UUID, String> names = userDirectory.displayNames(Stream.of(
+                        Stream.of(request.getRequesterUserId()),
+                        request.getSteps().stream().flatMap(step -> step.getApprovers().stream())
+                                .map(ApprovalStepApprover::getApproverUserId),
+                        history.stream().map(ApprovalHistory::getActorUserId))
+                .flatMap(ids -> ids)
+                .toList());
         return new ApprovalDetail(
-                mapper.toSummary(request),
-                request.getSteps().stream().map(mapper::toStep).toList(),
+                mapper.toSummary(request, names),
+                request.getSteps().stream().map(step -> mapper.toStep(step, names)).toList(),
                 watcherRepository.findByRequestId(id).stream().map(ApprovalWatcher::getUserId).toList(),
-                historyRepository.findByRequestIdOrderByCreatedAtAsc(id).stream().map(this::toHistory).toList());
+                history.stream().map(h -> toHistory(h, names)).toList());
+    }
+
+    /** Một yêu cầu kèm tên người tạo (kết quả duyệt / từ chối / rút, trạng thái trả cho module gốc). */
+    ApprovalSummary summary(ApprovalRequest request) {
+        return mapper.toSummary(request, userDirectory.displayNames(List.of(request.getRequesterUserId())));
     }
 
     boolean canView(ApprovalRequest request, AuthenticatedUser user) {
@@ -120,12 +138,18 @@ public class ApprovalQueryService {
         Specification<ApprovalRequest> spec = Stream.of(specs)
                 .filter(Objects::nonNull)
                 .reduce((root, query, cb) -> cb.conjunction(), Specification::and);
-        return requestRepository.findAll(spec, pageable).map(mapper::toSummary);
+        Page<ApprovalRequest> page = requestRepository.findAll(spec, pageable);
+        // Tên người tạo của cả trang: một truy vấn
+        Map<UUID, String> names = userDirectory.displayNames(
+                page.getContent().stream().map(ApprovalRequest::getRequesterUserId).toList());
+        return page.map(request -> mapper.toSummary(request, names));
     }
 
-    private HistoryResponse toHistory(ApprovalHistory history) {
-        return new HistoryResponse(history.getAction(), history.getStepNo(), history.getActorUserId(),
-                history.getComment(), parse(history.getMetadata()), history.getCreatedAt());
+    private HistoryResponse toHistory(ApprovalHistory history, Map<UUID, String> names) {
+        UUID actor = history.getActorUserId();
+        return new HistoryResponse(history.getAction(), history.getStepNo(), actor,
+                actor == null ? null : names.get(actor), history.getComment(), parse(history.getMetadata()),
+                history.getCreatedAt());
     }
 
     private Map<String, Object> parse(String json) {

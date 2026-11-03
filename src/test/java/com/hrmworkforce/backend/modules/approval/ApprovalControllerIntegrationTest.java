@@ -89,7 +89,8 @@ class ApprovalControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.content[0].id").value(request.id().toString()))
                 .andExpect(jsonPath("$.data.content[0].title").value("Nghỉ phép 2 ngày"))
-                .andExpect(jsonPath("$.data.content[0].currentStepName").value("Lead"));
+                .andExpect(jsonPath("$.data.content[0].currentStepName").value("Lead"))
+                .andExpect(jsonPath("$.data.content[0].requesterName").value(requester.getDisplayName()));
         // HR chỉ tới lượt ở bước 2
         mockMvc.perform(get("/api/approvals/inbox").header(HttpHeaders.AUTHORIZATION, tokens.bearer(hr)))
                 .andExpect(jsonPath("$.data.totalElements").value(0));
@@ -104,10 +105,24 @@ class ApprovalControllerIntegrationTest extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, tokens.bearer(requester)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.steps.length()").value(2))
+                .andExpect(jsonPath("$.data.request.requesterName").value(requester.getDisplayName()))
                 .andExpect(jsonPath("$.data.steps[0].approvers[0].userId").value(lead.getId().toString()))
+                .andExpect(jsonPath("$.data.steps[0].approvers[0].displayName").value(lead.getDisplayName()))
                 .andExpect(jsonPath("$.data.steps[1].status").value("WAITING"))
                 .andExpect(jsonPath("$.data.timeline[0].action").value("SUBMITTED"))
-                .andExpect(jsonPath("$.data.timeline[1].action").value("STEP_STARTED"));
+                .andExpect(jsonPath("$.data.timeline[0].actorName").value(requester.getDisplayName()))
+                // Bước bắt đầu là việc của hệ thống: không có người thực hiện, không có tên
+                .andExpect(jsonPath("$.data.timeline[1].action").value("STEP_STARTED"))
+                .andExpect(jsonPath("$.data.timeline[1].actorName").doesNotExist());
+    }
+
+    @Test
+    void decisionResultCarriesRequesterName() throws Exception {
+        mockMvc.perform(post("/api/approvals/" + request.id() + "/approve")
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(lead))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requesterName").value(requester.getDisplayName()));
     }
 
     @Test

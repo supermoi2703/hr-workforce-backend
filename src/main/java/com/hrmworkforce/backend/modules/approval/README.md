@@ -199,6 +199,11 @@ class LeaveApprovalHandler implements ApprovalHandler {
 | POST | `/{id}/withdraw` | Người tạo | Body `{"reason": "..."}` không bắt buộc |
 
 - Danh sách hỗ trợ `page`, `size`, `sort`. Mặc định `submittedAt,desc`.
+- **Tên người** (để giao diện không phải tra theo id): `requesterName` (danh sách, chi tiết, kết quả duyệt / từ chối / rút),
+  `approvers[].displayName` và `timeline[].actorName` (chi tiết). Lấy từ `users.display_name` qua
+  `UserDirectoryService.displayNames`, **một truy vấn** cho cả trang / cả chi tiết, kể cả tài khoản đã khóa. `null` khi
+  không tra được; `actorName` luôn `null` khi `actorUserId` là `null` (việc của hệ thống). Kết quả `submit()` trả cho
+  module gốc không kèm tên.
 - **Ai được xem một yêu cầu:** người tạo, người duyệt ở bất kỳ bước nào, người theo dõi, người có `approval:read-all` **trong phạm vi dữ liệu của mình** (tính theo người tạo đơn): HR văn phòng thấy đơn của người cùng văn phòng; HR toàn công ty (`HR_COMPANY`) và ADMIN thấy mọi đơn. Người khác nhận `404 APPROVAL_NOT_FOUND`, không trả 403, để không lộ là yêu cầu có tồn tại.
 - **Tạo yêu cầu không có API chung.** Module gốc gọi `submit()` trong API của nó.
 
