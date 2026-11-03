@@ -13,7 +13,7 @@ erDiagram
     policy_definitions ||--o{ policy_values : "policy_key"
     policy_definitions {
         varchar key PK "module.ten_khoa"
-        varchar value_type "INTEGER DECIMAL BOOLEAN STRING DURATION"
+        varchar value_type "INTEGER DECIMAL BOOLEAN STRING DURATION TIME"
         varchar description
         varchar owner_module
         numeric min_value
@@ -58,11 +58,13 @@ class LeaveRequestService {
 | `getDecimal(...)` | `BigDecimal` |
 | `getBoolean(...)` | `boolean` |
 | `getDuration(...)` | `Duration`. Giá trị lưu theo ISO-8601: `PT2M` là 2 phút, `PT8H` là 8 giờ |
-| `getString(...)` | `String` |
+| `getTime(...)` | `LocalTime`. Giá trị lưu đúng dạng `HH:mm` (24 giờ), vd `08:30` |
+| `getString(...)` | `String`. Đọc được cả khóa `TIME` (trả `"HH:mm"`) |
 
 - Hàm một tham số (`getInt(key)`) dùng giá trị **toàn công ty** của **hôm nay**.
 - Khi tính lại dữ liệu quá khứ (bảng công, lương) thì **luôn truyền ngày** của dữ liệu đó.
 - Gọi sai kiểu hoặc dùng khóa không tồn tại sẽ báo `IllegalStateException`.
+- **Giờ trong ngày dùng kiểu `TIME`, không dùng `STRING`.** API chỉ nhận đúng `HH:mm`, nên không ai lưu được "8h30" làm hỏng code đọc giờ. Khóa `STRING` thì API nhận mọi chuỗi.
 - Giá trị được **cache** trong bộ nhớ và cache bị xóa mỗi khi có thay đổi qua API, nên đọc nhiều lần không tốn truy vấn DB.
 
 ## 3. Thêm khóa cho module của mình
@@ -88,6 +90,8 @@ VALUES ('leave.wfh_max_days_per_week', NULL, '2', DATE '2000-01-01');
 | Khóa | Kiểu | Mặc định | Ghi đè theo văn phòng | Module |
 |---|---|---|---|---|
 | `approval.leave_hr_step_min_days` | INTEGER (1–365) | 3 | Có | approval (Cường) |
+
+Các module khác seed khóa trong migration của mình (`face.*`, `attendance.*`, `calendar.*`, `schedule.*`, `leave.*`); xem bằng `GET /api/policies`. Ba khóa giờ `calendar.work_start`, `schedule.start_earliest`, `schedule.start_latest` là kiểu `TIME` (từ `V20261103_1`).
 
 ## 4. API (Admin, HR)
 

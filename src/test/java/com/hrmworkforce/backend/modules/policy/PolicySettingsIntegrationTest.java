@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +47,7 @@ class PolicySettingsIntegrationTest extends AbstractIntegrationTest {
         define("test.enabled", "BOOLEAN", false);
         define("test.window", "DURATION", false);
         define("test.label", "STRING", false);
+        define("test.start", "TIME", false);
 
         value("test.wfh_days", null, "2", LocalDate.of(2000, 1, 1));
         value("test.wfh_days", null, "3", DEC_1);
@@ -56,6 +58,7 @@ class PolicySettingsIntegrationTest extends AbstractIntegrationTest {
         value("test.enabled", null, "true", LocalDate.of(2000, 1, 1));
         value("test.window", null, "PT2M", LocalDate.of(2000, 1, 1));
         value("test.label", null, "hello", LocalDate.of(2000, 1, 1));
+        value("test.start", null, "08:30", LocalDate.of(2000, 1, 1));
     }
 
     @AfterEach
@@ -92,6 +95,16 @@ class PolicySettingsIntegrationTest extends AbstractIntegrationTest {
         assertThat(policySettings.getBoolean("test.enabled")).isTrue();
         assertThat(policySettings.getDuration("test.window")).isEqualTo(Duration.ofMinutes(2));
         assertThat(policySettings.getString("test.label")).isEqualTo("hello");
+        assertThat(policySettings.getTime("test.start")).isEqualTo(LocalTime.of(8, 30));
+    }
+
+    @Test
+    void timeKeyCanStillBeReadAsString() {
+        // calendar / timesheet đọc giờ bằng getString rồi tự parse: đổi khóa sang TIME không làm hỏng chỗ đó
+        assertThat(policySettings.getString("test.start")).isEqualTo("08:30");
+        assertThat(policySettings.getString("calendar.work_start")).isEqualTo("08:30");
+        assertThatThrownBy(() -> policySettings.getTime("test.label"))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("STRING");
     }
 
     @Test

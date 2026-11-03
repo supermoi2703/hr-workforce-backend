@@ -35,6 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
 
     private static final String KEY = "approval.leave_hr_step_min_days";
+    /** Khóa kiểu TIME (HH:mm), cho ghi đè theo văn phòng. */
+    private static final String WORK_START = "calendar.work_start";
 
     @Autowired
     private TestUserFactory users;
@@ -127,6 +129,20 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void timeValuesMustBeHourMinute() throws Exception {
+        LocalDate tomorrow = LocalDate.now().plusDays(1);
+
+        for (String invalid : new String[]{"8h30", "8:30", "25:00", "08:30:00", "abc"}) {
+            add(WORK_START, null, invalid, tomorrow).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_POLICY_VALUE"));
+        }
+        add(WORK_START, null, " 08:00 ", tomorrow).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.value").value("08:00"));
+        mockMvc.perform(get("/api/policies/" + WORK_START).header(HttpHeaders.AUTHORIZATION, hr))
+                .andExpect(jsonPath("$.data.valueType").value("TIME"));
+    }
+
+    @Test
     void pastDatesAndValuesInEffectCannotChange() throws Exception {
         add(null, "4", LocalDate.now(BusinessTime.ZONE).minusDays(1)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("POLICY_VALUE_IN_EFFECT"));
@@ -157,8 +173,12 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     private ResultActions add(UUID officeId, String value, LocalDate validFrom) throws Exception {
+        return add(KEY, officeId, value, validFrom);
+    }
+
+    private ResultActions add(String key, UUID officeId, String value, LocalDate validFrom) throws Exception {
         String office = officeId == null ? "null" : "\"" + officeId + "\"";
-        return mockMvc.perform(post("/api/policies/" + KEY + "/values")
+        return mockMvc.perform(post("/api/policies/" + key + "/values")
                 .header(HttpHeaders.AUTHORIZATION, hr)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"officeId\":%s,\"value\":\"%s\",\"validFrom\":\"%s\"}".formatted(office, value, validFrom)));
