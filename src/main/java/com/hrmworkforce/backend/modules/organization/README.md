@@ -202,7 +202,17 @@ Lý do từng câu: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../
 
 - **Khóa ngoại** `employees` → `offices` / `departments` / `teams` / `positions` (và `org_unit_head_history.employee_id` →
   `employees`): cần sửa `TestEmployeeFactory` (đang dùng id tổ chức ngẫu nhiên) cùng lúc, nên làm cùng Cường.
-- Màn hình frontend `/organization`: cây tổ chức (API mục 11), quản trị đơn vị, gán trưởng.
+- Màn hình frontend: cây tổ chức `/organization` đã có (API mục 11); còn quản trị đơn vị, gán trưởng.
+- **Ảnh đại diện trên cây tổ chức** (chờ hồ sơ 1.4 của Cường): hiện frontend hiện chữ cái đầu trên nền màu riêng
+  (`UserAvatar`, đã nhận sẵn `imageUrl`). Khi hồ sơ có ảnh:
+  - Hồ sơ lưu `avatar_file_id` trỏ `stored_files` (loại file `AVATAR` đã dự kiến ở README `file` mục 2.2, 2.4), không
+    lưu cột `avatar_url`: kho file riêng tư, xem ảnh phải xin link có hạn.
+  - `EmployeeQueryService` có hàm lấy link xem ảnh cho **nhiều** nhân viên một lần, để `/members` (tới 100 người) không
+    xin link từng người.
+  - API mục 11 thêm `avatarUrl` (có thể `null`) vào `OrgChartMemberResponse` và `OrgChartPersonResponse`; frontend truyền
+    vào `imageUrl` ở bảng người, ô trưởng đơn vị, ô thành viên.
+  - **Không** dùng ảnh đăng ký chấm công khuôn mặt (module `face`) làm ảnh đại diện: đó là dữ liệu sinh trắc chỉ dùng để
+    nhận diện, còn cây tổ chức thì ai đăng nhập cũng xem được (mục 11 chỉ trả cột danh bạ).
 - Nếu chậm: cache `subordinatesOf` (mục 3, quy tắc 8).
 
 ---
@@ -290,6 +300,7 @@ service, còn siết lại khi dữ liệu đã lộn xộn thì phải dọn d�
 | `scripts/dev/demo-org.sql` | **Trước** `demo-accounts.sql` | Bốn đơn vị mã `DEMO` với id cố định `…d001` (văn phòng), `…d002` (phòng), `…d003` (chức vụ), `…d004` (team thuộc `…d002`) |
 | `scripts/dev/demo-accounts.sql` (Cường) | Sau script trên | Tài khoản demo, hồ sơ trong các đơn vị trên |
 | `scripts/dev/demo-org-leads.sql` | **Sau** `demo-accounts.sql` | Demo Manager làm trưởng team `…d004` (kèm lịch sử) |
+| `scripts/dev/demo-org-chart.sql` | Bất kỳ lúc nào sau khi app tạo bảng (độc lập với ba script trên) | Công ty mẫu cho màn hình `/organization`: 3 văn phòng, 5 phòng (có Ban Giám đốc), 6 team, 40 hồ sơ; gắn `employee@` / `manager@` / `hr@test.com` nếu có. Trưởng ghi thẳng bằng SQL, không có lịch sử |
 
 - Chạy lại không lỗi. Là script dev, **không phải migration**: không đưa dữ liệu demo lên staging. Dữ liệu tổ chức thật
   (10 văn phòng) thuộc bộ sinh seed 0.5. Test: `DemoOrgScriptTest`.
