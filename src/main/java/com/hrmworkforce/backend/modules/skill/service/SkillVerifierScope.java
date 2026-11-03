@@ -3,7 +3,7 @@ package com.hrmworkforce.backend.modules.skill.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
-import com.hrmworkforce.backend.modules.datascope.enums.DataScope;
+import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
