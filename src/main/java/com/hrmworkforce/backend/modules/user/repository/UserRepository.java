@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.user.repository;
 
 import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
+import com.hrmworkforce.backend.modules.user.dto.UserName;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -47,6 +48,10 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
             order by u.id
             """)
     List<ActiveAccount> findActiveAccountsByRole(@Param("roleCode") String roleCode);
+
+    /** Mọi trạng thái (kể cả đã khóa): tên người cũ trong lịch sử vẫn phải hiện được. */
+    @Query("select new com.hrmworkforce.backend.modules.user.dto.UserName(u.id, u.displayName) from User u where u.id in :ids")
+    List<UserName> findNamesByIds(@Param("ids") Collection<UUID> ids);
 
     /** Load user kèm roles và permissions trong một query (tránh N+1) để dựng authorities. */
     @EntityGraph(attributePaths = {"roles", "roles.permissions"})

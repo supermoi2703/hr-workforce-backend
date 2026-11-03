@@ -138,7 +138,7 @@ public class ApprovalService {
     /** Yêu cầu đang chờ của bản ghi, không có thì yêu cầu gần nhất. */
     @Transactional(readOnly = true)
     public Optional<ApprovalSummary> findActiveOrLatest(ApprovalType type, UUID refId) {
-        return requestRepository.findFirstByTypeAndRefIdOrderBySubmittedAtDesc(type, refId).map(mapper::toSummary);
+        return requestRepository.findFirstByTypeAndRefIdOrderBySubmittedAtDesc(type, refId).map(queryService::summary);
     }
 
     /**
@@ -181,7 +181,7 @@ public class ApprovalService {
             throw new BusinessException(ErrorCode.APPROVAL_NOT_PENDING);
         }
         withdraw(request, me.userId(), reason);
-        return mapper.toSummary(request);
+        return queryService.summary(request);
     }
 
     // ===== Máy trạng thái =====
@@ -220,7 +220,7 @@ public class ApprovalService {
                 moveTo(request, step.getStepNo() + 1, timeline, me.userId(), comment);
             }
         }
-        return mapper.toSummary(request);
+        return queryService.summary(request);
     }
 
     /**
