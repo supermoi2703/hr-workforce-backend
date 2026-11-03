@@ -6,7 +6,7 @@
 --
 -- Nội dung: 3 văn phòng (HN, ĐN, HCM), 5 phòng ban (có Ban Giám đốc), 6 team, 9 chức vụ, 40 hồ sơ
 -- (39 đang làm việc, trong đó 1 người nghỉ dài hạn; 1 người đã nghỉ việc, không hiện trên cây).
--- Có sẵn các trường hợp: phòng chưa có trưởng (Kế toán), team chưa có trưởng (Mobile), người chưa thuộc team,
+-- Có sẵn các trường hợp: phòng chưa có trưởng (Kế toán), team chưa có trưởng (Mobile), nhân sự trực thuộc phòng (không thuộc team),
 -- một team trải trên nhiều văn phòng.
 --
 -- Gắn tài khoản có sẵn (scripts/sql/seed-sample-users.sql) vào hồ sơ, chỉ khi tài khoản đó tồn tại và chưa gắn:
@@ -64,6 +64,7 @@ VALUES ('00000000-0000-0000-00c4-000000000001', 'GD', 'Giám đốc'),
 ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name; -- chạy lại thì cập nhật tên chức vụ theo script
 
 -- 5. Hồ sơ nhân viên. Viết tắt id trong bảng tạm rồi nối ra id đầy đủ cho dễ đọc.
+DROP TABLE IF EXISTS demo_people; -- chạy lại trong cùng phiên (vd test) không lỗi
 CREATE TEMP TABLE demo_people
 (
     n          int,          -- số cuối của id nhân viên

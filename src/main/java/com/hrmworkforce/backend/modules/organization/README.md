@@ -390,7 +390,7 @@ Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: 
 | Tham số | Ý nghĩa |
 |---|---|
 | `departmentId`, `teamId`, `officeId` | Lọc theo đơn vị, kết hợp với nhau (AND). Để trống = không lọc; id không tồn tại → trang rỗng |
-| `withoutTeam=true` | Nút "chưa thuộc team" của `departmentId` (cùng định nghĩa với `withoutTeamCount`). Thiếu `departmentId` hoặc có `teamId` → `400 VALIDATION_ERROR` |
+| `withoutTeam=true` | Nút "trực thuộc phòng" của `departmentId` (cùng định nghĩa với `withoutTeamCount`). Thiếu `departmentId` hoặc có `teamId` → `400 VALIDATION_ERROR` |
 | `keyword` | Mã nhân viên hoặc một phần họ tên, không phân biệt hoa thường (có phân biệt dấu) |
 | `page`, `size` | Mặc định `size=50`, tối đa 100. **`sort` bị bỏ qua** |
 
@@ -400,7 +400,7 @@ Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: 
   `{ "id", "code", "name" }` (`null` nếu không có); `departmentHead`, `teamLead` (trưởng còn hợp lệ của đơn vị mình).
 
 **Cách màn hình dùng:** tải `/api/org-chart` (và `/api/org-chart/offices` cho chế độ xem theo văn phòng) một lần; mở một nút
-thì gọi `/members` với `teamId`, hoặc `departmentId` + `withoutTeam=true` cho nút "chưa thuộc team"; đang xem theo văn phòng
+thì gọi `/members` với `teamId`, hoặc `departmentId` + `withoutTeam=true` cho nút "trực thuộc phòng"; đang xem theo văn phòng
 thì thêm `officeId`. Ô tìm người: `/members?keyword=`.
 
 Test: `OrgChartIntegrationTest`.
