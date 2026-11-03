@@ -198,7 +198,7 @@ trị chính sách đã có hiệu lực từ hôm nay).
 
 **Quang (đã làm trên nhánh `org-office`):** Ban Giám đốc; `OrgQueryServiceImpl`; `ApprovalOrgDirectory`; API gán trưởng
 phòng / trưởng team + lịch sử + audit + event; chặn ngừng dùng đơn vị còn người; `scripts/dev/demo-org-leads.sql`; ERD `07`.
-**Còn lại:** API cây tổ chức; khóa ngoại `employees` → bảng tổ chức (cần sửa `TestEmployeeFactory` đang dùng id ngẫu nhiên:
+**Còn lại:** ~~API cây tổ chức~~ (đã làm 03/11: `/api/org-chart`, README `organization` mục 11); khóa ngoại `employees` → bảng tổ chức (cần sửa `TestEmployeeFactory` đang dùng id ngẫu nhiên:
 làm cùng Cường); 2.1 theo mục 7; 3.4 theo mục 4, 9.
 
 **Cường:** mục 3 (`subjectEmployeeId`, không bỏ ghế); đồng ý ngoại lệ ở mục 4; mục 5; câu 4, 6, 8 ở mục 6; mục 8

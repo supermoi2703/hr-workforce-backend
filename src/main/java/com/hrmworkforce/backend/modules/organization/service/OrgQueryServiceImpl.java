@@ -2,8 +2,6 @@ package com.hrmworkforce.backend.modules.organization.service;
 
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
-import com.hrmworkforce.backend.modules.organization.entity.Department;
-import com.hrmworkforce.backend.modules.organization.entity.Team;
 import com.hrmworkforce.backend.modules.organization.repository.DepartmentRepository;
 import com.hrmworkforce.backend.modules.organization.repository.TeamRepository;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
@@ -24,7 +22,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -32,8 +29,8 @@ import java.util.stream.Stream;
  * Bản thật của {@link OrgQueryService}: đọc bảng tổ chức và hồ sơ nhân viên (qua {@link WorkingEmployees}), luật suy ra
  * sếp đi qua {@link ManagerResolver}. Không cache: mỗi lần gọi đọc lại (công ty ~1.000 người, ~100 team).
  * <p>
- * Trưởng đơn vị chỉ được tính khi còn hợp lệ: đang làm việc và còn thuộc chính đơn vị mình đứng đầu (người đã điều
- * chuyển đi mà chưa ai gán lại thì coi như chỗ trống).
+ * Trưởng đơn vị chỉ được tính khi còn hợp lệ ({@link Leadership}): đang làm việc và còn thuộc chính đơn vị mình đứng
+ * đầu (người đã điều chuyển đi mà chưa ai gán lại thì coi như chỗ trống).
  */
 @Service
 @RequiredArgsConstructor
@@ -168,52 +165,6 @@ public class OrgQueryServiceImpl implements OrgQueryService {
 
     /** Đọc trưởng của mọi phòng / team một lần và chỉ giữ người còn hợp lệ. */
     private Leadership leadership() {
-        List<Department> departments = departmentRepository.findAll();
-        List<Team> teams = teamRepository.findAll();
-        Set<UUID> headIds = Stream.concat(
-                        departments.stream().map(Department::getHeadEmployeeId),
-                        teams.stream().map(Team::getLeadEmployeeId))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toSet());
-        Map<UUID, EmployeeSummary> heads = employees.findAll(headIds).stream()
-                .filter(WorkingEmployees::isWorking)
-                .collect(Collectors.toMap(EmployeeSummary::id, Function.identity()));
-
-        Map<UUID, UUID> departmentHeads = new HashMap<>();
-        for (Department department : departments) {
-            EmployeeSummary head = heads.get(department.getHeadEmployeeId());
-            if (head != null && department.getId().equals(head.departmentId())) {
-                departmentHeads.put(department.getId(), head.id());
-            }
-        }
-        Map<UUID, UUID> teamLeads = new HashMap<>();
-        for (Team team : teams) {
-            EmployeeSummary lead = heads.get(team.getLeadEmployeeId());
-            if (lead != null && team.getId().equals(lead.teamId())) {
-                teamLeads.put(team.getId(), lead.id());
-            }
-        }
-        UUID directorId = departments.stream()
-                .filter(Department::isExecutive)
-                .findFirst()
-                .map(executive -> departmentHeads.get(executive.getId()))
-                .orElse(null);
-        return new Leadership(Map.copyOf(departmentHeads), Map.copyOf(teamLeads), directorId);
-    }
-
-    /**
-     * Trưởng còn hợp lệ của từng đơn vị.
-     *
-     * @param departmentHeads departments.id → employees.id trưởng phòng
-     * @param teamLeads       teams.id → employees.id trưởng team
-     * @param directorId      trưởng Ban Giám đốc; null nếu chưa có
-     */
-    private record Leadership(Map<UUID, UUID> departmentHeads, Map<UUID, UUID> teamLeads, UUID directorId) {
-
-        Optional<UUID> managerOf(EmployeeSummary employee) {
-            UUID teamLead = employee.teamId() == null ? null : teamLeads.get(employee.teamId());
-            UUID departmentHead = employee.departmentId() == null ? null : departmentHeads.get(employee.departmentId());
-            return ManagerResolver.resolve(employee.id(), teamLead, departmentHead, directorId);
-        }
+        return Leadership.read(departmentRepository.findAll(), teamRepository.findAll(), employees);
     }
 }
