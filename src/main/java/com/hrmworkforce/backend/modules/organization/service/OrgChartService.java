@@ -90,6 +90,11 @@ public class OrgChartService {
         Map<UUID, Long> perTeam = countBy(people.stream(), EmployeeSummary::teamId);
         Map<UUID, Long> withoutTeamPerDepartment = countBy(
                 people.stream().filter(employee -> withoutTeam(employee, activeTeamIds)), EmployeeSummary::departmentId);
+        Map<UUID, Long> directStaffPerDepartment = countBy(
+                people.stream()
+                        .filter(employee -> withoutTeam(employee, activeTeamIds))
+                        .filter(employee -> !leadership.isDepartmentHead(employee)),
+                EmployeeSummary::departmentId);
 
         boolean byOffice = officeId != null;
         List<OrgChartDepartmentResponse> nodes = new ArrayList<>();
@@ -110,7 +115,8 @@ public class OrgChartService {
                     .orElse(null);
             nodes.add(new OrgChartDepartmentResponse(department.getId(), department.getCode(), department.getName(),
                     department.isExecutive(), head, employeeCount,
-                    withoutTeamPerDepartment.getOrDefault(department.getId(), 0L), teamNodes));
+                    withoutTeamPerDepartment.getOrDefault(department.getId(), 0L),
+                    directStaffPerDepartment.getOrDefault(department.getId(), 0L), teamNodes));
         }
         return new OrgChartResponse(people.size(), nodes);
     }

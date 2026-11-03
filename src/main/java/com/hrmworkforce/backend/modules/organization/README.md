@@ -360,12 +360,12 @@ Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: 
     {
       "id": "…", "code": "BGD", "name": "Ban Giám đốc", "executive": true,
       "head": { "id": "…", "employeeCode": "NV00001", "fullName": "…" },
-      "employeeCount": 3, "withoutTeamCount": 3, "teams": []
+      "employeeCount": 3, "withoutTeamCount": 3, "directStaffCount": 2, "teams": []
     },
     {
       "id": "…", "code": "PTPM", "name": "Phòng Phát triển phần mềm", "executive": false,
       "head": { "id": "…", "employeeCode": "NV00004", "fullName": "…" },
-      "employeeCount": 9, "withoutTeamCount": 2,
+      "employeeCount": 9, "withoutTeamCount": 2, "directStaffCount": 1,
       "teams": [{ "id": "…", "code": "BACKEND", "name": "Team Backend", "lead": null, "employeeCount": 7 }]
     }
   ]
@@ -376,6 +376,8 @@ Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: 
 - `employeeCount` của phòng gồm cả trưởng phòng và người trong các team. `withoutTeamCount` = người của phòng không thuộc
   team nào **đang dùng** của phòng (gồm người còn trỏ tới team đã ngừng dùng hoặc team của phòng khác), để ai thuộc phòng
   cũng hiện ở một nút. Dữ liệu đúng thì `employeeCount` = tổng `employeeCount` các team + `withoutTeamCount`.
+- `directStaffCount` = `withoutTeamCount` trừ trưởng phòng (nếu trưởng phòng nằm trong nhóm đó): số người hiện **dưới** ô
+  trưởng phòng trên sơ đồ, để không đếm trưởng phòng hai lần.
 - `?officeId=`: chỉ đếm người của văn phòng đó và **bỏ** phòng / team không có ai ở đó. Trưởng vẫn hiện dù làm ở văn phòng
   khác (trưởng là của cả đơn vị). Văn phòng không tồn tại → `404 RESOURCE_NOT_FOUND`; đã ngừng dùng → cây rỗng.
 

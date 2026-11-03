@@ -136,14 +136,15 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
 
         Map<String, Object> bgd = node(chart, "$.data.departments", "OCBGD");
         assertThat(bgd).containsEntry("executive", true).containsEntry("employeeCount", 2)
-                .containsEntry("withoutTeamCount", 2);
+                .containsEntry("withoutTeamCount", 2).containsEntry("directStaffCount", 1);
         assertThat(person(bgd, "head")).containsEntry("id", director.toString()).containsEntry("fullName", "Giám Đốc");
 
         Map<String, Object> ptpmNode = node(chart, "$.data.departments", "OCPTPM");
         assertThat(ptpmNode)
                 .as("11 người đang làm việc (người đã nghỉ việc không tính); ngoài team: Chi, Minh, Khoa (team đã ngừng dùng)")
                 .containsEntry("executive", false).containsEntry("employeeCount", 11)
-                .containsEntry("withoutTeamCount", 3);
+                .containsEntry("withoutTeamCount", 3)
+                .as("trực thuộc phòng, không tính trưởng phòng Chi: Minh, Khoa").containsEntry("directStaffCount", 2);
         assertThat(person(ptpmNode, "head")).containsEntry("id", chi.toString());
         assertThat(person(ptpmNode, "head")).containsOnlyKeys("id", "employeeCode", "fullName");
 
@@ -157,7 +158,8 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
 
         Map<String, Object> ns = node(chart, "$.data.departments", "OCNS");
         assertThat(ns).as("trưởng không thuộc phòng = chỗ trống; người nghỉ dài vẫn tính")
-                .containsEntry("head", null).containsEntry("employeeCount", 2);
+                .containsEntry("head", null).containsEntry("employeeCount", 2)
+                .as("phòng không có trưởng hợp lệ thì không trừ ai").containsEntry("directStaffCount", 2);
     }
 
     @Test
