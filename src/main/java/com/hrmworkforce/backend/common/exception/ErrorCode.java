@@ -181,6 +181,8 @@ public enum ErrorCode {
     SKILL_VERIFY_SELF("SKILL_VERIFY_SELF", HttpStatus.FORBIDDEN, "You cannot verify your own skills"),
     SKILL_VERIFY_OUT_OF_SCOPE("SKILL_VERIFY_OUT_OF_SCOPE", HttpStatus.FORBIDDEN,
             "You can only verify skills of employees you manage"),
+    SKILL_CONFIRM_NOTE_REQUIRED("SKILL_CONFIRM_NOTE_REQUIRED", HttpStatus.BAD_REQUEST,
+            "A note is required when the confirmed level differs from the level the employee declared"),
     EMPLOYEE_NOT_WORKING("EMPLOYEE_NOT_WORKING", HttpStatus.CONFLICT, "The employee has left the company");
 
     private final String code;
