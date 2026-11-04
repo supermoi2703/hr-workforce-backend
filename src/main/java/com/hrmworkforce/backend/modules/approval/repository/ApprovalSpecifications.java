@@ -11,6 +11,7 @@ import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.util.Set;
 import java.util.UUID;
 
 /** Điều kiện lọc danh sách yêu cầu. Tham số null = không lọc (trả null để bỏ qua khi ghép). */
@@ -29,6 +30,11 @@ public final class ApprovalSpecifications {
 
     public static Specification<ApprovalRequest> officeId(UUID officeId) {
         return officeId == null ? null : (root, query, cb) -> cb.equal(root.get("officeId"), officeId);
+    }
+
+    /** Đơn của những nhân viên này (lọc theo phạm vi dữ liệu); đơn của tài khoản không có hồ sơ bị loại. */
+    public static Specification<ApprovalRequest> requesterEmployeeIn(Set<UUID> employeeIds) {
+        return (root, query, cb) -> root.get("requesterEmployeeId").in(employeeIds);
     }
 
     public static Specification<ApprovalRequest> requester(UUID userId) {

@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.policy;
 
+import com.hrmworkforce.backend.common.time.BusinessTime;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.repository.AuditLogRepository;
 import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
@@ -77,7 +78,7 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void futureValueIsAddedWithHistoryAndAuditButTodayIsUnchanged() throws Exception {
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        LocalDate tomorrow = LocalDate.now(BusinessTime.ZONE).plusDays(1);
 
         add(null, "5", tomorrow).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.inEffect").value(false));
@@ -97,7 +98,7 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void sameFutureDateUpdatesInsteadOfDuplicating() throws Exception {
-        LocalDate nextWeek = LocalDate.now().plusDays(7);
+        LocalDate nextWeek = LocalDate.now(BusinessTime.ZONE).plusDays(7);
         add(null, "5", nextWeek).andExpect(status().isCreated());
         add(null, "6", nextWeek).andExpect(status().isCreated());
 
@@ -107,7 +108,7 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
     @Test
     void officeOverrideIsAccepted() throws Exception {
         UUID office = UUID.randomUUID();
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        LocalDate tomorrow = LocalDate.now(BusinessTime.ZONE).plusDays(1);
 
         add(office, "1", tomorrow).andExpect(status().isCreated());
 
@@ -117,7 +118,7 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void invalidValuesAreRejected() throws Exception {
-        LocalDate tomorrow = LocalDate.now().plusDays(1);
+        LocalDate tomorrow = LocalDate.now(BusinessTime.ZONE).plusDays(1);
 
         add(null, "abc", tomorrow).andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_POLICY_VALUE"));
@@ -127,7 +128,7 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void pastDatesAndValuesInEffectCannotChange() throws Exception {
-        add(null, "4", LocalDate.now().minusDays(1)).andExpect(status().isConflict())
+        add(null, "4", LocalDate.now(BusinessTime.ZONE).minusDays(1)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("POLICY_VALUE_IN_EFFECT"));
         // giá trị ban đầu (2000-01-01) đã có hiệu lực → không xóa được
         String body = mockMvc.perform(get("/api/policies/" + KEY).header(HttpHeaders.AUTHORIZATION, hr))
@@ -140,12 +141,12 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void futureValueCanBeDeleted() throws Exception {
-        String body = add(null, "5", LocalDate.now().plusDays(3)).andReturn().getResponse().getContentAsString();
+        String body = add(null, "5", LocalDate.now(BusinessTime.ZONE).plusDays(3)).andReturn().getResponse().getContentAsString();
         String id = JsonPath.read(body, "$.data.id");
 
         mockMvc.perform(delete("/api/policies/" + KEY + "/values/" + id).header(HttpHeaders.AUTHORIZATION, hr))
                 .andExpect(status().isOk());
-        assertThat(policySettings.getInt(KEY, null, LocalDate.now().plusDays(3))).isEqualTo(3);
+        assertThat(policySettings.getInt(KEY, null, LocalDate.now(BusinessTime.ZONE).plusDays(3))).isEqualTo(3);
     }
 
     @Test

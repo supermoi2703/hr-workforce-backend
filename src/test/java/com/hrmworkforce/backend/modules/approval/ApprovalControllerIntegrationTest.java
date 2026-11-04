@@ -8,6 +8,8 @@ import com.hrmworkforce.backend.modules.approval.enums.ApproverRule;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
+import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
+import com.hrmworkforce.backend.modules.user.repository.UserRepository;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.RecordingApprovalHandler;
@@ -43,6 +45,10 @@ class ApprovalControllerIntegrationTest extends AbstractIntegrationTest {
     private RecordingApprovalHandler handler;
     @Autowired
     private RolePermissionService rolePermissionService;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private UserRepository userRepository;
 
     private User requester;
     private User lead;
@@ -83,7 +89,8 @@ class ApprovalControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.totalElements").value(1))
                 .andExpect(jsonPath("$.data.content[0].id").value(request.id().toString()))
                 .andExpect(jsonPath("$.data.content[0].title").value("Nghỉ phép 2 ngày"))
-                .andExpect(jsonPath("$.data.content[0].currentStepName").value("Lead"));
+                .andExpect(jsonPath("$.data.content[0].currentStepName").value("Lead"))
+                .andExpect(jsonPath("$.data.content[0].requesterName").value(requester.getDisplayName()));
         // HR chỉ tới lượt ở bước 2
         mockMvc.perform(get("/api/approvals/inbox").header(HttpHeaders.AUTHORIZATION, tokens.bearer(hr)))
                 .andExpect(jsonPath("$.data.totalElements").value(0));
@@ -98,10 +105,24 @@ class ApprovalControllerIntegrationTest extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, tokens.bearer(requester)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.steps.length()").value(2))
+                .andExpect(jsonPath("$.data.request.requesterName").value(requester.getDisplayName()))
                 .andExpect(jsonPath("$.data.steps[0].approvers[0].userId").value(lead.getId().toString()))
+                .andExpect(jsonPath("$.data.steps[0].approvers[0].displayName").value(lead.getDisplayName()))
                 .andExpect(jsonPath("$.data.steps[1].status").value("WAITING"))
                 .andExpect(jsonPath("$.data.timeline[0].action").value("SUBMITTED"))
-                .andExpect(jsonPath("$.data.timeline[1].action").value("STEP_STARTED"));
+                .andExpect(jsonPath("$.data.timeline[0].actorName").value(requester.getDisplayName()))
+                // Bước bắt đầu là việc của hệ thống: không có người thực hiện, không có tên
+                .andExpect(jsonPath("$.data.timeline[1].action").value("STEP_STARTED"))
+                .andExpect(jsonPath("$.data.timeline[1].actorName").doesNotExist());
+    }
+
+    @Test
+    void decisionResultCarriesRequesterName() throws Exception {
+        mockMvc.perform(post("/api/approvals/" + request.id() + "/approve")
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(lead))
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.requesterName").value(requester.getDisplayName()));
     }
 
     @Test
@@ -122,6 +143,29 @@ class ApprovalControllerIntegrationTest extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, tokens.bearer(hr)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].id").value(request.id().toString()));
+    }
+
+    @Test
+    void readAllIsLimitedToTheHrDataScope() throws Exception {
+        User otherOfficeHr = people.person("apa.hr.other@test.com", RoleCodes.HR, UUID.randomUUID());
+        User companyHr = people.person("apa.hr.company@test.com", RoleCodes.HR, UUID.randomUUID());
+        companyHr.addRole(roleRepository.findByCode("HR_COMPANY").orElseThrow());
+        userRepository.saveAndFlush(companyHr);
+
+        // HR văn phòng khác: không thấy trong danh sách, xem chi tiết như không tồn tại
+        mockMvc.perform(get("/api/approvals").header(HttpHeaders.AUTHORIZATION, tokens.bearer(otherOfficeHr)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totalElements").value(0));
+        mockMvc.perform(get("/api/approvals/" + request.id())
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(otherOfficeHr)))
+                .andExpect(status().isNotFound());
+
+        // HR toàn công ty (HR + HR_COMPANY): thấy đơn của mọi văn phòng
+        mockMvc.perform(get("/api/approvals").header(HttpHeaders.AUTHORIZATION, tokens.bearer(companyHr)))
+                .andExpect(jsonPath("$.data.content[0].id").value(request.id().toString()));
+        mockMvc.perform(get("/api/approvals/" + request.id())
+                        .header(HttpHeaders.AUTHORIZATION, tokens.bearer(companyHr)))
+                .andExpect(status().isOk());
     }
 
     @Test

@@ -32,7 +32,11 @@ public final class ApprovalDtos {
     public record WithdrawRequest(@Size(max = 1000) String reason) {
     }
 
-    /** Một dòng ở danh sách (inbox / của tôi / tất cả) — cũng là kết quả trả cho module gốc. */
+    /**
+     * Một dòng ở danh sách (inbox / của tôi / tất cả) — cũng là kết quả trả cho module gốc.
+     *
+     * @param requesterName tên hiển thị của tài khoản người tạo; null nếu không tra được
+     */
     public record ApprovalSummary(
             UUID id,
             ApprovalType type,
@@ -43,14 +47,17 @@ public final class ApprovalDtos {
             Integer currentStepNo,
             String currentStepName,
             UUID requesterUserId,
+            String requesterName,
             UUID requesterEmployeeId,
             Instant submittedAt,
             Instant completedAt
     ) {
     }
 
+    /** @param displayName tên hiển thị của tài khoản người duyệt; null nếu không tra được */
     public record ApproverResponse(
             UUID userId,
+            String displayName,
             UUID employeeId,
             ApproverDecision decision,
             ApproverAssignment assignment,
@@ -71,11 +78,15 @@ public final class ApprovalDtos {
     ) {
     }
 
-    /** @param actorUserId null = hệ thống (vd đẩy lên cấp trên) */
+    /**
+     * @param actorUserId null = hệ thống (vd đẩy lên cấp trên)
+     * @param actorName   tên hiển thị của người thực hiện; null khi là hệ thống hoặc không tra được
+     */
     public record HistoryResponse(
             HistoryAction action,
             Integer stepNo,
             UUID actorUserId,
+            String actorName,
             String comment,
             Map<String, Object> metadata,
             Instant at

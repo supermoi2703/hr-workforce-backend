@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.user.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.service.AuditService;
@@ -32,7 +33,7 @@ import java.util.stream.Collectors;
 
 /**
  * Quản trị role. Role hệ thống (is_system): không xóa / đổi mã được; riêng ADMIN bị khóa hoàn toàn
- * (luôn giữ đủ mọi permission). HR/MANAGER/EMPLOYEE sửa được tên, mô tả, permission.
+ * (luôn giữ đủ mọi permission). HR/MANAGER/EMPLOYEE sửa được tên, mô tả, permission, phạm vi dữ liệu.
  */
 @Slf4j
 @Service
@@ -77,12 +78,15 @@ public class RoleAdminService {
         role.setName(request.name().trim());
         role.setDescription(request.description());
         role.setSystem(false);
+        role.setDataScope(request.dataScope() == null ? DataScope.SELF : request.dataScope());
         role.setPermissions(resolvePermissions(request.permissionCodes()));
 
         Role saved = roleRepository.save(role);
-        log.info("Role {} created with permissions {}", saved.getCode(), new TreeSet<>(request.permissionCodes()));
+        log.info("Role {} created with scope {} and permissions {}", saved.getCode(), saved.getDataScope(),
+                new TreeSet<>(request.permissionCodes()));
         // Người thực hiện: AuditService lấy từ người đang đăng nhập
         auditService.record(AuditEvent.of(AuditAction.ROLE_CREATED).targetRole(saved.getCode())
+                .meta("dataScope", saved.getDataScope())
                 .meta("permissions", permissionCodes(saved)));
         return toResponse(saved, 0);
     }
@@ -94,8 +98,12 @@ public class RoleAdminService {
             throw new BusinessException(ErrorCode.SYSTEM_ROLE_PROTECTED, "The ADMIN role cannot be modified");
         }
         Set<String> before = permissionCodes(role);
+        DataScope scopeBefore = role.getDataScope();
         role.setName(request.name().trim());
         role.setDescription(request.description());
+        if (request.dataScope() != null) {
+            role.setDataScope(request.dataScope());
+        }
         role.setPermissions(resolvePermissions(request.permissionCodes()));
 
         Role saved = roleRepository.saveAndFlush(role);
@@ -106,8 +114,12 @@ public class RoleAdminService {
         added.removeAll(before);
         Set<String> removed = new TreeSet<>(before);
         removed.removeAll(after);
-        auditService.record(AuditEvent.of(AuditAction.ROLE_UPDATED).targetRole(code)
-                .meta("added", added).meta("removed", removed));
+        AuditEvent event = AuditEvent.of(AuditAction.ROLE_UPDATED).targetRole(code)
+                .meta("added", added).meta("removed", removed);
+        if (scopeBefore != saved.getDataScope()) {
+            event.meta("dataScopeFrom", scopeBefore).meta("dataScopeTo", saved.getDataScope());
+        }
+        auditService.record(event);
         return toResponse(saved, userRepository.countByRoles_Code(code));
     }
 
@@ -165,7 +177,7 @@ public class RoleAdminService {
 
     private RoleResponse toResponse(Role role, long userCount) {
         return new RoleResponse(role.getCode(), role.getName(), role.getDescription(), role.isSystem(),
-                permissionCodes(role), userCount);
+                role.getDataScope(), permissionCodes(role), userCount);
     }
 
     private static Set<String> permissionCodes(Role role) {
