@@ -20,6 +20,7 @@ public interface SkillMapper {
     @Mapping(target = "category", source = "skill.category")
     @Mapping(target = "skillActive", source = "skill.active")
     @Mapping(target = "level", expression = "java(employeeSkill.effectiveLevel())")
+    @Mapping(target = "confirmedByName", ignore = true) // EmployeeSkillService điền (cần tra hồ sơ)
     EmployeeSkillResponse toResponse(EmployeeSkill employeeSkill);
 
     @Mapping(target = "skillId", source = "skill.id")

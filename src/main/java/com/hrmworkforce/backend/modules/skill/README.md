@@ -4,7 +4,8 @@ Module này trả lời câu hỏi **"công ty có ai biết Java giỏi không?
 kỹ năng và mức độ, quản lý xác nhận hoặc sửa, tìm người theo kỹ năng. Dữ liệu là đầu vào cho gợi ý phân bổ (AI-3) và
 tìm người khi phân bổ (3.4). Chủ sở hữu: Quang (việc 3.9).
 
-> **Trạng thái (31/10/2026): bản thật**, backend. Màn hình `/skills` ở frontend làm sau (~05/11).
+> **Trạng thái (04/11/2026): bản thật**, backend + màn hình `/skills` (frontend). Bổ sung 04/11: ai có cấp dưới trên sơ
+> đồ tổ chức thì xác nhận được, không cần role (mục 3.2); chốt mức khác mức tự khai phải kèm ghi chú.
 >
 > - Nghiệp vụ: `docs/06-dac-ta-phan-vung-va-luong-nghiep-vu.md` mục C3. Thang mức và luật cho nhân viên đọc:
 >   [`docs/policies/skill.md`](../../../../../../../../docs/policies/skill.md) (**chờ nhóm đồng ý**). ERD: `docs/07` mục A2b.
@@ -26,7 +27,8 @@ skill/
 ├── dto/request, dto/response  SkillRequest, DeclareSkillRequest, VerifySkillRequest / SkillResponse, ...
 ├── entity/                    Skill, EmployeeSkill
 ├── enums/SkillCategory        nhóm kỹ năng (danh sách cố định)
-├── event/                     EmployeeSkillDeclaredEvent (kỹ năng vừa chờ xác nhận; dành cho thông báo 1.7)
+├── event/                     EmployeeSkillDeclaredEvent (vừa chờ xác nhận), EmployeeSkillConfirmedEvent (vừa
+│                              xác nhận / chốt mức); cả hai dành cho thông báo 1.7
 ├── mapper/SkillMapper         MapStruct
 ├── repository/                SkillRepository, EmployeeSkillRepository
 └── service/
@@ -52,6 +54,7 @@ Migration: `V20261031_1__create_skill_tables.sql`. Seed local: `scripts/dev/demo
 |---|---|
 | `self_level` | Mức nhân viên tự khai (1–5); null = quản lý thêm hộ |
 | `confirmed_level` | Mức quản lý chốt (1–5); null = chưa xác nhận |
+| `confirmed_note` | Ghi chú của người xác nhận cho nhân viên đọc; bắt buộc khi chốt mức khác mức tự khai (mục 3.2) |
 | mức hiệu lực | `confirmed_level` nếu có, không thì `self_level` (`EmployeeSkill.effectiveLevel()`) |
 
 Ví dụ: An khai Java 4 (chờ xác nhận, mức hiệu lực 4) → Bình thấy cao, chốt 3 (mức hiệu lực 3, đã xác nhận; mức tự khai 4
@@ -72,23 +75,31 @@ Lịch sử thay đổi: `audit_logs` (mục 5), không có bảng lịch sử r
 - Khi kỹ năng chuyển sang chờ xác nhận (khai mới, hoặc đổi mức làm mất xác nhận) → phát `EmployeeSkillDeclaredEvent`.
 - Tài khoản chưa gắn hồ sơ nhân viên → `EMPLOYEE_PROFILE_REQUIRED` (403).
 
-### 3.2. Xác nhận / sửa của người khác (`skill:verify`)
+### 3.2. Xác nhận / sửa của người khác
 
-Phạm vi lấy độ rộng từ `DataScopeService.scopeOf("skill:verify")`, nhưng **TEAM tính theo sơ đồ tổ chức**:
+**Quy tắc chung (chốt 04/11, áp dụng cho mọi module):**
 
-| Phạm vi | Ai | Xác nhận được cho |
+| Loại quyền | Quyết định bởi | Ví dụ |
 |---|---|---|
-| ALL | Admin, HR toàn công ty (`HR_COMPANY`) | Mọi nhân viên (dự phòng khi team chưa có trưởng) |
-| OFFICE | HR văn phòng | Nhân viên cùng văn phòng |
-| TEAM | Manager | Cấp dưới **mọi tầng**: `OrgQueryService.subordinatesOf(me, false)` |
-| SELF | — | Không ai |
+| Quyền với **cấp dưới của mình** | **Sơ đồ tổ chức**, không cần role | Duyệt đơn (bộ máy duyệt tìm người duyệt bằng `managerOf`), xác nhận kỹ năng |
+| Quyền **dùng chức năng / xem rộng** | Role / permission | Quản lý danh mục, tìm người toàn công ty, HR xem cả văn phòng |
 
-Cột "Ai" theo phân quyền thật 1.2 (Cường: cột `roles.data_scope`, HR = OFFICE, role `HR_COMPANY`). Trước khi 1.2 merge,
-bản giả lập của `DataScopeService` cho role HR phạm vi ALL. Code ở đây không phân biệt: chỉ đọc phạm vi.
+Lý do: trưởng team, trưởng phòng **không phải role** mà suy ra từ dữ liệu (README organization mục 2). Nếu bắt trưởng team
+phải có role Manager thì sơ đồ và role là hai nguồn sự thật hay lệch nhau: gán trưởng mà quên cấp role thì trưởng team
+không xác nhận được cho team mình; đổi trưởng mà quên thu role thì người cũ còn quyền nhưng không còn ai trong phạm vi.
 
-- **Vì sao không dùng thẳng `visibleEmployeeIds` cho TEAM:** bản giả lập của `DataScopeService` hiểu TEAM là "cùng
-  `team_id`", nên trưởng phòng Chi (không ở team nào) sẽ không thấy An. Khi 1.2 chuyển TEAM sang `subordinatesOf` thì hai
-  cách cho cùng kết quả.
+Người được xác nhận cho = **hợp** của hai nguồn (`SkillVerifierScope`), không bao giờ gồm chính mình:
+
+| Nguồn | Ai | Xác nhận được cho |
+|---|---|---|
+| Sơ đồ tổ chức | Ai có cấp dưới (trưởng team, trưởng phòng, giám đốc), **bất kể role** | Cấp dưới **mọi tầng**: `OrgQueryService.subordinatesOf(me, false)` |
+| `skill:verify` phạm vi ALL | Admin, HR toàn công ty (`HR_COMPANY`) | Mọi nhân viên (dự phòng khi team chưa có trưởng) |
+| `skill:verify` phạm vi OFFICE | HR văn phòng | Nhân viên cùng văn phòng |
+| `skill:verify` phạm vi TEAM / SELF | (Manager) | Không thêm ai ngoài nguồn sơ đồ |
+
+Hệ quả: trưởng team có role Employee **xác nhận được** cho team mình nhưng **không tìm người** toàn công ty (`skill:read`
+là quyền dùng chức năng). Manager không làm trưởng đơn vị nào thì không xác nhận được cho ai. Frontend hỏi
+`GET /api/employee-skills/verifier-status` để biết có hiện hàng chờ hay không (không đoán theo role).
 - **Không bao giờ tự xác nhận** (`SKILL_VERIFY_SELF`), kể cả HR. HR sửa kỹ năng của chính mình qua `/me` = tự khai.
 - **Kiểm tra phạm vi trước**, sau đó mới tới hồ sơ người được xác nhận. Người ngoài phạm vi, kể cả id không tồn tại, đều
   nhận `SKILL_VERIFY_OUT_OF_SCOPE` (403), để không dò được ai có trong hệ thống. Người đã nghỉ việc **còn trong phạm vi**
@@ -96,6 +107,13 @@ bản giả lập của `DataScopeService` cho role HR phạm vi ALL. Code ở �
   (không gồm người đã nghỉ), nên Manager nhận 403 với cấp dưới cũ đã nghỉ việc.
 - `confirm` chốt đúng mức tự khai (dòng do quản lý thêm hộ thì `SKILL_NOT_SELF_DECLARED`); `PUT` chốt mức khác hoặc
   thêm kỹ năng nhân viên chưa khai. Cả hai không đổi mức tự khai, số năm, ghi chú của nhân viên.
+- **Ghi chú của người xác nhận** (`confirmed_note`, tối đa 500 ký tự): **bắt buộc** khi `PUT` chốt mức khác mức tự khai
+  (`SKILL_CONFIRM_NOTE_REQUIRED`, 400), để nhân viên biết vì sao và không lặp "khai 4 → chốt 3 → khai lại 4". Không bắt
+  buộc khi xác nhận đúng mức (`confirm` nhận body `{note}` tùy chọn) hoặc khi thêm hộ. Nhân viên đổi mức làm mất xác nhận
+  thì ghi chú bị xóa cùng; hạ đúng về mức đã chốt thì giữ cả hai.
+- API kỹ năng của **một người** (`/me/skills`, `/employees/{id}/skills`, kết quả `confirm` / `PUT`) trả thêm
+  `confirmedByName` (họ tên người xác nhận). Kết quả tìm và hàng chờ không điền (null) để khỏi tra hồ sơ cho cả trang.
+- Mỗi lần xác nhận / chốt mức / thêm hộ phát `EmployeeSkillConfirmedEvent` (cho thông báo 1.7 báo nhân viên).
 - Không đi qua bộ máy duyệt (`ApprovalService`): bấm là xong.
 
 ### 3.3. Xem và tìm (`skill:read`)
@@ -139,13 +157,17 @@ boolean skillExists(UUID skillId);
 | PUT | `/api/employees/me/skills/{skillId}` | Có hồ sơ nhân viên | `{level, yearsExperience, note}` |
 | DELETE | `/api/employees/me/skills/{skillId}` | Có hồ sơ nhân viên | 204 |
 | GET | `/api/employees/{employeeId}/skills` | Chính mình, `skill:read`, hoặc xác nhận được | |
-| POST | `/api/employees/{employeeId}/skills/{skillId}/confirm` | `skill:verify` + phạm vi | Chốt đúng mức tự khai |
-| PUT | `/api/employees/{employeeId}/skills/{skillId}` | `skill:verify` + phạm vi | `{level}` |
-| GET | `/api/employee-skills/pending?page=&size=` | `skill:verify` | Cũ nhất trước, không gồm mình |
+| POST | `/api/employees/{employeeId}/skills/{skillId}/confirm` | Cấp trên trên sơ đồ, hoặc phạm vi `skill:verify` | Chốt đúng mức tự khai; body `{note}` tùy chọn |
+| PUT | `/api/employees/{employeeId}/skills/{skillId}` | Như trên | `{level, note}`; `note` bắt buộc nếu khác mức tự khai |
+| GET | `/api/employee-skills/verifier-status` | Đã đăng nhập | `{canVerify, reach: ALL / OFFICE / SUBORDINATES / NONE}` |
+| GET | `/api/employee-skills/pending?page=&size=` | Đã đăng nhập | Cũ nhất trước, không gồm mình; rỗng nếu không xác nhận được cho ai |
 | GET | `/api/employee-skills/search?require=JAVA:3&require=SPRING_BOOT&officeId=&departmentId=&teamId=&confirmedOnly=` | `skill:read` | 1–10 yêu cầu, thiếu mức = 1; sắp theo tên |
 
 Audit: `SKILL_CREATED / UPDATED / DEACTIVATED / ACTIVATED` (target `SKILL`); `EMPLOYEE_SKILL_DECLARED / REMOVED /
-CONFIRMED` (target `EMPLOYEE`, meta `skill` = mã, `before` / `after` = mức).
+CONFIRMED` (target `EMPLOYEE`, meta `skill` = mã, `before` / `after` = mức; `CONFIRMED` có thêm `note` nếu có).
+
+Danh mục (`GET /api/skills`) **không phân trang**: ~50 kỹ năng, công ty 1.000 người thực tế 100–200; tải một lần và lọc ở
+frontend nhanh hơn. Vượt ~300 kỹ năng thì thêm phân trang cả hai phía.
 
 ---
 
@@ -162,7 +184,7 @@ chức vụ; khoảng 60% đã xác nhận (`confirmed_by_employee_id` = sếp t
 
 ## 7. Việc còn lại
 
-- Frontend `/skills`: tự khai, hàng chờ xác nhận cho Manager, quản trị danh mục cho HR (~05/11).
-- Quyền tìm cho PM (3.4). Thông báo cho quản lý khi có kỹ năng chờ xác nhận (1.7, nghe `EmployeeSkillDeclaredEvent`).
+- Quyền tìm cho PM (3.4). Thông báo (1.7): báo quản lý khi có kỹ năng chờ xác nhận (`EmployeeSkillDeclaredEvent`), báo
+  nhân viên khi được xác nhận / chốt mức (`EmployeeSkillConfirmedEvent`, kèm ghi chú).
 - Khóa ngoại `employee_skills.employee_id` → `employees`.
 - Nhóm đồng ý thang mức ở `docs/policies/skill.md`.

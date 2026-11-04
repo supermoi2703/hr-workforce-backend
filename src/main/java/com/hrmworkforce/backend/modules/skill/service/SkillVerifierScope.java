@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
+import com.hrmworkforce.backend.modules.skill.dto.response.SkillVerifierStatusResponse.VerifierReach;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,16 +17,15 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Ai được xác nhận / sửa kỹ năng của ai (permission {@code skill:verify}). Độ rộng lấy từ
- * {@link DataScopeService#scopeOf}, nhưng TEAM được hiểu theo <b>sơ đồ tổ chức</b>
- * ({@code OrgQueryService.subordinatesOf(me, false)}: mọi tầng cấp dưới), không theo {@code team_id} như bản giả lập
- * của DataScopeService, để trưởng phòng xác nhận được cho người trong các team của phòng.
- * <ul>
- *   <li>ALL (Admin, HR toàn công ty; role HR khi DataScopeService còn là bản giả lập): mọi nhân viên.</li>
- *   <li>OFFICE (HR văn phòng, phân quyền 1.2): nhân viên cùng văn phòng.</li>
- *   <li>TEAM (Manager): cấp dưới mọi tầng.</li>
- *   <li>SELF: không ai (không tự xác nhận).</li>
- * </ul>
+ * Ai được xác nhận / sửa kỹ năng của ai. Hai nguồn, cộng lại (quy tắc chung: README module mục 3.2):
+ * <ol>
+ *   <li><b>Sơ đồ tổ chức, không cần role:</b> người có cấp dưới (trưởng team, trưởng phòng, giám đốc) xác nhận được
+ *       cho cấp dưới mọi tầng ({@code OrgQueryService.subordinatesOf(me, false)}). Trưởng team có role Employee vẫn
+ *       xác nhận được cho team mình, giống bộ máy duyệt đơn tìm người duyệt theo sơ đồ.</li>
+ *   <li><b>Permission {@code skill:verify}</b> cho phạm vi rộng hơn, độ rộng lấy từ {@link DataScopeService#scopeOf}:
+ *       ALL (Admin, HR toàn công ty) = mọi nhân viên; OFFICE (HR văn phòng) = cùng văn phòng; TEAM = cấp dưới như
+ *       mục 1; SELF = không thêm ai.</li>
+ * </ol>
  * Không bao giờ gồm chính người đang đăng nhập.
  */
 @Component
@@ -40,7 +40,7 @@ class SkillVerifierScope {
      * @throws BusinessException SKILL_VERIFY_SELF nếu là chính mình; SKILL_VERIFY_OUT_OF_SCOPE nếu ngoài phạm vi
      */
     void requireCanVerify(UUID employeeId) {
-        if (currentUserProvider.employeeId().filter(employeeId::equals).isPresent()) {
+        if (isSelf(employeeId)) {
             throw new BusinessException(ErrorCode.SKILL_VERIFY_SELF);
         }
         if (!canVerify(employeeId)) {
@@ -49,7 +49,7 @@ class SkillVerifierScope {
     }
 
     boolean canVerify(UUID employeeId) {
-        if (currentUserProvider.employeeId().filter(employeeId::equals).isPresent()) {
+        if (isSelf(employeeId)) {
             return false;
         }
         return verifiableEmployees().map(ids -> ids.contains(employeeId)).orElse(true);
@@ -58,25 +58,37 @@ class SkillVerifierScope {
     /** {@code Optional.empty()} = mọi nhân viên (trừ chính mình); ngược lại = tập được xác nhận (không gồm mình). */
     Optional<Set<UUID>> verifiableEmployees() {
         Optional<DataScope> scope = dataScopeService.scopeOf(PermissionCodes.SKILL_VERIFY);
-        Optional<UUID> self = currentUserProvider.employeeId();
-        if (scope.isEmpty()) {
-            return Optional.of(Set.of());
-        }
-        if (scope.get() == DataScope.ALL) {
+        if (scope.filter(DataScope.ALL::equals).isPresent()) {
             return Optional.empty();
         }
+        Optional<UUID> self = currentUserProvider.employeeId();
         if (self.isEmpty()) {
-            return Optional.of(Set.of()); // chưa gắn hồ sơ: không có đội, không có văn phòng
+            return Optional.of(Set.of()); // chưa gắn hồ sơ: không có cấp dưới, không có văn phòng
         }
-        Set<UUID> ids = switch (scope.get()) {
-            case TEAM -> orgQueryService.subordinatesOf(self.get(), false);
+        Set<UUID> ids = new HashSet<>(orgQueryService.subordinatesOf(self.get(), false));
+        if (scope.filter(DataScope.OFFICE::equals).isPresent()) {
             // Văn phòng: DataScopeService đã tính đúng (cùng office_id)
-            case OFFICE -> dataScopeService.visibleEmployeeIds(PermissionCodes.SKILL_VERIFY).orElse(Set.of());
-            case SELF -> Set.of();
-            case ALL -> throw new IllegalStateException("handled above");
-        };
-        Set<UUID> withoutSelf = new HashSet<>(ids);
-        withoutSelf.remove(self.get());
-        return Optional.of(Set.copyOf(withoutSelf));
+            dataScopeService.visibleEmployeeIds(PermissionCodes.SKILL_VERIFY).ifPresent(ids::addAll);
+        }
+        // TEAM = cấp dưới (đã có ở trên); SELF / không có permission = không thêm ai
+        ids.remove(self.get());
+        return Optional.of(Set.copyOf(ids));
+    }
+
+    /** Phạm vi xác nhận rộng nhất của người đang đăng nhập (để frontend quyết định có hiện hàng chờ hay không). */
+    VerifierReach reach() {
+        Optional<DataScope> scope = dataScopeService.scopeOf(PermissionCodes.SKILL_VERIFY);
+        if (scope.filter(DataScope.ALL::equals).isPresent()) {
+            return VerifierReach.ALL;
+        }
+        Set<UUID> ids = verifiableEmployees().orElseThrow();
+        if (ids.isEmpty()) {
+            return VerifierReach.NONE;
+        }
+        return scope.filter(DataScope.OFFICE::equals).isPresent() ? VerifierReach.OFFICE : VerifierReach.SUBORDINATES;
+    }
+
+    private boolean isSelf(UUID employeeId) {
+        return currentUserProvider.employeeId().filter(employeeId::equals).isPresent();
     }
 }
