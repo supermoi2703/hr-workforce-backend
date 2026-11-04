@@ -70,7 +70,7 @@ Thuộc tính:      Chức vụ (positions) + cấp bậc (employees.level)
 | Hàm | Trả về | Dùng ở |
 |---|---|---|
 | `managerOf(employeeId)` | `Optional<UUID>` sếp trực tiếp (mục 4) | Bộ máy duyệt (1.6), thông báo (1.7), KPI |
-| `subordinatesOf(employeeId, directOnly)` | `Set<UUID>` cấp dưới trực tiếp / toàn bộ | Phạm vi `TEAM` (1.2), dashboard (3.6) |
+| `subordinatesOf(employeeId, directOnly)` | `Set<UUID>` cấp dưới trực tiếp / toàn bộ | Phạm vi `TEAM` (1.2), xác nhận kỹ năng (3.9), dashboard (3.6) |
 | `officeOf(employeeId)` | `Optional<UUID>` văn phòng | Phạm vi `OFFICE` (1.2), chấm công (2.2) |
 | `hrOf(employeeId)` | `Set<UUID>` HR đang làm việc cùng văn phòng (tài khoản ACTIVE role HR) | Bước HR văn phòng |
 | `departmentHeadOf(employeeId)` | `Optional<UUID>` trưởng phòng | Duyệt phân bổ (3.4): trưởng phòng + PM |
@@ -124,6 +124,9 @@ flowchart TD
 - `subordinatesOf(X, true)` định nghĩa ngược lại: những người đang làm việc có `managerOf(e) == X`.
   `subordinatesOf(X, false)` lấy tiếp nhiều tầng; của giám đốc là cả công ty.
 - **Hệ quả:** người có role **Manager phải là trưởng team, trưởng phòng hoặc giám đốc**, nếu không thì "đội của họ" rỗng.
+- **Chiều ngược lại không bắt buộc:** gán trưởng không kiểm tra role, nên trưởng team có thể chỉ là Employee. Việc làm
+  **với cấp dưới của mình** (duyệt đơn, xác nhận kỹ năng) tính theo sơ đồ nên người đó vẫn làm được; quyền **dùng chức
+  năng / xem rộng** (tìm người toàn công ty, xem cả văn phòng) vẫn theo role. Đề xuất chung: `docs/04` mục 7, C14.
 - Muốn đổi luật: chỉ sửa `ManagerResolver` (có `ManagerResolverTest`), cả bản thật lẫn bản giả trong test cùng theo.
 
 ---
