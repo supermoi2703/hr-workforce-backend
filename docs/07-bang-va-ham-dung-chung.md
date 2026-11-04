@@ -295,7 +295,7 @@ erDiagram
     }
     policy_definitions {
         varchar key PK "module.ten_khoa"
-        varchar value_type "INTEGER DECIMAL BOOLEAN STRING DURATION"
+        varchar value_type "INTEGER DECIMAL BOOLEAN STRING DURATION TIME"
         varchar description
         varchar owner_module
         numeric min_value
@@ -518,7 +518,7 @@ erDiagram
 | `CurrentUserProvider` (`common/security`) | Người đang đăng nhập | `current()`, `require()`, `userId()`, `employeeId()`, `requireEmployeeId()`, `hasPermission()`, `hasRole()` | **Thật** | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Thật** (1.2): phạm vi theo cột `roles.data_scope` (EMPLOYEE SELF, MANAGER TEAM theo sơ đồ tổ chức, HR **OFFICE**, `HR_COMPANY` / ADMIN ALL) | — | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
 | `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
-| `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
+| `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getTime / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
 | `SkillQueryService` (Quang) | Kỹ năng của nhân viên cho AI-3, phân bổ 3.4 | `skillsOf(employeeId)`, `skillsOf(ids)`, `employeesMatching(requirements, confirmedOnly)`, `skillExists` | **Thật** (31/10) | — | [skill](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md) |
