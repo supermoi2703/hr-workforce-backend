@@ -218,6 +218,7 @@ erDiagram
         varchar note
         uuid confirmed_by_employee_id "người xác nhận"
         timestamptz confirmed_at
+        varchar confirmed_note "lý do của người xác nhận; bắt buộc khi chốt khác mức tự khai"
     }
 ```
 

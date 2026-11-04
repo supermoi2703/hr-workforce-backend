@@ -14,6 +14,9 @@ import java.util.UUID;
  * @param confirmedLevel        mức quản lý chốt; null = chưa xác nhận
  * @param level                 mức hiệu lực: confirmedLevel nếu có, không thì selfLevel
  * @param confirmedByEmployeeId người xác nhận (employees.id); null nếu chưa xác nhận hoặc Admin chưa gắn hồ sơ
+ * @param confirmedNote         ghi chú của người xác nhận; null nếu không có
+ * @param confirmedByName       họ tên người xác nhận. Chỉ điền ở API kỹ năng của một người (/me/skills,
+ *                              /employees/{id}/skills, xác nhận / chốt mức); null ở kết quả tìm và hàng chờ
  */
 public record EmployeeSkillResponse(
         UUID skillId,
@@ -29,6 +32,14 @@ public record EmployeeSkillResponse(
         String note,
         UUID confirmedByEmployeeId,
         Instant confirmedAt,
-        Instant updatedAt
+        Instant updatedAt,
+        String confirmedNote,
+        String confirmedByName
 ) {
+
+    public EmployeeSkillResponse withConfirmedByName(String name) {
+        return new EmployeeSkillResponse(skillId, skillCode, skillName, category, skillActive, selfLevel,
+                confirmedLevel, level, confirmed, yearsExperience, note, confirmedByEmployeeId, confirmedAt,
+                updatedAt, confirmedNote, name);
+    }
 }

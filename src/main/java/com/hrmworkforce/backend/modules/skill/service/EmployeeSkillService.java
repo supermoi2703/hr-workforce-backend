@@ -11,12 +11,15 @@ import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.skill.dto.request.ConfirmSkillRequest;
 import com.hrmworkforce.backend.modules.skill.dto.request.DeclareSkillRequest;
 import com.hrmworkforce.backend.modules.skill.dto.request.VerifySkillRequest;
 import com.hrmworkforce.backend.modules.skill.dto.response.EmployeeSkillResponse;
 import com.hrmworkforce.backend.modules.skill.dto.response.PendingSkillResponse;
+import com.hrmworkforce.backend.modules.skill.dto.response.SkillVerifierStatusResponse;
 import com.hrmworkforce.backend.modules.skill.entity.EmployeeSkill;
 import com.hrmworkforce.backend.modules.skill.entity.Skill;
+import com.hrmworkforce.backend.modules.skill.event.EmployeeSkillConfirmedEvent;
 import com.hrmworkforce.backend.modules.skill.event.EmployeeSkillDeclaredEvent;
 import com.hrmworkforce.backend.modules.skill.mapper.SkillMapper;
 import com.hrmworkforce.backend.modules.skill.repository.EmployeeSkillRepository;
@@ -52,7 +55,9 @@ import java.util.stream.Collectors;
  *       dùng.</li>
  *   <li>Nhân viên đổi mức tự khai → xóa xác nhận cũ (trừ khi mức mới đúng bằng mức đã chốt). Sửa số năm hoặc ghi chú
  *       → giữ xác nhận.</li>
- *   <li>Xác nhận / sửa của người khác: trong phạm vi {@link SkillVerifierScope}, không bao giờ cho chính mình.</li>
+ *   <li>Xác nhận / sửa của người khác: trong phạm vi {@link SkillVerifierScope} (cấp dưới trên sơ đồ, cộng phạm vi
+ *       của {@code skill:verify}), không bao giờ cho chính mình.</li>
+ *   <li>Chốt mức khác mức tự khai phải kèm ghi chú cho nhân viên (bổ sung 04/11).</li>
  * </ul>
  */
 @Slf4j
@@ -90,7 +95,7 @@ public class EmployeeSkillService {
         String note = blankToNull(request.note());
         if (!isNew && !levelChanged && sameNumber(employeeSkill.getYearsExperience(), request.yearsExperience())
                 && Objects.equals(employeeSkill.getNote(), note)) {
-            return skillMapper.toResponse(employeeSkill);
+            return withConfirmerName(employeeSkill);
         }
 
         employeeSkill.setSelfLevel(level);
@@ -107,7 +112,7 @@ public class EmployeeSkillService {
             eventPublisher.publishEvent(new EmployeeSkillDeclaredEvent(
                     employeeId, saved.getSkill().getId(), saved.getSkill().getCode(), level));
         }
-        return skillMapper.toResponse(saved);
+        return withConfirmerName(saved);
     }
 
     @Transactional
@@ -136,27 +141,44 @@ public class EmployeeSkillService {
         return list(employeeId);
     }
 
-    /** Chốt đúng mức nhân viên tự khai. Đã chốt đúng mức đó rồi thì không làm gì. */
+    /**
+     * Chốt đúng mức nhân viên tự khai, ghi chú không bắt buộc. Đã chốt đúng mức đó với cùng ghi chú thì không làm gì.
+     *
+     * @param request có thể null (gọi không có body)
+     */
     @Transactional
-    public EmployeeSkillResponse confirm(UUID employeeId, UUID skillId) {
+    public EmployeeSkillResponse confirm(UUID employeeId, UUID skillId, ConfirmSkillRequest request) {
         requireVerifiableWorkingEmployee(employeeId);
         EmployeeSkill employeeSkill = loadEmployeeSkill(employeeId, skillId);
         if (employeeSkill.getSelfLevel() == null) {
             throw new BusinessException(ErrorCode.SKILL_NOT_SELF_DECLARED);
         }
-        return verify(employeeSkill, employeeSkill.getSelfLevel());
+        String note = blankToNull(request == null ? null : request.note());
+        return verify(employeeSkill, employeeSkill.getSelfLevel(), note);
     }
 
     /**
      * Chốt một mức khác mức tự khai, hoặc thêm kỹ năng nhân viên chưa khai (chỉ kỹ năng đang dùng). Không đổi mức tự
-     * khai, số năm, ghi chú của nhân viên.
+     * khai, số năm, ghi chú của nhân viên. Mức chốt khác mức tự khai thì phải có ghi chú
+     * ({@code SKILL_CONFIRM_NOTE_REQUIRED}): nhân viên cần biết vì sao.
      */
     @Transactional
     public EmployeeSkillResponse setLevel(UUID employeeId, UUID skillId, VerifySkillRequest request) {
         requireVerifiableWorkingEmployee(employeeId);
         EmployeeSkill employeeSkill = employeeSkillRepository.findByEmployeeIdAndSkillId(employeeId, skillId)
                 .orElseGet(() -> newEmployeeSkill(employeeId, loadActiveSkill(skillId)));
-        return verify(employeeSkill, request.level());
+        String note = blankToNull(request.note());
+        Integer selfLevel = employeeSkill.getSelfLevel();
+        if (selfLevel != null && selfLevel != request.level().intValue() && note == null) {
+            throw new BusinessException(ErrorCode.SKILL_CONFIRM_NOTE_REQUIRED);
+        }
+        return verify(employeeSkill, request.level(), note);
+    }
+
+    /** Người đang đăng nhập có xác nhận được cho ai không (để hiện hàng chờ). */
+    @Transactional(readOnly = true)
+    public SkillVerifierStatusResponse verifierStatus() {
+        return SkillVerifierStatusResponse.of(verifierScope.reach());
     }
 
     /** Kỹ năng chờ xác nhận của những người mình được xác nhận (đang làm việc), cũ nhất trước. */
@@ -184,21 +206,47 @@ public class EmployeeSkillService {
     // ===== Nội bộ =====
 
     private List<EmployeeSkillResponse> list(UUID employeeId) {
-        return employeeSkillRepository.findAllOf(employeeId).stream().map(skillMapper::toResponse).toList();
+        return withConfirmerNames(employeeSkillRepository.findAllOf(employeeId));
     }
 
-    private EmployeeSkillResponse verify(EmployeeSkill employeeSkill, int level) {
-        if (Objects.equals(employeeSkill.getConfirmedLevel(), level)) {
-            return skillMapper.toResponse(employeeSkill);
+    private EmployeeSkillResponse verify(EmployeeSkill employeeSkill, int level, String note) {
+        if (Objects.equals(employeeSkill.getConfirmedLevel(), level)
+                && Objects.equals(employeeSkill.getConfirmedNote(), note)) {
+            return withConfirmerName(employeeSkill);
         }
         Integer before = employeeSkill.getConfirmedLevel();
-        employeeSkill.confirm(level, currentUserProvider.employeeId().orElse(null), clock.instant());
+        UUID confirmer = currentUserProvider.employeeId().orElse(null);
+        employeeSkill.confirm(level, confirmer, clock.instant(), note);
         EmployeeSkill saved = employeeSkillRepository.saveAndFlush(employeeSkill);
         log.info("Skill {} of employee {} confirmed at level {}", saved.getSkill().getCode(),
                 saved.getEmployeeId(), level);
         auditService.record(event(AuditAction.EMPLOYEE_SKILL_CONFIRMED, saved)
-                .meta("selfLevel", saved.getSelfLevel()).meta("before", before).meta("after", level));
-        return skillMapper.toResponse(saved);
+                .meta("selfLevel", saved.getSelfLevel()).meta("before", before).meta("after", level)
+                .meta("note", note));
+        eventPublisher.publishEvent(new EmployeeSkillConfirmedEvent(saved.getEmployeeId(), saved.getSkill().getId(),
+                saved.getSkill().getCode(), saved.getSelfLevel(), level, confirmer, note));
+        return withConfirmerName(saved);
+    }
+
+    private EmployeeSkillResponse withConfirmerName(EmployeeSkill employeeSkill) {
+        return withConfirmerNames(List.of(employeeSkill)).getFirst();
+    }
+
+    /** Điền họ tên người xác nhận (một lần tra hồ sơ cho cả danh sách). */
+    private List<EmployeeSkillResponse> withConfirmerNames(List<EmployeeSkill> employeeSkills) {
+        Set<UUID> confirmerIds = employeeSkills.stream().map(EmployeeSkill::getConfirmedByEmployeeId)
+                .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, String> names = confirmerIds.isEmpty() ? Map.of()
+                : employeeQueryService.findByIds(confirmerIds).stream()
+                .collect(Collectors.toMap(EmployeeSummary::id, EmployeeSummary::fullName));
+        return employeeSkills.stream()
+                .map(employeeSkill -> {
+                    UUID confirmer = employeeSkill.getConfirmedByEmployeeId();
+                    // Map bất biến không nhận khóa null: chưa xác nhận thì không tra
+                    return skillMapper.toResponse(employeeSkill)
+                            .withConfirmedByName(confirmer == null ? null : names.get(confirmer));
+                })
+                .toList();
     }
 
     private void requireVerifiableWorkingEmployee(UUID employeeId) {
