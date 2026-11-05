@@ -89,7 +89,8 @@ class LeaveRequestQueryService {
   - Khai báo hằng số trong `PermissionCodes`.
 - **Danh sách khoảng 1.000 id** dùng `IN (...)` vẫn ổn. Nếu bảng rất lớn thì join theo `employee_id`.
 - **Đơn duyệt:** `GET /api/approvals` (`approval:read-all`) cũng lọc theo phạm vi, tính theo người tạo đơn. HR văn phòng chỉ thấy đơn của người cùng văn phòng.
-- **Chưa lọc phạm vi:** API tài khoản `/api/users`. Việc này làm ở 1.4, khi tài khoản được tạo từ hồ sơ nhân viên.
+- **Tài khoản `/api/users`** (1.4): lọc theo phạm vi của `user:read`, tính theo hồ sơ gắn với tài khoản. HR văn phòng chỉ thấy và thao tác trên tài khoản của văn phòng mình; tài khoản không có hồ sơ chỉ người có phạm vi ALL thấy. Ngoài phạm vi → 404.
+- **Hồ sơ `/api/employees`** (1.4): `employee:read` (Manager thấy đội, không thấy thông tin cá nhân), `employee:manage`, `employee:sensitive`. Xem README `employee` mục 7.
 - **Chưa hỗ trợ:** phạm vi theo dự án, ví dụ PM xem ngày nghỉ của thành viên dự án.
 
 ## 5. Test

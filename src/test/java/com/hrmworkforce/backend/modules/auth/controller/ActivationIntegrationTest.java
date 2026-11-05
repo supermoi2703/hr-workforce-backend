@@ -31,7 +31,7 @@ class ActivationIntegrationTest extends AbstractActivationFlowTest {
 
     @BeforeEach
     void setUp() {
-        hr = users.create("p5.hr@test.com", UserStatus.ACTIVE, RoleCodes.HR);
+        hr = users.createCompanyHr("p5.hr@test.com");
     }
 
     @Test

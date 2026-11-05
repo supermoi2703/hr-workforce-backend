@@ -17,4 +17,7 @@ public interface EmployeeRepository extends JpaRepository<Employee, UUID>, JpaSp
 
     @Query("select e.id from Employee e where e.officeId = :officeId")
     Set<UUID> findIdsByOfficeId(@Param("officeId") UUID officeId);
+
+    /** Tham số phải chuẩn hóa chữ thường trước (EmailUtils.normalize), như users.email. */
+    boolean existsByWorkEmail(String workEmail);
 }

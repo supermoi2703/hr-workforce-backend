@@ -26,6 +26,16 @@ public class TestUserFactory {
         return create(email, DEFAULT_PASSWORD, status, roleCode);
     }
 
+    /**
+     * HR toàn công ty (HR + HR_COMPANY, phạm vi ALL), không có hồ sơ. Dùng cho test luật quản trị tài khoản không liên
+     * quan phạm vi: từ 1.4 HR văn phòng chỉ thấy tài khoản gắn hồ sơ trong văn phòng mình.
+     */
+    public User createCompanyHr(String email) {
+        User user = create(email, UserStatus.ACTIVE, "HR");
+        user.addRole(roleRepository.findByCode("HR_COMPANY").orElseThrow());
+        return userRepository.saveAndFlush(user);
+    }
+
     /** rawPassword = null → user chưa có mật khẩu (ví dụ chỉ đăng nhập Google). */
     public User create(String email, String rawPassword, UserStatus status, String roleCode) {
         User user = new User();

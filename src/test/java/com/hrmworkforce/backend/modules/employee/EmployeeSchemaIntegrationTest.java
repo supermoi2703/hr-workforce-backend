@@ -4,8 +4,10 @@ import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import com.hrmworkforce.backend.support.TestEmployeeFactory;
 import com.hrmworkforce.backend.support.TestUserFactory;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -35,15 +37,43 @@ class EmployeeSchemaIntegrationTest extends AbstractIntegrationTest {
             returning employee_code
             """;
 
+    // Đơn vị tổ chức cố định (khóa ngoại 1.4): tạo trước mỗi test, xóa sau khi xóa hồ sơ
+    private static final UUID OFFICE = UUID.fromString("00000000-0000-0000-0000-0000005c0001");
+    private static final UUID DEPARTMENT = UUID.fromString("00000000-0000-0000-0000-0000005c0002");
+    private static final UUID POSITION = UUID.fromString("00000000-0000-0000-0000-0000005c0003");
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private TestUserFactory users;
+    @Autowired
+    private TestEmployeeFactory employees;
+
+    @BeforeEach
+    void createOrgUnits() {
+        employees.ensureOrgUnits(OFFICE, DEPARTMENT, null, POSITION);
+    }
 
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update("delete from users where email like 'schema.%@test.com'");
         jdbcTemplate.update("delete from employees where work_email like 'schema.%@test.com'");
+        jdbcTemplate.update("delete from offices where id = ?", OFFICE);
+        jdbcTemplate.update("delete from departments where id = ?", DEPARTMENT);
+        jdbcTemplate.update("delete from positions where id = ?", POSITION);
+    }
+
+    @Test
+    void employeeMustReferenceExistingOrgUnits() {
+        assertThatThrownBy(() -> jdbcTemplate.queryForObject(INSERT, String.class,
+                "No office", "schema.fk@test.com", UUID.randomUUID(), DEPARTMENT, POSITION,
+                "JUNIOR", "FULL_TIME", "ACTIVE", LocalDate.of(2026, 1, 5), null))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_employees_office");
+        assertThatThrownBy(() -> jdbcTemplate.update("update departments set head_employee_id = ? where id = ?",
+                UUID.randomUUID(), DEPARTMENT))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_departments_head");
     }
 
     @Test
@@ -82,7 +112,7 @@ class EmployeeSchemaIntegrationTest extends AbstractIntegrationTest {
     })
     void invalidCatalogValuesAreRejected(String level, String employmentType, String status) {
         assertThatThrownBy(() -> jdbcTemplate.queryForObject(INSERT, String.class,
-                "Invalid", "schema.invalid@test.com", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Invalid", "schema.invalid@test.com", OFFICE, DEPARTMENT, POSITION,
                 level, employmentType, status, LocalDate.of(2026, 1, 5), null))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
@@ -90,7 +120,7 @@ class EmployeeSchemaIntegrationTest extends AbstractIntegrationTest {
     @Test
     void terminationBeforeHireDateIsRejected() {
         assertThatThrownBy(() -> jdbcTemplate.queryForObject(INSERT, String.class,
-                "Bad Dates", "schema.dates@test.com", UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Bad Dates", "schema.dates@test.com", OFFICE, DEPARTMENT, POSITION,
                 "JUNIOR", "FULL_TIME", "TERMINATED", LocalDate.of(2026, 5, 1), LocalDate.of(2026, 4, 30)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
@@ -120,7 +150,7 @@ class EmployeeSchemaIntegrationTest extends AbstractIntegrationTest {
 
     private String insert(String workEmail) {
         return jdbcTemplate.queryForObject(INSERT, String.class,
-                "Test " + workEmail, workEmail, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                "Test " + workEmail, workEmail, OFFICE, DEPARTMENT, POSITION,
                 "JUNIOR", "FULL_TIME", "ACTIVE", LocalDate.of(2026, 1, 5), null);
     }
 

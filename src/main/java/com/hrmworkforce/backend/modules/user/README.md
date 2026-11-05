@@ -173,6 +173,19 @@ sequenceDiagram
     AUTH-)AUTH: sinh OTP (Redis) + gửi email kích hoạt (@Async)
 ```
 
+### 6.1b. Tài khoản gắn hồ sơ nhân viên (1.4)
+
+- **Cấp tài khoản cho nhân viên: `POST /api/employees/{id}/account`** (`EmployeeAccountController`, quyền `user:create`, hồ sơ trong phạm vi):
+  - Email = `work_email`, tên = họ tên của hồ sơ, gắn `employee_id`, OTP kích hoạt như luồng 6.1. Body `{"roleCodes": [...]}` không bắt buộc.
+  - Đã có tài khoản **chưa gắn hồ sơ** cùng email → gắn tài khoản đó (audit `USER_LINKED_TO_EMPLOYEE`).
+  - Hồ sơ đã có tài khoản → `409 EMPLOYEE_ALREADY_HAS_ACCOUNT`. Hồ sơ đã nghỉ việc → `409 EMPLOYEE_TERMINATED`.
+- **`POST /api/users`** vẫn tạo tài khoản **không có hồ sơ** (Admin, tài khoản kỹ thuật). Tài khoản này chỉ người có phạm vi ALL thấy.
+- **Phạm vi:** mọi API `/api/users` (danh sách, chi tiết, sửa, khóa, gán role, phiên, gửi lại OTP) lọc theo phạm vi của `user:read`, tính theo hồ sơ gắn tài khoản. HR văn phòng chỉ thấy tài khoản của văn phòng mình; ngoài phạm vi → `404`.
+- **Đi theo hồ sơ** (`EmployeeAccountListener`, đồng bộ cùng transaction):
+  - Hồ sơ chuyển `TERMINATED` → tài khoản `ACTIVE` thành `LOCKED`, `PENDING` thành `DISABLED`, thu hồi phiên (`UserAccessRevokedEvent`), audit `USER_LOCKED` / `USER_DISABLED` với `reason: EMPLOYEE_TERMINATED`. Tài khoản ADMIN chỉ ADMIN làm được.
+  - Đổi `work_email` của hồ sơ → đổi email tài khoản. Email đã thuộc tài khoản khác → `409 EMAIL_ALREADY_EXISTS`, cả lần sửa hồ sơ quay lại.
+- Module employee không phụ thuộc user: thông tin "đã có tài khoản" lấy qua SPI `EmployeeAccountDirectory`, module này cài đặt bằng `UserEmployeeAccountDirectory`.
+
 ### 6.2. Khóa tài khoản
 
 ```mermaid

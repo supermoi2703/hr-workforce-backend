@@ -46,6 +46,12 @@ public final class PermissionCodes {
     // Xem kỹ năng người khác, tìm nhân viên theo kỹ năng (toàn công ty)
     public static final String SKILL_READ = "skill:read";
 
+    // Hồ sơ nhân viên (module employee), trong phạm vi DataScopeService. Hồ sơ của chính mình: /api/employees/me
+    public static final String EMPLOYEE_READ = "employee:read";
+    public static final String EMPLOYEE_MANAGE = "employee:manage";
+    // CCCD, mã số thuế, BHXH, ngân hàng, người phụ thuộc (không cấp cho Manager)
+    public static final String EMPLOYEE_SENSITIVE = "employee:sensitive";
+
     private PermissionCodes() {
     }
 }

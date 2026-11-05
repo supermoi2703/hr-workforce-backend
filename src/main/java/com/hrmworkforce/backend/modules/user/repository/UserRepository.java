@@ -33,6 +33,11 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     boolean existsByEmail(String email);
 
+    Optional<User> findByEmployeeId(UUID employeeId);
+
+    /** Mọi trạng thái: hồ sơ hiện "đã có tài khoản" kể cả khi tài khoản đang khóa. */
+    List<User> findByEmployeeIdIn(Collection<UUID> employeeIds);
+
     Optional<User> findByGoogleSub(String googleSub);
 
     @Query("""
