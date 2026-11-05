@@ -19,6 +19,12 @@ public class ApprovalEventLogger {
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onReassigned(ApprovalReassignedEvent event) {
+        log.info("Approval {} ({} {}) step {} reassigned ({}) to {} approver(s)", event.requestId(), event.type(),
+                event.refId(), event.stepNo(), event.reason(), event.addedUserIds().size());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onCompleted(ApprovalCompletedEvent event) {
         log.info("Approval {} ({} {}) completed: {}", event.requestId(), event.type(), event.refId(), event.status());
     }

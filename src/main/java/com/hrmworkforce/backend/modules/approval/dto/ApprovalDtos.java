@@ -35,7 +35,9 @@ public final class ApprovalDtos {
     /**
      * Một dòng ở danh sách (inbox / của tôi / tất cả) — cũng là kết quả trả cho module gốc.
      *
-     * @param requesterName tên hiển thị của tài khoản người tạo; null nếu không tra được
+     * @param requesterName     tên hiển thị của tài khoản người tạo; null nếu không tra được
+     * @param subjectEmployeeId người được đề xuất (= requesterEmployeeId với đơn của chính người tạo)
+     * @param officeId          văn phòng của người được đề xuất lúc gửi
      */
     public record ApprovalSummary(
             UUID id,
@@ -49,6 +51,8 @@ public final class ApprovalDtos {
             UUID requesterUserId,
             String requesterName,
             UUID requesterEmployeeId,
+            UUID subjectEmployeeId,
+            UUID officeId,
             Instant submittedAt,
             Instant completedAt
     ) {
