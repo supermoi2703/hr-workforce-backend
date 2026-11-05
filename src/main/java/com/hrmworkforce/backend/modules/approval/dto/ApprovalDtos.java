@@ -37,6 +37,7 @@ public final class ApprovalDtos {
      *
      * @param requesterName     tên hiển thị của tài khoản người tạo; null nếu không tra được
      * @param subjectEmployeeId người được đề xuất (= requesterEmployeeId với đơn của chính người tạo)
+     * @param subjectName       họ tên người được đề xuất, chỉ khi khác người tạo (đơn của chính người tạo → null)
      * @param officeId          văn phòng của người được đề xuất lúc gửi
      */
     public record ApprovalSummary(
@@ -52,6 +53,7 @@ public final class ApprovalDtos {
             String requesterName,
             UUID requesterEmployeeId,
             UUID subjectEmployeeId,
+            String subjectName,
             UUID officeId,
             Instant submittedAt,
             Instant completedAt
