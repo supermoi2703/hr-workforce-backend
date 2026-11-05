@@ -169,6 +169,24 @@ public enum ErrorCode {
     ORG_HEAD_NOT_MEMBER("ORG_HEAD_NOT_MEMBER", HttpStatus.CONFLICT,
             "The employee must belong to the department or team they head"),
 
+    // ===== Employee =====
+    EMPLOYEE_NOT_FOUND("EMPLOYEE_NOT_FOUND", HttpStatus.NOT_FOUND, "Employee does not exist"),
+    EMPLOYEE_ORG_UNIT_INVALID("EMPLOYEE_ORG_UNIT_INVALID", HttpStatus.BAD_REQUEST,
+            "Office, department, team or position does not exist, is no longer in use, or the team is not in the department"),
+    EMPLOYEE_OUTSIDE_OFFICE("EMPLOYEE_OUTSIDE_OFFICE", HttpStatus.FORBIDDEN,
+            "You can only manage employees of your own office"),
+    EMPLOYEE_VERSION_CONFLICT("EMPLOYEE_VERSION_CONFLICT", HttpStatus.CONFLICT,
+            "The profile was changed by someone else, reload and try again"),
+    INVALID_EMPLOYEE_STATUS_TRANSITION("INVALID_EMPLOYEE_STATUS_TRANSITION", HttpStatus.CONFLICT,
+            "This employment status change is not allowed"),
+    TERMINATION_DATE_REQUIRED("TERMINATION_DATE_REQUIRED", HttpStatus.BAD_REQUEST,
+            "A termination date on or after the hire date is required"),
+    EMPLOYEE_SENSITIVE_DUPLICATE("EMPLOYEE_SENSITIVE_DUPLICATE", HttpStatus.CONFLICT,
+            "National id or tax code is already used by another employee"),
+    EMPLOYEE_ALREADY_HAS_ACCOUNT("EMPLOYEE_ALREADY_HAS_ACCOUNT", HttpStatus.CONFLICT,
+            "This employee already has an account"),
+    EMPLOYEE_TERMINATED("EMPLOYEE_TERMINATED", HttpStatus.CONFLICT, "The employee has left the company"),
+
     // ===== Skill =====
     SKILL_NOT_FOUND("SKILL_NOT_FOUND", HttpStatus.NOT_FOUND, "Skill does not exist"),
     SKILL_CODE_EXISTS("SKILL_CODE_EXISTS", HttpStatus.CONFLICT, "Skill code is already in use"),

@@ -167,6 +167,8 @@ Bước đang chờ **giữ người đã giao**, để ổn định và dễ tr
 |---|---|---|
 | Tài khoản người duyệt bị khóa / vô hiệu hóa | `UserAccessRevokedEvent` (module user) | Mọi quy tắc, kể cả `SPECIFIC` |
 | Người duyệt thôi làm trưởng phòng / trưởng team | `OrgUnitHeadChangedEvent` (module organization) | Quy tắc tổ chức. **Không** đụng bước `SPECIFIC`, vì người module chỉ định (ví dụ PM) vẫn giữ |
+| Hồ sơ người duyệt chuyển `ON_LEAVE` (vắng dài) | `EmployeeStatusChangedEvent` (module employee, 1.4) | Như trên (quy tắc tổ chức, không đụng `SPECIFIC`). Lý do `EMPLOYEE_UNAVAILABLE` |
+| Hồ sơ người duyệt chuyển `TERMINATED` | Tài khoản bị khóa → `UserAccessRevokedEvent` | Mọi quy tắc (như khóa tài khoản) |
 
 **Cách tính lại:**
 1. Tính lại danh sách người duyệt của bước theo tổ chức hiện tại.
@@ -183,7 +185,6 @@ Bước đang chờ **giữ người đã giao**, để ổn định và dễ tr
 **Chưa làm:**
 - Tính lại khi người được đề xuất đổi đơn vị (làm cùng 1.9).
 - Đơn vị trước đó trống trưởng nay có trưởng: đơn đang ở cấp trên vẫn giữ.
-- Người duyệt chuyển sang `ON_LEAVE` khi bước đang chờ.
 - Nút "giao lại" thủ công cho HR.
 
 ## 4. Dùng ở module nghiệp vụ
