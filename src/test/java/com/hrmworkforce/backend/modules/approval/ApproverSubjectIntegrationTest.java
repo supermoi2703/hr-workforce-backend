@@ -13,6 +13,7 @@ import com.hrmworkforce.backend.modules.approval.enums.ApproverRule;
 import com.hrmworkforce.backend.modules.approval.enums.HistoryAction;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalQueryService;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalService;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
@@ -59,6 +60,8 @@ class ApproverSubjectIntegrationTest extends AbstractIntegrationTest {
     private TestEmployeeFactory employees;
     @Autowired
     private RolePermissionService rolePermissionService;
+    @Autowired
+    private EmployeeQueryService employeeQueryService;
 
     private final UUID hanoi = UUID.randomUUID();
     private final UUID danang = UUID.randomUUID();
@@ -114,6 +117,21 @@ class ApproverSubjectIntegrationTest extends AbstractIntegrationTest {
         assertThat(submitted.officeId()).isEqualTo(hanoi);
         assertThat(approvers(submitted)).extracting(ApproverResponse::userId, ApproverResponse::assignment)
                 .containsExactly(Tuple.tuple(binh.getId(), ApproverAssignment.RULE));
+    }
+
+    @Test
+    void summaryCarriesTheSubjectNameOnlyForRequestsAboutSomeoneElse() {
+        ApprovalSummary forAn = submit(ha, an, StepSpec.of("Manager", ApproverRule.DIRECT_MANAGER));
+        ApprovalSummary own = submit(an, null, StepSpec.of("Manager", ApproverRule.DIRECT_MANAGER));
+        String anName = employeeQueryService.findById(an.getEmployeeId()).orElseThrow().fullName();
+
+        people.login(admin);
+        assertThat(queryService.detail(forAn.id()).request().subjectName()).isEqualTo(anName);
+        assertThat(queryService.all(null, null, null, PageRequest.of(0, 20)).getContent())
+                .filteredOn(summary -> summary.id().equals(forAn.id()))
+                .extracting(ApprovalSummary::subjectName).containsExactly(anName);
+        // Đơn của chính người tạo: giao diện đã có tên người tạo, không tra thêm
+        assertThat(queryService.detail(own.id()).request().subjectName()).isNull();
     }
 
     @Test

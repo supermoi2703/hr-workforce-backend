@@ -262,6 +262,10 @@ class LeaveApprovalHandler implements ApprovalHandler {
   `UserDirectoryService.displayNames`, **một truy vấn** cho cả trang / cả chi tiết, kể cả tài khoản đã khóa. `null` khi
   không tra được; `actorName` luôn `null` khi `actorUserId` là `null` (việc của hệ thống). Kết quả `submit()` trả cho
   module gốc không kèm tên.
+- **`subjectName`**: họ tên người được đề xuất (`employees.full_name` qua `EmployeeQueryService.findByIds`, một truy vấn
+  cho cả trang), **chỉ khi** đơn về người khác người tạo (điều chuyển, phân bổ). Đơn của chính người tạo → `null`, vì
+  giao diện đã có `requesterName`. Mốc `REASSIGNED` chỉ có `fromUserIds` / `toUserIds`: tên của họ nằm sẵn ở
+  `approvers[].displayName` của bước đó (người cũ ở lại với `NOT_REQUIRED`, người mới được thêm vào).
 - **Ai được xem một yêu cầu:** người tạo, người duyệt ở bất kỳ bước nào, người theo dõi, người có `approval:read-all` **trong phạm vi dữ liệu của mình** (tính theo người tạo hoặc người được đề xuất): HR văn phòng thấy đơn do người cùng văn phòng tạo hoặc về người cùng văn phòng; HR toàn công ty (`HR_COMPANY`) và ADMIN thấy mọi đơn. Người được đề xuất **không** tự động xem được. Người khác nhận `404 APPROVAL_NOT_FOUND`, không trả 403, để không lộ là yêu cầu có tồn tại.
 - **Tạo yêu cầu không có API chung.** Module gốc gọi `submit()` trong API của nó.
 
