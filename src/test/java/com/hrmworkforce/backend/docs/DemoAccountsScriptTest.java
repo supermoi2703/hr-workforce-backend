@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.docs;
 
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
@@ -26,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DemoAccountsScriptTest extends AbstractIntegrationTest {
 
     private static final FileSystemResource SCRIPT = new FileSystemResource("scripts/dev/demo-accounts.sql");
+    /** Hồ sơ có khóa ngoại tới bảng tổ chức (1.4): demo-org.sql phải chạy trước (đúng thứ tự trong hướng dẫn). */
+    private static final FileSystemResource ORG_SCRIPT = new FileSystemResource("scripts/dev/demo-org.sql");
 
     @Autowired
     private DataSource dataSource;
@@ -73,7 +76,8 @@ class DemoAccountsScriptTest extends AbstractIntegrationTest {
         jdbcTemplate.update("""
                 insert into employees (full_name, work_email, office_id, department_id, position_id,
                                        level, employment_type, status, hire_date)
-                values ('Seeded HR', 'hr@demo.local', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
+                values ('Seeded HR', 'hr@demo.local', '00000000-0000-0000-0000-00000000d001',
+                        '00000000-0000-0000-0000-00000000d002', '00000000-0000-0000-0000-00000000d003',
                         'SENIOR', 'FULL_TIME', 'ACTIVE', date '2024-03-01')
                 """);
 
@@ -89,5 +93,11 @@ class DemoAccountsScriptTest extends AbstractIntegrationTest {
     private void runScript() {
         ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(dataSource),
                 new EncodedResource(SCRIPT, StandardCharsets.UTF_8));
+    }
+
+    @BeforeEach
+    void runOrgScript() {
+        ScriptUtils.executeSqlScript(DataSourceUtils.getConnection(dataSource),
+                new EncodedResource(ORG_SCRIPT, StandardCharsets.UTF_8));
     }
 }

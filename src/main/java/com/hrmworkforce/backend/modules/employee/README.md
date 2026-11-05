@@ -2,7 +2,8 @@
 
 > **Trạng thái:**
 > - Đã có schema (0.3, `V20261022_1__create_employees.sql`) và **`EmployeeQueryService`** (0.4) để module khác đọc hồ sơ.
-> - Màn hình hồ sơ, việc nhân viên tự sửa thông tin và thông tin nhạy cảm làm ở **1.4**.
+> - **1.4 (backend, `V20261105_1__employee_profile.sql`):** API hồ sơ cho HR / Manager, nhân viên tự sửa thông tin cá nhân, thông tin nhạy cảm, trạng thái (nghỉ việc khóa tài khoản), cấp tài khoản từ hồ sơ, khóa ngoại sang bảng tổ chức. Xem **mục 7**.
+> - Frontend (`/employees`, "hồ sơ của tôi") làm sau.
 
 ## 0. Cách module khác dùng (0.4)
 
@@ -56,15 +57,18 @@ Liên kết: `users.employee_id` → `employees.id`. Một nhân viên có **0 h
 
 > **ERD đầy đủ của mọi bảng dùng chung** (tài khoản, hồ sơ, phê duyệt, chính sách, audit) nằm ở [docs/07-bang-va-ham-dung-chung.md](../../../../../../../../docs/07-bang-va-ham-dung-chung.md). Sơ đồ dưới đây chỉ là phần liên quan tới `employees`.
 
-Đường liền là có khóa ngoại. Nét đứt (`..`) là tham chiếu `uuid` **chưa có FK**, theo C4: sẽ thêm FK sau khi bảng tổ chức của Quang (1.3) merge.
+Đường liền là có khóa ngoại. Từ 1.4, `employees` ↔ bảng tổ chức có khóa ngoại 2 chiều (`NOT VALID`: chặn dữ liệu sai từ đó, không kiểm tra lại dòng cũ; cách dọn và `VALIDATE` ghi trong migration). Riêng `position_id` (nét đứt) **chưa có FK**: `OrgTestData` (test của module organization) còn tạo hồ sơ với chức vụ ngẫu nhiên; API vẫn kiểm tra chức vụ tồn tại.
 
 ```mermaid
 erDiagram
-    users |o..o| employees : "employee_id (FK)"
-    employees }o..|| offices : "office_id"
-    employees }o..|| departments : "department_id"
-    employees }o..o| teams : "team_id"
-    employees }o..|| positions : "position_id"
+    users |o--o| employees : "employee_id"
+    employees }o--|| offices : "office_id"
+    employees }o--|| departments : "department_id"
+    employees }o--o| teams : "team_id"
+    employees }o..|| positions : "position_id (chưa FK)"
+    departments |o--o| employees : "head_employee_id"
+    teams |o--o| employees : "lead_employee_id"
+    employees ||--o| employee_sensitive_info : "employee_id"
     departments ||--o{ teams : "department_id"
     users ||--o{ user_roles : ""
     roles ||--o{ user_roles : ""
@@ -91,6 +95,18 @@ erDiagram
         date date_of_birth
         varchar gender
         varchar address
+    }
+    employee_sensitive_info {
+        uuid employee_id PK "FK employees"
+        varchar national_id UK "CCCD 12 số"
+        date national_id_issued_on
+        varchar national_id_issued_place
+        varchar tax_code UK "10 hoặc 13 số"
+        varchar social_insurance_no "BHXH 10 số"
+        varchar bank_name
+        varchar bank_account_no
+        varchar bank_account_holder
+        int tax_dependents "người phụ thuộc"
     }
     users {
         uuid id PK
@@ -123,7 +139,7 @@ Các bảng dùng chung khác của 0.3 (`audit_logs`, `user_sessions`, `roles` 
 | `employee_code` | Có | Không ai (DB cấp) | `NV` + tối thiểu 5 số, lấy từ `employee_code_seq` qua hàm `next_employee_code()`. Không đổi kể cả khi nghỉ rồi vào lại. **Seed không tự điền** |
 | `full_name` | Có | HR | |
 | `work_email` | Có | HR | Unique, lưu chữ thường (CHECK). **Nguồn gốc email**: tài khoản của nhân viên lấy và đồng bộ theo cột này (1.4) |
-| `office_id`, `department_id`, `position_id` | Có | HR (đổi qua điều chuyển 1.9) | Tham chiếu bảng của Quang, chưa FK |
+| `office_id`, `department_id`, `position_id` | Có | HR (tạm sửa trực tiếp ở 1.4; từ 1.9 đổi qua điều chuyển) | Khóa ngoại tới bảng của Quang |
 | `team_id` | Không | HR | Nhân viên có thể không thuộc team nào |
 | `level` | Có | HR (thăng level qua A7) | `INTERN`, `FRESHER`, `JUNIOR`, `MIDDLE`, `SENIOR`, `LEAD`, `PRINCIPAL` |
 | `employment_type` | Có | HR | `FULL_TIME` (chính thức), `PROBATION` (thử việc), `INTERN` (thực tập), `CONTRACTOR` (cộng tác viên) |
@@ -135,7 +151,7 @@ Các bảng dùng chung khác của 0.3 (`audit_logs`, `user_sessions`, `roles` 
 - **Danh mục chỉ định nghĩa một lần** (06 A5): DB có `CHECK`, phía Java dùng enum đặt ở module này (0.4). Module khác dùng lại enum đó, không định nghĩa bản riêng.
 - **Không có `manager_id`:** quản lý trực tiếp **suy ra** từ tổ chức. Thành viên team có quản lý là trưởng team. Trưởng team hoặc người không thuộc team có quản lý là trưởng phòng. Vì vậy **người có role Manager phải là trưởng team hoặc trưởng phòng**, và seed (0.5) phải bảo đảm điều này.
 - **Không xóa cứng:** nghỉ việc thì đổi `status`. Xóa nhân viên còn gắn tài khoản sẽ bị FK chặn.
-- **Thông tin nhạy cảm** (CCCD, mã số thuế, số người phụ thuộc cho giảm trừ gia cảnh, tài khoản ngân hàng) **không nằm ở bảng này**. Sẽ có bảng riêng ở 1.4, chỉ HR và chính nhân viên được xem; Manager không xem được. Thuế TNCN (Trường, 2.8) đọc số người phụ thuộc qua service của bảng đó.
+- **Thông tin nhạy cảm** (CCCD, mã số thuế, BHXH, tài khoản ngân hàng, số người phụ thuộc) **không nằm ở bảng này** mà ở bảng riêng `employee_sensitive_info` (1.4). Chỉ HR và chính nhân viên xem; Manager không xem. Thuế TNCN (Trường, 2.8) đọc số người phụ thuộc qua `EmployeeSensitiveQueryService.taxDependentsOf`.
 - **Index:** `office_id`, `department_id`, `team_id`, `status`, dùng cho lọc danh sách và phạm vi dữ liệu OFFICE / TEAM.
 
 ## 4. Trả lời câu hỏi của Quang (`docs/de-xuat/c3-c4-...` mục 6)
@@ -153,20 +169,87 @@ C4 chốt theo đề xuất của Quang: mô hình Phòng ban → Team, văn ph�
 
 | Việc | Ở đâu |
 |---|---|
-| Entity `Employee`, enum Java, repository, `EmployeeQueryService` (bản giả lập) | 0.4 `shared-contracts` |
-| FK `employees` → `offices` / `departments` / `teams` / `positions` | Migration riêng, sau khi 1.3 merge |
-| Bảng thông tin nhạy cảm, nhân viên tự sửa thông tin cơ bản, đồng bộ email hồ sơ → tài khoản | 1.4 |
-| Hồ sơ chuyển `TERMINATED` → tự khóa tài khoản (06 A1) | 1.9 (nghỉ việc) |
-| Tab "Lịch sử" trong hồ sơ, audit `EMPLOYEE_*` | 1.8 |
+| Entity `Employee`, enum Java, repository, `EmployeeQueryService` | 0.4 (xong) |
+| FK 2 chiều với bảng tổ chức, bảng thông tin nhạy cảm, API hồ sơ, tự sửa thông tin cá nhân, đồng bộ email, `TERMINATED` → khóa tài khoản, audit `EMPLOYEE_*` | 1.4 (xong, mục 7) |
+| Frontend `/employees`, trang "hồ sơ của tôi" | 1.4 (frontend) |
+| Tab "Lịch sử" trong hồ sơ (đọc audit `EMPLOYEE_*`) | 1.8 |
+| Đổi văn phòng / phòng / team / chức vụ qua điều chuyển có duyệt và ngày hiệu lực | 1.9 |
+| Job tự chuyển `ONBOARDING` → `ACTIVE` khi tới ngày vào; mã hóa thông tin nhạy cảm trong DB | Chưa làm (hướng phát triển) |
 
-## 6. Thử bằng tay (psql)
+## 6. Thử bằng tay
 
-```sql
-INSERT INTO employees (full_name, work_email, office_id, department_id, position_id,
-                       level, employment_type, status, hire_date)
-VALUES ('Nguyễn Văn A', 'nguyen.van.a@test.com', gen_random_uuid(), gen_random_uuid(), gen_random_uuid(),
-        'JUNIOR', 'PROBATION', 'ONBOARDING', '2026-11-01')
-RETURNING id, employee_code;          -- employee_code = NV00001
+Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sql` ở DB local. Mật khẩu chung `Password123`.
 
-UPDATE users SET employee_id = '<id ở trên>' WHERE email = 'employee@test.com';
-```
+1. **Tạo hồ sơ:** `hr@demo.local` gọi `POST /api/employees`:
+   ```json
+   { "fullName": "Nguyễn Văn A", "workEmail": "nguyen.van.a@demo.local",
+     "officeId": "00000000-0000-0000-0000-00000000d001", "departmentId": "00000000-0000-0000-0000-00000000d002",
+     "teamId": "00000000-0000-0000-0000-00000000d004", "positionId": "00000000-0000-0000-0000-00000000d003",
+     "level": "JUNIOR", "employmentType": "PROBATION", "hireDate": "2026-11-10" }
+   ```
+   Kết quả: `employeeCode` dạng NV…, `status: ONBOARDING`, `managerEmployeeId` là Demo Manager.
+2. **Cấp tài khoản:** `POST /api/employees/{id}/account` (không cần body) → tài khoản `PENDING`, OTP gửi về `nguyen.van.a@demo.local`.
+3. **Manager xem đội:** `manager@demo.local` gọi `GET /api/employees` → chỉ thấy người trong team, không có `personal`.
+4. **Nhân viên tự sửa:** `employee@demo.local` gọi `GET /api/employees/me`, rồi `PUT /api/employees/me` với `{"personal": {"phone": "0912345678"}, "version": <version>}`.
+5. **Nghỉ việc:** HR gọi `POST /api/employees/{id}/status` với `{"status": "TERMINATED", "terminationDate": "2026-11-30", "version": <version>}` → tài khoản gắn hồ sơ chuyển `LOCKED`.
+6. Admin gọi `GET /api/audit-logs?action=EMPLOYEE_UPDATED` → mỗi lần sửa có đúng 1 bản ghi.
+
+## 7. API hồ sơ (1.4)
+
+| Method | Đường dẫn | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/api/employees?officeId&departmentId&teamId&status&keyword&page&size&sort` | `employee:read` | Trong phạm vi dữ liệu. Dòng gọn, **không** có thông tin cá nhân. `hasAccount`. Mặc định sắp theo `employeeCode` |
+| GET | `/api/employees/{id}` | `employee:read` | Ngoài phạm vi → 404. Có `managerEmployeeId` (suy ra), `account`, `version`. `personal` chỉ có với HR trong phạm vi và chính nhân viên |
+| POST | `/api/employees` | `employee:manage` | Mặc định `ONBOARDING` |
+| PUT | `/api/employees/{id}` | `employee:manage` | Thay toàn bộ (trừ trạng thái), bắt buộc `version` |
+| POST | `/api/employees/{id}/status` | `employee:manage` | `{status, terminationDate, reason, version}` |
+| GET / PUT | `/api/employees/me` | Có hồ sơ | Nhân viên tự sửa `personal` (thay cả nhóm 5 trường), bắt buộc `version` |
+| GET / PUT | `/api/employees/{id}/sensitive` | `employee:sensitive` | Trong phạm vi. `version` bắt buộc khi đã có dữ liệu |
+| GET | `/api/employees/me/sensitive` | Có hồ sơ | Chỉ xem |
+| POST | `/api/employees/{id}/account` | `user:create` | Module **user**. Tạo tài khoản (email = `work_email`, OTP kích hoạt), hoặc gắn tài khoản có sẵn chưa gắn hồ sơ cùng email. Role khác EMPLOYEE cần `role:assign` |
+
+**Quyền và phạm vi** (permission gán ở migration 1.4):
+
+| | `employee:read` | `employee:manage` | `employee:sensitive` | Thông tin cá nhân |
+|---|---|---|---|---|
+| EMPLOYEE | | | | Chỉ của mình (`/me`) |
+| MANAGER | Đội (TEAM) | | | **Không** |
+| HR | Văn phòng (OFFICE) | Văn phòng; **chỉ tạo / chuyển hồ sơ vào văn phòng của mình** (`403 EMPLOYEE_OUTSIDE_OFFICE`) | Văn phòng | Có |
+| HR + HR_COMPANY, ADMIN | Tất cả | Tất cả | Tất cả | Có |
+
+**Kiểm tra khi tạo / sửa:**
+- Văn phòng, phòng, chức vụ, team tồn tại, còn dùng, và team thuộc đúng phòng. Sai → `400 EMPLOYEE_ORG_UNIT_INVALID`, message có tên trường.
+- `work_email` unique (`409 EMAIL_ALREADY_EXISTS`).
+- `version` lệch → `409 EMPLOYEE_VERSION_CONFLICT`.
+- Điện thoại dạng `0xxxxxxxxx` / `+84xxxxxxxxx`; ngày sinh trong quá khứ và đủ 15 tuổi.
+- Thông tin nhạy cảm: CCCD 12 số, mã số thuế 10 / 13 số, BHXH 10 số, số tài khoản 6–30 số; CCCD / mã số thuế trùng → `409 EMPLOYEE_SENSITIVE_DUPLICATE`.
+
+**Trạng thái:**
+
+| Từ → sang | Điều kiện | Tác dụng |
+|---|---|---|
+| `ONBOARDING` → `ACTIVE` | | |
+| `ACTIVE` ↔ `ON_LEAVE` | | Sang `ON_LEAVE`: bộ máy duyệt giao lại các bước đang chờ người này (bước `SPECIFIC` giữ nguyên) |
+| `ONBOARDING` / `ACTIVE` / `ON_LEAVE` → `TERMINATED` | `terminationDate` ≥ `hireDate` (`400 TERMINATION_DATE_REQUIRED`) | Tài khoản gắn hồ sơ: `ACTIVE` → `LOCKED`, `PENDING` → `DISABLED`; phiên bị thu hồi; đơn đang chờ người này tự giao lại. Hồ sơ của ADMIN chỉ ADMIN làm được (`ADMIN_ACCOUNT_PROTECTED`) |
+| `TERMINATED` → `ACTIVE` (vào lại) | Xóa `terminationDate` | Tài khoản **không** tự mở khóa; mã nhân viên giữ nguyên |
+| Khác | | `409 INVALID_EMPLOYEE_STATUS_TRANSITION` |
+
+- Người đang là trưởng phòng / trưởng team chuyển `ON_LEAVE` / `TERMINATED`: không chặn, response có `warnings: ["EMPLOYEE_IS_UNIT_HEAD"]` để HR gán trưởng mới.
+- Event (đồng bộ, cùng transaction): `EmployeeStatusChangedEvent` (module user, approval nghe), `EmployeeWorkEmailChangedEvent` (module user đổi email tài khoản; email đã thuộc tài khoản khác → 409, cả lần sửa quay lại).
+
+**Audit** (target `EMPLOYEE`):
+- `EMPLOYEE_CREATED`.
+- `EMPLOYEE_UPDATED`: `changes: {trường: {before, after}}` với trường tổ chức / công việc; `personalFields` chỉ có **tên** trường cá nhân đổi; `self: true` khi nhân viên tự sửa. Mỗi lần sửa có thay đổi ra đúng 1 bản ghi.
+- `EMPLOYEE_STATUS_CHANGED`.
+- `EMPLOYEE_SENSITIVE_UPDATED`: chỉ `fields` (tên trường), **không ghi giá trị**.
+
+**Tài khoản không có hồ sơ** (Admin, tài khoản kỹ thuật) vẫn tạo qua `POST /api/users`, nhưng **chỉ người có phạm vi ALL thấy** trong `/api/users`. Tài khoản của nhân viên luôn cấp từ hồ sơ.
+
+**Module khác dùng:**
+- `EmployeeQueryService` (mục 0), giữ nguyên.
+- `EmployeeSensitiveQueryService.taxDependentsOf(employeeId)` (Trường, 2.8): số người phụ thuộc, chưa khai → 0. Không trả CCCD / ngân hàng.
+- Module employee **không phụ thuộc** module user. Thông tin tài khoản lấy qua SPI `EmployeeAccountDirectory` (module user cài đặt).
+
+**Test:** `EmployeeControllerIntegrationTest`, `EmployeeStatusAndAccountIntegrationTest`, `EmployeeSensitiveIntegrationTest`, `EmployeeSchemaIntegrationTest` (gồm khóa ngoại).
+
+**Trong test:** `TestEmployeeFactory.create(...)` **tự tạo** văn phòng / phòng / team / chức vụ nếu id chưa có (`ensureOrgUnits`), nên test cũ truyền id ngẫu nhiên vẫn chạy. Muốn gán trưởng đơn vị thì cập nhật dòng đã có (`TestApprovalPeople.department/team` dùng upsert).

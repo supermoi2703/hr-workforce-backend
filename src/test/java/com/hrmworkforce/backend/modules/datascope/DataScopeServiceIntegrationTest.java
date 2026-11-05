@@ -96,11 +96,9 @@ class DataScopeServiceIntegrationTest extends AbstractIntegrationTest {
         ha = employees.create("scope.ha@test.com", null, hanoi);
         nga = employees.create("scope.nga@test.com", null, danang);
 
-        jdbcTemplate.update("insert into departments (id, code, name, head_employee_id) values (?, ?, 'PTPM', ?)",
-                ptpm, "TST-" + ptpm.toString().substring(0, 8).toUpperCase(), chi.getId());
-        jdbcTemplate.update("""
-                insert into teams (id, code, name, department_id, lead_employee_id) values (?, ?, 'Backend', ?, ?)
-                """, backend, "TST-" + backend.toString().substring(0, 8).toUpperCase(), ptpm, binh.getId());
+        // Phòng / team đã được TestEmployeeFactory tạo khi tạo thành viên: chỉ gán trưởng
+        jdbcTemplate.update("update departments set head_employee_id = ? where id = ?", chi.getId(), ptpm);
+        jdbcTemplate.update("update teams set lead_employee_id = ? where id = ?", binh.getId(), backend);
     }
 
     @AfterEach

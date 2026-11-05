@@ -88,7 +88,7 @@ class AdminAuditIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void rejectedActionsAreNotAudited() throws Exception {
-        User hr = users.create("audit.hr@test.com", UserStatus.ACTIVE, RoleCodes.HR);
+        User hr = users.createCompanyHr("audit.hr@test.com");
         User admin = users.create("audit.admin4@test.com", UserStatus.ACTIVE, RoleCodes.ADMIN);
         User locked = users.create("audit.locked4@test.com", UserStatus.LOCKED, RoleCodes.EMPLOYEE);
 

@@ -219,9 +219,23 @@ public class ApprovalService {
      */
     @Transactional
     public int reassignFromFormerHead(UUID employeeId) {
+        return reassignRuleSteps(employeeId, ReassignReason.UNIT_HEAD_CHANGED);
+    }
+
+    /**
+     * Hồ sơ chuyển sang vắng dài (ON_LEAVE): tính lại các bước đang chờ người này theo quy tắc tổ chức (bộ máy bỏ qua
+     * người vắng dài khi tìm người duyệt). Bước SPECIFIC giữ nguyên, như khi đổi trưởng đơn vị.
+     *
+     * @return số yêu cầu đã giao lại
+     */
+    @Transactional
+    public int reassignFromAbsentEmployee(UUID employeeId) {
+        return reassignRuleSteps(employeeId, ReassignReason.EMPLOYEE_UNAVAILABLE);
+    }
+
+    private int reassignRuleSteps(UUID employeeId, ReassignReason reason) {
         return (int) approverRepository.findPendingRuleRequestIdsOfEmployee(employeeId).stream()
-                .filter(id -> reassign(id, a -> employeeId.equals(a.getApproverEmployeeId()),
-                        ReassignReason.UNIT_HEAD_CHANGED))
+                .filter(id -> reassign(id, a -> employeeId.equals(a.getApproverEmployeeId()), reason))
                 .count();
     }
 

@@ -7,6 +7,8 @@ import jakarta.persistence.criteria.Join;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Điều kiện lọc cho danh sách user. Tham số null/rỗng → không lọc theo điều kiện đó.
@@ -27,6 +29,11 @@ public final class UserSpecifications {
         return (root, query, cb) -> cb.or(
                 cb.like(cb.lower(root.get("email")), pattern, LIKE_ESCAPE),
                 cb.like(cb.lower(root.get("displayName")), pattern, LIKE_ESCAPE));
+    }
+
+    /** Tài khoản gắn hồ sơ của những nhân viên này (lọc phạm vi); tài khoản không có hồ sơ bị loại. */
+    public static Specification<User> employeeIdIn(Set<UUID> employeeIds) {
+        return (root, query, cb) -> employeeIds.isEmpty() ? cb.disjunction() : root.get("employeeId").in(employeeIds);
     }
 
     public static Specification<User> status(UserStatus status) {

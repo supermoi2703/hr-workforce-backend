@@ -34,10 +34,11 @@ erDiagram
     roles }o--o{ permissions : "role_permissions"
     users ||--o{ user_sessions : "phiên đăng nhập"
     users |o--o| employees : "employee_id"
-    employees }o..|| offices : "office_id"
-    employees }o..|| departments : "department_id"
-    employees }o..o| teams : "team_id"
-    employees }o..|| positions : "position_id"
+    employees }o--|| offices : "office_id"
+    employees }o--|| departments : "department_id"
+    employees }o--o| teams : "team_id"
+    employees }o..|| positions : "position_id (chưa FK)"
+    employees ||--o| employee_sensitive_info : "employee_id"
     users ||--o{ approval_requests : "người tạo"
     approval_requests ||--|{ approval_steps : ""
     approval_steps ||--o{ approval_step_approvers : "người duyệt (users)"
@@ -117,10 +118,13 @@ erDiagram
 ```mermaid
 erDiagram
     users |o--o| employees : "employee_id (FK)"
-    employees }o..|| offices : "office_id"
-    employees }o..|| departments : "department_id"
-    employees }o..o| teams : "team_id"
-    employees }o..|| positions : "position_id"
+    employees }o--|| offices : "office_id"
+    employees }o--|| departments : "department_id"
+    employees }o--o| teams : "team_id"
+    employees }o..|| positions : "position_id (chưa FK)"
+    departments |o--o| employees : "head_employee_id"
+    teams |o--o| employees : "lead_employee_id"
+    employees ||--o| employee_sensitive_info : "employee_id"
     departments ||--o{ teams : "department_id"
     departments ||..o{ org_unit_head_history : "unit_id (DEPARTMENT)"
     teams ||..o{ org_unit_head_history : "unit_id (TEAM)"
@@ -144,6 +148,18 @@ erDiagram
         date date_of_birth
         varchar gender
         varchar address
+    }
+    employee_sensitive_info {
+        uuid employee_id PK "FK employees"
+        varchar national_id UK "CCCD 12 số"
+        date national_id_issued_on
+        varchar national_id_issued_place
+        varchar tax_code UK "10 hoặc 13 số"
+        varchar social_insurance_no "BHXH 10 số"
+        varchar bank_name
+        varchar bank_account_no
+        varchar bank_account_holder
+        int tax_dependents "người phụ thuộc (thuế TNCN)"
     }
     offices {
         uuid id PK
@@ -189,7 +205,8 @@ erDiagram
 
 - **Không có `manager_id`.** Quản lý trực tiếp được suy ra: thành viên team có quản lý là trưởng team; trưởng team hoặc người không thuộc team có quản lý là trưởng phòng (C4); trưởng phòng có quản lý là **giám đốc** (trưởng phòng Ban Giám đốc, `departments.is_executive`); giám đốc không có quản lý. Cấp nào trống thì lên cấp kế tiếp. Lý do: [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md) mục 2.
 - **Bảng tổ chức (Quang, 1.3):** không xóa đơn vị, chỉ ngừng dùng (`active`); đơn vị còn nhân viên đang làm việc thì không ngừng dùng được. `org_unit_head_history` ghi ai làm trưởng phòng / trưởng team từ ngày nào đến ngày nào (giờ Việt Nam). Chi tiết: [modules/organization/README.md](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) mục 9.
-- **Thông tin nhạy cảm** (CCCD, mã số thuế, người phụ thuộc, tài khoản ngân hàng) sẽ nằm ở bảng riêng của 1.4.
+- **Khóa ngoại (1.4):** `employees` → `offices` / `departments` / `teams` và `departments.head_employee_id` / `teams.lead_employee_id` → `employees`. Tạo với `NOT VALID` (không kiểm tra lại dữ liệu cũ; cách dọn ghi trong migration `V20261105_1`). `position_id` **chưa có FK** cho tới khi `OrgTestData` của module organization tạo chức vụ thật; API hồ sơ vẫn kiểm tra chức vụ tồn tại.
+- **Thông tin nhạy cảm** (CCCD, mã số thuế, BHXH, tài khoản ngân hàng, người phụ thuộc): bảng riêng `employee_sensitive_info` (1.4). Chỉ HR (`employee:sensitive`) và chính nhân viên xem; Manager không xem.
 - Chi tiết cột và lý do tách `users` / `employees`: [modules/employee/README.md](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md).
 
 ### A2b. Kỹ năng (Quang, 3.9)
@@ -520,7 +537,9 @@ erDiagram
 |---|---|---|---|---|---|
 | `CurrentUserProvider` (`common/security`) | Người đang đăng nhập | `current()`, `require()`, `userId()`, `employeeId()`, `requireEmployeeId()`, `hasPermission()`, `hasRole()` | **Thật** | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Thật** (1.2): phạm vi theo cột `roles.data_scope` (EMPLOYEE SELF, MANAGER TEAM theo sơ đồ tổ chức, HR **OFFICE**, `HR_COMPANY` / ADMIN ALL) | — | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
-| `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi). API hồ sơ `/api/employees` có từ 1.4 | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| `EmployeeSensitiveQueryService` | Phần thông tin nhạy cảm cần cho nghiệp vụ (thuế TNCN 2.8) | `taxDependentsOf(employeeId)` (chưa khai → 0) | **Thật** (1.4; không trả CCCD / ngân hàng, không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| Event của hồ sơ (`modules/employee/event`) | Phản ứng khi hồ sơ đổi | `EmployeeStatusChangedEvent(employeeId, from, to)`, `EmployeeWorkEmailChangedEvent` (đồng bộ, cùng transaction) | **Thật** (1.4): module user khóa tài khoản khi `TERMINATED`, đổi email tài khoản; module approval giao lại đơn khi `ON_LEAVE` | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getTime / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài). **1.6.1 (04/11):** `SubmitApproval` có thêm `subjectEmployeeId` (người được đề xuất, không bắt buộc; constructor 6 tham số cũ vẫn dùng được), người duyệt tính theo người đó. `ApprovalSummary` / `ApprovalOutcome` có `subjectEmployeeId`. Bước `ALL` không bỏ ghế. Tự giao lại khi người duyệt bị khóa / thôi làm trưởng (`ApprovalReassignedEvent`) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |

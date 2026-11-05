@@ -2,6 +2,8 @@ package com.hrmworkforce.backend.modules.approval.listener;
 
 import com.hrmworkforce.backend.modules.approval.enums.ReassignReason;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalService;
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
+import com.hrmworkforce.backend.modules.employee.event.EmployeeStatusChangedEvent;
 import com.hrmworkforce.backend.modules.organization.event.OrgUnitHeadChangedEvent;
 import com.hrmworkforce.backend.modules.user.event.UserAccessRevokedEvent;
 import lombok.RequiredArgsConstructor;
@@ -39,6 +41,18 @@ public class ApprovalReassignListener {
         if (reassigned > 0) {
             log.info("Reassigned {} pending approval(s) of former {} head {}", reassigned, event.unitType(),
                     event.previousHeadId());
+        }
+    }
+
+    /** Vắng dài (ON_LEAVE). Nghỉ việc (TERMINATED) đi qua khóa tài khoản → UserAccessRevokedEvent ở trên. */
+    @EventListener
+    public void onEmployeeStatusChanged(EmployeeStatusChangedEvent event) {
+        if (event.to() != EmployeeStatus.ON_LEAVE) {
+            return;
+        }
+        int reassigned = approvalService.reassignFromAbsentEmployee(event.employeeId());
+        if (reassigned > 0) {
+            log.info("Reassigned {} pending approval(s) of employee {} now on leave", reassigned, event.employeeId());
         }
     }
 }

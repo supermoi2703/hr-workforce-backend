@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.user.controller;
 import com.hrmworkforce.backend.modules.auth.entity.UserSession;
 import com.hrmworkforce.backend.modules.auth.enums.SessionRevokeReason;
 import com.hrmworkforce.backend.modules.auth.repository.UserSessionRepository;
+import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.Role;
@@ -64,7 +65,7 @@ class UserAdminControllerIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         admin = users.create("ua.admin@test.com", UserStatus.ACTIVE, RoleCodes.ADMIN);
-        hr = users.create("ua.hr@test.com", UserStatus.ACTIVE, RoleCodes.HR);
+        hr = users.createCompanyHr("ua.hr@test.com");
         employee = users.create("ua.employee@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
     }
 
@@ -257,6 +258,7 @@ class UserAdminControllerIntegrationTest extends AbstractIntegrationTest {
         Role delegateRole = new Role();
         delegateRole.setCode("UA_DELEGATE");
         delegateRole.setName("Delegate");
+        delegateRole.setDataScope(DataScope.ALL); // mặc định SELF: không thao tác được tài khoản nào (1.4)
         delegateRole.setPermissions(new HashSet<>(
                 permissionRepository.findAllByCodeIn(List.of(PermissionCodes.ROLE_ASSIGN))));
         roleRepository.saveAndFlush(delegateRole);

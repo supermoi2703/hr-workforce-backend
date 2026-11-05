@@ -98,7 +98,7 @@ class SessionControllerIntegrationTest extends AbstractAuthFlowTest {
 
     @Test
     void hrWithoutSessionReadAllCannotViewSessions() throws Exception {
-        User hr = users.create("sess.hr@test.com", UserStatus.ACTIVE, RoleCodes.HR);
+        User hr = users.createCompanyHr("sess.hr@test.com");
         User target = users.create("sess.target2@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
 
         mockMvc.perform(get("/api/users/{id}/sessions", target.getId())
@@ -108,7 +108,7 @@ class SessionControllerIntegrationTest extends AbstractAuthFlowTest {
 
     @Test
     void hrCannotForceLogoutAdmin() throws Exception {
-        User hr = users.create("sess.hr2@test.com", UserStatus.ACTIVE, RoleCodes.HR);
+        User hr = users.createCompanyHr("sess.hr2@test.com");
         User admin = users.create("sess.admin2@test.com", UserStatus.ACTIVE, RoleCodes.ADMIN);
 
         mockMvc.perform(post("/api/users/{id}/logout-all", admin.getId())

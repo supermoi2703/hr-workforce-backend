@@ -46,16 +46,23 @@ public class TestApprovalPeople {
         return employees.link(user, employees.create(email, departmentId, teamId, officeId));
     }
 
-    /** Phòng ban thật; executive = Ban Giám đốc (trưởng phòng là giám đốc, sếp của mọi trưởng phòng). */
+    /**
+     * Phòng ban thật; executive = Ban Giám đốc (trưởng phòng là giám đốc, sếp của mọi trưởng phòng). Upsert: dòng có
+     * thể đã được TestEmployeeFactory tạo khi tạo thành viên của phòng.
+     */
     public void department(UUID id, String name, User head, boolean executive) {
         jdbcTemplate.update("""
                 insert into departments (id, code, name, head_employee_id, is_executive) values (?, ?, ?, ?, ?)
+                on conflict (id) do update set name = excluded.name, head_employee_id = excluded.head_employee_id,
+                    is_executive = excluded.is_executive
                 """, id, code(id), name, head == null ? null : head.getEmployeeId(), executive);
     }
 
     public void team(UUID id, String name, UUID departmentId, User lead) {
         jdbcTemplate.update("""
                 insert into teams (id, code, name, department_id, lead_employee_id) values (?, ?, ?, ?, ?)
+                on conflict (id) do update set name = excluded.name, department_id = excluded.department_id,
+                    lead_employee_id = excluded.lead_employee_id
                 """, id, code(id), name, departmentId, lead == null ? null : lead.getEmployeeId());
     }
 
