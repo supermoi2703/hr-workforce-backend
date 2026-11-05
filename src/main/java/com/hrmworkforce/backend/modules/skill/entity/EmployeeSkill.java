@@ -53,6 +53,10 @@ public class EmployeeSkill extends BaseEntity {
     @Column(name = "confirmed_at")
     private Instant confirmedAt;
 
+    /** Ghi chú của người xác nhận (bắt buộc khi chốt mức khác mức tự khai); null khi chưa xác nhận. */
+    @Column(name = "confirmed_note", length = 500)
+    private String confirmedNote;
+
     public boolean isConfirmed() {
         return confirmedLevel != null;
     }
@@ -62,15 +66,17 @@ public class EmployeeSkill extends BaseEntity {
         return confirmedLevel != null ? confirmedLevel : selfLevel;
     }
 
-    public void confirm(int level, UUID byEmployeeId, Instant at) {
+    public void confirm(int level, UUID byEmployeeId, Instant at, String note) {
         this.confirmedLevel = level;
         this.confirmedByEmployeeId = byEmployeeId;
         this.confirmedAt = at;
+        this.confirmedNote = note;
     }
 
     public void clearConfirmation() {
         this.confirmedLevel = null;
         this.confirmedByEmployeeId = null;
         this.confirmedAt = null;
+        this.confirmedNote = null;
     }
 }

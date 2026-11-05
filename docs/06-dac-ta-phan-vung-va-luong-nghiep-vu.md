@@ -476,8 +476,9 @@ Thuộc tính của nhân viên: Chức vụ + cấp bậc (Developer – Senior
 - **Không phải** lịch "ai làm việc gì ngày nào". Cái đó là phân bổ (C5) và nhật ký công việc (B4).
 
 #### C3. Kỹ năng · `3.9` · Bắt buộc
-- **Luồng:** HR khai danh mục kỹ năng → nhân viên tự khai kỹ năng và mức độ → quản lý xác nhận hoặc sửa →
-  tìm người theo kỹ năng.
+- **Luồng:** HR khai danh mục kỹ năng → nhân viên tự khai kỹ năng và mức độ → cấp trên trên sơ đồ tổ chức (trưởng
+  team, trưởng phòng; không cần role Manager) xác nhận hoặc chốt mức khác kèm lý do, HR dự phòng → tìm người theo kỹ
+  năng. Luật chi tiết: `docs/policies/skill.md`.
 - **Cung cấp cho:** C8.
 
 #### C4. Dự án & thành viên · `3.1`, `3.2` · Bắt buộc

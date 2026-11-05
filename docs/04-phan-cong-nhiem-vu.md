@@ -79,7 +79,7 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 0.6 | CI cho 2 repo, bật bảo vệ nhánh `main` | `quangnn/feature/ci-pipeline` | **18/10** | PR sai lint bị chặn |
 | 1.3 | Tổ chức + văn phòng: `offices`, phòng ban, team, chức vụ; cây tổ chức theo văn phòng và theo khối; `OrgQueryService` thật | `quangnn/feature/org-office` | 01/11 | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf` có test |
 | 2.1 | Lịch làm việc theo văn phòng: ca `FIXED`/`FLEXIBLE`, ngày lễ, dải IP văn phòng; `OfficeCalendarService` | `quangnn/feature/office-calendar` | 01/11 | Trường dùng được trong 2.2, 2.3 |
-| 3.9 | Kỹ năng: danh mục, nhân viên tự khai, Manager sửa, tìm theo kỹ năng | `quangnn/feature/skill` | 01/11 | Dữ liệu đầu vào cho AI-3 |
+| 3.9 | Kỹ năng: danh mục, nhân viên tự khai, cấp trên trên sơ đồ tổ chức xác nhận hoặc chốt mức khác (kèm lý do), tìm theo kỹ năng | `quangnn/feature/skill` | 01/11 | Dữ liệu đầu vào cho AI-3 |
 
 ### Sprint 2 · 02/11 – 15/11
 
@@ -409,6 +409,7 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | C11 | HR toàn công ty khác HR văn phòng thế nào; người đã nghỉ có nằm trong phạm vi TEAM | Cường (1.2) | HR mặc định phạm vi OFFICE, "xem toàn công ty" là quyền riêng; người đã nghỉ không thuộc TEAM. Mục 6 | |
 | C12 | Đơn đang chờ khi tổ chức đổi; điều chuyển có cần bên nhận đồng ý | Cường (1.6, 1.9) | Giữ người đã giao, tính lại khi người đó không còn hợp lệ hoặc người được đề xuất đổi đơn vị; điều chuyển cần trưởng phòng nơi đến. Mục 5, 6 | |
 | C13 | Luật phân bổ (ai tạo, nhập %, PM đồng thời là trưởng phòng); lịch văn phòng (ca linh hoạt, lễ, ngày làm bù, thứ Bảy); "hôm nay" theo giờ Việt Nam | Cả nhóm | Mục 4, 7, 8 | |
+| C14 | Việc làm **với cấp dưới của mình** (duyệt đơn, xác nhận kỹ năng, sau này duyệt phân bổ) xét theo role (Manager) hay theo sơ đồ tổ chức. Gán trưởng team không kiểm tra role, nên trưởng team có thể chỉ là Employee | Cường (1.2, 1.6), Quang (3.4), Trường (duyệt nghỉ phép, worklog) | **Quyền với cấp dưới của mình theo sơ đồ tổ chức** (`managerOf`, `subordinatesOf`), không cần role. **Quyền dùng chức năng / xem rộng theo role và `data_scope`** (tìm người toàn công ty, HR xem cả văn phòng, quản lý danh mục). Đang áp dụng: bộ máy duyệt (người duyệt `DIRECT_MANAGER` tìm theo sơ đồ), xác nhận kỹ năng (#23). Chi tiết: README module `skill` mục 3.2 | |
 
 ---
 
@@ -423,4 +424,5 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 19/10/2026 | Cập nhật đề xuất C3, C4 cho khớp `06`: `level` chuyển sang `employees`, thêm vùng lương ở `offices`, lịch bản giả lập `OrgQueryService` và `OfficeCalendarService` | Quang |
 | 29/10/2026 | Chấm công khuôn mặt: bỏ "1:N" và "liveness" khỏi danh sách không làm (kiosk 1:N, cá nhân 1:1; chống giả mạo mức cơ bản); bảng `attendance_punches` thay `attendance_records`; kiểm tra IP hoãn. Thêm bản nháp `docs/policies/attendance.md`, `leave.md`, `payroll.md` | Trường |
 | 30/10/2026 | Thêm điểm cần chốt C8–C13 (đề xuất [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md)): Ban Giám đốc, người duyệt vắng dài, người được đề xuất trong bộ máy duyệt, phạm vi HR, đơn đang chờ khi tổ chức đổi, phân bổ, lịch văn phòng | Quang |
+| 04/11/2026 | 3.9: cấp trên trên sơ đồ tổ chức xác nhận kỹ năng không cần role; chốt mức khác phải ghi lý do (#23). Thêm điểm cần chốt C14 (quyền với cấp dưới theo sơ đồ, quyền dùng chức năng theo role) | Quang |
 | 02/11/2026 | 2.1: phần giờ làm văn phòng và ngày lễ (module `calendar`, bảng `calendar_special_days`) do Trường làm ở #16; dải IP văn phòng vẫn hoãn, giữ cho Quang. Sửa mục 3 và 4.1 cho đúng người làm; bỏ bảng `shifts`, `holidays` (không có ca linh hoạt, ngày lễ nằm ở `calendar_special_days`) | Trường |

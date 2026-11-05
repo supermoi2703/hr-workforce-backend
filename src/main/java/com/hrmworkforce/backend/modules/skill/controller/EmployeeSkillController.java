@@ -2,11 +2,13 @@ package com.hrmworkforce.backend.modules.skill.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.response.PageResponse;
+import com.hrmworkforce.backend.modules.skill.dto.request.ConfirmSkillRequest;
 import com.hrmworkforce.backend.modules.skill.dto.request.DeclareSkillRequest;
 import com.hrmworkforce.backend.modules.skill.dto.request.VerifySkillRequest;
 import com.hrmworkforce.backend.modules.skill.dto.response.EmployeeSkillResponse;
 import com.hrmworkforce.backend.modules.skill.dto.response.PendingSkillResponse;
 import com.hrmworkforce.backend.modules.skill.dto.response.SkillSearchResultResponse;
+import com.hrmworkforce.backend.modules.skill.dto.response.SkillVerifierStatusResponse;
 import com.hrmworkforce.backend.modules.skill.service.EmployeeSkillService;
 import com.hrmworkforce.backend.modules.skill.service.SkillSearchService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
@@ -82,26 +84,40 @@ public class EmployeeSkillController {
         return ApiResponse.ok(employeeSkillService.listOf(employeeId));
     }
 
+    // Xác nhận theo sơ đồ tổ chức (ai có cấp dưới) cộng phạm vi skill:verify: service kiểm tra, không chặn ở đây.
+
     @Operation(summary = "Confirm the level the employee declared",
-            description = "Managers: subordinates at every level of the org chart. HR / Admin: everyone. "
-                    + "Never your own skills.")
-    @PreAuthorize("hasAuthority('" + PermissionCodes.SKILL_VERIFY + "')")
+            description = "Anyone with subordinates on the org chart (every level), regardless of role; plus "
+                    + "skill:verify scope (HR: office, HR_COMPANY / Admin: everyone). Never your own skills. "
+                    + "Body is optional: {note}.")
+    @PreAuthorize("isAuthenticated()")
     @PostMapping("/employees/{employeeId}/skills/{skillId}/confirm")
-    public ApiResponse<EmployeeSkillResponse> confirm(@PathVariable UUID employeeId, @PathVariable UUID skillId) {
-        return ApiResponse.ok(employeeSkillService.confirm(employeeId, skillId));
+    public ApiResponse<EmployeeSkillResponse> confirm(@PathVariable UUID employeeId, @PathVariable UUID skillId,
+                                                      @Valid @RequestBody(required = false)
+                                                      ConfirmSkillRequest request) {
+        return ApiResponse.ok(employeeSkillService.confirm(employeeId, skillId, request));
     }
 
     @Operation(summary = "Set the confirmed level of an employee's skill (adds the skill if not declared yet)",
-            description = "Same scope as confirm. Does not change the employee's own level, years or note.")
-    @PreAuthorize("hasAuthority('" + PermissionCodes.SKILL_VERIFY + "')")
+            description = "Same scope as confirm. Does not change the employee's own level, years or note. "
+                    + "A note is required when the level differs from the declared level "
+                    + "(SKILL_CONFIRM_NOTE_REQUIRED).")
+    @PreAuthorize("isAuthenticated()")
     @PutMapping("/employees/{employeeId}/skills/{skillId}")
     public ApiResponse<EmployeeSkillResponse> setLevel(@PathVariable UUID employeeId, @PathVariable UUID skillId,
                                                        @Valid @RequestBody VerifySkillRequest request) {
         return ApiResponse.ok(employeeSkillService.setLevel(employeeId, skillId, request));
     }
 
-    @Operation(summary = "Skills waiting for my confirmation, oldest first")
-    @PreAuthorize("hasAuthority('" + PermissionCodes.SKILL_VERIFY + "')")
+    @Operation(summary = "Whether I can verify anyone's skills (subordinates or skill:verify scope)")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/employee-skills/verifier-status")
+    public ApiResponse<SkillVerifierStatusResponse> verifierStatus() {
+        return ApiResponse.ok(employeeSkillService.verifierStatus());
+    }
+
+    @Operation(summary = "Skills waiting for my confirmation, oldest first (empty if I cannot verify anyone)")
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/employee-skills/pending")
     public ApiResponse<PageResponse<PendingSkillResponse>> pending(
             @ParameterObject @PageableDefault(size = 20) Pageable pageable) {

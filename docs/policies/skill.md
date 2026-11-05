@@ -48,9 +48,13 @@ Mức kỹ năng **không** gắn với cấp bậc (Junior, Senior...) trong h�
 ## 4. Quản lý xác nhận hoặc sửa
 
 - **Quản lý** xác nhận kỹ năng của **mọi cấp dưới** trong sơ đồ tổ chức: trưởng team cho thành viên team, trưởng phòng
-  cho mọi người trong phòng (kể cả thành viên các team).
+  cho mọi người trong phòng (kể cả thành viên các team). Ai được giao làm trưởng team / trưởng phòng là có quyền này, **không
+  phụ thuộc vai trò tài khoản** (một trưởng team có tài khoản Nhân viên vẫn xác nhận được cho team mình).
 - Quản lý có thể **xác nhận** đúng mức nhân viên khai, hoặc **chốt mức khác** nếu thấy chưa đúng. Mức tự khai của nhân viên
   vẫn được giữ để đối chiếu.
+- **Chốt mức khác thì phải ghi lý do** (ví dụ "Chưa tự làm được phần bảo mật, cần thêm một dự án"). Nhân viên thấy lý do,
+  tên người chốt và ngày chốt. Xác nhận đúng mức thì ghi chú không bắt buộc. Không đồng ý thì nhân viên trao đổi trực tiếp
+  với quản lý, hoặc khai lại mức (kỹ năng quay về chờ xác nhận).
 - Quản lý có thể thêm hộ kỹ năng nhân viên chưa khai; kỹ năng đó coi như đã xác nhận.
 - **HR** là người dự phòng (ví dụ khi team chưa có trưởng): HR văn phòng xác nhận hoặc sửa được cho nhân viên cùng văn
   phòng; HR toàn công ty cho mọi nhân viên.

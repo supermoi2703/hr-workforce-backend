@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.skill.dto.EmployeeSkillView;
 import com.hrmworkforce.backend.modules.skill.dto.SkillRequirement;
+import com.hrmworkforce.backend.modules.skill.event.EmployeeSkillConfirmedEvent;
 import com.hrmworkforce.backend.modules.skill.event.EmployeeSkillDeclaredEvent;
 import com.hrmworkforce.backend.modules.skill.service.SkillQueryService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
@@ -172,9 +173,15 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.confirmedLevel").value(4))
                 .andExpect(jsonPath("$.data.confirmed").value(true))
-                .andExpect(jsonPath("$.data.confirmedByEmployeeId").value(binh.toString()));
+                .andExpect(jsonPath("$.data.confirmedByEmployeeId").value(binh.toString()))
+                .andExpect(jsonPath("$.data.confirmedByName").value("Binh"))
+                .andExpect(jsonPath("$.data.confirmedNote").value(nullValue()));
+        assertThat(events.stream(EmployeeSkillConfirmedEvent.class))
+                .containsExactly(new EmployeeSkillConfirmedEvent(an, java, "JAVA", 4, 4, binh, null));
         mockMvc.perform(get("/api/employee-skills/pending").header(HttpHeaders.AUTHORIZATION, binhToken))
                 .andExpect(jsonPath("$.data.content.length()").value(0));
+        mockMvc.perform(get("/api/employees/me/skills").header(HttpHeaders.AUTHORIZATION, anToken))
+                .andExpect(jsonPath("$.data[0].confirmedByName").value("Binh"));
 
         // Sửa số năm / ghi chú: giữ xác nhận (3 và 3.0 là một)
         declare(anToken, java, "{\"level\": 4, \"yearsExperience\": 3.5, \"note\": \"Spring\"}")
@@ -193,19 +200,100 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void managerCorrectionWinsAndMatchingItKeepsTheConfirmation() throws Exception {
+    void managerCorrectionNeedsANoteAndMatchingItKeepsTheConfirmation() throws Exception {
         declare(anToken, java, "{\"level\": 4}");
+        // Chốt mức khác mức tự khai mà không giải thích: từ chối
+        send(put("/api/employees/" + an + "/skills/" + java), chiToken, "{\"level\": 3, \"note\": \"  \"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("SKILL_CONFIRM_NOTE_REQUIRED"));
         // Chi là trưởng phòng: cấp dưới hai tầng vẫn được sửa
-        send(put("/api/employees/" + an + "/skills/" + java), chiToken, "{\"level\": 3}")
+        send(put("/api/employees/" + an + "/skills/" + java), chiToken,
+                "{\"level\": 3, \"note\": \"Chưa tự làm phần security\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.selfLevel").value(4))
                 .andExpect(jsonPath("$.data.confirmedLevel").value(3))
-                .andExpect(jsonPath("$.data.level").value(3));
+                .andExpect(jsonPath("$.data.level").value(3))
+                .andExpect(jsonPath("$.data.confirmedNote").value("Chưa tự làm phần security"))
+                .andExpect(jsonPath("$.data.confirmedByName").value("Chi"));
+        assertThat(audit().queryForObject("""
+                select metadata->>'note' from audit_logs
+                where action = 'EMPLOYEE_SKILL_CONFIRMED' and target_id = ?
+                """, String.class, an.toString())).isEqualTo("Chưa tự làm phần security");
 
-        // An tự hạ xuống đúng mức đã chốt: giữ xác nhận
+        // An tự hạ xuống đúng mức đã chốt: giữ xác nhận và ghi chú
         declare(anToken, java, "{\"level\": 3}")
                 .andExpect(jsonPath("$.data.confirmed").value(true))
-                .andExpect(jsonPath("$.data.confirmedByEmployeeId").value(chi.toString()));
+                .andExpect(jsonPath("$.data.confirmedByEmployeeId").value(chi.toString()))
+                .andExpect(jsonPath("$.data.confirmedNote").value("Chưa tự làm phần security"));
+        // An đổi sang mức khác: mất cả xác nhận lẫn ghi chú
+        declare(anToken, java, "{\"level\": 5}")
+                .andExpect(jsonPath("$.data.confirmed").value(false))
+                .andExpect(jsonPath("$.data.confirmedNote").value(nullValue()))
+                .andExpect(jsonPath("$.data.confirmedByName").value(nullValue()));
+    }
+
+    @Test
+    void confirmingTheDeclaredLevelTakesAnOptionalNote() throws Exception {
+        declare(anToken, java, "{\"level\": 4}");
+        // Chốt đúng mức tự khai qua PUT: không cần ghi chú
+        send(put("/api/employees/" + an + "/skills/" + java), binhToken, "{\"level\": 4}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.confirmedNote").value(nullValue()));
+        // Xác nhận lại kèm ghi chú: cập nhật ghi chú
+        send(post("/api/employees/" + an + "/skills/" + java + "/confirm"), binhToken, "{\"note\": \"Làm tốt JPA\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.confirmedNote").value("Làm tốt JPA"));
+        send(post("/api/employees/" + an + "/skills/" + java + "/confirm"), binhToken,
+                "{\"note\": \"" + "x".repeat(501) + "\"}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void teamLeadWithTheEmployeeRoleVerifiesTheirTeam() throws Exception {
+        // Dũng (role Employee) được gán làm trưởng team QA; Em là thành viên QA
+        UUID qa = jdbcTemplate.queryForObject("select team_id from employees where id = ?", UUID.class, dung);
+        UUID ptpm = jdbcTemplate.queryForObject("select department_id from employees where id = ?", UUID.class, dung);
+        UUID em = org.employee("Em", dn, ptpm, qa);
+        org.lead(qa, dung);
+        String emToken = token("em@skill.test", RoleCodes.EMPLOYEE, em);
+        declare(emToken, java, "{\"level\": 3}");
+
+        verifierStatus(dungToken)
+                .andExpect(jsonPath("$.data.canVerify").value(true))
+                .andExpect(jsonPath("$.data.reach").value("SUBORDINATES"));
+        mockMvc.perform(get("/api/employee-skills/pending").header(HttpHeaders.AUTHORIZATION, dungToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].employeeId", contains(em.toString())));
+        send(post("/api/employees/" + em + "/skills/" + java + "/confirm"), dungToken, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.confirmedByName").value("Dung"));
+        mockMvc.perform(get("/api/employees/" + em + "/skills").header(HttpHeaders.AUTHORIZATION, dungToken))
+                .andExpect(status().isOk());
+        // Ngoài team của Dũng: không được
+        declare(anToken, java, "{\"level\": 3}");
+        send(post("/api/employees/" + an + "/skills/" + java + "/confirm"), dungToken, "")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SKILL_VERIFY_OUT_OF_SCOPE"));
+        // Vẫn không có quyền tìm người (quyền dùng chức năng theo role)
+        search(dungToken, "require=JAVA").andExpect(status().isForbidden());
+    }
+
+    @Test
+    void verifierStatusReflectsSubordinatesAndPermissionScope() throws Exception {
+        verifierStatus(anToken)
+                .andExpect(jsonPath("$.data.canVerify").value(false))
+                .andExpect(jsonPath("$.data.reach").value("NONE"));
+        verifierStatus(binhToken).andExpect(jsonPath("$.data.reach").value("SUBORDINATES"));
+        verifierStatus(hrToken)
+                .andExpect(jsonPath("$.data.canVerify").value(true))
+                .andExpect(jsonPath("$.data.reach").value("OFFICE"));
+        String admin = tokens.bearer(users.create("admin2@skill.test", UserStatus.ACTIVE, RoleCodes.ADMIN));
+        verifierStatus(admin).andExpect(jsonPath("$.data.reach").value("ALL"));
+        // Hàng chờ của người không xác nhận được ai: rỗng, không phải 403
+        declare(dungToken, java, "{\"level\": 2}");
+        mockMvc.perform(get("/api/employee-skills/pending").header(HttpHeaders.AUTHORIZATION, anToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content.length()").value(0));
     }
 
     @Test
@@ -233,9 +321,10 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
         send(post("/api/employees/" + binh + "/skills/" + java + "/confirm"), binhToken, "")
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("SKILL_VERIFY_SELF"));
-        // Nhân viên không có skill:verify
+        // An không phải cấp trên của Bình
         send(post("/api/employees/" + binh + "/skills/" + java + "/confirm"), anToken, "")
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("SKILL_VERIFY_OUT_OF_SCOPE"));
         // Cấp trên của Bình là Chi
         send(post("/api/employees/" + binh + "/skills/" + java + "/confirm"), chiToken, "")
                 .andExpect(status().isOk());
@@ -355,7 +444,8 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
     @Test
     void queryServiceReturnsEffectiveLevelsAndWorkingMatches() throws Exception {
         declare(anToken, java, "{\"level\": 4}");
-        send(put("/api/employees/" + an + "/skills/" + java), binhToken, "{\"level\": 3}");
+        send(put("/api/employees/" + an + "/skills/" + java), binhToken,
+                "{\"level\": 3, \"note\": \"Cần thêm kinh nghiệm\"}");
         declare(dungToken, java, "{\"level\": 5}");
 
         assertThat(skillQueryService.skillsOf(an))
@@ -393,6 +483,10 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
 
     private ResultActions declare(String token, UUID skillId, String json) throws Exception {
         return send(put("/api/employees/me/skills/" + skillId), token, json);
+    }
+
+    private ResultActions verifierStatus(String token) throws Exception {
+        return mockMvc.perform(get("/api/employee-skills/verifier-status").header(HttpHeaders.AUTHORIZATION, token));
     }
 
     private ResultActions search(String token, String query) throws Exception {
