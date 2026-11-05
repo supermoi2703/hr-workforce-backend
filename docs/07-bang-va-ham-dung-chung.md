@@ -236,6 +236,7 @@ erDiagram
     approval_requests ||--o{ approval_history : "request_id"
     users ||--o{ approval_requests : "requester_user_id"
     employees |o--o{ approval_requests : "requester_employee_id"
+    employees |o--o{ approval_requests : "subject_employee_id"
     users ||--o{ approval_step_approvers : "approver_user_id"
     users ||--o{ approval_watchers : "user_id"
     policy_definitions ||--o{ policy_values : "policy_key"
@@ -248,7 +249,8 @@ erDiagram
         uuid ref_id "id bản ghi ở module gốc"
         uuid requester_user_id FK
         uuid requester_employee_id FK
-        uuid office_id "snapshot lúc gửi"
+        uuid subject_employee_id FK "người được đề xuất"
+        uuid office_id "văn phòng người được đề xuất lúc gửi"
         varchar title "snapshot cho hộp việc"
         varchar summary
         varchar status "PENDING APPROVED REJECTED WITHDRAWN"
@@ -520,7 +522,7 @@ erDiagram
 | `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Thật** (1.2): phạm vi theo cột `roles.data_scope` (EMPLOYEE SELF, MANAGER TEAM theo sơ đồ tổ chức, HR **OFFICE**, `HR_COMPANY` / ADMIN ALL) | — | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
 | `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getTime / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
-| `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
+| `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài). **1.6.1 (04/11):** `SubmitApproval` có thêm `subjectEmployeeId` (người được đề xuất, không bắt buộc; constructor 6 tham số cũ vẫn dùng được), người duyệt tính theo người đó. `ApprovalSummary` / `ApprovalOutcome` có `subjectEmployeeId`. Bước `ALL` không bỏ ghế. Tự giao lại khi người duyệt bị khóa / thôi làm trưởng (`ApprovalReassignedEvent`) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
 | `SkillQueryService` (Quang) | Kỹ năng của nhân viên cho AI-3, phân bổ 3.4 | `skillsOf(employeeId)`, `skillsOf(ids)`, `employeesMatching(requirements, confirmedOnly)`, `skillExists` | **Thật** (31/10) | — | [skill](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md) |
 | `OfficeCalendarService` (Trường; IP: Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `schedulesOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Thật** (31/10, #16): giờ theo tham số `calendar.work_start`, ngày lễ / làm bù ở `calendar_special_days`. IP văn phòng hoãn: `isOfficeIp` tạm coi mạng nội bộ là văn phòng | — | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |

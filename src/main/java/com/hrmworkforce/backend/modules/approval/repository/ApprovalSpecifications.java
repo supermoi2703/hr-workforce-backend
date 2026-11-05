@@ -32,9 +32,13 @@ public final class ApprovalSpecifications {
         return officeId == null ? null : (root, query, cb) -> cb.equal(root.get("officeId"), officeId);
     }
 
-    /** Đơn của những nhân viên này (lọc theo phạm vi dữ liệu); đơn của tài khoản không có hồ sơ bị loại. */
-    public static Specification<ApprovalRequest> requesterEmployeeIn(Set<UUID> employeeIds) {
-        return (root, query, cb) -> root.get("requesterEmployeeId").in(employeeIds);
+    /**
+     * Đơn do những nhân viên này tạo HOẶC về những nhân viên này (lọc theo phạm vi dữ liệu); đơn của tài khoản không có
+     * hồ sơ (và không về ai) bị loại.
+     */
+    public static Specification<ApprovalRequest> requesterOrSubjectIn(Set<UUID> employeeIds) {
+        return (root, query, cb) -> cb.or(root.get("requesterEmployeeId").in(employeeIds),
+                root.get("subjectEmployeeId").in(employeeIds));
     }
 
     public static Specification<ApprovalRequest> requester(UUID userId) {

@@ -82,19 +82,26 @@ public class ApprovalStep extends BaseEntity {
 
     /**
      * ANY: một người đồng ý là đủ. ALL: mọi người tìm theo quy tắc phải đồng ý; nhóm được đẩy lên (cấp trên thay chỗ)
-     * tính là MỘT chỗ — một người trong nhóm đồng ý là đủ cho chỗ đó.
+     * tính là MỘT chỗ — một người trong nhóm đồng ý là đủ cho chỗ đó. Người đã được giao lại cho người khác
+     * (NOT_REQUIRED khi bước còn chạy) không còn giữ chỗ. Luôn cần ít nhất một người đồng ý.
      */
     public boolean isSatisfied() {
+        boolean anyApproved = approvers.stream().anyMatch(a -> a.getDecision() == ApproverDecision.APPROVED);
         if (mode == ApprovalMode.ANY) {
-            return approvers.stream().anyMatch(a -> a.getDecision() == ApproverDecision.APPROVED);
+            return anyApproved;
         }
         boolean regularDone = approvers.stream()
-                .filter(a -> !a.getAssignment().isEscalated())
+                .filter(a -> !a.getAssignment().isEscalated() && a.getDecision() != ApproverDecision.NOT_REQUIRED)
                 .allMatch(a -> a.getDecision() == ApproverDecision.APPROVED);
         List<ApprovalStepApprover> escalated = approvers.stream().filter(a -> a.getAssignment().isEscalated()).toList();
         boolean escalatedDone = escalated.isEmpty()
                 || escalated.stream().anyMatch(a -> a.getDecision() == ApproverDecision.APPROVED);
-        return regularDone && escalatedDone;
+        return anyApproved && regularDone && escalatedDone;
+    }
+
+    /** Còn người phải quyết định ở bước này. */
+    public boolean hasPendingApprover() {
+        return approvers.stream().anyMatch(a -> a.getDecision() == ApproverDecision.PENDING);
     }
 
     /** Ai còn PENDING thì không cần quyết định nữa (bước đã xong hoặc yêu cầu đã kết thúc). */

@@ -33,6 +33,10 @@ Mỗi yêu cầu có thể gồm **một hoặc nhiều bước duyệt**, làm 
 ### 2.2. Đề xuất phân bổ dự án
 - **Trưởng phòng của nhân viên** và **PM của dự án** cùng duyệt, và cần **cả hai** đồng ý.
 - Nếu chính PM là người tạo đề xuất thì việc tạo đề xuất được coi là PM đã đồng ý. Khi đó chỉ còn trưởng phòng phải duyệt.
+- **PM đồng thời là trưởng phòng của nhân viên:**
+  - Phân bổ **người khác** (ví dụ Chi phân bổ An): Chi giữ cả hai vai và đã đồng ý bằng việc tạo đề xuất, nên đề xuất được **duyệt ngay**. Dòng thời gian ghi rõ Chi đồng ý cho cả hai phía.
+  - Phân bổ **chính mình** (Chi tự đưa mình vào dự án): phía nhân sự phải do **cấp trên của Chi** (giám đốc) duyệt, vì không ai tự quyết việc dùng thời gian của chính mình.
+- Người duyệt được tìm theo **nhân viên được phân bổ**, không theo người tạo đề xuất. Ví dụ PM ở Đà Nẵng xin An ở Hà Nội: HR Hà Nội và cấp trên của An là người liên quan.
 
 ### 2.3. Người theo dõi
 Một yêu cầu có thể có **người theo dõi**, ví dụ PM được báo khi nhân viên trong dự án xin nghỉ. Người theo dõi nhận thông báo và xem được yêu cầu, nhưng **không duyệt**.
@@ -41,15 +45,19 @@ Một yêu cầu có thể có **người theo dõi**, ví dụ PM được báo
 
 Nếu người tạo yêu cầu lại là người duyệt của một bước (ví dụ HR tự xin nghỉ ở bước "HR văn phòng"), hệ thống **không** cho người đó tự duyệt. Thay vào đó, yêu cầu được chuyển cho **cấp trên** theo thứ tự:
 
-1. Quản lý trực tiếp của người tạo.
-2. Trưởng phòng của người tạo.
-3. HR khác cùng văn phòng.
+1. Quản lý trực tiếp của người được đề xuất (với đơn của chính mình: người tạo).
+2. Trưởng phòng của người đó.
+3. HR khác cùng văn phòng với người đó.
 4. HR ở văn phòng khác.
 5. Quản trị hệ thống (Admin).
 
 Hệ thống lấy **mức đầu tiên có người**. Nếu mức đó có nhiều người (ví dụ nhiều HR cùng văn phòng) thì tất cả cùng nhận yêu cầu, và **chỉ cần một người** duyệt.
 
 Ngoại lệ duy nhất là trường hợp ở mục 2.2: PM tạo đề xuất phân bổ cho chính dự án của mình.
+
+**Người được đề xuất** (ví dụ nhân viên được điều chuyển) cũng **không duyệt** yêu cầu về chính mình, kể cả khi người đó là HR của văn phòng.
+
+**Không bỏ qua người phải duyệt:** nếu một người bắt buộc phải đồng ý (ví dụ trưởng phòng trong đề xuất phân bổ) không có tài khoản đang hoạt động, yêu cầu được chuyển lên cấp trên thay cho người đó. Yêu cầu không bao giờ được duyệt xong khi còn thiếu một phía.
 
 Dòng thời gian của yêu cầu ghi rõ việc chuyển lên cấp trên và lý do.
 
@@ -79,17 +87,25 @@ Nếu một bước không tìm được ai (ví dụ nhân viên chưa có qu�
 - Người tạo yêu cầu.
 - Người duyệt ở bất kỳ bước nào của yêu cầu.
 - Người theo dõi.
-- HR văn phòng: xem được yêu cầu của nhân viên cùng văn phòng.
+- HR văn phòng: xem được yêu cầu do nhân viên cùng văn phòng tạo, hoặc về nhân viên cùng văn phòng.
 - HR toàn công ty và Admin: xem được mọi yêu cầu.
 
-Những người khác không thấy yêu cầu.
+Những người khác không thấy yêu cầu. Người được đề xuất (ví dụ nhân viên được điều chuyển) chỉ thấy yêu cầu khi được thêm làm người theo dõi.
+
+## 7a. Khi người duyệt không còn duyệt được
+
+Yêu cầu đang chờ **giữ nguyên người duyệt đã giao**, kể cả khi sơ đồ tổ chức thay đổi. Chỉ có hai trường hợp yêu cầu được **tự giao lại** cho người khác theo sơ đồ tổ chức hiện tại:
+- Tài khoản của người duyệt bị khóa hoặc vô hiệu hóa (ví dụ người đó nghỉ việc).
+- Người duyệt thôi làm trưởng phòng hoặc trưởng team. Trưởng mới nhận yêu cầu.
+
+Dòng thời gian ghi rõ việc giao lại và lý do. Ai đã duyệt rồi thì quyết định của họ được giữ.
 
 ## 8. Chưa áp dụng
 
 - Ủy quyền duyệt khi người duyệt vắng mặt.
 - Tự chuyển lên cấp trên khi quá hạn mà chưa ai duyệt.
 
-Hiện tại, nếu người duyệt nghỉ dài ngày, người tạo nên rút yêu cầu rồi gửi lại sau, hoặc liên hệ HR.
+Hiện tại, nếu người duyệt nghỉ dài ngày sau khi đã nhận yêu cầu, người tạo nên rút yêu cầu rồi gửi lại sau, hoặc liên hệ HR.
 
 ---
 

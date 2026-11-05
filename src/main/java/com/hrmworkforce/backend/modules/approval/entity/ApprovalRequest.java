@@ -40,6 +40,11 @@ public class ApprovalRequest extends BaseEntity {
     @Column(name = "requester_employee_id")
     private UUID requesterEmployeeId;
 
+    /** Người được đề xuất (= người tạo nếu module không truyền); null với tài khoản không có hồ sơ. */
+    @Column(name = "subject_employee_id")
+    private UUID subjectEmployeeId;
+
+    /** Văn phòng của người được đề xuất lúc gửi. */
     @Column(name = "office_id")
     private UUID officeId;
 
