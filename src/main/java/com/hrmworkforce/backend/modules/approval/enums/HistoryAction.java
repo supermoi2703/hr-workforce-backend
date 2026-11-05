@@ -9,6 +9,8 @@ public enum HistoryAction {
     REJECTED,
     STEP_COMPLETED,
     WITHDRAWN,
+    /** Bước đang chờ được giao lại (metadata: reason, fromUserIds, toUserIds). */
+    REASSIGNED,
     /** Yêu cầu kết thúc (metadata.status = APPROVED / REJECTED / WITHDRAWN). */
     COMPLETED
 }

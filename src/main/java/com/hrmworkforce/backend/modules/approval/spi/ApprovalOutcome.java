@@ -9,6 +9,7 @@ import java.util.UUID;
  * Kết quả cuối của một yêu cầu, truyền cho {@link ApprovalHandler}.
  *
  * @param refId         id bản ghi ở module gốc
+ * @param subjectEmployeeId người được đề xuất (= requesterEmployeeId nếu module không truyền)
  * @param decidedByUserId người duyệt cuối / người từ chối / người rút; null nếu module gốc tự rút
  * @param comment       ghi chú của quyết định cuối (lý do từ chối / rút)
  */
@@ -19,6 +20,7 @@ public record ApprovalOutcome(
         ApprovalStatus status,
         UUID requesterUserId,
         UUID requesterEmployeeId,
+        UUID subjectEmployeeId,
         UUID decidedByUserId,
         String comment
 ) {

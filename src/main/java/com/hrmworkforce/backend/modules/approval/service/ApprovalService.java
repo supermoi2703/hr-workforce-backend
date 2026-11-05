@@ -18,15 +18,18 @@ import com.hrmworkforce.backend.modules.approval.enums.ApproverAssignment;
 import com.hrmworkforce.backend.modules.approval.enums.ApproverDecision;
 import com.hrmworkforce.backend.modules.approval.enums.ApproverRule;
 import com.hrmworkforce.backend.modules.approval.enums.HistoryAction;
+import com.hrmworkforce.backend.modules.approval.enums.ReassignReason;
 import com.hrmworkforce.backend.modules.approval.enums.StepStatus;
 import com.hrmworkforce.backend.modules.approval.event.ApprovalCompletedEvent;
+import com.hrmworkforce.backend.modules.approval.event.ApprovalReassignedEvent;
 import com.hrmworkforce.backend.modules.approval.event.ApprovalStepStartedEvent;
 import com.hrmworkforce.backend.modules.approval.mapper.ApprovalMapper;
 import com.hrmworkforce.backend.modules.approval.repository.ApprovalHistoryRepository;
 import com.hrmworkforce.backend.modules.approval.repository.ApprovalRequestRepository;
+import com.hrmworkforce.backend.modules.approval.repository.ApprovalStepApproverRepository;
 import com.hrmworkforce.backend.modules.approval.repository.ApprovalWatcherRepository;
 import com.hrmworkforce.backend.modules.approval.service.ApproverResolver.Assigned;
-import com.hrmworkforce.backend.modules.approval.service.ApproverResolver.Requester;
+import com.hrmworkforce.backend.modules.approval.service.ApproverResolver.Parties;
 import com.hrmworkforce.backend.modules.approval.spi.ApprovalHandler;
 import com.hrmworkforce.backend.modules.approval.spi.ApprovalOutcome;
 import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
@@ -48,11 +51,15 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * Bộ máy phê duyệt dùng chung (06 A3). Module nghiệp vụ:
@@ -71,6 +78,7 @@ import java.util.UUID;
 public class ApprovalService {
 
     private final ApprovalRequestRepository requestRepository;
+    private final ApprovalStepApproverRepository approverRepository;
     private final ApprovalWatcherRepository watcherRepository;
     private final ApprovalHistoryRepository historyRepository;
     private final ApproverResolver approverResolver;
@@ -103,6 +111,11 @@ public class ApprovalService {
         if (requestRepository.existsByTypeAndRefIdAndStatus(command.type(), command.refId(), ApprovalStatus.PENDING)) {
             throw new BusinessException(ErrorCode.APPROVAL_ALREADY_ACTIVE);
         }
+        UUID subjectId = command.subjectEmployeeId() != null ? command.subjectEmployeeId() : me.employeeId();
+        Optional<EmployeeSummary> subject = Optional.ofNullable(subjectId).flatMap(employeeQueryService::findById);
+        if (command.subjectEmployeeId() != null && subject.isEmpty()) {
+            throw new IllegalArgumentException("Subject employee " + command.subjectEmployeeId() + " does not exist");
+        }
         Instant now = now();
 
         ApprovalRequest request = new ApprovalRequest();
@@ -110,8 +123,8 @@ public class ApprovalService {
         request.setRefId(command.refId());
         request.setRequesterUserId(me.userId());
         request.setRequesterEmployeeId(me.employeeId());
-        request.setOfficeId(me.employee().flatMap(employeeQueryService::findById)
-                .map(EmployeeSummary::officeId).orElse(null));
+        request.setSubjectEmployeeId(subjectId);
+        request.setOfficeId(subject.map(EmployeeSummary::officeId).orElse(null));
         request.setTitle(command.title().trim());
         request.setSummary(command.summary());
         request.setSubmittedAt(now);
@@ -184,6 +197,34 @@ public class ApprovalService {
         return queryService.summary(request);
     }
 
+    // ===== Giao lại bước đang chờ (C12, ApprovalReassignListener gọi) =====
+
+    /**
+     * Tài khoản này không còn duyệt được (bị khóa / vô hiệu hóa): giao lại mọi bước đang chờ họ, ở mọi quy tắc.
+     *
+     * @return số yêu cầu đã giao lại
+     */
+    @Transactional
+    public int reassignFromUser(UUID approverUserId, ReassignReason reason) {
+        return (int) approverRepository.findPendingRequestIdsOfUser(approverUserId).stream()
+                .filter(id -> reassign(id, a -> approverUserId.equals(a.getApproverUserId()), reason))
+                .count();
+    }
+
+    /**
+     * Nhân viên này vừa thôi làm trưởng phòng / trưởng team: tính lại các bước đang chờ họ theo quy tắc tổ chức
+     * (không đụng bước SPECIFIC). Họ vẫn hợp lệ ở bước nào (vd còn làm trưởng đơn vị khác) thì giữ.
+     *
+     * @return số yêu cầu đã giao lại
+     */
+    @Transactional
+    public int reassignFromFormerHead(UUID employeeId) {
+        return (int) approverRepository.findPendingRuleRequestIdsOfEmployee(employeeId).stream()
+                .filter(id -> reassign(id, a -> employeeId.equals(a.getApproverEmployeeId()),
+                        ReassignReason.UNIT_HEAD_CHANGED))
+                .count();
+    }
+
     // ===== Máy trạng thái =====
 
     private ApprovalSummary decide(UUID requestId, ApproverDecision decision, String comment) {
@@ -228,8 +269,7 @@ public class ApprovalService {
      * Hết bước → yêu cầu APPROVED.
      */
     private void moveTo(ApprovalRequest request, int stepNo, Timeline timeline, UUID actorUserId, String comment) {
-        Requester requester = new Requester(request.getRequesterUserId(), request.getRequesterEmployeeId(),
-                request.getOfficeId());
+        Parties parties = Parties.of(request);
         int next = stepNo;
         while (true) {
             Optional<ApprovalStep> maybeStep = request.step(next);
@@ -241,7 +281,7 @@ public class ApprovalService {
             request.setCurrentStepNo(next);
             step.setStatus(StepStatus.IN_PROGRESS);
             step.setStartedAt(timeline.at());
-            List<Assigned> assigned = approverResolver.resolve(step, requester);
+            List<Assigned> assigned = approverResolver.resolve(step, parties);
             timeline.add(HistoryAction.STEP_STARTED, next, null, null,
                     Map.of("name", step.getName(), "rule", step.getRule(), "mode", step.getMode()));
             assign(step, assigned, timeline);
@@ -269,8 +309,10 @@ public class ApprovalService {
             approver.setAssignment(a.assignment());
             if (a.assignment() == ApproverAssignment.REQUESTER_PRE_APPROVED) {
                 approver.decide(ApproverDecision.APPROVED, null, timeline.at());
-                timeline.add(HistoryAction.APPROVED, step.getStepNo(), a.userId(), null,
-                        Map.of("assignment", a.assignment()));
+                // seats > 1: người tạo giữ nhiều ghế (vd trưởng phòng kiêm PM) và đồng ý cho cả các ghế đó
+                timeline.add(HistoryAction.APPROVED, step.getStepNo(), a.userId(), null, a.seats() > 1
+                        ? Map.of("assignment", a.assignment(), "seats", a.seats())
+                        : Map.of("assignment", a.assignment()));
             }
             step.addApprover(approver);
         }
@@ -282,6 +324,65 @@ public class ApprovalService {
                         "reason", reason,
                         "approverUserIds", assigned.stream().filter(a -> a.assignment() == reason)
                                 .map(a -> a.userId().toString()).toList())));
+    }
+
+    /**
+     * Giao lại bước hiện tại của một yêu cầu: người cũ (khớp {@code stale}, còn PENDING) mà không còn trong danh sách
+     * tính lại theo tổ chức hiện tại thì chuyển NOT_REQUIRED; người mới chưa có trong bước được thêm. Bước không còn ai
+     * phải quyết định thì đẩy lên (luôn còn người chờ); bước đã đủ thì đi tiếp.
+     *
+     * @return false nếu không có gì thay đổi
+     */
+    private boolean reassign(UUID requestId, Predicate<ApprovalStepApprover> stale, ReassignReason reason) {
+        ApprovalRequest request = requestRepository.findByIdForUpdate(requestId).orElse(null);
+        if (request == null || !request.isPending()) {
+            return false;
+        }
+        ApprovalStep step = request.currentStep().orElse(null);
+        if (step == null || step.getStatus() != StepStatus.IN_PROGRESS) {
+            return false;
+        }
+        Parties parties = Parties.of(request);
+        List<Assigned> expected = approverResolver.resolve(step, parties);
+        Set<UUID> expectedUserIds = expected.stream().map(Assigned::userId).collect(Collectors.toSet());
+        // Kiểm tra lại sau khi khóa: người đó có thể vừa quyết định xong
+        List<ApprovalStepApprover> removed = step.getApprovers().stream()
+                .filter(a -> a.getDecision() == ApproverDecision.PENDING && stale.test(a))
+                .filter(a -> !expectedUserIds.contains(a.getApproverUserId()))
+                .toList();
+        if (removed.isEmpty()) {
+            return false;
+        }
+        removed.forEach(a -> a.setDecision(ApproverDecision.NOT_REQUIRED));
+
+        List<Assigned> added = new ArrayList<>(expected.stream()
+                .filter(a -> a.assignment() != ApproverAssignment.REQUESTER_PRE_APPROVED)
+                .filter(a -> step.approverOf(a.userId()).isEmpty())
+                .toList());
+        if (added.isEmpty() && !step.hasPendingApprover() && !step.isSatisfied()) {
+            added.addAll(approverResolver.escalate(parties, step.getApprovers().stream()
+                    .map(ApprovalStepApprover::getApproverUserId).toList(), ApproverAssignment.ESCALATED_NO_APPROVER));
+        }
+
+        Timeline timeline = new Timeline(request.getId(), now());
+        timeline.add(HistoryAction.REASSIGNED, step.getStepNo(), null, null, Map.of(
+                "reason", reason,
+                "fromUserIds", removed.stream().map(a -> a.getApproverUserId().toString()).toList(),
+                "toUserIds", added.stream().map(a -> a.userId().toString()).toList()));
+        assign(step, added, timeline);
+
+        if (step.isSatisfied()) {
+            completeStep(step, timeline);
+            moveTo(request, step.getStepNo() + 1, timeline, null, null);
+        } else if (!added.isEmpty()) {
+            eventPublisher.publishEvent(new ApprovalReassignedEvent(request.getId(), request.getType(),
+                    request.getRefId(), request.getTitle(), step.getStepNo(), reason,
+                    added.stream().map(Assigned::userId).toList()));
+        }
+        log.info("Approval {} step {} reassigned ({}): {} -> {}", request.getId(), step.getStepNo(), reason,
+                removed.stream().map(ApprovalStepApprover::getApproverUserId).toList(),
+                added.stream().map(Assigned::userId).toList());
+        return true;
     }
 
     private void completeStep(ApprovalStep step, Timeline timeline) {
@@ -311,7 +412,8 @@ public class ApprovalService {
         timeline.add(HistoryAction.COMPLETED, null, actorUserId, null, Map.of("status", status));
 
         ApprovalOutcome outcome = new ApprovalOutcome(request.getId(), request.getType(), request.getRefId(), status,
-                request.getRequesterUserId(), request.getRequesterEmployeeId(), actorUserId, comment);
+                request.getRequesterUserId(), request.getRequesterEmployeeId(), request.getSubjectEmployeeId(),
+                actorUserId, comment);
         ApprovalHandler handler = handlerRegistry.require(request.getType());
         switch (status) {
             case APPROVED -> handler.onApproved(outcome);

@@ -13,6 +13,9 @@ import java.util.UUID;
  * @param summary            không bắt buộc; vd lý do
  * @param steps              theo thứ tự duyệt, ít nhất một bước
  * @param watcherEmployeeIds người theo dõi (nhận thông báo, xem được, không duyệt), vd PM
+ * @param subjectEmployeeId  người được đề xuất (vd nhân viên được phân bổ / điều chuyển); null = người tạo. Người duyệt
+ *                           và chuỗi đẩy lên tính theo người này; người này không bao giờ duyệt đơn về chính mình và
+ *                           KHÔNG tự động xem được đơn (muốn thì truyền vào watcherEmployeeIds)
  */
 public record SubmitApproval(
         ApprovalType type,
@@ -20,11 +23,18 @@ public record SubmitApproval(
         String title,
         String summary,
         List<StepSpec> steps,
-        List<UUID> watcherEmployeeIds
+        List<UUID> watcherEmployeeIds,
+        UUID subjectEmployeeId
 ) {
 
     public SubmitApproval {
         steps = steps == null ? List.of() : List.copyOf(steps);
         watcherEmployeeIds = watcherEmployeeIds == null ? List.of() : List.copyOf(watcherEmployeeIds);
+    }
+
+    /** Đơn của chính người tạo (đơn nghỉ, đổi giờ...). */
+    public SubmitApproval(ApprovalType type, UUID refId, String title, String summary, List<StepSpec> steps,
+                          List<UUID> watcherEmployeeIds) {
+        this(type, refId, title, summary, steps, watcherEmployeeIds, null);
     }
 }

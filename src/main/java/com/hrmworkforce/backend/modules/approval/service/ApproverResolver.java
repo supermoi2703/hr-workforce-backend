@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.approval.service;
 
+import com.hrmworkforce.backend.modules.approval.entity.ApprovalRequest;
 import com.hrmworkforce.backend.modules.approval.entity.ApprovalStep;
 import com.hrmworkforce.backend.modules.approval.enums.ApprovalMode;
 import com.hrmworkforce.backend.modules.approval.enums.ApproverAssignment;
@@ -14,6 +15,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,15 +28,24 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Tìm người duyệt cho một bước lúc bước bắt đầu. KHÔNG BAO GIỜ để người tạo tự duyệt:
+ * Tìm người duyệt cho một bước lúc bước bắt đầu (hoặc lúc giao lại). Quy tắc DIRECT_MANAGER / DEPARTMENT_HEAD /
+ * OFFICE_HR và chuỗi đẩy lên tính theo NGƯỜI ĐƯỢC ĐỀ XUẤT (subject; = người tạo nếu module không truyền).
+ * KHÔNG BAO GIỜ để người tạo tự duyệt, cũng không để người được đề xuất duyệt đơn về chính mình:
  * <ol>
  *     <li>Người tạo nằm trong danh sách: bước khai báo {@code requesterCountsAsApproval} → giữ người tạo với quyết định
  *     APPROVED sẵn (REQUESTER_PRE_APPROVED); không khai báo → bỏ người tạo, và nếu bước là ALL hoặc không còn ai thì
  *     chỗ của họ được thay bằng cấp trên (ESCALATED_REQUESTER_IS_APPROVER).</li>
- *     <li>Quy tắc không tìm được ai → đẩy lên cấp trên (ESCALATED_NO_APPROVER).</li>
+ *     <li>Người tạo giữ nhiều ghế SPECIFIC (vd vừa là trưởng phòng của nhân viên vừa là PM): đơn về người khác → một
+ *     lần đồng ý sẵn tính cho mọi ghế (cho qua, ghi số ghế); đơn về chính người tạo → đồng ý sẵn chỉ tính một ghế, các
+ *     ghế còn lại đẩy lên cấp trên của họ.</li>
+ *     <li>Người được đề xuất (khác người tạo) nằm trong danh sách → bỏ ra; bước ALL hoặc không còn ai thì đẩy lên
+ *     (ESCALATED_SUBJECT_IS_APPROVER).</li>
+ *     <li>Quy tắc không tìm được ai, hoặc bước ALL có ghế chỉ định không có tài khoản đang hoạt động (không bỏ ghế)
+ *     → đẩy lên cấp trên (ESCALATED_NO_APPROVER).</li>
  * </ol>
- * Chuỗi đẩy lên: quản lý của người tạo → trưởng phòng → HR cùng văn phòng → HR toàn công ty → ADMIN; luôn bỏ qua
- * người tạo và người đã có trong bước, lấy mức ĐẦU TIÊN có người (cả mức đó cùng nhận, một người duyệt là đủ).
+ * Chuỗi đẩy lên: quản lý của người được đề xuất → trưởng phòng của họ → HR văn phòng của họ → HR bất kỳ → ADMIN; luôn
+ * bỏ qua người tạo, người được đề xuất và người đã có trong bước, lấy mức ĐẦU TIÊN có người (cả mức đó cùng nhận, một
+ * người duyệt là đủ). Mỗi bước có tối đa một nhóm đẩy lên.
  */
 @Component
 @RequiredArgsConstructor
@@ -43,60 +55,97 @@ public class ApproverResolver {
     private final UserDirectoryService userDirectory;
     private final EmployeeQueryService employeeQueryService;
 
-    /** Người tạo yêu cầu (snapshot lúc gửi). employeeId / officeId null với tài khoản không có hồ sơ. */
-    public record Requester(UUID userId, UUID employeeId, UUID officeId) {
+    /**
+     * Các bên của một yêu cầu (snapshot lúc gửi). Employee id / officeId null với tài khoản không có hồ sơ.
+     *
+     * @param subjectEmployeeId người được đề xuất; null = người tạo
+     * @param subjectOfficeId   văn phòng của người được đề xuất (approval_requests.office_id)
+     */
+    public record Parties(UUID requesterUserId, UUID requesterEmployeeId, UUID subjectEmployeeId,
+                          UUID subjectOfficeId) {
+
+        static Parties of(ApprovalRequest request) {
+            return new Parties(request.getRequesterUserId(), request.getRequesterEmployeeId(),
+                    request.getSubjectEmployeeId(), request.getOfficeId());
+        }
+
+        /** Người được đề xuất là người tạo (đơn nghỉ, đổi giờ...). */
+        boolean subjectIsRequester() {
+            return subjectEmployeeId == null || subjectEmployeeId.equals(requesterEmployeeId);
+        }
+
+        /** Người tìm cấp trên: người được đề xuất, không có thì người tạo. */
+        UUID subject() {
+            return subjectEmployeeId != null ? subjectEmployeeId : requesterEmployeeId;
+        }
     }
 
-    public record Assigned(UUID userId, UUID employeeId, ApproverAssignment assignment) {
+    /** @param seats số ghế SPECIFIC người này giữ (> 1 khi một người giữ nhiều ghế) */
+    public record Assigned(UUID userId, UUID employeeId, ApproverAssignment assignment, int seats) {
+
+        Assigned(UUID userId, UUID employeeId, ApproverAssignment assignment) {
+            this(userId, employeeId, assignment, 1);
+        }
     }
 
-    public List<Assigned> resolve(ApprovalStep step, Requester requester) {
-        List<ActiveAccount> candidates = byRule(step, requester);
-        boolean requesterIncluded = candidates.stream().anyMatch(a -> a.userId().equals(requester.userId()));
-        List<ActiveAccount> others = candidates.stream()
-                .filter(a -> !a.userId().equals(requester.userId()))
+    /** Ứng viên theo quy tắc; missingSeat = có ghế SPECIFIC không tìm được tài khoản đang hoạt động. */
+    private record Candidates(List<ActiveAccount> accounts, boolean missingSeat) {
+    }
+
+    public List<Assigned> resolve(ApprovalStep step, Parties parties) {
+        Candidates candidates = byRule(step, parties);
+        List<ActiveAccount> accounts = candidates.accounts();
+        boolean requesterIncluded = accounts.stream().anyMatch(a -> a.userId().equals(parties.requesterUserId()));
+        boolean subjectIncluded = !parties.subjectIsRequester()
+                && accounts.stream().anyMatch(a -> parties.subjectEmployeeId().equals(a.employeeId()));
+        List<ActiveAccount> others = accounts.stream()
+                .filter(a -> !a.userId().equals(parties.requesterUserId()))
+                .filter(a -> parties.subjectIsRequester() || !parties.subjectEmployeeId().equals(a.employeeId()))
                 .toList();
+        int requesterSeats = requesterSeats(step, parties);
+        boolean preApproved = requesterIncluded && step.isRequesterCountsAsApproval();
+        boolean allMode = step.getMode() == ApprovalMode.ALL;
 
         List<Assigned> result = new ArrayList<>();
-        if (requesterIncluded && step.isRequesterCountsAsApproval()) {
-            result.add(new Assigned(requester.userId(), requester.employeeId(),
-                    ApproverAssignment.REQUESTER_PRE_APPROVED));
+        if (preApproved) {
+            result.add(new Assigned(parties.requesterUserId(), parties.requesterEmployeeId(),
+                    ApproverAssignment.REQUESTER_PRE_APPROVED, requesterSeats));
         }
         others.forEach(a -> result.add(new Assigned(a.userId(), a.employeeId(), ApproverAssignment.RULE)));
 
-        if (requesterIncluded && !step.isRequesterCountsAsApproval()
-                && (step.getMode() == ApprovalMode.ALL || others.isEmpty())) {
-            result.addAll(escalate(requester, result, ApproverAssignment.ESCALATED_REQUESTER_IS_APPROVER));
-        } else if (candidates.isEmpty()) {
-            result.addAll(escalate(requester, result, ApproverAssignment.ESCALATED_NO_APPROVER));
+        Optional<ApproverAssignment> escalation = Optional.empty();
+        if (requesterIncluded && !preApproved && (allMode || others.isEmpty())) {
+            escalation = Optional.of(ApproverAssignment.ESCALATED_REQUESTER_IS_APPROVER);
+        } else if (preApproved && parties.subjectIsRequester() && requesterSeats > 1) {
+            // Đơn về chính người tạo: đồng ý sẵn chỉ tính một ghế, ghế còn lại do cấp trên của họ giữ
+            escalation = Optional.of(ApproverAssignment.ESCALATED_REQUESTER_IS_APPROVER);
+        } else if (subjectIncluded && (allMode || result.isEmpty())) {
+            escalation = Optional.of(ApproverAssignment.ESCALATED_SUBJECT_IS_APPROVER);
+        } else if (accounts.isEmpty() || (allMode && candidates.missingSeat())) {
+            escalation = Optional.of(ApproverAssignment.ESCALATED_NO_APPROVER);
         }
+        escalation.ifPresent(reason -> result.addAll(escalate(parties, assignedUserIds(result), reason)));
         return result;
     }
 
-    private List<ActiveAccount> byRule(ApprovalStep step, Requester requester) {
-        List<ActiveAccount> accounts = switch (step.getRule()) {
-            case DIRECT_MANAGER -> accountsOf(managerOf(requester));
-            case DEPARTMENT_HEAD -> accountsOf(departmentHeadOf(requester));
-            case OFFICE_HR -> officeHr(requester.officeId());
-            case SPECIFIC -> step.getSpecificEmployeeIds() == null ? List.of()
-                    : userDirectory.activeAccountsOfEmployees(Arrays.asList(step.getSpecificEmployeeIds()));
-        };
-        return distinct(accounts);
-    }
-
-    private List<Assigned> escalate(Requester requester, List<Assigned> alreadyAssigned,
-                                    ApproverAssignment assignment) {
-        Set<UUID> excluded = alreadyAssigned.stream().map(Assigned::userId).collect(Collectors.toSet());
-        excluded.add(requester.userId());
+    /**
+     * Nhóm cấp trên theo chuỗi đẩy lên, bỏ qua {@code excludedUserIds}, người tạo và người được đề xuất. Dùng khi giao
+     * lại mà bước không còn ai phải quyết định.
+     */
+    public List<Assigned> escalate(Parties parties, Collection<UUID> excludedUserIds, ApproverAssignment assignment) {
+        Set<UUID> excluded = new HashSet<>(excludedUserIds);
+        excluded.add(parties.requesterUserId());
+        UUID subject = parties.subject();
         List<Supplier<List<ActiveAccount>>> levels = List.of(
-                () -> accountsOf(managerOf(requester)),
-                () -> accountsOf(departmentHeadOf(requester)),
-                () -> officeHr(requester.officeId()),
+                () -> accountsOf(managerOf(subject)),
+                () -> accountsOf(departmentHeadOf(subject)),
+                () -> officeHr(parties.subjectOfficeId()),
                 () -> userDirectory.activeAccountsWithRole(RoleCodes.HR),
                 () -> userDirectory.activeAccountsWithRole(RoleCodes.ADMIN));
         for (Supplier<List<ActiveAccount>> level : levels) {
             List<ActiveAccount> found = distinct(level.get()).stream()
                     .filter(a -> !excluded.contains(a.userId()))
+                    .filter(a -> subject == null || !subject.equals(a.employeeId()))
                     .toList();
             if (!found.isEmpty()) {
                 return found.stream().map(a -> new Assigned(a.userId(), a.employeeId(), assignment)).toList();
@@ -106,13 +155,48 @@ public class ApproverResolver {
         throw new IllegalStateException("No approver available, not even an active ADMIN");
     }
 
-    private Optional<UUID> managerOf(Requester requester) {
-        return requester.employeeId() == null ? Optional.empty() : orgDirectory.managerOf(requester.employeeId());
+    private Candidates byRule(ApprovalStep step, Parties parties) {
+        UUID subject = parties.subject();
+        return switch (step.getRule()) {
+            case DIRECT_MANAGER -> new Candidates(distinct(accountsOf(managerOf(subject))), false);
+            case DEPARTMENT_HEAD -> new Candidates(distinct(accountsOf(departmentHeadOf(subject))), false);
+            case OFFICE_HR -> new Candidates(distinct(officeHr(parties.subjectOfficeId())), false);
+            case SPECIFIC -> specific(step);
+        };
     }
 
-    private Optional<UUID> departmentHeadOf(Requester requester) {
-        return requester.employeeId() == null ? Optional.empty()
-                : orgDirectory.departmentHeadOf(requester.employeeId());
+    /** Mỗi id chỉ định là một ghế; ghế không có tài khoản đang hoạt động được đánh dấu để không bị bỏ lặng lẽ. */
+    private Candidates specific(ApprovalStep step) {
+        if (step.getSpecificEmployeeIds() == null) {
+            return new Candidates(List.of(), false);
+        }
+        List<UUID> seats = Arrays.stream(step.getSpecificEmployeeIds()).distinct().toList();
+        List<ActiveAccount> accounts = distinct(userDirectory.activeAccountsOfEmployees(seats));
+        Set<UUID> covered = accounts.stream().map(ActiveAccount::employeeId).collect(Collectors.toSet());
+        return new Candidates(accounts, !covered.containsAll(seats));
+    }
+
+    /** Số ghế SPECIFIC người tạo giữ (đếm trước khi gộp trùng). */
+    private static int requesterSeats(ApprovalStep step, Parties parties) {
+        if (step.getSpecificEmployeeIds() == null || parties.requesterEmployeeId() == null) {
+            return 1;
+        }
+        long seats = Arrays.stream(step.getSpecificEmployeeIds())
+                .filter(parties.requesterEmployeeId()::equals)
+                .count();
+        return (int) Math.max(1, seats);
+    }
+
+    private static Set<UUID> assignedUserIds(List<Assigned> assigned) {
+        return assigned.stream().map(Assigned::userId).collect(Collectors.toSet());
+    }
+
+    private Optional<UUID> managerOf(UUID employeeId) {
+        return employeeId == null ? Optional.empty() : orgDirectory.managerOf(employeeId);
+    }
+
+    private Optional<UUID> departmentHeadOf(UUID employeeId) {
+        return employeeId == null ? Optional.empty() : orgDirectory.departmentHeadOf(employeeId);
     }
 
     private List<ActiveAccount> accountsOf(Optional<UUID> employeeId) {

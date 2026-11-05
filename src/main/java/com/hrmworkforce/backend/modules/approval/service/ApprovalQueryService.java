@@ -42,8 +42,9 @@ import java.util.stream.Stream;
 
 /**
  * Đọc yêu cầu duyệt cho API. Ai được xem một yêu cầu: người tạo, người duyệt ở bất kỳ bước nào, người theo dõi, người
- * có {@code approval:read-all} TRONG PHẠM VI DỮ LIỆU của mình (HR văn phòng: đơn của người cùng văn phòng; HR toàn công
- * ty / Admin: mọi đơn). Người khác nhận 404 (không lộ là yêu cầu có tồn tại).
+ * có {@code approval:read-all} TRONG PHẠM VI DỮ LIỆU của mình (HR văn phòng: đơn do người cùng văn phòng tạo hoặc về
+ * người cùng văn phòng; HR toàn công ty / Admin: mọi đơn). Người được đề xuất KHÔNG tự động xem được (module muốn thì
+ * thêm họ làm người theo dõi). Người khác nhận 404 (không lộ là yêu cầu có tồn tại).
  */
 @Slf4j
 @Service
@@ -78,7 +79,7 @@ public class ApprovalQueryService {
 
     /**
      * Mọi yêu cầu trong phạm vi dữ liệu của {@code approval:read-all} (controller kiểm tra quyền). Phạm vi tính theo
-     * người TẠO yêu cầu; yêu cầu của tài khoản không có hồ sơ chỉ người có phạm vi ALL thấy.
+     * người TẠO hoặc người ĐƯỢC ĐỀ XUẤT; yêu cầu của tài khoản không có hồ sơ chỉ người có phạm vi ALL thấy.
      */
     public Page<ApprovalSummary> all(ApprovalType type, ApprovalStatus status, UUID officeId, Pageable pageable) {
         Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(PermissionCodes.APPROVAL_READ_ALL);
@@ -87,7 +88,7 @@ public class ApprovalQueryService {
         }
         return search(pageable, ApprovalSpecifications.type(type), ApprovalSpecifications.status(status),
                 ApprovalSpecifications.officeId(officeId),
-                visible.map(ApprovalSpecifications::requesterEmployeeIn).orElse(null));
+                visible.map(ApprovalSpecifications::requesterOrSubjectIn).orElse(null));
     }
 
     public ApprovalDetail detail(UUID id) {
@@ -123,14 +124,14 @@ public class ApprovalQueryService {
                 || watcherRepository.existsByRequestIdAndUserId(request.getId(), user.userId());
     }
 
-    /** approval:read-all chỉ có tác dụng trong phạm vi dữ liệu (theo người tạo yêu cầu). */
+    /** approval:read-all chỉ có tác dụng trong phạm vi dữ liệu (theo người tạo hoặc người được đề xuất). */
     private boolean canViewAll(ApprovalRequest request, AuthenticatedUser user) {
         if (!user.hasPermission(PermissionCodes.APPROVAL_READ_ALL)) {
             return false;
         }
         Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(PermissionCodes.APPROVAL_READ_ALL);
-        return visible.isEmpty() || (request.getRequesterEmployeeId() != null
-                && visible.get().contains(request.getRequesterEmployeeId()));
+        return visible.isEmpty() || Stream.of(request.getRequesterEmployeeId(), request.getSubjectEmployeeId())
+                .anyMatch(id -> id != null && visible.get().contains(id));
     }
 
     @SafeVarargs
