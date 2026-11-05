@@ -13,7 +13,8 @@ import java.util.UUID;
  * Chi tiết hồ sơ.
  *
  * @param managerEmployeeId quản lý trực tiếp, suy ra từ tổ chức (không lưu); null nếu không có
- * @param personal          null khi người xem không được thấy thông tin cá nhân (vd Manager)
+ * @param manager           mã và họ tên của quản lý đó (người xem thường không xem được hồ sơ của quản lý); null nếu không có
+ * @param personal         null khi người xem không được thấy thông tin cá nhân (vd Manager)
  * @param account           tài khoản đăng nhập gắn hồ sơ; null nếu chưa cấp
  * @param version           gửi lại khi sửa (chống ghi đè)
  */
@@ -32,9 +33,14 @@ public record EmployeeDetailResponse(
         LocalDate hireDate,
         LocalDate terminationDate,
         UUID managerEmployeeId,
+        EmployeeRef manager,
         PersonalInfoResponse personal,
         EmployeeAccount account,
         Long version,
         Instant updatedAt
 ) {
+
+    /** Tham chiếu gọn tới một nhân viên khác (chỉ mã và họ tên). */
+    public record EmployeeRef(UUID id, String employeeCode, String fullName) {
+    }
 }

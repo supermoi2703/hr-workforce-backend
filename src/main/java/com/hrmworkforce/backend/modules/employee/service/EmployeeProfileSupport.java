@@ -10,6 +10,7 @@ import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.request.PersonalInfoRequest;
 import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeDetailResponse;
+import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeDetailResponse.EmployeeRef;
 import com.hrmworkforce.backend.modules.employee.dto.response.PersonalInfoResponse;
 import com.hrmworkforce.backend.modules.employee.entity.Employee;
 import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
@@ -67,10 +68,15 @@ class EmployeeProfileSupport {
                 ? new PersonalInfoResponse(e.getPhone(), e.getPersonalEmail(), e.getDateOfBirth(), e.getGender(),
                 e.getAddress())
                 : null;
+        UUID managerId = orgQueryService.managerOf(e.getId()).orElse(null);
+        // Tên quản lý đọc thẳng trong module (không qua phạm vi dữ liệu): người xem thường không có quyền xem hồ sơ đó
+        EmployeeRef manager = managerId == null ? null : employeeRepository.findById(managerId)
+                .map(m -> new EmployeeRef(m.getId(), m.getEmployeeCode(), m.getFullName()))
+                .orElse(null);
         return new EmployeeDetailResponse(e.getId(), e.getEmployeeCode(), e.getFullName(), e.getWorkEmail(),
                 e.getOfficeId(), e.getDepartmentId(), e.getTeamId(), e.getPositionId(), e.getLevel(),
                 e.getEmploymentType(), e.getStatus(), e.getHireDate(), e.getTerminationDate(),
-                orgQueryService.managerOf(e.getId()).orElse(null), personal,
+                managerId, manager, personal,
                 accountDirectory.accountsOf(List.of(e.getId())).get(e.getId()), e.getVersion(), e.getUpdatedAt());
     }
 

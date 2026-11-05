@@ -236,6 +236,21 @@ class EmployeeControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void detailCarriesTheManagerNameEvenWhenTheViewerCannotSeeTheManager() throws Exception {
+        String binhName = jdbcTemplate.queryForObject("SELECT full_name FROM employees WHERE id = ?", String.class,
+                binh.getEmployeeId());
+        // An (EMPLOYEE) không có employee:read nhưng vẫn thấy tên quản lý trong hồ sơ của mình
+        mockMvc.perform(get("/api/employees/me").header(HttpHeaders.AUTHORIZATION, tokens.bearer(an)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.manager.id").value(binh.getEmployeeId().toString()))
+                .andExpect(jsonPath("$.data.manager.fullName").value(binhName));
+        // Nga: phòng không có trưởng, không thuộc team → không có quản lý
+        detail(hrCompany, nga).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.managerEmployeeId").value(nullValue()))
+                .andExpect(jsonPath("$.data.manager").value(nullValue()));
+    }
+
+    @Test
     void accountWithoutProfileHasNoMe() throws Exception {
         User admin = users.create("emp.admin@test.com", UserStatus.ACTIVE, RoleCodes.ADMIN);
         mockMvc.perform(get("/api/employees/me").header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin)))

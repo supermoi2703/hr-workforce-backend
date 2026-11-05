@@ -199,7 +199,7 @@ Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sq
 | Method | Đường dẫn | Quyền | Ghi chú |
 |---|---|---|---|
 | GET | `/api/employees?officeId&departmentId&teamId&status&keyword&page&size&sort` | `employee:read` | Trong phạm vi dữ liệu. Dòng gọn, **không** có thông tin cá nhân. `hasAccount`. Mặc định sắp theo `employeeCode` |
-| GET | `/api/employees/{id}` | `employee:read` | Ngoài phạm vi → 404. Có `managerEmployeeId` (suy ra), `account`, `version`. `personal` chỉ có với HR trong phạm vi và chính nhân viên |
+| GET | `/api/employees/{id}` | `employee:read` | Ngoài phạm vi → 404. Có `managerEmployeeId` (suy ra) và `manager: {id, employeeCode, fullName}` (tên quản lý, đọc được cả khi người xem không có quyền xem hồ sơ của quản lý), `account`, `version`. `personal` chỉ có với HR trong phạm vi và chính nhân viên |
 | POST | `/api/employees` | `employee:manage` | Mặc định `ONBOARDING` |
 | PUT | `/api/employees/{id}` | `employee:manage` | Thay toàn bộ (trừ trạng thái), bắt buộc `version` |
 | POST | `/api/employees/{id}/status` | `employee:manage` | `{status, terminationDate, reason, version}` |
