@@ -1,0 +1,58 @@
+package com.hrmworkforce.backend.modules.project.repository;
+
+import com.hrmworkforce.backend.modules.project.entity.Task;
+import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface TaskRepository extends JpaRepository<Task, UUID> {
+
+    Optional<Task> findByTaskKey(String taskKey);
+
+    List<Task> findByProjectId(UUID projectId);
+
+    List<Task> findByParentId(UUID parentId);
+
+    List<Task> findBySprintId(UUID sprintId);
+
+    List<Task> findByProjectIdAndAssigneeEmployeeId(UUID projectId, UUID assigneeEmployeeId);
+
+    @Query("""
+            select t from Task t
+            where t.projectId = :projectId
+              and (:anyStatus = true or t.status = :status)
+              and (:anyAssignee = true or t.assigneeEmployeeId = :assigneeId)
+              and (lower(t.title) like :pattern or lower(t.taskKey) like :pattern)
+            """)
+    Page<Task> search(@Param("projectId") UUID projectId, @Param("anyStatus") boolean anyStatus,
+                      @Param("status") TaskStatus status, @Param("anyAssignee") boolean anyAssignee,
+                      @Param("assigneeId") UUID assigneeId, @Param("pattern") String pattern, Pageable pageable);
+
+    // Việc đang mở của nhiều người, trên mọi dự án còn chạy: nguồn tính tải.
+    @Query("""
+            select t from Task t, Project p
+            where t.projectId = p.id and p.status = 'ACTIVE'
+              and t.assigneeEmployeeId in :ids and t.status in ('TODO', 'IN_PROGRESS', 'IN_REVIEW')
+            """)
+    List<Task> openAssignedTo(@Param("ids") Collection<UUID> employeeIds);
+
+    @Query("""
+            select count(t) as count, t.projectId as projectId from Task t
+            where t.projectId in :ids group by t.projectId
+            """)
+    List<ProjectTaskCount> countByProject(@Param("ids") Collection<UUID> projectIds);
+
+    interface ProjectTaskCount {
+        long getCount();
+
+        UUID getProjectId();
+    }
+}
