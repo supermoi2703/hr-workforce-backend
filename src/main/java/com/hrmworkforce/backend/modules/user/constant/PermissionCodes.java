@@ -52,6 +52,13 @@ public final class PermissionCodes {
     // CCCD, mã số thuế, BHXH, ngân hàng, người phụ thuộc (không cấp cho Manager)
     public static final String EMPLOYEE_SENSITIVE = "employee:sensitive";
 
+    // Dự án (docs/de-xuat/dieu-phoi-cong-viec.md mục 3)
+    public static final String PROJECT_CREATE = "project:create";
+    public static final String PROJECT_READ_ALL = "project:read-all";
+    public static final String PROJECT_ADMIN = "project:admin";
+    public static final String WORK_TEAM_CREATE = "work-team:create";
+    public static final String WORK_TEAM_ADMIN = "work-team:admin";
+
     private PermissionCodes() {
     }
 }
