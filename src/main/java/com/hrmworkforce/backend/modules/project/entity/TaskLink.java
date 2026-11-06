@@ -12,12 +12,12 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "task_links")
+@Table(name = "work_item_links")
 public class TaskLink extends BaseEntity {
 
-    @Column(name = "blocker_task_id", nullable = false, updatable = false)
+    @Column(name = "blocker_work_item_id", nullable = false, updatable = false)
     private UUID blockerTaskId;
 
-    @Column(name = "blocked_task_id", nullable = false, updatable = false)
+    @Column(name = "blocked_work_item_id", nullable = false, updatable = false)
     private UUID blockedTaskId;
 }

@@ -50,13 +50,18 @@ class ProjectResponses {
                 !project.isClosed() && allowed.contains(ProjectAction.MANAGE_OBSERVERS),
                 !project.isClosed() && allowed.contains(ProjectAction.CLOSE),
                 allowed.contains(ProjectAction.VIEW_TASK_CONTENT),
-                allowed.contains(ProjectAction.VIEW_ALLOCATION));
+                allowed.contains(ProjectAction.VIEW_ALLOCATION),
+                !project.isClosed() && allowed.contains(ProjectAction.MANAGE_MEMBERS),
+                !project.isClosed() && allowed.contains(ProjectAction.CREATE_TASK),
+                !project.isClosed() && allowed.contains(ProjectAction.EDIT_ANY_TASK),
+                !project.isClosed() && allowed.contains(ProjectAction.MANAGE_SPRINT),
+                !project.isClosed() && allowed.contains(ProjectAction.LOG_WORK));
         // Mô tả là chữ tự do, có thể chứa thông tin khách hàng: cùng nhóm người xem với nội dung task
         String description = allowed.contains(ProjectAction.VIEW_TASK_CONTENT) ? project.getDescription() : null;
         return new ProjectResponse(project.getId(), project.getCode(), project.getName(), description,
                 project.getType(), project.isBillable(), context.departments.get(project.getOwnerDepartmentId()),
                 context.offices.get(project.getOfficeId()), context.pmOf(project), project.getStartDate(),
-                project.getEndDate(), project.getStatus(), project.getClosedOn(),
+                project.getEndDate(), project.getStatus(), project.isSprintEnabled(), project.getClosedOn(),
                 context.counts.getOrDefault(project.getId(), 0L), context.myRoles.get(project.getId()), can,
                 project.getVersion());
     }
@@ -71,7 +76,7 @@ class ProjectResponses {
                         project.getType(), project.isBillable(),
                         context.departments.get(project.getOwnerDepartmentId()),
                         context.offices.get(project.getOfficeId()), context.pmOf(project), project.getStartDate(),
-                        project.getEndDate(), project.getStatus(), context.counts.getOrDefault(project.getId(), 0L),
+                        project.getEndDate(), project.getStatus(), project.isSprintEnabled(), context.counts.getOrDefault(project.getId(), 0L),
                         context.myRoles.get(project.getId())))
                 .toList();
     }

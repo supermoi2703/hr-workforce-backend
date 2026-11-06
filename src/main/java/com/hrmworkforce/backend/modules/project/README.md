@@ -1,4 +1,4 @@
-# Module `project` — Dự án và thành viên
+# Module `project` — Dự án, thành viên, việc
 
 Module này trả lời hai câu: **công ty có dự án nào, ai chịu trách nhiệm** và **ai đang tham gia dự án nào, với vai trò gì**.
 Chủ sở hữu: Quang (việc 3.1 + 3.2).
@@ -7,7 +7,7 @@ Chủ sở hữu: Quang (việc 3.1 + 3.2).
 > `docs/de-xuat/du-an-task-worklog-gop-y.md` trên nhánh `feature/project-tasks-worklog` (**đang chờ
 > Trường review**, kết quả review có thể đổi bảng quyền ở mục 3). Đặc tả gốc: `docs/06` C4.
 >
-> Chưa làm: đề xuất phân bổ có duyệt (3.4), task, `worklogApproversOf`.
+> Chưa làm: đề xuất phân bổ có duyệt (3.4), `worklogApproversOf`. Phần việc, sprint, năng lực ở [mục 7](#7-việc-sprint-năng-lực).
 
 ```
 Trưởng phòng tạo dự án, chỉ định PM  →  PM sửa thông tin, thêm người quan sát  →  Phân bổ được duyệt (3.4): có thành viên
@@ -146,3 +146,25 @@ mỗi API ứng với một ô trong bảng quyền và theo đúng kiểu API c
 
 `scripts/dev/demo-projects.sql` (chạy sau `demo-org-chart.sql`): 10 dự án đủ các trạng thái, đầu file ghi xem bằng tài khoản nào và
 lệnh xóa. Dòng `MEMBER` ghi thẳng bằng SQL vì 3.4 chưa có. Dự án có ngày kết thúc thì `MEMBER` phải có `to_date` trong khoảng đó.
+
+---
+
+## 7. Việc, sprint, năng lực
+
+Đặc tả đầy đủ: `docs/de-xuat/dieu-phoi-cong-viec.md`. Migration: `V20261107_1__create_work_item_tables.sql`. Bảng `work_items` ứng
+với entity `Task` và API `/api/tasks`.
+
+| Lớp | Việc |
+|---|---|
+| `ProjectWorkAccess` | Luật theo từng việc, chặn ghi khi dự án đã đóng; bảng quyền vẫn ở `ProjectPermissionTable` |
+| `ProjectStaffingService` | Thêm, bớt thành viên từ team tổ chức hoặc dự án cũ. **Tạm, thay bằng 3.4** |
+| `TaskService`, `TaskActivityService`, `TaskEventRecorder` | Việc, chuyển trạng thái, bình luận, liên kết, lịch sử |
+| `SprintService` | Sprint, backlog, công tắc `sprint_enabled` |
+| `CapacityCalculator`, `CapacityService` | Công thức thuần, có unit test, và phần đọc lịch, đơn nghỉ |
+| `ProjectInsightService`, `AssigneeSuggestionService` | Tổng quan, rủi ro, metric, gợi ý giao lại |
+| `MyWorkService` | Việc của tôi trên mọi dự án |
+| `TaskQueryService` | Service public cho module `worklog` |
+
+- Mọi thay đổi trên việc phải đi qua `TaskEventRecorder`, vì `work_item_history` là nguồn của metric.
+- Không có bảng đội dự án: xem lý do ở đặc tả mục 2.
+- Dữ liệu mẫu: `scripts/dev/demo-work-items.sql`, chạy sau `demo-projects.sql`.

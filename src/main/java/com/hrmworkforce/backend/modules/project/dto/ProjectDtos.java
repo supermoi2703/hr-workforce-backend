@@ -1,10 +1,6 @@
 package com.hrmworkforce.backend.modules.project.dto;
 
 import com.hrmworkforce.backend.modules.project.enums.CapacityFlag;
-import com.hrmworkforce.backend.modules.project.enums.MemberSource;
-import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
-import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
-import com.hrmworkforce.backend.modules.project.enums.ProjectType;
 import com.hrmworkforce.backend.modules.project.enums.RiskCode;
 import com.hrmworkforce.backend.modules.project.enums.SprintStatus;
 import com.hrmworkforce.backend.modules.project.enums.TaskEventKind;
@@ -14,6 +10,7 @@ import com.hrmworkforce.backend.modules.project.enums.TaskType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -33,99 +30,30 @@ public final class ProjectDtos {
     public record Person(UUID id, String employeeCode, String fullName) {
     }
 
-    // ===== Đội
+    // ===== Thành viên (tạm, tới khi có 3.4)
 
-    public record WorkTeamRequest(
-            @NotBlank @Pattern(regexp = "^[A-Z0-9][A-Z0-9_-]{1,19}$") String code,
-            @NotBlank @Size(max = 150) String name,
-            @Size(max = 500) String description,
-            UUID leadEmployeeId,
-            Boolean active) {
+    public record Candidate(Person person, boolean alreadyInProject) {
     }
 
-    public record WorkTeamResponse(UUID id, String code, String name, String description, Person lead, boolean active,
-                                   int memberCount, boolean canManage, Long version) {
+    public record StaffingRequest(@NotEmpty List<UUID> employeeIds, @NotNull Integer allocationPercent) {
     }
 
-    public record WorkTeamDetail(WorkTeamResponse team, List<Person> members) {
+    public record AllocationRequest(@NotNull Integer allocationPercent) {
     }
 
-    // ===== Dự án
-
-    public record ProjectCreateRequest(
-            @NotBlank @Pattern(regexp = "^[A-Z][A-Z0-9]{1,9}$") String code,
-            @NotBlank @Size(max = 200) String name,
-            @Size(max = 2000) String description,
-            @NotNull ProjectType type,
-            Boolean billable,
-            @NotNull UUID pmEmployeeId,
-            UUID ownerDepartmentId,
-            Boolean sprintEnabled,
-            LocalDate startDate,
-            LocalDate endDate) {
-    }
-
-    public record ProjectUpdateRequest(
-            @NotBlank @Size(max = 200) String name,
-            @Size(max = 2000) String description,
-            @NotNull ProjectType type,
-            Boolean billable,
-            @NotNull UUID pmEmployeeId,
-            UUID ownerDepartmentId,
-            Boolean sprintEnabled,
-            LocalDate startDate,
-            LocalDate endDate,
-            @NotNull Long version) {
-    }
-
-    public record ProjectListItem(UUID id, String code, String name, ProjectType type, ProjectStatus status,
-                                  boolean sprintEnabled, Person pm, LocalDate startDate, LocalDate endDate,
-                                  int memberCount, int taskCount, ProjectRole myRole) {
-    }
-
-    public record ProjectCan(boolean viewTasks, boolean manageProject, boolean manageMembers, boolean createTask,
-                             boolean editAnyTask, boolean manageSprint, boolean logWork) {
-    }
-
-    public record ProjectResponse(UUID id, String code, String name, String description, ProjectType type,
-                                  boolean billable, ProjectStatus status, boolean sprintEnabled, Person pm,
-                                  UUID ownerDepartmentId, LocalDate startDate, LocalDate endDate, Long version,
-                                  ProjectRole myRole, ProjectCan can) {
-    }
-
-    // ===== Thành viên
-
-    public record MemberRequest(@NotNull UUID employeeId, @NotNull ProjectRole role,
-                                @Min(0) @Max(100) Integer allocationPercent) {
-    }
-
-    public record MemberUpdateRequest(@NotNull ProjectRole role, @NotNull @Min(0) @Max(100) Integer allocationPercent) {
-    }
-
-    public record AttachTeamRequest(@NotNull UUID workTeamId) {
-    }
-
-    public record MemberResponse(Person person, ProjectRole role, MemberSource source, String sourceTeamName,
-                                 int allocationPercent, int totalAllocationPercent, LocalDate joinedOn,
-                                 int openTasks) {
-    }
-
-    public record AttachedTeam(UUID workTeamId, String code, String name, int memberCount) {
-    }
-
-    public record MembersResponse(List<AttachedTeam> teams, List<MemberResponse> members) {
+    public record SprintModeRequest(@NotNull Boolean enabled) {
     }
 
     // ===== Việc
 
     public record TaskRequest(
             TaskType type,
+            Boolean common,
             @NotBlank @Size(max = 300) String title,
             @Size(max = 20000) String description,
             TaskPriority priority,
             UUID assigneeId,
             UUID parentId,
-            UUID workTeamId,
             UUID sprintId,
             LocalDate dueDate,
             @Min(0) @Max(100000) Integer estimateMinutes,
@@ -170,7 +98,7 @@ public final class ProjectDtos {
     }
 
     public record TaskResponse(TaskCard card, UUID projectId, String projectCode, String description, Person reporter,
-                               UUID workTeamId, Instant startedAt, Instant completedAt, Instant createdAt,
+                               boolean common, Instant startedAt, Instant completedAt, Instant createdAt,
                                LinkedTask parent, List<LinkedTask> children, List<LinkedTask> blocks,
                                List<LinkedTask> blockedBy, List<UUID> skillIds, TaskCan can) {
     }

@@ -16,7 +16,7 @@ import java.util.UUID;
 @Table(name = "worklogs")
 public class Worklog extends BaseEntity {
 
-    @Column(name = "task_id", nullable = false, updatable = false)
+    @Column(name = "work_item_id", nullable = false, updatable = false)
     private UUID taskId;
 
     @Column(name = "project_id", nullable = false, updatable = false)

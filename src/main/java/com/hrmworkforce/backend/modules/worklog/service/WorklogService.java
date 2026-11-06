@@ -8,7 +8,7 @@ import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.leave.service.LeaveQueryService;
 import com.hrmworkforce.backend.modules.project.dto.TaskRef;
-import com.hrmworkforce.backend.modules.project.service.ProjectQueryService;
+import com.hrmworkforce.backend.modules.project.service.TaskQueryService;
 import com.hrmworkforce.backend.modules.worklog.dto.WorklogDtos.WorklogRequest;
 import com.hrmworkforce.backend.modules.worklog.dto.WorklogDtos.WorklogResponse;
 import com.hrmworkforce.backend.modules.worklog.entity.Worklog;
@@ -36,14 +36,14 @@ public class WorklogService {
     private static final int STEP_MINUTES = 15;
 
     private final WorklogRepository repository;
-    private final ProjectQueryService projectQueryService;
+    private final TaskQueryService taskQueryService;
     private final LeaveQueryService leaveQueryService;
     private final EmployeeQueryService employees;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
 
     public List<WorklogResponse> list(UUID taskId) {
-        projectQueryService.requireVisibleTask(taskId);
+        taskQueryService.requireVisibleTask(taskId);
         List<Worklog> rows = repository.findByTaskIdOrderByWorkDateDescCreatedAtDesc(taskId);
         Map<UUID, EmployeeSummary> names = employees.findByIds(rows.stream().map(Worklog::getEmployeeId).distinct().toList())
                 .stream().collect(Collectors.toMap(EmployeeSummary::id, Function.identity()));
@@ -54,7 +54,7 @@ public class WorklogService {
     @Transactional
     public WorklogResponse create(UUID taskId, WorklogRequest request) {
         UUID me = currentUser.requireEmployeeId();
-        TaskRef task = projectQueryService.requireLoggableTask(taskId);
+        TaskRef task = taskQueryService.requireLoggableTask(taskId);
         validate(me, request);
         Worklog worklog = new Worklog();
         worklog.setTaskId(task.id());
@@ -64,7 +64,7 @@ public class WorklogService {
         worklog.setMinutes(request.minutes());
         worklog.setNote(request.note());
         repository.saveAndFlush(worklog);
-        projectQueryService.applyLogged(taskId, request.minutes(), request.remainingMinutes());
+        taskQueryService.applyLogged(taskId, request.minutes(), request.remainingMinutes());
         return response(worklog, employees.findById(me).orElse(null), me);
     }
 
@@ -75,7 +75,7 @@ public class WorklogService {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         repository.delete(worklog);
-        projectQueryService.applyLogged(worklog.getTaskId(), -worklog.getMinutes(), null);
+        taskQueryService.applyLogged(worklog.getTaskId(), -worklog.getMinutes(), null);
     }
 
     private void validate(UUID me, WorklogRequest request) {

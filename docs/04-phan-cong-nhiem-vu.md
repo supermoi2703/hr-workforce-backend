@@ -170,13 +170,12 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 2.3 | Bảng công | Trường | 2 | 12/11 | 2.2, 2.1 | Bắt buộc |
 | 2.5 | Đơn nghỉ / WFH có duyệt | Trường | 2 | 15/11 | 2.4, 1.6 | Bắt buộc |
 | 2.10.2 | Check-in khuôn mặt | Trường | 2 | 15/11 | AI-1, 2.2 | Bắt buộc |
-| 3.1+3.2 | Dự án + thành viên, quyền theo dự án | Trường làm bản demo, Quang nhận lại | 2 | 08/11 | 1.3 | Bắt buộc |
-| 3.10 | Đội dự án (khác team tổ chức) | Trường | 2 | 08/11 | 3.1 | Nên có |
-| 3.11 | Việc, Board, bình luận, lịch sử, Việc của tôi | Trường | 2 | 08/11 | 3.1 | Nên có |
-| 3.12 | Năng lực, việc rủi ro, gợi ý giao lại, tổng quan, metric | Trường; Quang nối vào 3.6, AI-3 | 2 | 08/11 | 3.11, 2.5 | Nên có |
-| 3.13 | Sprint, backlog | Trường | 2 | 08/11 | 3.11 | Có thể cắt |
-| 3.14 | Log giờ cơ bản trên việc | Trường | 2 | 08/11 | 3.11 | Có thể cắt |
-| 3.15 | Nộp tuần, duyệt, khoá kỳ, OT sang lương | Trường | 3 | 29/11 | 3.14, 2.6 | Có thể cắt |
+| 3.1+3.2 | Dự án + thành viên, quyền theo dự án | Quang | 2 | 08/11 | 1.3 | Bắt buộc |
+| 3.11 | Việc, Board, bình luận, lịch sử, Việc của tôi | Quang phụ trách, Trường hỗ trợ | 2 | 08/11 | 3.1 | Nên có |
+| 3.12 | Năng lực, việc rủi ro, gợi ý giao lại, tổng quan, metric | Quang phụ trách, Trường hỗ trợ metric | 2 | 08/11 | 3.11, 2.5 | Nên có |
+| 3.13 | Sprint, backlog | Quang phụ trách, Trường hỗ trợ | 2 | 08/11 | 3.11 | Có thể cắt |
+| 3.14 | Log giờ cơ bản trên việc | Quang phụ trách, Trường hỗ trợ | 2 | 08/11 | 3.11 | Có thể cắt |
+| 3.15 | Nộp tuần, duyệt, khoá kỳ | Chốt sau cùng với OT | 3 | 29/11 | 3.14, 2.6 | Có thể cắt |
 | 3.4 | Phân bổ có duyệt | Quang | 2 | 15/11 | 3.2, 1.6 | Bắt buộc |
 | AI-3 (lab) | Lab gợi ý phân bổ | Quang | 2 | 15/11 | 3.9, 3.2 (giả lập) | Nên có |
 | 1.5 | Hợp đồng | Cường | 3 | 22/11 | 1.4 | Bắt buộc |
@@ -212,7 +211,7 @@ Chỉ chủ sở hữu được sửa. Người khác cần thay đổi thì m�
 |---|---|
 | Backend `common/`, `config/`, `infrastructure/`; module `auth`, `user` và phần dùng chung `datascope`, `approval`, `audit`, `policy` (đặt dưới `modules/`) | Cường |
 | Module `organization`, `notification` (dưới `modules/`); dải IP văn phòng khi làm lại | Quang |
-| Module `project`, `worklog` (dưới `modules/`) | Trường làm bản demo, chia lại với Quang sau demo (`de-xuat/dieu-phoi-cong-viec.md` mục 13) |
+| Module `project`, `worklog` (dưới `modules/`) | Quang phụ trách, Trường hỗ trợ (`de-xuat/dieu-phoi-cong-viec.md` mục 15) |
 | Module `calendar` (giờ làm văn phòng, ngày lễ / nghỉ bù / làm bù), bảng `calendar_special_days` | Trường |
 | Bảng `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_settings` | Cường |
 | Bảng `offices`, `departments`, `teams`, `positions`, `notifications` | Quang |
@@ -435,4 +434,4 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 04/11/2026 | 3.9: cấp trên trên sơ đồ tổ chức xác nhận kỹ năng không cần role; chốt mức khác phải ghi lý do (#23). Thêm điểm cần chốt C14 (quyền với cấp dưới theo sơ đồ, quyền dùng chức năng theo role) | Quang |
 | 02/11/2026 | 2.1: phần giờ làm văn phòng và ngày lễ (module `calendar`, bảng `calendar_special_days`) do Trường làm ở #16; dải IP văn phòng vẫn hoãn, giữ cho Quang. Sửa mục 3 và 4.1 cho đúng người làm; bỏ bảng `shifts`, `holidays` (không có ca linh hoạt, ngày lễ nằm ở `calendar_special_days`) | Trường |
 | 06/11/2026 | Chấm công: đăng ký khuôn mặt ngày nhận việc là điều kiện của mọi cách chấm, bỏ cách chấm thay thế; ngày WFH bắt buộc chấm một lần vào và một lần ra, đúng giờ. Thêm `docs/policies/remote-work.md`: chỉ nhân viên chính thức, WFH chủ động có giới hạn, WFH khách quan không giới hạn. Thiếu giờ ra tính 0 công đến khi giải trình xong. Hoãn quy tắc ghi nhật ký 2 lần ngày WFH | Trường |
-| 06/11/2026 | Mở phạm vi điều phối công việc cho demo: thêm 3.10–3.15, Trường làm bản demo của 3.1 + 3.2 vì Quang chưa bắt đầu; tách team tổ chức và đội dự án. Đặc tả: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md). Thêm kết quả đo khuôn mặt `docs/ai-eval/face/README.md` | Trường |
+| 07/11/2026 | Thống nhất điều phối công việc giữa nhánh `feature/project-tasks-worklog` và `quangnn/feature/project`: hướng tới mức B, thêm 3.11–3.15, không có bảng đội, Quang phụ trách chính. Đặc tả: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md). Thêm kết quả đo khuôn mặt `docs/ai-eval/face/README.md` | Trường |

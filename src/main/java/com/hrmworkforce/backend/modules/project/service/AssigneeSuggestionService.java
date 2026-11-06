@@ -7,8 +7,6 @@ import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.entity.Task;
 import com.hrmworkforce.backend.modules.project.entity.TaskSkill;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
-import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
-import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.TaskSkillRepository;
 import com.hrmworkforce.backend.modules.project.service.CapacityCalculator.PersonDays;
 import com.hrmworkforce.backend.modules.skill.dto.EmployeeSkillView;
@@ -39,8 +37,7 @@ public class AssigneeSuggestionService {
     private static final int WINDOW_WITHOUT_DUE_DAYS = 14;
 
     private final TaskService taskService;
-    private final ProjectAccessService access;
-    private final ProjectMemberRepository memberRepository;
+    private final ProjectWorkAccess access;
     private final TaskSkillRepository taskSkillRepository;
     private final SkillQueryService skillQueryService;
     private final CapacityService capacityService;
@@ -54,8 +51,7 @@ public class AssigneeSuggestionService {
         LocalDate today = LocalDate.now(clock);
         LocalDate until = task.getDueDate() != null && !task.getDueDate().isBefore(today) ? task.getDueDate()
                 : today.plusDays(WINDOW_WITHOUT_DUE_DAYS);
-        List<UUID> candidateIds = memberRepository.findByProjectIdAndLeftOnIsNull(project.getId()).stream()
-                .filter(m -> m.getRole() != ProjectRole.VIEWER)
+        List<UUID> candidateIds = access.workers(project.getId()).stream()
                 .map(ProjectMember::getEmployeeId)
                 .filter(id -> !id.equals(task.getAssigneeEmployeeId())).toList();
         List<EmployeeSummary> candidates = people.summaries(candidateIds);

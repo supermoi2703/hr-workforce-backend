@@ -20,13 +20,19 @@ import static com.hrmworkforce.backend.modules.project.service.ProjectActor.PM;
  */
 final class ProjectPermissionTable {
 
-    private static final Map<ProjectAction, Set<ProjectActor>> TABLE = Map.of(
-            ProjectAction.VIEW_TASK_CONTENT, Set.of(PM, MEMBER, OBSERVER, OWNER_HEAD, DIRECTOR, ADMIN),
-            ProjectAction.VIEW_ALLOCATION, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN, ALLOCATION_READER),
-            ProjectAction.EDIT_DETAILS, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN),
-            ProjectAction.MANAGE_SETTINGS, Set.of(OWNER_HEAD, DIRECTOR, ADMIN),
-            ProjectAction.MANAGE_OBSERVERS, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN),
-            ProjectAction.CLOSE, Set.of(OWNER_HEAD, DIRECTOR, ADMIN));
+    private static final Map<ProjectAction, Set<ProjectActor>> TABLE = Map.ofEntries(
+            Map.entry(ProjectAction.VIEW_TASK_CONTENT, Set.of(PM, MEMBER, OBSERVER, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.VIEW_ALLOCATION, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN, ALLOCATION_READER)),
+            Map.entry(ProjectAction.EDIT_DETAILS, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.MANAGE_SETTINGS, Set.of(OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.MANAGE_OBSERVERS, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.CLOSE, Set.of(OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.MANAGE_MEMBERS, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.CREATE_TASK, Set.of(PM, MEMBER, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.EDIT_ANY_TASK, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.COMMENT, Set.of(PM, MEMBER, OBSERVER, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.MANAGE_SPRINT, Set.of(PM, OWNER_HEAD, DIRECTOR, ADMIN)),
+            Map.entry(ProjectAction.LOG_WORK, Set.of(PM, MEMBER)));
 
     private ProjectPermissionTable() {
     }

@@ -16,10 +16,10 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "task_events")
+@Table(name = "work_item_history")
 public class TaskEvent extends BaseEntity {
 
-    @Column(name = "task_id", nullable = false, updatable = false)
+    @Column(name = "work_item_id", nullable = false, updatable = false)
     private UUID taskId;
 
     @Column(name = "project_id", nullable = false, updatable = false)

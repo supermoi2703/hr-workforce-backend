@@ -283,6 +283,69 @@ erDiagram
 - Module khác đọc qua `ProjectQueryService`, `ProjectAccessService`, `AllocationQueryService`.
 - Chi tiết: [modules/project/README.md](../src/main/java/com/hrmworkforce/backend/modules/project/README.md).
 
+**Việc, sprint, giờ làm** (`V20261107_1`). Đặc tả: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md).
+
+```mermaid
+erDiagram
+    projects ||--o{ sprints : "project_id"
+    projects ||--o{ work_items : "project_id"
+    sprints |o--o{ work_items : "sprint_id"
+    work_items ||--o{ work_item_links : "blocker, blocked"
+    work_items ||--o{ work_item_skills : "work_item_id"
+    work_items ||--o{ work_item_comments : "work_item_id"
+    work_items ||--o{ work_item_history : "work_item_id"
+    work_items ||--o{ worklogs : "work_item_id"
+    sprints {
+        uuid id PK
+        uuid project_id FK
+        varchar status
+        date start_date
+        date end_date
+        int committed_minutes
+    }
+    work_items {
+        uuid id PK
+        uuid project_id FK
+        varchar task_key UK
+        uuid parent_id FK
+        boolean is_common
+        varchar status
+        uuid assignee_employee_id FK
+        uuid sprint_id FK
+        date due_date
+        int estimate_minutes
+        int remaining_minutes
+        int logged_minutes
+    }
+    work_item_links {
+        uuid blocker_work_item_id FK
+        uuid blocked_work_item_id FK
+    }
+    work_item_skills {
+        uuid work_item_id FK
+        uuid skill_id FK
+    }
+    work_item_comments {
+        uuid work_item_id FK
+        uuid author_employee_id FK
+        text body
+    }
+    work_item_history {
+        uuid work_item_id FK
+        varchar kind
+        varchar from_value
+        varchar to_value
+        timestamptz occurred_at
+    }
+    worklogs {
+        uuid work_item_id FK
+        uuid employee_id FK
+        date work_date
+        int minutes
+        varchar status
+    }
+```
+
 ### A3. Phê duyệt, chính sách, audit, thông báo
 
 ```mermaid

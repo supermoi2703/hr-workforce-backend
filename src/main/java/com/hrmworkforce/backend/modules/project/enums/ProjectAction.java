@@ -14,5 +14,12 @@ public enum ProjectAction {
     MANAGE_SETTINGS,
     /** Thêm, bớt người quan sát. */
     MANAGE_OBSERVERS,
-    CLOSE
+    CLOSE,
+    // Phần việc, sprint, giờ (đặc tả mục 3). Thêm người trực tiếp là tạm, tới khi có 3.4.
+    MANAGE_MEMBERS,
+    CREATE_TASK,
+    EDIT_ANY_TASK,
+    COMMENT,
+    MANAGE_SPRINT,
+    LOG_WORK
 }

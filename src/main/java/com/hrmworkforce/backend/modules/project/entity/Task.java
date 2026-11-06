@@ -19,7 +19,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "tasks")
+@Table(name = "work_items")
 public class Task extends BaseEntity {
 
     @Column(name = "project_id", nullable = false, updatable = false)
@@ -37,6 +37,10 @@ public class Task extends BaseEntity {
     @Enumerated(EnumType.STRING)
     @Column(name = "type", nullable = false, length = 10)
     private TaskType type = TaskType.TASK;
+
+    // Việc chung của dự án (họp, đào tạo, hỗ trợ): không có người làm, ai trong dự án cũng log được.
+    @Column(name = "is_common", nullable = false)
+    private boolean common;
 
     @Column(name = "title", nullable = false, length = 300)
     private String title;
@@ -57,9 +61,6 @@ public class Task extends BaseEntity {
 
     @Column(name = "reporter_employee_id")
     private UUID reporterEmployeeId;
-
-    @Column(name = "work_team_id")
-    private UUID workTeamId;
 
     @Column(name = "sprint_id")
     private UUID sprintId;

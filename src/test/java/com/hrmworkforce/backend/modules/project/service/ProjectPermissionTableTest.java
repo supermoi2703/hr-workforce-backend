@@ -22,7 +22,13 @@ class ProjectPermissionTableTest {
             "EDIT_DETAILS,      PM OWNER_HEAD DIRECTOR ADMIN",
             "MANAGE_SETTINGS,   OWNER_HEAD DIRECTOR ADMIN",
             "MANAGE_OBSERVERS,  PM OWNER_HEAD DIRECTOR ADMIN",
-            "CLOSE,             OWNER_HEAD DIRECTOR ADMIN"
+            "CLOSE,             OWNER_HEAD DIRECTOR ADMIN",
+            "MANAGE_MEMBERS,    PM OWNER_HEAD DIRECTOR ADMIN",
+            "CREATE_TASK,       PM MEMBER OWNER_HEAD DIRECTOR ADMIN",
+            "EDIT_ANY_TASK,     PM OWNER_HEAD DIRECTOR ADMIN",
+            "COMMENT,           PM MEMBER OBSERVER OWNER_HEAD DIRECTOR ADMIN",
+            "MANAGE_SPRINT,     PM OWNER_HEAD DIRECTOR ADMIN",
+            "LOG_WORK,          PM MEMBER"
     })
     void onlyTheListedActorsCanDoTheAction(ProjectAction action, String expected) {
         Set<ProjectActor> allowed = Arrays.stream(expected.split(" "))
@@ -45,6 +51,7 @@ class ProjectPermissionTableTest {
     @org.junit.jupiter.api.Test
     void aPersonWithSeveralStandingsGetsTheUnion() {
         assertThat(ProjectPermissionTable.allowedActions(Set.of(ProjectActor.MEMBER, ProjectActor.ALLOCATION_READER)))
-                .containsExactlyInAnyOrder(ProjectAction.VIEW_TASK_CONTENT, ProjectAction.VIEW_ALLOCATION);
+                .containsExactlyInAnyOrder(ProjectAction.VIEW_TASK_CONTENT, ProjectAction.VIEW_ALLOCATION,
+                        ProjectAction.CREATE_TASK, ProjectAction.COMMENT, ProjectAction.LOG_WORK);
     }
 }

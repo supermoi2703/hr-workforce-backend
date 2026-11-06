@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ProjectService {
 
+    private final com.hrmworkforce.backend.modules.project.repository.TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository memberRepository;
     private final ProjectAccessService accessService;
@@ -88,6 +89,7 @@ public class ProjectService {
         project.setOfficeId(request.officeId());
         project.setStartDate(request.startDate());
         project.setEndDate(request.endDate());
+        project.setSprintEnabled(Boolean.TRUE.equals(request.sprintEnabled()));
         project.setAppointedByEmployeeId(currentUserProvider.employeeId().orElse(null));
         Project saved = projectRepository.saveAndFlush(project);
         memberRepository.saveAndFlush(pmRow(saved.getId(), request.pmEmployeeId(), request.pmAllocationPercent(),
@@ -195,6 +197,9 @@ public class ProjectService {
     @Transactional
     public ProjectResponse close(UUID id) {
         accessService.require(id, ProjectAction.CLOSE);
+        if (taskRepository.findByProjectId(id).stream().anyMatch(task -> task.getStatus().isOpen())) {
+            throw new BusinessException(ErrorCode.PROJECT_HAS_OPEN_TASKS);
+        }
         Project project = loadOpenForUpdate(id, null);
         LocalDate today = today();
         memberRepository.findAllByProjectId(id).stream()

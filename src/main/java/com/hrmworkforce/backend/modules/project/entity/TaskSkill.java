@@ -12,10 +12,10 @@ import java.util.UUID;
 @Getter
 @Setter
 @Entity
-@Table(name = "task_skills")
+@Table(name = "work_item_skills")
 public class TaskSkill extends BaseEntity {
 
-    @Column(name = "task_id", nullable = false, updatable = false)
+    @Column(name = "work_item_id", nullable = false, updatable = false)
     private UUID taskId;
 
     @Column(name = "skill_id", nullable = false, updatable = false)

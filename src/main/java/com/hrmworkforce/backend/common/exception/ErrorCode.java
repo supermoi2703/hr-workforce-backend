@@ -239,7 +239,37 @@ public enum ErrorCode {
             "The employee is not an observer of the project"),
     PROJECT_MEMBER_OUTSIDE_DATES("PROJECT_MEMBER_OUTSIDE_DATES", HttpStatus.CONFLICT,
             "Some participants fall outside the new project dates"),
-    STALE_VERSION("STALE_VERSION", HttpStatus.CONFLICT, "Someone else changed this record; reload and try again");
+    STALE_VERSION("STALE_VERSION", HttpStatus.CONFLICT, "Someone else changed this record; reload and try again"),
+
+    // ===== Việc, sprint, giờ =====
+    PROJECT_MEMBER_INVALID("PROJECT_MEMBER_INVALID", HttpStatus.BAD_REQUEST,
+            "This person cannot take part in the project"),
+    PROJECT_HAS_OPEN_TASKS("PROJECT_HAS_OPEN_TASKS", HttpStatus.CONFLICT,
+            "Finish or cancel the open tasks before closing the project"),
+    TASK_NOT_FOUND("TASK_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Task does not exist"),
+    TASK_INVALID_PARENT("TASK_INVALID_PARENT", HttpStatus.BAD_REQUEST,
+            "A task can only have a parent in the same project, one level deep"),
+    TASK_LINK_INVALID("TASK_LINK_INVALID", HttpStatus.BAD_REQUEST,
+            "Tasks can only be linked inside one project"),
+    TASK_LINK_CYCLE("TASK_LINK_CYCLE", HttpStatus.BAD_REQUEST,
+            "This link would make tasks block each other"),
+    TASK_HAS_WORKLOG("TASK_HAS_WORKLOG", HttpStatus.CONFLICT,
+            "A task with logged time cannot be deleted"),
+    SPRINT_NOT_FOUND("SPRINT_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Sprint does not exist"),
+    SPRINT_DISABLED("SPRINT_DISABLED", HttpStatus.CONFLICT,
+            "Sprints are turned off for this project"),
+    SPRINT_ALREADY_ACTIVE("SPRINT_ALREADY_ACTIVE", HttpStatus.CONFLICT,
+            "The project already has a running sprint"),
+    SPRINT_INVALID_STATE("SPRINT_INVALID_STATE", HttpStatus.CONFLICT,
+            "This action is not allowed in the current sprint state"),
+    WORKLOG_NOT_FOUND("WORKLOG_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Worklog does not exist"),
+    WORKLOG_DAY_NOT_ALLOWED("WORKLOG_DAY_NOT_ALLOWED", HttpStatus.BAD_REQUEST,
+            "Time cannot be logged on this day"),
+    WORKLOG_STEP("WORKLOG_STEP", HttpStatus.BAD_REQUEST,
+            "Logged time must be a multiple of 15 minutes");
 
     private final String code;
     private final HttpStatus httpStatus;

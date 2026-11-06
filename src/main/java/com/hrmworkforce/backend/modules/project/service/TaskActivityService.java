@@ -48,7 +48,7 @@ public class TaskActivityService {
     private final TaskLinkRepository linkRepository;
     private final TaskEventRepository eventRepository;
     private final TaskEventRecorder events;
-    private final ProjectAccessService access;
+    private final ProjectWorkAccess access;
     private final ProjectPeople people;
     private final CurrentUserProvider currentUser;
 

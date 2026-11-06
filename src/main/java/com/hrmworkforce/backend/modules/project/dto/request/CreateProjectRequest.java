@@ -29,6 +29,7 @@ public record CreateProjectRequest(
         @NotNull UUID pmEmployeeId,
         @NotNull Integer pmAllocationPercent,
         @NotNull LocalDate startDate,
-        LocalDate endDate
+        LocalDate endDate,
+        Boolean sprintEnabled
 ) {
 }

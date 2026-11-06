@@ -59,14 +59,14 @@ public class ProjectInsightService {
     private final TaskActivityService activityService;
     private final SprintService sprintService;
     private final CapacityService capacityService;
-    private final ProjectAccessService access;
+    private final ProjectWorkAccess access;
     private final ProjectPeople people;
     private final Clock clock;
 
     public ProjectOverview overview(UUID projectId) {
         Project project = access.load(projectId);
-        access.require(project, ProjectAction.VIEW_PROJECT);
-        boolean viewTasks = access.can(project, ProjectAction.VIEW_TASKS);
+        access.requireAny(project, ProjectAction.VIEW_TASK_CONTENT, ProjectAction.VIEW_ALLOCATION);
+        boolean viewTasks = access.can(project, ProjectAction.VIEW_TASK_CONTENT);
         LocalDate today = LocalDate.now(clock);
         List<Task> tasks = taskRepository.findByProjectId(projectId).stream()
                 .filter(t -> t.getStatus() != TaskStatus.CANCELLED).toList();
@@ -104,14 +104,14 @@ public class ProjectInsightService {
 
     public List<RiskItem> risks(UUID projectId) {
         Project project = access.load(projectId);
-        access.require(project, ProjectAction.VIEW_TASKS);
+        access.require(project, ProjectAction.VIEW_TASK_CONTENT);
         List<Task> open = taskRepository.findByProjectId(projectId).stream().filter(t -> t.getStatus().isOpen()).toList();
         return riskRows(project, open);
     }
 
     public ProjectMetrics metrics(UUID projectId) {
         Project project = access.load(projectId);
-        access.require(project, ProjectAction.VIEW_TASKS);
+        access.require(project, ProjectAction.VIEW_TASK_CONTENT);
         List<Task> tasks = taskRepository.findByProjectId(projectId);
         List<Task> done = tasks.stream().filter(t -> t.getStatus() == TaskStatus.DONE && t.getCompletedAt() != null).toList();
         List<TaskEvent> events = eventRepository.findByProjectIdOrderByOccurredAtAsc(projectId);

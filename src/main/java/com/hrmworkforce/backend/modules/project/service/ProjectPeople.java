@@ -2,14 +2,11 @@ package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
-import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -51,12 +48,8 @@ class ProjectPeople {
         return employees.findByIds(ids);
     }
 
-    // Danh bạ để chọn người: chỉ mã và tên, cùng mức thông tin với cây tổ chức mọi người đã xem được.
-    List<Person> search(String keyword) {
-        EmployeeSearchCriteria criteria = new EmployeeSearchCriteria(null, null, null, null, keyword);
-        return employees.search(criteria, PageRequest.of(0, 20, Sort.by("fullName"))).getContent().stream()
-                .filter(e -> e.status() != EmployeeStatus.TERMINATED)
-                .map(ProjectPeople::toPerson).toList();
+    static boolean isWorking(EmployeeSummary employee) {
+        return employee.status() != EmployeeStatus.TERMINATED;
     }
 
     static Person toPerson(EmployeeSummary e) {

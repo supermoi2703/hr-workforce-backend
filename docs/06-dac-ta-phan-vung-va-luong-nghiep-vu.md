@@ -483,8 +483,8 @@ Thuộc tính của nhân viên: Chức vụ + cấp bậc (Developer – Senior
 
 #### C4. Dự án & thành viên · `3.1`, `3.2` · Bắt buộc
 - **Mục đích:** danh sách dự án và ai đang ở trong dự án nào, vai trò gì.
-- **Đặc tả chi tiết:** [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md) (nguồn chính, thay các ghi chú cũ về `project_tasks`).
-- **Luồng:** Manager, HR hoặc Admin tạo dự án (mã, tên, loại: theo giờ / trọn gói / ODC / sản phẩm / **đào tạo** / nội
+- **Đặc tả chi tiết:** [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md) (bản thống nhất, thay ghi chú cũ về `project_tasks`).
+- **Luồng:** Trưởng phòng hoặc giám đốc tạo dự án (mã, tên, loại: theo giờ / trọn gói / ODC / sản phẩm / **đào tạo** / nội
   bộ; có tính phí khách không; văn phòng chủ quản; thời gian; PM) → PM quản lý danh sách task dùng cho nhật
   ký → PM xem thành viên và lịch nghỉ của họ → nhân viên xem "Dự án của tôi".
 - **Dữ liệu:** `projects`, `project_members` (PM / thành viên / quan sát), `project_tasks`.

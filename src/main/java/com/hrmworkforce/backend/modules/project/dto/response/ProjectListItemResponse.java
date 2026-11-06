@@ -26,6 +26,7 @@ public record ProjectListItemResponse(
         LocalDate startDate,
         LocalDate endDate,
         ProjectStatus status,
+        boolean sprintEnabled,
         long memberCount,
         ProjectRole myRole
 ) {

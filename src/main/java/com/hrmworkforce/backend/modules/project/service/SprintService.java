@@ -30,11 +30,11 @@ public class SprintService {
     private final SprintRepository sprintRepository;
     private final TaskRepository taskRepository;
     private final CapacityService capacityService;
-    private final ProjectAccessService access;
+    private final ProjectWorkAccess access;
     private final TaskEventRecorder events;
 
     public List<SprintResponse> list(UUID projectId) {
-        access.require(access.load(projectId), ProjectAction.VIEW_TASKS);
+        access.require(access.load(projectId), ProjectAction.VIEW_TASK_CONTENT);
         return sprintRepository.findByProjectIdOrderByStartDateDesc(projectId).stream().map(this::response).toList();
     }
 
@@ -99,8 +99,15 @@ public class SprintService {
 
     public List<SprintPersonCapacity> capacity(UUID id) {
         Sprint sprint = load(id);
-        access.require(access.load(sprint.getProjectId()), ProjectAction.VIEW_TASKS);
+        access.require(access.load(sprint.getProjectId()), ProjectAction.VIEW_TASK_CONTENT);
         return capacityService.sprintCapacity(sprint);
+    }
+
+    @Transactional
+    public void setEnabled(UUID projectId, boolean enabled) {
+        Project project = access.load(projectId);
+        access.requireWrite(project, ProjectAction.MANAGE_SPRINT);
+        project.setSprintEnabled(enabled);
     }
 
     public SprintResponse active(UUID projectId) {

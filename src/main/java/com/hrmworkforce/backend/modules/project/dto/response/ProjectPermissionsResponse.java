@@ -9,6 +9,11 @@ public record ProjectPermissionsResponse(
         boolean manageObservers,
         boolean close,
         boolean viewTaskContent,
-        boolean viewAllocation
+        boolean viewAllocation,
+        boolean manageMembers,
+        boolean createTask,
+        boolean editAnyTask,
+        boolean manageSprint,
+        boolean logWork
 ) {
 }

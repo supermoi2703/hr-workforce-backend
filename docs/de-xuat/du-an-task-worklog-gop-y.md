@@ -18,15 +18,15 @@ Phần lớn thiết kế hiện tại giữ nguyên (ý kiến từng quyết �
 
 | # | Nội dung | Đề xuất | Chi tiết | Ai quyết | Trả lời |
 |---|---|---|---|---|---|
-| 1 | Phạm vi | Làm **mức A+**: mức A thêm task cụ thể tối giản và màn tổng quan dự án | Mục 2 | Trường, Quang | |
-| 2 | OT | Giữ **đơn OT chung**, dự án là trường không bắt buộc. Tiền tính theo đơn đã duyệt và chấm công, không theo worklog | Mục 5 | Trường; Cường xem phần duyệt | |
-| 3 | Trần giờ | Thêm trần theo ngày vào `payroll.md`; đổi mức 16 giờ/ngày trong thiết kế worklog thành 12 giờ | Mục 5.2 | Trường | |
-| 4 | Ai tạo dự án | Trưởng phòng tạo cho phòng mình, giám đốc tạo cho mọi phòng. HR không tạo, Admin chỉ gỡ rối | Mục 3.1 | Cả nhóm | |
-| 5 | PM sửa dự án | PM tự sửa thông tin vận hành, không cần duyệt, có lưu lịch sử. Bốn việc còn lại thuộc cấp trên | Mục 3.2 | Cả nhóm | |
-| 6 | Ai xem gì | Mọi nhân viên xem thông tin chung và người tham gia. Task chỉ dành cho người trong dự án, trưởng phòng chủ quản, giám đốc | Mục 3.3 | Cả nhóm | |
-| 7 | Dữ liệu, phụ thuộc | Thống nhất cách lưu PM, thành viên, phân bổ; tránh `project` và `leave` gọi ngược nhau | Mục 4 | Quang, Trường | |
-| 8 | Chia việc | Quang làm `work_items`; Trường làm worklog và đơn OT | Mục 6 | Quang, Trường | |
-| 9 | Cách làm nhánh | Nhánh này chỉ giữ tài liệu; code làm PR nhỏ vào `main` | Mục 6 | Quang, Trường | |
+| 1 | Phạm vi | Làm **mức A+**: mức A thêm task cụ thể tối giản và màn tổng quan dự án | Mục 2 | Trường, Quang | Trường: hướng tới mức B, giữ Board, Sprint, log giờ, năng lực |
+| 2 | OT | Giữ **đơn OT chung**, dự án là trường không bắt buộc. Tiền tính theo đơn đã duyệt và chấm công, không theo worklog | Mục 5 | Trường; Cường xem phần duyệt | Trường: chưa chốt, đang đọc mục 5 |
+| 3 | Trần giờ | Thêm trần theo ngày vào `payroll.md`; đổi mức 16 giờ/ngày trong thiết kế worklog thành 12 giờ | Mục 5.2 | Trường | Trường: chốt cùng OT |
+| 4 | Ai tạo dự án | Trưởng phòng tạo cho phòng mình, giám đốc tạo cho mọi phòng. HR không tạo, Admin chỉ gỡ rối | Mục 3.1 | Cả nhóm | Trường: đồng ý |
+| 5 | PM sửa dự án | PM tự sửa thông tin vận hành, không cần duyệt, có lưu lịch sử. Bốn việc còn lại thuộc cấp trên | Mục 3.2 | Cả nhóm | Trường: đồng ý |
+| 6 | Ai xem gì | Mọi nhân viên xem thông tin chung và người tham gia. Task chỉ dành cho người trong dự án, trưởng phòng chủ quản, giám đốc | Mục 3.3 | Cả nhóm | Trường: đồng ý |
+| 7 | Dữ liệu, phụ thuộc | Thống nhất cách lưu PM, thành viên, phân bổ; tránh `project` và `leave` gọi ngược nhau | Mục 4 | Quang, Trường | Trường: đồng ý |
+| 8 | Chia việc | Quang làm `work_items`; Trường làm worklog và đơn OT | Mục 6 | Quang, Trường | Trường: Quang phụ trách chính, Trường hỗ trợ |
+| 9 | Cách làm nhánh | Nhánh này chỉ giữ tài liệu; code làm PR nhỏ vào `main` | Mục 6 | Quang, Trường | Trường: đồng ý từ sau; lần này ghép ở nhánh chung để thống nhất |
 
 ## 2. Phạm vi: đề xuất mức A+
 

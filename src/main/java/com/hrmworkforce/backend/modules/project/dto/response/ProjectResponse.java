@@ -29,6 +29,7 @@ public record ProjectResponse(
         LocalDate startDate,
         LocalDate endDate,
         ProjectStatus status,
+        boolean sprintEnabled,
         LocalDate closedOn,
         long memberCount,
         ProjectRole myRole,

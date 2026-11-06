@@ -1,6 +1,6 @@
 # Phân tích thiết kế: dự án, task, worklog trong hệ thống hiện tại
 
-> **Nguồn chính từ 06/11/2026 là [`dieu-phoi-cong-viec.md`](dieu-phoi-cong-viec.md).** File này giữ lại phần nghiên cứu và phần sau demo.
+> **Bản thống nhất từ 07/11/2026 là [`dieu-phoi-cong-viec.md`](dieu-phoi-cong-viec.md).** File này giữ lại phần nghiên cứu và phần sau demo.
 
 > Viết cho: Trường và Quang. Đọc sau [`du-an-task-worklog.md`](du-an-task-worklog.md) (phần nghiên cứu Jira, NCC).
 > Trạng thái: **phân tích, chưa code** (03/11/2026). Căn cứ vào code `main` tại `040bdb9`.

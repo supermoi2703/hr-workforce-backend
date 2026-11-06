@@ -63,6 +63,10 @@ public class Project extends BaseEntity {
     @Column(name = "appointed_by_employee_id")
     private UUID appointedByEmployeeId;
 
+    // Bật Backlog và Sprint; tắt là làm liên tục kiểu Kanban. Đổi được về sau, dữ liệu việc không đổi.
+    @Column(name = "sprint_enabled", nullable = false)
+    private boolean sprintEnabled;
+
     public boolean isClosed() {
         return status == ProjectStatus.CLOSED;
     }

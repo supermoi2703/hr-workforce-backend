@@ -13,6 +13,12 @@ import java.util.UUID;
 
 public interface ProjectRepository extends JpaRepository<Project, UUID>, JpaSpecificationExecutor<Project> {
 
+    // Cấp số việc nguyên tử để tạo đồng thời không trùng, và không đụng @Version của dự án.
+    @org.springframework.data.jpa.repository.Query(
+            value = "UPDATE projects SET next_task_no = next_task_no + 1 WHERE id = :id RETURNING next_task_no",
+            nativeQuery = true)
+    int nextTaskNumber(@org.springframework.data.repository.query.Param("id") UUID id);
+
     boolean existsByCode(String code);
 
     Optional<Project> findByCode(String code);
