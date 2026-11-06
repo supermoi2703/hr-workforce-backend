@@ -147,6 +147,17 @@ public enum ErrorCode {
     LEAVE_NOT_CANCELLABLE("LEAVE_NOT_CANCELLABLE", HttpStatus.CONFLICT,
             "Only an approved request without a pending cancellation can be cancelled"),
 
+    // ===== Remote work =====
+    REMOTE_NOT_ELIGIBLE("REMOTE_NOT_ELIGIBLE", HttpStatus.FORBIDDEN, "Only full-time employees can request remote work"),
+    REMOTE_IN_PAST("REMOTE_IN_PAST", HttpStatus.BAD_REQUEST, "Remote work cannot be requested for past days"),
+    REMOTE_NO_WORKING_DAY("REMOTE_NO_WORKING_DAY", HttpStatus.BAD_REQUEST, "This day is not a working day"),
+    REMOTE_TOO_LATE("REMOTE_TOO_LATE", HttpStatus.BAD_REQUEST, "It is too late to request remote work for today"),
+    REMOTE_OVERLAP("REMOTE_OVERLAP", HttpStatus.CONFLICT, "A leave or remote work request already covers this time"),
+    REMOTE_WEEK_LIMIT("REMOTE_WEEK_LIMIT", HttpStatus.CONFLICT, "Personal remote work limit for this week is reached"),
+    REMOTE_MONTH_LIMIT("REMOTE_MONTH_LIMIT", HttpStatus.CONFLICT, "Personal remote work limit for this month is reached"),
+    REMOTE_NOT_CANCELLABLE("REMOTE_NOT_CANCELLABLE", HttpStatus.CONFLICT,
+            "Only an approved request for a future day without a pending cancellation can be cancelled"),
+
     // ===== Organization =====
     ORG_CODE_EXISTS("ORG_CODE_EXISTS", HttpStatus.CONFLICT, "Code is already in use"),
     INVALID_TIMEZONE("INVALID_TIMEZONE", HttpStatus.BAD_REQUEST,
