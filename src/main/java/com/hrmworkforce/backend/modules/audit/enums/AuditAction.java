@@ -52,6 +52,16 @@ public enum AuditAction {
     /** Gán / đổi / bỏ trưởng phòng hoặc trưởng team; meta "before", "after" là employees.id (null = trống). */
     ORG_UNIT_HEAD_CHANGED(ADMINISTRATION, false),
 
+    // ===== Dự án (target PROJECT) =====
+    PROJECT_CREATED(WORKFLOW, false),
+    /** meta "before", "after": ảnh chụp các trường đã đổi. */
+    PROJECT_UPDATED(WORKFLOW, false),
+    PROJECT_CLOSED(WORKFLOW, false),
+    /** Đổi PM (meta "before", "after" là employees.id) hoặc đổi % của PM (meta "percentBefore", "percentAfter"). */
+    PROJECT_PM_CHANGED(WORKFLOW, false),
+    PROJECT_OBSERVER_ADDED(WORKFLOW, false),
+    PROJECT_OBSERVER_REMOVED(WORKFLOW, false),
+
     // ===== Hồ sơ nhân viên (target EMPLOYEE) =====
     EMPLOYEE_CREATED(ADMINISTRATION, false),
     /** meta "changes": {trường: {before, after}}, chỉ các trường đổi. */

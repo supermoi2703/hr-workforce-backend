@@ -223,6 +223,7 @@ Chỉ chủ sở hữu được sửa. Người khác cần thay đổi thì m�
 | `ApprovalService` | Cường | **08/11** | Trường (2.5), Quang (3.4), Cường (1.9) |
 | `TimesheetQueryService`, `LeaveQueryService` | Trường | 15/11 | Trường (2.8), Quang (3.6), AI |
 | `AllocationQueryService` | Quang | 08/11 | Quang (3.4, 3.6, AI-3) |
+| `ProjectQueryService`, `ProjectAccessService` | Quang | 08/11 | Trường (đơn nghỉ, worklog), Quang (3.4, 3.6) |
 | `ContractQueryService` | Cường | 22/11 | Trường (2.8) |
 | `NotificationService`, `AuditService` | Quang / Cường | 22/11 / 26/11 | Tất cả |
 | `PayrollQueryService` | Trường | 29/11 | Quang (3.6) |

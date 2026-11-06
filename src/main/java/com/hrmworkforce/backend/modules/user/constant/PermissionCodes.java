@@ -52,6 +52,13 @@ public final class PermissionCodes {
     // CCCD, mã số thuế, BHXH, ngân hàng, người phụ thuộc (không cấp cho Manager)
     public static final String EMPLOYEE_SENSITIVE = "employee:sensitive";
 
+    // Dự án (module project). Quyền trên từng dự án theo vai trò trong dự án và sơ đồ tổ chức, không theo role.
+    public static final String PROJECT_READ = "project:read";
+    // Gỡ rối: thao tác trên mọi dự án khi không có trưởng phòng, giám đốc (chỉ ADMIN)
+    public static final String PROJECT_MANAGE = "project:manage";
+    // Xem % phân bổ của người tham gia dự án (HR)
+    public static final String ALLOCATION_READ = "allocation:read";
+
     private PermissionCodes() {
     }
 }

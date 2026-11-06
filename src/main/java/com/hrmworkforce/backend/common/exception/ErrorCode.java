@@ -212,7 +212,34 @@ public enum ErrorCode {
             "You can only verify skills of employees you manage"),
     SKILL_CONFIRM_NOTE_REQUIRED("SKILL_CONFIRM_NOTE_REQUIRED", HttpStatus.BAD_REQUEST,
             "A note is required when the confirmed level differs from the level the employee declared"),
-    EMPLOYEE_NOT_WORKING("EMPLOYEE_NOT_WORKING", HttpStatus.CONFLICT, "The employee has left the company");
+    EMPLOYEE_NOT_WORKING("EMPLOYEE_NOT_WORKING", HttpStatus.CONFLICT, "The employee has left the company"),
+
+    // ===== Project =====
+    PROJECT_NOT_FOUND("PROJECT_NOT_FOUND", HttpStatus.NOT_FOUND, "Project does not exist"),
+    PROJECT_CODE_EXISTS("PROJECT_CODE_EXISTS", HttpStatus.CONFLICT, "Project code is already in use"),
+    PROJECT_CLOSED("PROJECT_CLOSED", HttpStatus.CONFLICT, "The project is closed"),
+    PROJECT_CREATE_FORBIDDEN("PROJECT_CREATE_FORBIDDEN", HttpStatus.FORBIDDEN,
+            "Only the department head or the director can create a project for this department"),
+    PROJECT_ACTION_FORBIDDEN("PROJECT_ACTION_FORBIDDEN", HttpStatus.FORBIDDEN,
+            "You are not allowed to do this on the project"),
+    PROJECT_DEPARTMENT_INVALID("PROJECT_DEPARTMENT_INVALID", HttpStatus.BAD_REQUEST,
+            "The department does not exist or is no longer in use"),
+    PROJECT_OFFICE_INVALID("PROJECT_OFFICE_INVALID", HttpStatus.BAD_REQUEST,
+            "The office does not exist or is no longer in use"),
+    PROJECT_DATE_RANGE_INVALID("PROJECT_DATE_RANGE_INVALID", HttpStatus.BAD_REQUEST,
+            "The end date must not be before the start date"),
+    PROJECT_ALLOCATION_PERCENT_INVALID("PROJECT_ALLOCATION_PERCENT_INVALID", HttpStatus.BAD_REQUEST,
+            "The allocation percent must be a multiple of 5, from 5 to 100"),
+    PROJECT_EMPLOYEE_INVALID("PROJECT_EMPLOYEE_INVALID", HttpStatus.BAD_REQUEST, "The employee does not exist"),
+    PROJECT_EMPLOYEE_NOT_ACTIVE("PROJECT_EMPLOYEE_NOT_ACTIVE", HttpStatus.CONFLICT,
+            "The employee is not available for this role"),
+    PROJECT_EMPLOYEE_ALREADY_IN_PROJECT("PROJECT_EMPLOYEE_ALREADY_IN_PROJECT", HttpStatus.CONFLICT,
+            "The employee is already in the project"),
+    PROJECT_OBSERVER_NOT_FOUND("PROJECT_OBSERVER_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "The employee is not an observer of the project"),
+    PROJECT_MEMBER_OUTSIDE_DATES("PROJECT_MEMBER_OUTSIDE_DATES", HttpStatus.CONFLICT,
+            "Some participants fall outside the new project dates"),
+    STALE_VERSION("STALE_VERSION", HttpStatus.CONFLICT, "Someone else changed this record; reload and try again");
 
     private final String code;
     private final HttpStatus httpStatus;

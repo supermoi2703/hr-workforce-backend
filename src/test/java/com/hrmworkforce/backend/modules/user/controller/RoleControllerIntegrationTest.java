@@ -221,7 +221,8 @@ class RoleControllerIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/roles/EMPLOYEE").header(HttpHeaders.AUTHORIZATION, tokens.bearer(admin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("EMPLOYEE"))
-                .andExpect(jsonPath("$.data.permissionCodes", containsInAnyOrder("attendance:punch", "attendance:read")));
+                .andExpect(jsonPath("$.data.permissionCodes",
+                        containsInAnyOrder("attendance:punch", "attendance:read", "project:read")));
     }
 
     private ResultActions createRole(String code, String permissionsJson) throws Exception {
