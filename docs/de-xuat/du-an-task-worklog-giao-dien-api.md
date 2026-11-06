@@ -1,5 +1,7 @@
 # Luồng màn hình và thiết kế API: dự án, việc, worklog
 
+> **Nguồn chính từ 06/11/2026 là [`dieu-phoi-cong-viec.md`](dieu-phoi-cong-viec.md).** File này giữ lại phần nghiên cứu và phần sau demo.
+
 > Viết cho: Trường và Quang. Đọc sau [`du-an-task-worklog.md`](du-an-task-worklog.md) (nghiên cứu) và
 > [`du-an-task-worklog-thiet-ke.md`](du-an-task-worklog-thiet-ke.md) (phân quyền, ảnh hưởng hệ thống).
 > Trạng thái: **nháp để bàn, chưa code** (03/11/2026). Phạm vi: mức B (mục 5 file nghiên cứu).

@@ -1,5 +1,7 @@
 # Đề xuất: dự án, task và worklog (hướng "Jira gọn" trong hệ thống)
 
+> **Nguồn chính từ 06/11/2026 là [`dieu-phoi-cong-viec.md`](dieu-phoi-cong-viec.md).** File này giữ lại phần nghiên cứu và phần sau demo.
+
 > Viết cho: Trường và Quang, trước khi code nhánh `feature/project-tasks-worklog`.
 > Trạng thái: **nghiên cứu, chưa code** (03/11/2026). Phần **phân tích giao diện, phân quyền và ảnh hưởng tới hệ
 > thống hiện tại** ở [`du-an-task-worklog-thiet-ke.md`](du-an-task-worklog-thiet-ke.md); danh sách quyết định cần chốt
