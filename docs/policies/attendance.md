@@ -43,10 +43,11 @@ Công ty chấm công **bằng khuôn mặt**. Có hai cách:
 
 ## 3. Đăng ký khuôn mặt
 
-- HR đăng ký khuôn mặt cho nhân viên **vào ngày nhận việc**, chụp 3–5 ảnh. Nhân viên không tự đăng ký.
+- Đăng ký khuôn mặt là **điều kiện bắt buộc của mọi cách chấm công** ở [mục 2](#2-cách-chấm-công). Chưa đăng ký thì không chấm được.
+- HR đăng ký khuôn mặt cho **mọi nhân viên vào ngày nhận việc**, chụp 3–5 ảnh. Nhân viên không tự đăng ký.
 - Nhân viên phải **đồng ý** cho công ty xử lý dữ liệu khuôn mặt trước khi đăng ký. HR ghi nhận việc đồng ý trên hệ thống.
 - Khuôn mặt thay đổi nhiều (để râu, phẫu thuật, đổi kính...) và máy hay không nhận ra thì nhân viên liên hệ HR để **đăng ký lại**.
-- Nhân viên có quyền **rút lại sự đồng ý**. Khi đó HR gỡ khuôn mặt, và nhân viên chấm công theo [mục 8](#8-nhân-viên-không-đăng-ký-khuôn-mặt).
+- Nhân viên có quyền **rút lại sự đồng ý** bằng yêu cầu gửi HR. Khi đó HR gỡ khuôn mặt, và công của người đó được xử lý theo [mục 8](#8-không-có-cách-chấm-thay-thế).
 - Khi nhân viên **nghỉ việc**, khuôn mặt được gỡ khỏi hệ thống.
 
 ## 4. Đi muộn và về sớm
@@ -86,17 +87,14 @@ Lỗi của **riêng một người** (quên chấm, máy không nhận ra mặt
 ## 7. Làm việc từ xa và làm ngoài văn phòng
 
 - Ngày **làm việc từ xa (WFH)** có đơn đã duyệt được tính là ngày làm việc. Điều kiện xin WFH xem `remote-work.md`.
-- Ngày WFH **không bắt buộc** chấm công bằng khuôn mặt. Nếu nhân viên có chấm công cá nhân thì giờ chấm chỉ dùng để tham khảo, không làm thay đổi kết quả ngày công. Tham số `attendance.remote_requires_punch` (mặc định: không bắt buộc).
-- Chấm công cá nhân vào ngày **không có** đơn làm ngoài văn phòng vẫn được ghi, nhưng bị đánh dấu **"chấm ngoài văn phòng"** để HR rà soát.
+- Ngày WFH **bắt buộc** chấm công cá nhân bằng khuôn mặt cả lần vào và lần ra. Tham số `attendance.remote_requires_punch` (mặc định: bắt buộc). Cách tính công ngày WFH xem `remote-work.md` mục 8.
+- Chấm công cá nhân vào ngày **không có** đơn WFH đã duyệt vẫn được ghi, nhưng ngày đó bị gắn cờ **"chấm ngoài văn phòng"** để HR rà soát.
 
-## 8. Nhân viên không đăng ký khuôn mặt
+## 8. Không có cách chấm thay thế
 
-Nhân viên **không đồng ý** cung cấp dữ liệu khuôn mặt, hoặc tạm thời không thể đăng ký (ví dụ chấn thương vùng mặt), được HR bật **cách chấm công thay thế** cho riêng mình:
+Hệ thống **không có** cách chấm công nào không dùng khuôn mặt, kể cả theo từng người.
 
-- Chấm công cá nhân bằng tài khoản đã đăng nhập, không cần khuôn mặt.
-- Mọi lần chấm theo cách này được đánh dấu và HR rà soát.
-
-Không có nút chấm công không cần khuôn mặt cho mọi người. Đây là ngoại lệ HR bật theo từng người.
+Nhân viên bị gỡ khuôn mặt (rút đồng ý ở [mục 3](#3-đăng-ký-khuôn-mặt)) hoặc tạm thời không chấm được do chấn thương vùng mặt: HR làm việc trực tiếp với nhân viên và **sửa công** có ghi lý do ([mục 5](#5-thiếu-lần-chấm-và-giải-trình)).
 
 ## 9. Sau khi chốt công
 
@@ -118,11 +116,12 @@ Không có nút chấm công không cần khuôn mặt cho mọi người. Đây
 | # | Điểm | Đề xuất trong bản nháp | Hiện trạng code |
 |---|---|---|---|
 | 1 | Số phút cho phép đi muộn / về sớm | **Đã chốt 30/10:** không có thời gian cho phép, muộn từ giây đầu tiên (số phút làm tròn lên); nghỉ trưa cố định 12:00–13:00 | Làm ở nhánh `feature/work-schedule` |
-| 2 | WFH có bắt buộc chấm công không | Không bắt buộc, tham số `attendance.remote_requires_punch` (tham số mới) | Chưa có |
+| 2 | WFH có bắt buộc chấm công không | **Đã chốt 06/11:** bắt buộc chấm vào và ra, tham số `attendance.remote_requires_punch` mặc định bật | Chưa có, làm cùng đơn WFH |
 | 3 | Ghi nhận sự cố (mục 6) | Có, HR ghi nhận theo văn phòng và khung giờ | Chưa có |
-| 4 | Cách chấm thay thế (mục 8) | HR bật theo từng người | Chưa có. Quyết định 28/10 là không có nút không cần mặt; mục 8 là ngoại lệ theo người, cần chốt lại |
-| 5 | Đánh dấu "chấm ngoài văn phòng" (mục 7) | Có | Chưa có, cần đơn WFH (2.5) |
+| 4 | Cách chấm thay thế (mục 8) | **Đã chốt 06/11:** không có. Đăng ký khuôn mặt ngày nhận việc là điều kiện của mọi cách chấm; trường hợp ngoại lệ thì HR sửa công có lý do | Không cần làm. HR sửa công thuộc 2.6, chưa có |
+| 5 | Đánh dấu "chấm ngoài văn phòng" (mục 7) | **Đã chốt 06/11:** có, gắn cờ theo ngày | Chưa có, làm cùng đơn WFH |
 | 6 | Ai xem ảnh (mục 10) | Bản thân và HR | Đang xem theo phạm vi dữ liệu: Manager xem được ảnh của đội |
 | 7 | Thời hạn lưu ảnh | 90 ngày, chỉ giữ ảnh lần đầu và lần cuối mỗi ngày | Chưa có tham số; hiện không xóa |
 | 8 | Giờ chấm công | Lúc máy chủ **nhận ảnh** | Hiện lấy lúc nhận diện xong; khớp vừa thì lấy lúc bấm xác nhận (`AttendancePunchService.record`) |
 | 9 | Hạn gửi giải trình | Trước khi chốt công | — |
+| 10 | Nội dung đồng ý khuôn mặt (mục 3) | Nhân viên tự xác nhận; ghi rõ dữ liệu nhạy cảm, mục đích, bên xử lý, quyền rút; lưu nguyên văn theo phiên bản | Hiện HR tick thay, nội dung chỉ lưu số phiên bản |

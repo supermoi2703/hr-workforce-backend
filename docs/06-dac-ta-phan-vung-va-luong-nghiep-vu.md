@@ -283,8 +283,8 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
   muộn N phút (so với giờ làm áp dụng, có ngưỡng cho phép). Cuối ngày bấm "Check-out".
 - **Luồng phụ:** HR đăng ký và thu hồi thiết bị kiosk; đăng ký khuôn mặt (3 ảnh, có ô xác nhận đồng ý; lưu
   embedding); nhắc quên check-out cuối ngày; xem lịch sử chấm công của tôi theo tháng, có ảnh chấm công.
-- **Quy tắc WFH:** ngày WFH phải ghi nhật ký công việc 2 lần (tham số, theo quy chế NCC) thay vì 1 lần;
-  thiếu thì cảnh báo trên màn duyệt tuần của PM.
+- **Quy tắc WFH:** bắt buộc chấm cá nhân 1:1 vào và ra, chi tiết ở `docs/policies/remote-work.md`. Quy tắc ghi nhật
+  ký công việc 2 lần trong ngày WFH **hoãn (06/11)** vì phụ thuộc worklog (B4).
 - **Lưu ảnh:** ảnh đi theo luồng Kiosk → Backend → `face-service` → (nếu lưu) kho file. Trình duyệt **không**
   tải ảnh thẳng lên kho file. Ảnh được thu nhỏ (khoảng 320px, WebP) trước khi lưu. Kho file đi qua
   module `file` (interface `ObjectStorage`, giao thức S3): MinIO khi chạy ở máy, Supabase Storage trên cloud.
@@ -300,8 +300,8 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
   Chống giả mạo khuôn mặt chỉ ở mức cơ bản: luật gắn cờ để HR rà soát và kiểm tra ngầm ở server.
 - **Khi không chấm được (chốt 28/10):** không có nút chấm công không cần khuôn mặt. Lỗi của một người → đơn giải
   trình (B2) hoặc HR sửa công có lý do (B5). Lỗi cả văn phòng (mất mạng, `face-service` hỏng) → HR ghi nhận sự cố
-  theo văn phòng và khung giờ. Người không đồng ý dữ liệu khuôn mặt → HR bật cách chấm thay thế cho riêng người đó.
-  Chi tiết: `docs/policies/attendance.md`.
+  theo văn phòng và khung giờ. Đăng ký khuôn mặt ngày nhận việc là điều kiện của mọi cách chấm (chốt 06/11), không có
+  cách chấm thay thế; người bị gỡ khuôn mặt → HR sửa công có lý do. Chi tiết: `docs/policies/attendance.md`.
 
 #### B2. Đơn từ thời gian · `2.5` + bổ sung · Bắt buộc
 - **Mục đích:** mọi yêu cầu làm thay đổi thời gian làm việc dùng **một khung đơn chung**: phần đầu đơn
