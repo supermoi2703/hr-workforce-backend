@@ -3,9 +3,12 @@ package com.hrmworkforce.backend.modules.leave.service;
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.leave.entity.LeaveRequest;
 import com.hrmworkforce.backend.modules.leave.entity.LeaveType;
+import com.hrmworkforce.backend.modules.leave.entity.RemoteWorkRequest;
+import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.leave.enums.LeaveRequestStatus;
 import com.hrmworkforce.backend.modules.leave.repository.LeaveRequestRepository;
 import com.hrmworkforce.backend.modules.leave.repository.LeaveTypeRepository;
+import com.hrmworkforce.backend.modules.leave.repository.RemoteWorkRequestRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +37,7 @@ public class LeaveQueryService {
 
     private final LeaveRequestRepository requestRepository;
     private final LeaveTypeRepository typeRepository;
+    private final RemoteWorkRequestRepository remoteWorkRepository;
 
     /*
      Ngày nghỉ đã duyệt của từng người trong [from, to], theo ngày lịch (kể cả cuối tuần nằm trong khoảng đơn:
@@ -64,6 +68,21 @@ public class LeaveQueryService {
                 LeaveDay add = new LeaveDay(day, morning, afternoon, units, r.getLeaveTypeCode());
                 days.merge(day, add, LeaveQueryService::merge);
             }
+        }
+        return result;
+    }
+
+    // Buổi WFH đã duyệt của từng người trong [from, to]. Hai đơn nửa ngày cùng ngày gộp thành cả ngày.
+    public Map<UUID, Map<LocalDate, LeavePart>> approvedRemoteDays(Collection<UUID> employeeIds, LocalDate from,
+                                                                   LocalDate to) {
+        if (employeeIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Map<LocalDate, LeavePart>> result = new HashMap<>();
+        for (RemoteWorkRequest r : remoteWorkRepository.findInRange(employeeIds, from, to,
+                EnumSet.of(LeaveRequestStatus.APPROVED))) {
+            result.computeIfAbsent(r.getEmployeeId(), id -> new HashMap<>())
+                    .merge(r.getWorkDate(), r.getPart(), (a, b) -> LeavePart.FULL_DAY);
         }
         return result;
     }
