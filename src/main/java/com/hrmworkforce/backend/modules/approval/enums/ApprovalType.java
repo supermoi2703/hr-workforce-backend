@@ -10,6 +10,8 @@ public enum ApprovalType {
     /** Hủy đơn nghỉ ĐÃ duyệt: một yêu cầu mới, không sửa yêu cầu cũ. */
     LEAVE_CANCEL,
     WFH,
+    // Hủy đơn WFH đã duyệt, như LEAVE_CANCEL.
+    WFH_CANCEL,
     SHIFT_CHANGE,
     ATTENDANCE_EXPLANATION,
     // Tổ chức / dự án (Quang)

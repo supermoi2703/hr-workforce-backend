@@ -27,6 +27,7 @@ import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.leave.enums.LeaveRequestStatus;
 import com.hrmworkforce.backend.modules.leave.repository.LeaveRequestRepository;
 import com.hrmworkforce.backend.modules.leave.repository.LeaveTypeRepository;
+import com.hrmworkforce.backend.modules.leave.repository.RemoteWorkRequestRepository;
 import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
@@ -51,7 +52,7 @@ import java.util.UUID;
   1. loại nghỉ tồn tại; ngày hợp lệ (nửa ngày chỉ cho đơn một ngày; không dài quá leave.max_request_days);
   2. ngày đã qua: chỉ loại được gửi sau (nghỉ ốm), lùi tối đa leave.backdate_max_days;
   3. có ít nhất một ngày làm việc (bỏ thứ Bảy, Chủ nhật, ngày lễ của văn phòng); không quá số ngày tối đa của loại;
-  4. không trùng buổi với đơn đang chờ / đã duyệt;
+  4. không trùng buổi với đơn nghỉ / đơn WFH đang chờ hoặc đã duyệt;
   5. phép năm: đủ số dư (đã trừ phần đang tạm giữ).
  Gửi muộn hơn leave.min_notice_days (loại cần báo trước) vẫn gửi được nhưng đơn bị đánh dấu "gấp" để người duyệt thấy.
  Người duyệt: quản lý trực tiếp; đơn từ approval.leave_hr_step_min_days ngày thêm bước HR văn phòng.
@@ -71,6 +72,7 @@ public class LeaveRequestService {
 
     private final LeaveRequestRepository requestRepository;
     private final LeaveTypeRepository typeRepository;
+    private final RemoteWorkRequestRepository remoteWorkRepository;
     private final LeaveBalanceService balanceService;
     private final OfficeCalendarService officeCalendarService;
     private final EmployeeQueryService employeeQueryService;
@@ -252,13 +254,18 @@ public class LeaveRequestService {
                 available, problem);
     }
 
-    // Trùng nếu một ngày làm việc của đơn mới đã thuộc đơn đang chờ / đã duyệt ở cùng buổi.
+    // Trùng nếu một ngày làm việc của đơn mới đã thuộc đơn nghỉ hoặc đơn WFH đang chờ / đã duyệt ở cùng buổi.
     private boolean overlaps(UUID employeeId, LeaveDraft draft, List<LocalDate> workingDays) {
+        EnumSet<LeaveRequestStatus> holding = EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED);
         List<LeaveRequest> existing = requestRepository.findOverlapping(employeeId, draft.startDate(),
-                draft.endDate(), EnumSet.of(LeaveRequestStatus.PENDING, LeaveRequestStatus.APPROVED));
-        return existing.stream()
+                draft.endDate(), holding);
+        boolean leave = existing.stream()
                 .filter(r -> r.getPart().overlaps(draft.part()))
                 .anyMatch(r -> workingDays.stream().anyMatch(r::covers));
+        return leave || remoteWorkRepository.findInRange(List.of(employeeId), draft.startDate(), draft.endDate(), holding)
+                .stream()
+                .filter(r -> r.getPart().overlaps(draft.part()))
+                .anyMatch(r -> workingDays.contains(r.getWorkDate()));
     }
 
     private static Evaluation problem(LeaveDraft draft, LeaveType type, int minNotice, ErrorCode code) {

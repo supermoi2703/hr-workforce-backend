@@ -1,7 +1,7 @@
-# Module `leave` — Đơn nghỉ và quỹ phép năm
+# Module `leave` — Đơn nghỉ, đơn làm từ xa và quỹ phép năm
 
-Việc 2.4 (quỹ phép) và phần đơn nghỉ của 2.5 (`docs/06` B2, B3). Chủ sở hữu: Trường.
-Luật: `docs/policies/leave.md`. Duyệt đi qua bộ máy chung (`modules/approval`).
+Việc 2.4 (quỹ phép) và phần đơn nghỉ, WFH của 2.5 (`docs/06` B2, B3). Chủ sở hữu: Trường.
+Luật: `docs/policies/leave.md`, `docs/policies/remote-work.md`. Duyệt đi qua bộ máy chung (`modules/approval`).
 
 ## 1. Làm gì
 
@@ -13,7 +13,8 @@ Luật: `docs/policies/leave.md`. Duyệt đi qua bộ máy chung (`modules/appr
 | Hủy đơn đã duyệt | `cancel` → yêu cầu mới `ApprovalType.LEAVE_CANCEL` (cùng `ref_id`); quản lý trực tiếp duyệt; duyệt xong đơn thành `CANCELLED`, hoàn phép, bảng công tính lại |
 | Rút | `withdraw`: rút đơn đang chờ hoặc yêu cầu hủy đang chờ (chỉ người gửi) |
 | Sổ phép năm | `LeaveBalanceService`: bút toán chỉ ghi thêm, số dư = tổng theo năm (mục 3) |
-| Cho module khác | `LeaveQueryService.approvedLeaveDays(employeeIds, from, to)`: ngày nghỉ đã duyệt, gộp sáng + chiều. Bảng công (`timesheet`) dùng hàm này; khi đơn được duyệt / hủy, module phát `LeaveDaysChangedEvent` để bảng công tính lại |
+| Đơn làm từ xa | `RemoteWorkService`, bảng `remote_work_requests`: mỗi đơn một ngày, cả ngày hoặc một buổi. Gửi đơn → `ApprovalType.WFH`, quản lý trực tiếp duyệt. Hủy đơn đã duyệt → `ApprovalType.WFH_CANCEL`. Luật ở mục 6 |
+| Cho module khác | `LeaveQueryService.approvedLeaveDays(employeeIds, from, to)`: ngày nghỉ đã duyệt, gộp sáng + chiều. `approvedRemoteDays(employeeIds, from, to)`: buổi WFH đã duyệt. Bảng công (`timesheet`) dùng hai hàm này; khi đơn được duyệt / hủy, module phát `LeaveDaysChangedEvent` để bảng công tính lại |
 
 ## 2. Luật kiểm tra khi gửi
 
@@ -24,7 +25,7 @@ Luật: `docs/policies/leave.md`. Duyệt đi qua bộ máy chung (`modules/appr
 | Ngày đã qua: chỉ loại được gửi sau (`SICK`), lùi tối đa `leave.backdate_max_days` | `LEAVE_IN_PAST` |
 | Có ít nhất một ngày làm việc | `LEAVE_NO_WORKING_DAY` |
 | Không quá số ngày tối đa của loại | `LEAVE_TYPE_MAX_DAYS` |
-| Không trùng buổi với đơn đang chờ / đã duyệt (sáng và chiều cùng ngày là hai buổi khác nhau) | `LEAVE_OVERLAP` |
+| Không trùng buổi với đơn nghỉ hoặc đơn WFH đang chờ / đã duyệt (sáng và chiều cùng ngày là hai buổi khác nhau) | `LEAVE_OVERLAP` |
 | Phép năm: đủ số dư còn dùng được (đã trừ phần tạm giữ) | `LEAVE_INSUFFICIENT_BALANCE` |
 | Lý do bắt buộc | `VALIDATION_ERROR` |
 
@@ -64,7 +65,38 @@ Người duyệt dùng `/api/approvals/inbox`, `/{id}/approve`, `/{id}/reject` c
 
 ## 5. Chưa làm
 
-- WFH và giải trình công (phần còn lại của 2.5), đính kèm giấy khám cho nghỉ ốm.
+- Giải trình công (phần còn lại của 2.5), đính kèm giấy khám cho nghỉ ốm.
+- Đăng ký WFH hàng loạt cho cả văn phòng khi có thiên tai hoặc sự cố.
 - HR điều chỉnh sổ phép (API cho `ADJUSTMENT`), chuyển phép tồn sang năm sau và hết hạn 31/3.
 - Chặn đơn / hủy đơn của tháng đã chốt công (khi có 2.6).
 - PM là người theo dõi đơn nghỉ của thành viên dự án (khi có module dự án).
+
+## 6. Đơn làm từ xa
+
+Đặt trong module này vì đơn nghỉ và đơn WFH phải kiểm tra trùng nhau hai chiều. Trạng thái dùng chung
+`LeaveRequestStatus`, buổi dùng chung `LeavePart`. Giờ làm áp dụng lấy qua `spi/EmployeeScheduleProvider` (module
+`timesheet` implement) để `leave` không phụ thuộc ngược `timesheet`.
+
+| Kiểm tra khi gửi, theo thứ tự | Mã lỗi |
+|---|---|
+| Chính thức. Thử việc, thực tập theo `remote.allow_probation`, `remote.allow_intern`. Cộng tác viên không | `REMOTE_NOT_ELIGIBLE` |
+| Không phải ngày đã qua | `REMOTE_IN_PAST` |
+| Là ngày làm việc | `REMOTE_NO_WORKING_DAY` |
+| Gửi trong ngày: chủ động trước giờ bắt đầu của phần WFH (buổi chiều: 13:00), khách quan trước giờ kết thúc | `REMOTE_TOO_LATE` |
+| Không trùng buổi với đơn nghỉ hoặc đơn WFH đang chờ / đã duyệt | `REMOTE_OVERLAP` |
+| Chủ động: tuần không vượt `remote.max_personal_days_per_week` | `REMOTE_WEEK_LIMIT` |
+| Chủ động: tháng không vượt `remote.max_personal_days_per_month` | `REMOTE_MONTH_LIMIT` |
+
+Lý do chủ động: `HEALTH`, `FAMILY`, `PERSONAL_TRAVEL`. Khách quan: `DISASTER`, `OFFICE_INCIDENT`, `WORK_REQUIRED`
+(không giới hạn số ngày). Gửi sát hơn `remote.min_notice_days` thì `shortNotice = true` và tiêu đề có `[Gấp]`. Nội dung
+yêu cầu duyệt ghi lý do và số ngày WFH trong tháng, tách hai nhóm, để quản lý thấy khi duyệt.
+
+| Method | Path | Quyền |
+|---|---|---|
+| POST | `/api/remote-work-requests/preview` `{workDate, part, reason}` | `attendance:punch` |
+| POST | `/api/remote-work-requests` `{workDate, part, reason, detail}` | `attendance:punch` |
+| GET | `/api/remote-work-requests/me` (50 đơn gần nhất) | `attendance:punch` |
+| GET | `/api/remote-work-requests/me/usage` | `attendance:punch` |
+| GET | `/api/remote-work-requests/{id}` | người gửi, hoặc người thấy bảng công của người đó |
+| POST | `/api/remote-work-requests/{id}/withdraw` `{reason?}` | người gửi |
+| POST | `/api/remote-work-requests/{id}/cancel` `{reason}` (chỉ trước ngày WFH) | người gửi |

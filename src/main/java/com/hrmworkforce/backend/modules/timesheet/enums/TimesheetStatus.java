@@ -11,6 +11,8 @@ public enum TimesheetStatus {
     MISSING_OUT,
     // Hôm nay, mới có lần chấm vào.
     IN_PROGRESS,
+    // Ngày có đơn WFH đã duyệt và đủ lần chấm (remote-work.md mục 8). Thiếu lần chấm thì ghi như ngày thường.
+    REMOTE,
     // Ngày làm việc đã qua mà không có lần chấm nào và không có đơn nghỉ (giải trình: chưa làm).
     ABSENT,
     // Ngày làm việc chưa tới (hoặc hôm nay chưa chấm).

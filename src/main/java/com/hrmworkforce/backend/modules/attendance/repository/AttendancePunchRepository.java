@@ -25,7 +25,9 @@ public interface AttendancePunchRepository extends JpaRepository<AttendancePunch
 
     @Query("""
             select new com.hrmworkforce.backend.modules.attendance.dto.DailyPunches(
-                p.employeeId, p.workDate, min(p.punchedAt), max(p.punchedAt), count(p))
+                p.employeeId, p.workDate, min(p.punchedAt), max(p.punchedAt), count(p),
+                sum(case when p.source = com.hrmworkforce.backend.modules.attendance.enums.PunchSource.WEB
+                    then 1L else 0L end))
             from AttendancePunch p
             where p.employeeId in :employeeIds and p.workDate between :from and :to
             group by p.employeeId, p.workDate

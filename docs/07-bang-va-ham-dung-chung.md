@@ -466,6 +466,8 @@ erDiagram
         varchar leave_part "FULL_DAY MORNING AFTERNOON; null = không nghỉ"
         varchar leave_type_code
         timestamptz computed_at
+        varchar remote_part "buổi WFH đã duyệt"
+        boolean outside_office "chấm cá nhân không có đơn WFH"
     }
 ```
 
@@ -480,6 +482,7 @@ erDiagram
 erDiagram
     leave_types ||--o{ leave_requests : "leave_type_code"
     employees ||--o{ leave_requests : "employee_id"
+    employees ||--o{ remote_work_requests : "employee_id"
     employees ||--o{ leave_balance_entries : "employee_id"
     leave_requests |o--o{ leave_balance_entries : "request_id"
 
@@ -503,6 +506,19 @@ erDiagram
         varchar part "FULL_DAY MORNING AFTERNOON; nửa ngày chỉ khi một ngày"
         numeric days "số ngày làm việc thực"
         varchar reason
+        boolean short_notice
+        varchar status "PENDING APPROVED REJECTED WITHDRAWN CANCELLED"
+        timestamptz decided_at
+        varchar cancel_status "yêu cầu hủy: PENDING APPROVED REJECTED WITHDRAWN"
+        varchar cancel_reason
+    }
+    remote_work_requests {
+        uuid id PK
+        uuid employee_id FK
+        date work_date "mỗi đơn một ngày"
+        varchar part "FULL_DAY MORNING AFTERNOON"
+        varchar reason_code "HEALTH FAMILY PERSONAL_TRAVEL DISASTER OFFICE_INCIDENT WORK_REQUIRED"
+        varchar detail
         boolean short_notice
         varchar status "PENDING APPROVED REJECTED WITHDRAWN CANCELLED"
         timestamptz decided_at
@@ -545,7 +561,7 @@ erDiagram
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
 | `SkillQueryService` (Quang) | Kỹ năng của nhân viên cho AI-3, phân bổ 3.4 | `skillsOf(employeeId)`, `skillsOf(ids)`, `employeesMatching(requirements, confirmedOnly)`, `skillExists` | **Thật** (31/10) | — | [skill](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md) |
 | `OfficeCalendarService` (Trường; IP: Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `schedulesOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Thật** (31/10, #16): giờ theo tham số `calendar.work_start`, ngày lễ / làm bù ở `calendar_special_days`. IP văn phòng hoãn: `isOfficeIp` tạm coi mạng nội bộ là văn phòng | — | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |
-| `LeaveQueryService` (Trường) | Ngày nghỉ đã duyệt của nhân viên (bảng công, dashboard, gợi ý nhân sự) | `approvedLeaveDays(employeeIds, from, to)` | **Thật** (không tự lọc phạm vi) | — | [leave](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md) |
+| `LeaveQueryService` (Trường) | Ngày nghỉ và buổi WFH đã duyệt của nhân viên (bảng công, dashboard, gợi ý nhân sự) | `approvedLeaveDays(employeeIds, from, to)`, `approvedRemoteDays(employeeIds, from, to)` | **Thật** (không tự lọc phạm vi) | — | [leave](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md) |
 | `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
 | `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
 

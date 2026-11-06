@@ -5,9 +5,11 @@ import com.hrmworkforce.backend.modules.approval.enums.ApprovalStatus;
 import com.hrmworkforce.backend.modules.leave.entity.LeaveBalanceEntry;
 import com.hrmworkforce.backend.modules.leave.entity.LeaveRequest;
 import com.hrmworkforce.backend.modules.leave.entity.LeaveType;
+import com.hrmworkforce.backend.modules.leave.entity.RemoteWorkRequest;
 import com.hrmworkforce.backend.modules.leave.enums.BalanceEntryKind;
 import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.leave.enums.LeaveRequestStatus;
+import com.hrmworkforce.backend.modules.leave.enums.RemoteWorkReason;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -113,5 +115,47 @@ public final class LeaveDtos {
         public LeavePart part() {
             return fullDay() ? LeavePart.FULL_DAY : morning ? LeavePart.MORNING : LeavePart.AFTERNOON;
         }
+    }
+
+    // ===== Làm từ xa =====
+
+    public record RemoteWorkDraft(@NotNull LocalDate workDate, @NotNull LeavePart part,
+                                  @NotNull RemoteWorkReason reason) {
+    }
+
+    public record RemoteWorkCreate(@NotNull LocalDate workDate, @NotNull LeavePart part,
+                                   @NotNull RemoteWorkReason reason, @NotBlank @Size(max = 300) String detail) {
+
+        public RemoteWorkDraft draft() {
+            return new RemoteWorkDraft(workDate, part, reason);
+        }
+    }
+
+    // Số ngày đang giữ (đơn chờ + đã duyệt) trong tuần và tháng. Khách quan không có giới hạn.
+    public record RemoteWorkUsage(BigDecimal personalWeek, int maxPersonalWeek, BigDecimal personalMonth,
+                                  int maxPersonalMonth, BigDecimal objectiveMonth) {
+    }
+
+    // problem = mã lỗi sẽ gặp nếu gửi (null = gửi được). usage là của tuần và tháng chứa ngày xin, chưa tính đơn này.
+    public record RemoteWorkPreview(LocalDate workDate, LeavePart part, RemoteWorkReason reason, BigDecimal days,
+                                    boolean personal, boolean shortNotice, int minNoticeDays, RemoteWorkUsage usage,
+                                    String problem) {
+    }
+
+    public record RemoteWorkResponse(UUID id, UUID employeeId, String employeeCode, String employeeName,
+                                     LocalDate workDate, LeavePart part, RemoteWorkReason reason, boolean personal,
+                                     String detail, BigDecimal days, boolean shortNotice, LeaveRequestStatus status,
+                                     ApprovalStatus cancelStatus, String cancelReason, Instant createdAt,
+                                     Instant decidedAt) {
+
+        public static RemoteWorkResponse of(RemoteWorkRequest r, String employeeCode, String employeeName) {
+            return new RemoteWorkResponse(r.getId(), r.getEmployeeId(), employeeCode, employeeName, r.getWorkDate(),
+                    r.getPart(), r.getReason(), r.getReason().personal(), r.getDetail(), r.days(), r.isShortNotice(),
+                    r.getStatus(), r.getCancelStatus(), r.getCancelReason(), r.getCreatedAt(), r.getDecidedAt());
+        }
+    }
+
+    public record RemoteWorkDetail(RemoteWorkResponse request, ApprovalSummary approval,
+                                   ApprovalSummary cancelApproval) {
     }
 }

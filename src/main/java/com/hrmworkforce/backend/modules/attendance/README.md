@@ -103,6 +103,9 @@ sequenceDiagram
     end
 ```
 
+Bảng công đọc `DailyPunches.personalCount` (số lần chấm nguồn `WEB`) để gắn cờ "chấm ngoài văn phòng"
+(`docs/policies/attendance.md` mục 7, `modules/timesheet/README.md` mục 2).
+
 ## 5. Test
 
 | Test | Nội dung |
