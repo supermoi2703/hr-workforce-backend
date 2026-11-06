@@ -1,132 +1,35 @@
 package com.hrmworkforce.backend.modules.project.service;
 
-import com.hrmworkforce.backend.common.exception.BusinessException;
-import com.hrmworkforce.backend.common.exception.ErrorCode;
-import com.hrmworkforce.backend.common.security.CurrentUserProvider;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectCan;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskCan;
-import com.hrmworkforce.backend.modules.project.entity.Project;
-import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
-import com.hrmworkforce.backend.modules.project.entity.Task;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectCreateScopeResponse;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
-import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
-import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
-import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
-import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
-import com.hrmworkforce.backend.modules.project.service.ProjectPermissions.Actor;
-import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
 
-import java.util.Objects;
+import java.time.LocalDate;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
-/*
- Trục quyền theo dự án. Không được xem → 404 (không lộ dự án tồn tại); xem được mà không được làm → 403.
+/**
+ * Trục quyền thứ ba của hệ thống: người này làm được gì trên dự án X. Bổ sung cho permission (role) và
+ * {@code DataScopeService} (sơ đồ tổ chức), vì dự án cắt ngang sơ đồ tổ chức. Module khác (worklog) dùng interface này.
  */
-@Service
-@RequiredArgsConstructor
-public class ProjectAccessService {
+public interface ProjectAccessService {
 
-    private final CurrentUserProvider currentUser;
-    private final ProjectRepository projectRepository;
-    private final ProjectMemberRepository memberRepository;
+    /** Vai trò có hiệu lực đúng ngày {@code day}: dùng khi hành động gắn với một ngày (log giờ). */
+    Optional<ProjectRole> roleOf(UUID projectId, UUID employeeId, LocalDate day);
 
-    public Project load(UUID projectId) {
-        return projectRepository.findById(projectId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.PROJECT_NOT_FOUND));
-    }
+    /** Người đang đăng nhập được làm hành động này không. Dự án không tồn tại → {@code false}. */
+    boolean can(UUID projectId, ProjectAction action);
 
-    public Actor actorOn(Project project) {
-        UUID me = currentUser.employeeId().orElse(null);
-        ProjectRole role = me == null ? null : memberRepository
-                .findByProjectIdAndEmployeeIdAndLeftOnIsNull(project.getId(), me)
-                .map(ProjectMember::getRole).orElse(null);
-        return new Actor(role, me != null && me.equals(project.getOwnerEmployeeId()),
-                currentUser.hasPermission(PermissionCodes.PROJECT_READ_ALL),
-                currentUser.hasPermission(PermissionCodes.PROJECT_ADMIN));
-    }
+    /**
+     * @throws com.hrmworkforce.backend.common.exception.BusinessException PROJECT_NOT_FOUND, hoặc
+     *                                                                     PROJECT_ACTION_FORBIDDEN (403)
+     */
+    void require(UUID projectId, ProjectAction action);
 
-    public boolean seesAllProjects() {
-        return currentUser.hasPermission(PermissionCodes.PROJECT_READ_ALL)
-                || currentUser.hasPermission(PermissionCodes.PROJECT_ADMIN);
-    }
+    /** Các hành động người đang đăng nhập được làm trên dự án. */
+    Set<ProjectAction> allowedActions(UUID projectId);
 
-    public boolean can(Project project, ProjectAction action) {
-        return ProjectPermissions.allows(actorOn(project), action);
-    }
-
-    public void require(Project project, ProjectAction action) {
-        Actor actor = actorOn(project);
-        if (!ProjectPermissions.allows(actor, ProjectAction.VIEW_PROJECT)) {
-            throw new BusinessException(ErrorCode.PROJECT_NOT_FOUND);
-        }
-        if (ProjectPermissions.allows(actor, action)) {
-            return;
-        }
-        // Xem được dự án nhưng không được đọc nội dung việc: coi như việc không tồn tại.
-        throw new BusinessException(action == ProjectAction.VIEW_TASKS ? ErrorCode.PROJECT_NOT_FOUND : ErrorCode.FORBIDDEN);
-    }
-
-    // Thao tác ghi: dự án đã đóng thì không làm được.
-    public void requireWrite(Project project, ProjectAction action) {
-        require(project, action);
-        requireOpen(project);
-    }
-
-    public void requireOpen(Project project) {
-        if (project.getStatus() == ProjectStatus.CLOSED) {
-            throw new BusinessException(ErrorCode.PROJECT_CLOSED);
-        }
-    }
-
-    // Thành viên sửa được việc mình tạo hoặc được giao; PM, người tạo dự án, admin sửa được mọi việc.
-    public boolean canEdit(Project project, Task task) {
-        Actor actor = actorOn(project);
-        if (ProjectPermissions.allows(actor, ProjectAction.EDIT_ANY_TASK)) {
-            return true;
-        }
-        UUID me = currentUser.employeeId().orElse(null);
-        return me != null && ProjectPermissions.allows(actor, ProjectAction.CREATE_TASK)
-                && (me.equals(task.getAssigneeEmployeeId()) || me.equals(task.getReporterEmployeeId()));
-    }
-
-    public void requireEdit(Project project, Task task) {
-        require(project, ProjectAction.VIEW_TASKS);
-        requireOpen(project);
-        if (!canEdit(project, task)) {
-            throw new BusinessException(ErrorCode.FORBIDDEN);
-        }
-    }
-
-    public ProjectCan projectCan(Project project) {
-        Actor a = actorOn(project);
-        boolean open = project.getStatus() != ProjectStatus.CLOSED;
-        return new ProjectCan(
-                ProjectPermissions.allows(a, ProjectAction.VIEW_TASKS),
-                ProjectPermissions.allows(a, ProjectAction.MANAGE_PROJECT),
-                open && ProjectPermissions.allows(a, ProjectAction.MANAGE_MEMBERS),
-                open && ProjectPermissions.allows(a, ProjectAction.CREATE_TASK),
-                open && ProjectPermissions.allows(a, ProjectAction.EDIT_ANY_TASK),
-                open && ProjectPermissions.allows(a, ProjectAction.MANAGE_SPRINT),
-                open && ProjectPermissions.allows(a, ProjectAction.LOG_WORK));
-    }
-
-    public TaskCan taskCan(Project project, Task task) {
-        Actor a = actorOn(project);
-        boolean open = project.getStatus() != ProjectStatus.CLOSED;
-        boolean edit = open && canEdit(project, task);
-        boolean any = open && ProjectPermissions.allows(a, ProjectAction.EDIT_ANY_TASK);
-        return new TaskCan(edit, edit && (task.getStatus() != TaskStatus.CANCELLED || any), any,
-                any && task.getLoggedMinutes() == 0, edit,
-                open && ProjectPermissions.allows(a, ProjectAction.COMMENT),
-                open && ProjectPermissions.allows(a, ProjectAction.LOG_WORK));
-    }
-
-    public static void requireVersion(Long current, Long given) {
-        if (!Objects.equals(current, given)) {
-            throw new BusinessException(ErrorCode.STALE_VERSION);
-        }
-    }
+    /** Phòng người đang đăng nhập được tạo dự án. */
+    ProjectCreateScopeResponse createScope();
 }

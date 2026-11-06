@@ -14,13 +14,16 @@ import lombok.Setter;
 import java.time.LocalDate;
 import java.util.UUID;
 
+/**
+ * Dự án. PM không lưu ở đây: PM là một dòng {@link ProjectMember} vì vai trò có hiệu lực theo ngày.
+ */
 @Getter
 @Setter
 @Entity
 @Table(name = "projects")
 public class Project extends BaseEntity {
 
-    @Column(name = "code", nullable = false, unique = true, length = 10)
+    @Column(name = "code", nullable = false, updatable = false, length = 10)
     private String code;
 
     @Column(name = "name", nullable = false, length = 200)
@@ -36,26 +39,31 @@ public class Project extends BaseEntity {
     @Column(name = "billable", nullable = false)
     private boolean billable;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
-    private ProjectStatus status = ProjectStatus.ACTIVE;
-
-    @Column(name = "pm_employee_id", nullable = false)
-    private UUID pmEmployeeId;
-
-    // null khi người tạo là Admin chưa gắn hồ sơ nhân viên
-    @Column(name = "owner_employee_id")
-    private UUID ownerEmployeeId;
-
-    @Column(name = "owner_department_id")
+    @Column(name = "owner_department_id", nullable = false)
     private UUID ownerDepartmentId;
 
-    @Column(name = "sprint_enabled", nullable = false)
-    private boolean sprintEnabled;
+    @Column(name = "office_id", nullable = false)
+    private UUID officeId;
 
-    @Column(name = "start_date")
+    @Column(name = "start_date", nullable = false)
     private LocalDate startDate;
 
+    /** Ngày kết thúc dự kiến; null = chưa xác định. */
     @Column(name = "end_date")
     private LocalDate endDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false, length = 10)
+    private ProjectStatus status = ProjectStatus.ACTIVE;
+
+    @Column(name = "closed_on")
+    private LocalDate closedOn;
+
+    /** Người chỉ định PM gần nhất; null nếu Admin chưa gắn hồ sơ làm thay. */
+    @Column(name = "appointed_by_employee_id")
+    private UUID appointedByEmployeeId;
+
+    public boolean isClosed() {
+        return status == ProjectStatus.CLOSED;
+    }
 }

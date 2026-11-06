@@ -75,6 +75,10 @@ Thuộc tính:      Chức vụ (positions) + cấp bậc (employees.level)
 | `hrOf(employeeId)` | `Set<UUID>` HR đang làm việc cùng văn phòng (tài khoản ACTIVE role HR) | Bước HR văn phòng |
 | `departmentHeadOf(employeeId)` | `Optional<UUID>` trưởng phòng | Duyệt phân bổ (3.4): trưởng phòng + PM |
 | `teamMembersOf(teamId)` | `Set<UUID>` thành viên, **gồm cả trưởng team** | Phạm vi, cây tổ chức |
+| `headOfDepartment(departmentId)` | `Optional<UUID>` trưởng phòng hợp lệ của phòng đó | Quyền của trưởng phòng chủ quản (3.1) |
+| `departmentsHeadedBy(employeeId)` | `Set<UUID>` phòng ban người đó đứng đầu | Ai được tạo dự án cho phòng nào (3.1) |
+| `directorId()` | `Optional<UUID>` giám đốc | Quyền của giám đốc trên dự án (3.1) |
+| `departmentRefs(ids)`, `officeRefs(ids)` | `Map<UUID, OrgUnitRefResponse>` mã, tên, kể cả đơn vị đã ngừng dùng | Hiển thị đơn vị ở module khác |
 | `officeExists`, `departmentExists`, `teamExists`, `positionExists` | `boolean` tồn tại và chưa ngừng dùng | Hồ sơ (1.4), điều chuyển (1.9) |
 
 ### Quy tắc chung

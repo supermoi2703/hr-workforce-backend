@@ -2,30 +2,27 @@ package com.hrmworkforce.backend.modules.project.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.response.PageResponse;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.AttachTeamRequest;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.CapacityResponse;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MemberRequest;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MemberUpdateRequest;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MembersResponse;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectCreateRequest;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectListItem;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectMetrics;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectOverview;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectResponse;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectUpdateRequest;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.RiskItem;
+import com.hrmworkforce.backend.modules.project.dto.request.ChangeProjectManagerRequest;
+import com.hrmworkforce.backend.modules.project.dto.request.CreateProjectRequest;
+import com.hrmworkforce.backend.modules.project.dto.request.ObserverRequest;
+import com.hrmworkforce.backend.modules.project.dto.request.ProjectSettingsRequest;
+import com.hrmworkforce.backend.modules.project.dto.request.UpdateProjectRequest;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectCreateScopeResponse;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectListItemResponse;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectMemberResponse;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectResponse;
 import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
-import com.hrmworkforce.backend.modules.project.service.CapacityService;
-import com.hrmworkforce.backend.modules.project.service.ProjectDirectoryService;
-import com.hrmworkforce.backend.modules.project.service.ProjectInsightService;
+import com.hrmworkforce.backend.modules.project.enums.ProjectType;
+import com.hrmworkforce.backend.modules.project.service.ProjectAccessService;
 import com.hrmworkforce.backend.modules.project.service.ProjectMemberService;
+import com.hrmworkforce.backend.modules.project.service.ProjectReadService;
 import com.hrmworkforce.backend.modules.project.service.ProjectService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -47,150 +44,107 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * API dự án. Controller chỉ kiểm tra {@code project:read}; quyền trên từng dự án kiểm tra ở service vì phụ thuộc vai trò
+ * trong dự án và sơ đồ tổ chức, không phụ thuộc role.
+ */
 @Tag(name = "Projects")
 @RestController
 @RequestMapping("/api/projects")
 @RequiredArgsConstructor
+@PreAuthorize("hasAuthority('" + PermissionCodes.PROJECT_READ + "')")
 public class ProjectController {
 
+    private final ProjectReadService readService;
     private final ProjectService projectService;
     private final ProjectMemberService memberService;
-    private final ProjectInsightService insightService;
-    private final CapacityService capacityService;
-    private final ProjectDirectoryService directoryService;
+    private final ProjectAccessService accessService;
 
-    @Operation(summary = "List projects the current user may see")
-    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "List projects. Every employee sees general project information; mine=true keeps own projects")
     @GetMapping
-    public ApiResponse<PageResponse<ProjectListItem>> list(
+    public ApiResponse<PageResponse<ProjectListItemResponse>> list(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) ProjectStatus status,
+            @RequestParam(required = false) ProjectType type,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(required = false) UUID officeId,
             @RequestParam(defaultValue = "false") boolean mine,
-            @PageableDefault(size = 20, sort = "code", direction = Sort.Direction.ASC) Pageable pageable) {
-        return ApiResponse.ok(projectService.list(q, status, mine, pageable));
+            @ParameterObject @PageableDefault(size = 20, sort = "code", direction = Sort.Direction.ASC)
+            Pageable pageable) {
+        return ApiResponse.ok(readService.list(q, status, type, departmentId, officeId, mine, pageable));
     }
 
-    @Operation(summary = "Search people to add: code and name only")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/people")
-    public ApiResponse<List<Person>> people(@RequestParam(required = false) String q) {
-        return ApiResponse.ok(directoryService.search(q));
+    @Operation(summary = "Departments the current user can create projects for")
+    @GetMapping("/create-scope")
+    public ApiResponse<ProjectCreateScopeResponse> createScope() {
+        return ApiResponse.ok(accessService.createScope());
     }
 
-    @Operation(summary = "Create a project and appoint its manager")
-    @PreAuthorize("hasAuthority('" + PermissionCodes.PROJECT_CREATE + "')")
+    @Operation(summary = "Get a project with the current user's role and allowed actions")
+    @GetMapping("/{id}")
+    public ApiResponse<ProjectResponse> get(@PathVariable UUID id) {
+        return ApiResponse.ok(readService.get(id));
+    }
+
+    @Operation(summary = "Get a project by its code")
+    @GetMapping("/by-code/{code}")
+    public ApiResponse<ProjectResponse> getByCode(@PathVariable String code) {
+        return ApiResponse.ok(readService.getByCode(code));
+    }
+
+    @Operation(summary = "Create a project and appoint its PM (head of that department, director, or project:manage)")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<ProjectResponse> create(@Valid @RequestBody ProjectCreateRequest request) {
+    public ApiResponse<ProjectResponse> create(@Valid @RequestBody CreateProjectRequest request) {
         return ApiResponse.ok(projectService.create(request));
     }
 
-    @Operation(summary = "Get a project by code, with the caller's role and allowed actions")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/by-code/{code}")
-    public ApiResponse<ProjectResponse> getByCode(@PathVariable String code) {
-        return ApiResponse.ok(projectService.getByCode(code));
-    }
-
-    @Operation(summary = "Update a project")
-    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Update name, description and dates (PM, owner department head, director). No approval needed")
     @PutMapping("/{id}")
-    public ApiResponse<ProjectResponse> update(@PathVariable UUID id, @Valid @RequestBody ProjectUpdateRequest request) {
+    public ApiResponse<ProjectResponse> update(@PathVariable UUID id, @Valid @RequestBody UpdateProjectRequest request) {
         return ApiResponse.ok(projectService.update(id, request));
     }
 
-    @Operation(summary = "Close a project")
-    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Update type, billable, owner department and office (owner department head, director)")
+    @PutMapping("/{id}/settings")
+    public ApiResponse<ProjectResponse> updateSettings(@PathVariable UUID id,
+                                                       @Valid @RequestBody ProjectSettingsRequest request) {
+        return ApiResponse.ok(projectService.updateSettings(id, request));
+    }
+
+    @Operation(summary = "Change the PM or their allocation percent (owner department head, director)")
+    @PutMapping("/{id}/pm")
+    public ApiResponse<ProjectResponse> changeManager(@PathVariable UUID id,
+                                                      @Valid @RequestBody ChangeProjectManagerRequest request) {
+        return ApiResponse.ok(projectService.changeManager(id, request));
+    }
+
+    @Operation(summary = "Close a project: read-only from now on, everyone leaves today")
     @PostMapping("/{id}/close")
     public ApiResponse<ProjectResponse> close(@PathVariable UUID id) {
-        return ApiResponse.ok(projectService.setStatus(id, ProjectStatus.CLOSED));
+        return ApiResponse.ok(projectService.close(id));
     }
 
-    @Operation(summary = "Reopen a project")
-    @PreAuthorize("isAuthenticated()")
-    @PostMapping("/{id}/reopen")
-    public ApiResponse<ProjectResponse> reopen(@PathVariable UUID id) {
-        return ApiResponse.ok(projectService.setStatus(id, ProjectStatus.ACTIVE));
-    }
-
-    @Operation(summary = "Attached work teams and active members")
-    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "List participants; without date: people who have not left. Percent shown only when allowed")
     @GetMapping("/{id}/members")
-    public ApiResponse<MembersResponse> members(@PathVariable UUID id) {
-        return ApiResponse.ok(memberService.list(id));
-    }
-
-    @Operation(summary = "Add a person, or change the role of an existing member")
-    @PreAuthorize("isAuthenticated()")
-    @PostMapping("/{id}/members")
-    public ApiResponse<MembersResponse> addMember(@PathVariable UUID id, @Valid @RequestBody MemberRequest request) {
-        return ApiResponse.ok(memberService.add(id, request));
-    }
-
-    @Operation(summary = "Change a member's role and allocation")
-    @PreAuthorize("isAuthenticated()")
-    @PutMapping("/{id}/members/{employeeId}")
-    public ApiResponse<MembersResponse> updateMember(@PathVariable UUID id, @PathVariable UUID employeeId,
-                                                     @Valid @RequestBody MemberUpdateRequest request) {
-        return ApiResponse.ok(memberService.update(id, employeeId, request));
-    }
-
-    @Operation(summary = "Remove a member; their open tasks become unassigned")
-    @PreAuthorize("isAuthenticated()")
-    @DeleteMapping("/{id}/members/{employeeId}")
-    public ApiResponse<MembersResponse> removeMember(@PathVariable UUID id, @PathVariable UUID employeeId) {
-        return ApiResponse.ok(memberService.remove(id, employeeId));
-    }
-
-    @Operation(summary = "Attach a work team: its members join the project")
-    @PreAuthorize("isAuthenticated()")
-    @PostMapping("/{id}/teams")
-    public ApiResponse<MembersResponse> attachTeam(@PathVariable UUID id, @Valid @RequestBody AttachTeamRequest request) {
-        return ApiResponse.ok(memberService.attachTeam(id, request.workTeamId()));
-    }
-
-    @Operation(summary = "Sync an attached team: add new people, remove those who left it")
-    @PreAuthorize("isAuthenticated()")
-    @PostMapping("/{id}/teams/{workTeamId}/sync")
-    public ApiResponse<MembersResponse> syncTeam(@PathVariable UUID id, @PathVariable UUID workTeamId) {
-        return ApiResponse.ok(memberService.syncTeam(id, workTeamId));
-    }
-
-    @Operation(summary = "Detach a work team")
-    @PreAuthorize("isAuthenticated()")
-    @DeleteMapping("/{id}/teams/{workTeamId}")
-    public ApiResponse<MembersResponse> detachTeam(@PathVariable UUID id, @PathVariable UUID workTeamId) {
-        return ApiResponse.ok(memberService.detachTeam(id, workTeamId));
-    }
-
-    @Operation(summary = "Overview: cards, charts, workload, recent activity")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/{id}/overview")
-    public ApiResponse<ProjectOverview> overview(@PathVariable UUID id) {
-        return ApiResponse.ok(insightService.overview(id));
-    }
-
-    @Operation(summary = "Tasks at risk: leave, not enough time, overdue, blocked")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/{id}/risks")
-    public ApiResponse<List<RiskItem>> risks(@PathVariable UUID id) {
-        return ApiResponse.ok(insightService.risks(id));
-    }
-
-    @Operation(summary = "Weekly capacity and load of project members, from calendar and approved leave")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/{id}/capacity")
-    public ApiResponse<CapacityResponse> capacity(
+    public ApiResponse<List<ProjectMemberResponse>> members(
             @PathVariable UUID id,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) Integer weeks) {
-        return ApiResponse.ok(capacityService.projectCapacity(id, from, weeks));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ApiResponse.ok(memberService.list(id, date));
     }
 
-    @Operation(summary = "Delivery metrics computed from task history")
-    @PreAuthorize("isAuthenticated()")
-    @GetMapping("/{id}/metrics")
-    public ApiResponse<ProjectMetrics> metrics(@PathVariable UUID id) {
-        return ApiResponse.ok(insightService.metrics(id));
+    @Operation(summary = "Add an observer (PM, owner department head, director)")
+    @PostMapping("/{id}/observers")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<List<ProjectMemberResponse>> addObserver(@PathVariable UUID id,
+                                                                @Valid @RequestBody ObserverRequest request) {
+        return ApiResponse.ok(memberService.addObserver(id, request.employeeId()));
+    }
+
+    @Operation(summary = "Remove an observer (PM, owner department head, director)")
+    @DeleteMapping("/{id}/observers/{employeeId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeObserver(@PathVariable UUID id, @PathVariable UUID employeeId) {
+        memberService.removeObserver(id, employeeId);
     }
 }
