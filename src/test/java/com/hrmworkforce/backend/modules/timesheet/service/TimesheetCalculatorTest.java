@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.timesheet.service;
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
+import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetCalculator.Input;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetCalculator.Result;
@@ -187,9 +188,96 @@ class TimesheetCalculatorTest {
         assertThat(r.status()).isEqualTo(TimesheetStatus.HOLIDAY);
     }
 
+    @Test
+    void wfhWithInAndOutIsRemoteAndOneUnit() {
+        Result r = remote("08:59:00", "18:00:00", 2, null, LeavePart.FULL_DAY, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.REMOTE);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(r.lateMinutes()).isZero();
+    }
+
+    @Test
+    void wfhStillNeedsToBeOnTime() {
+        Result r = remote("09:10:00", "17:30:00", 2, null, LeavePart.FULL_DAY, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.REMOTE);
+        assertThat(r.lateMinutes()).isEqualTo(10);
+        assertThat(r.earlyMinutes()).isEqualTo(30);
+    }
+
+    @Test
+    void wfhWithOnePunchIsMissingOut() {
+        Result r = remote("09:00:00", "09:00:00", 1, null, LeavePart.FULL_DAY, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void wfhWithoutPunchIsAbsentOnceTheDayIsOver() {
+        Result r = remote(null, null, 0, null, LeavePart.FULL_DAY, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.ABSENT);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
+    }
+
+    @Test
+    void wfhPunchesTooCloseCountAsMissingOut() {
+        // Khung 9 tiếng, phải cách nhau ít nhất 4 giờ 30.
+        assertThat(remote("09:00:00", "13:29:59", 2, null, LeavePart.FULL_DAY, DAY).status())
+                .isEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(remote("09:00:00", "13:30:00", 2, null, LeavePart.FULL_DAY, DAY).status())
+                .isEqualTo(TimesheetStatus.REMOTE);
+    }
+
+    @Test
+    void wfhPunchesTooCloseTodayAreStillInProgress() {
+        assertThat(remote("09:00:00", "09:30:00", 2, null, LeavePart.FULL_DAY, DAY).status())
+                .isEqualTo(TimesheetStatus.MISSING_OUT);
+        Result r = TimesheetCalculator.compute(new Input(DAY, DAY, NINE_TO_SIX, at("09:00:00"), at("09:30:00"), 2, ZONE,
+                null, LeavePart.FULL_DAY, true, 50));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void halfDayWfhOnAnOfficeDayNeedsOneInAndOneOutForTheWholeDay() {
+        Result r = remote("08:55:00", "18:05:00", 2, null, LeavePart.MORNING, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.REMOTE);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(r.expectedStart()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(r.expectedEnd()).isEqualTo(LocalTime.of(18, 0));
+    }
+
+    @Test
+    void halfDayWfhWithHalfDayLeaveUsesTheWfhPartOnly() {
+        Result r = remote("08:55:00", "12:05:00", 2, leave(false, true, "0.5"), LeavePart.MORNING, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.REMOTE);
+        assertThat(r.expectedEnd()).isEqualTo(LocalTime.of(12, 0));
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+    }
+
+    @Test
+    void fullDayLeaveWinsOverWfh() {
+        Result r = remote(null, null, 0, leave(true, true, "1"), LeavePart.FULL_DAY, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.LEAVE_PAID);
+    }
+
+    @Test
+    void wfhDoesNotNeedPunchesWhenThePolicyIsOff() {
+        Result past = TimesheetCalculator.compute(new Input(DAY, TODAY, NINE_TO_SIX, null, null, 0, ZONE, null,
+                LeavePart.FULL_DAY, false, 50));
+        assertThat(past.status()).isEqualTo(TimesheetStatus.REMOTE);
+        assertThat(past.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+        Result future = TimesheetCalculator.compute(new Input(TODAY.plusDays(3), TODAY, NINE_TO_SIX, null, null, 0, ZONE,
+                null, LeavePart.FULL_DAY, false, 50));
+        assertThat(future.status()).isEqualTo(TimesheetStatus.UPCOMING);
+    }
+
     private static Result withLeave(String in, String out, long count, LeaveDay leave) {
         return TimesheetCalculator.compute(new Input(DAY, TODAY, NINE_TO_SIX, in == null ? null : at(in),
                 out == null ? null : at(out), count, ZONE, leave));
+    }
+
+    private static Result remote(String in, String out, long count, LeaveDay leave, LeavePart part, LocalDate day) {
+        return TimesheetCalculator.compute(new Input(day, TODAY, NINE_TO_SIX, in == null ? null : at(in),
+                out == null ? null : at(out), count, ZONE, leave, part, true, 50));
     }
 
     private static LeaveDay leave(boolean morning, boolean afternoon, String paidUnits) {
