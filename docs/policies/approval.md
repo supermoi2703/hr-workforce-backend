@@ -9,7 +9,7 @@
 
 Các yêu cầu sau đi qua cùng một quy trình phê duyệt:
 - Đơn nghỉ phép, và yêu cầu hủy đơn nghỉ đã được duyệt.
-- Đăng ký làm việc từ xa (WFH).
+- Đăng ký làm việc từ xa (WFH), và yêu cầu hủy đơn WFH đã được duyệt.
 - Đổi giờ làm (đổi ca).
 - Giải trình chấm công (quên chấm, đi muộn, về sớm có lý do).
 - Đề xuất phân bổ nhân sự vào dự án.
