@@ -35,7 +35,7 @@ Nghỉ lễ, Tết theo lịch văn phòng, không cần xin và không trừ ph
   mỗi đơn; nghỉ một ngày rưỡi thì gửi hai đơn.
 - Mỗi đơn phải ghi **lý do**, và dài tối đa 30 ngày lịch. Tham số `leave.max_request_days`.
 - Hệ thống **tự trừ** thứ Bảy, Chủ nhật và ngày lễ khỏi số ngày nghỉ.
-- Một ngày (hoặc một buổi) chỉ thuộc **một đơn**. Không gửi được đơn trùng ngày với đơn đang chờ duyệt hoặc đã duyệt.
+- Một ngày (hoặc một buổi) chỉ thuộc **một đơn**. Không gửi được đơn trùng ngày với đơn nghỉ hoặc đơn làm từ xa đang chờ duyệt hoặc đã duyệt.
 - Nghỉ cả ngày hay **nửa ngày** đều phải có đơn. Không có đơn được duyệt thì đến muộn vẫn tính là đi muộn (`attendance.md` mục 4).
 - Phép năm, việc riêng, nghỉ không lương phải gửi đơn **trước ít nhất 2 ngày** so với ngày bắt đầu nghỉ. Ví dụ nghỉ thứ Năm
   thì gửi chậm nhất thứ Ba. Tham số `leave.min_notice_days`.
