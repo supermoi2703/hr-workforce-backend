@@ -39,6 +39,8 @@ erDiagram
     employees }o--o| teams : "team_id"
     employees }o..|| positions : "position_id (chưa FK)"
     employees ||--o| employee_sensitive_info : "employee_id"
+    employees ||--o{ employment_contracts : "employee_id"
+    employment_contracts ||--|{ contract_salaries : "contract_id"
     users ||--o{ approval_requests : "người tạo"
     approval_requests ||--|{ approval_steps : ""
     approval_steps ||--o{ approval_step_approvers : "người duyệt (users)"
@@ -525,6 +527,39 @@ erDiagram
 - **Sổ phép** chỉ ghi thêm: gửi đơn thì tạm giữ (`HOLD`), duyệt thì trả tạm giữ và trừ (`RELEASE` + `DEDUCT`), từ chối / rút thì trả tạm giữ, hủy đơn đã duyệt thì hoàn (`REFUND`). Cộng phép tháng (`ACCRUAL`) được bù khi đọc số dư.
 - Xem [modules/leave/README.md](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md).
 
+### A7. Hợp đồng và lịch sử lương (Cường, 1.5)
+
+```mermaid
+erDiagram
+    employees ||--o{ employment_contracts : "employee_id"
+    employment_contracts ||--|{ contract_salaries : "contract_id"
+    employees ||--o{ contract_salaries : "employee_id"
+
+    employment_contracts {
+        uuid id PK
+        uuid employee_id FK
+        varchar contract_number UK
+        varchar type "PROBATION FIXED_TERM INDEFINITE INTERNSHIP SERVICE"
+        date start_date
+        date end_date "ngày cuối, tính cả ngày đó; null = không thời hạn"
+        boolean employment_synced
+    }
+    contract_salaries {
+        uuid id PK
+        uuid contract_id FK
+        uuid employee_id FK
+        date effective_from
+        numeric base_salary
+        numeric lunch_allowance
+        numeric other_allowance
+        numeric insurance_salary
+        varchar reason
+    }
+```
+
+- Không có `valid_to`: mức lương áp dụng tới ngày trước mức kế tiếp. Cùng `effective_from` thì mức tạo sau thắng.
+- Xem [modules/contract/README.md](../src/main/java/com/hrmworkforce/backend/modules/contract/README.md).
+
 ---
 
 ## B. Hàm dùng chung
@@ -540,6 +575,8 @@ erDiagram
 | `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi). API hồ sơ `/api/employees` có từ 1.4 | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `EmployeeSensitiveQueryService` | Phần thông tin nhạy cảm cần cho nghiệp vụ (thuế TNCN 2.8) | `taxDependentsOf(employeeId)` (chưa khai → 0) | **Thật** (1.4; không trả CCCD / ngân hàng, không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | Event của hồ sơ (`modules/employee/event`) | Phản ứng khi hồ sơ đổi | `EmployeeStatusChangedEvent(employeeId, from, to)`, `EmployeeWorkEmailChangedEvent` (đồng bộ, cùng transaction) | **Thật** (1.4): module user khóa tài khoản khi `TERMINATED`, đổi email tài khoản; module approval giao lại đơn khi `ON_LEAVE` | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| `ContractQueryService` | Hợp đồng và lương theo ngày cho tính lương, dashboard, thông báo | `salaryOn`, `salaryPeriods`, `salaryPeriodsOf(ids, from, to)`, `contractOn`, `expiringBetween` | **Thật** (1.5; không tự lọc phạm vi, không kiểm tra quyền) | — | [contract](../src/main/java/com/hrmworkforce/backend/modules/contract/README.md) |
+| `EmployeeEmploymentService` | Module hợp đồng đổi `employment_type` của hồ sơ | `applyContractType(employeeId, type)` | **Thật** (1.5; không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getTime / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài). **1.6.1 (04/11):** `SubmitApproval` có thêm `subjectEmployeeId` (người được đề xuất, không bắt buộc; constructor 6 tham số cũ vẫn dùng được), người duyệt tính theo người đó. `ApprovalSummary` / `ApprovalOutcome` có `subjectEmployeeId`. Bước `ALL` không bỏ ghế. Tự giao lại khi người duyệt bị khóa / thôi làm trưởng (`ApprovalReassignedEvent`) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
@@ -575,6 +612,7 @@ DB local mới tạo không có tài khoản nào. Chạy [`scripts/dev/demo-acc
 | `employee@demo.local` | EMPLOYEE | Văn phòng demo, team demo (cùng team với Manager) |
 
 - Mật khẩu chung: `Password123`.
+- Muốn có hợp đồng và lương demo cho 4 hồ sơ: chạy thêm [`scripts/dev/demo-contracts.sql`](../scripts/dev/demo-contracts.sql).
 - Tài khoản đã ACTIVE sẵn, không cần OTP. Riêng chức năng quên mật khẩu không thử được với các email `.local`.
 - Nếu đã có hồ sơ trùng `work_email` (ví dụ từ seed của Trường) thì script chỉ gắn tài khoản vào hồ sơ đó, không tạo trùng.
 - **Không chạy script này trên staging hoặc cloud.** Mật khẩu đã công khai trong repo.

@@ -52,6 +52,10 @@ public final class PermissionCodes {
     // CCCD, mã số thuế, BHXH, ngân hàng, người phụ thuộc (không cấp cho Manager)
     public static final String EMPLOYEE_SENSITIVE = "employee:sensitive";
 
+    // Hợp đồng và lịch sử lương (module contract), trong phạm vi DataScopeService. Của chính mình: /api/contracts/me
+    public static final String CONTRACT_READ = "contract:read";
+    public static final String CONTRACT_MANAGE = "contract:manage";
+
     private PermissionCodes() {
     }
 }

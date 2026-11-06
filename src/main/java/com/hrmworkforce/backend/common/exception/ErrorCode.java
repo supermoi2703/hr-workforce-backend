@@ -187,6 +187,24 @@ public enum ErrorCode {
             "This employee already has an account"),
     EMPLOYEE_TERMINATED("EMPLOYEE_TERMINATED", HttpStatus.CONFLICT, "The employee has left the company"),
 
+    // ===== Contract =====
+    CONTRACT_NOT_FOUND("CONTRACT_NOT_FOUND", HttpStatus.NOT_FOUND, "Contract does not exist"),
+    CONTRACT_NUMBER_EXISTS("CONTRACT_NUMBER_EXISTS", HttpStatus.CONFLICT, "Contract number is already in use"),
+    CONTRACT_OVERLAP("CONTRACT_OVERLAP", HttpStatus.CONFLICT,
+            "The employee already has a contract in this period"),
+    CONTRACT_INVALID_DATES("CONTRACT_INVALID_DATES", HttpStatus.BAD_REQUEST,
+            "Invalid contract dates: an indefinite contract has no end date, other types need one, and a contract "
+                    + "cannot start before the hire date"),
+    CONTRACT_NOT_EDITABLE("CONTRACT_NOT_EDITABLE", HttpStatus.CONFLICT,
+            "Only a contract that has not started can be changed or deleted"),
+    CONTRACT_VERSION_CONFLICT("CONTRACT_VERSION_CONFLICT", HttpStatus.CONFLICT,
+            "The contract was changed by someone else, reload and try again"),
+    CONTRACT_SALARY_NOT_FOUND("CONTRACT_SALARY_NOT_FOUND", HttpStatus.NOT_FOUND, "Salary record does not exist"),
+    CONTRACT_SALARY_LOCKED("CONTRACT_SALARY_LOCKED", HttpStatus.CONFLICT,
+            "Only a future salary change can be edited or deleted, except the first one of the contract"),
+    CONTRACT_SALARY_OUT_OF_RANGE("CONTRACT_SALARY_OUT_OF_RANGE", HttpStatus.BAD_REQUEST,
+            "The effective date must be inside the contract period"),
+
     // ===== Skill =====
     SKILL_NOT_FOUND("SKILL_NOT_FOUND", HttpStatus.NOT_FOUND, "Skill does not exist"),
     SKILL_CODE_EXISTS("SKILL_CODE_EXISTS", HttpStatus.CONFLICT, "Skill code is already in use"),

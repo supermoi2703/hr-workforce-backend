@@ -41,7 +41,8 @@ class RolePermissionServiceTest extends AbstractIntegrationTest {
                         PermissionCodes.CALENDAR_MANAGE,
                         PermissionCodes.SKILL_MANAGE, PermissionCodes.SKILL_VERIFY, PermissionCodes.SKILL_READ,
                         PermissionCodes.EMPLOYEE_READ, PermissionCodes.EMPLOYEE_MANAGE,
-                        PermissionCodes.EMPLOYEE_SENSITIVE);
+                        PermissionCodes.EMPLOYEE_SENSITIVE,
+                        PermissionCodes.CONTRACT_READ, PermissionCodes.CONTRACT_MANAGE);
     }
 
     @Test
