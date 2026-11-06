@@ -2,7 +2,9 @@ package com.hrmworkforce.backend.modules.organization.service;
 
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
 import com.hrmworkforce.backend.modules.organization.repository.DepartmentRepository;
+import com.hrmworkforce.backend.modules.organization.repository.OfficeRepository;
 import com.hrmworkforce.backend.modules.organization.repository.TeamRepository;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -39,6 +43,7 @@ public class OrgQueryServiceImpl implements OrgQueryService {
 
     private final DepartmentRepository departmentRepository;
     private final TeamRepository teamRepository;
+    private final OfficeRepository officeRepository;
     private final OrgUnitLookup units;
     private final WorkingEmployees employees;
     private final UserDirectoryService userDirectory;
@@ -112,6 +117,40 @@ public class OrgQueryServiceImpl implements OrgQueryService {
         return employees.find(employeeId)
                 .map(EmployeeSummary::departmentId)
                 .map(departmentId -> leadership().departmentHeads().get(departmentId));
+    }
+
+    @Override
+    public Optional<UUID> headOfDepartment(UUID departmentId) {
+        Objects.requireNonNull(departmentId, "departmentId");
+        return Optional.ofNullable(leadership().departmentHeads().get(departmentId));
+    }
+
+    @Override
+    public Set<UUID> departmentsHeadedBy(UUID employeeId) {
+        Objects.requireNonNull(employeeId, "employeeId");
+        return leadership().departmentHeads().entrySet().stream()
+                .filter(entry -> employeeId.equals(entry.getValue()))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Override
+    public Optional<UUID> directorId() {
+        return Optional.ofNullable(leadership().directorId());
+    }
+
+    @Override
+    public Map<UUID, OrgUnitRefResponse> departmentRefs(Collection<UUID> departmentIds) {
+        return departmentRepository.findAllById(departmentIds).stream()
+                .map(unit -> new OrgUnitRefResponse(unit.getId(), unit.getCode(), unit.getName()))
+                .collect(Collectors.toUnmodifiableMap(OrgUnitRefResponse::id, Function.identity()));
+    }
+
+    @Override
+    public Map<UUID, OrgUnitRefResponse> officeRefs(Collection<UUID> officeIds) {
+        return officeRepository.findAllById(officeIds).stream()
+                .map(unit -> new OrgUnitRefResponse(unit.getId(), unit.getCode(), unit.getName()))
+                .collect(Collectors.toUnmodifiableMap(OrgUnitRefResponse::id, Function.identity()));
     }
 
     @Override

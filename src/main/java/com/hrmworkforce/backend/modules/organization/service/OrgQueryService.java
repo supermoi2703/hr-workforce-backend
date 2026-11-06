@@ -1,5 +1,9 @@
 package com.hrmworkforce.backend.modules.organization.service;
 
+import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
+
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -57,6 +61,21 @@ public interface OrgQueryService {
      * Rỗng nếu phòng chưa có trưởng; có thể là chính nhân viên đó.
      */
     Optional<UUID> departmentHeadOf(UUID employeeId);
+
+    /** Trưởng phòng hợp lệ của một phòng ban; rỗng nếu chỗ trống hoặc phòng không tồn tại. */
+    Optional<UUID> headOfDepartment(UUID departmentId);
+
+    /** Các phòng ban nhân viên đang đứng đầu hợp lệ (giám đốc đứng đầu Ban Giám đốc). */
+    Set<UUID> departmentsHeadedBy(UUID employeeId);
+
+    /** Giám đốc (trưởng hợp lệ của Ban Giám đốc); rỗng nếu chưa có. */
+    Optional<UUID> directorId();
+
+    /** Mã và tên phòng ban để hiển thị, kể cả phòng đã ngừng dùng. Id không tồn tại bị bỏ qua. */
+    Map<UUID, OrgUnitRefResponse> departmentRefs(Collection<UUID> departmentIds);
+
+    /** Mã và tên văn phòng để hiển thị, kể cả văn phòng đã ngừng dùng. Id không tồn tại bị bỏ qua. */
+    Map<UUID, OrgUnitRefResponse> officeRefs(Collection<UUID> officeIds);
 
     /** Thành viên đang làm việc của team, gồm cả trưởng team. */
     Set<UUID> teamMembersOf(UUID teamId);
