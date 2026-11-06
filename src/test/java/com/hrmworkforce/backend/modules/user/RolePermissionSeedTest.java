@@ -39,8 +39,9 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 .containsExactly("approval:read-all", "attendance:kiosk", "attendance:punch", "attendance:read",
                         "calendar:manage", "employee:manage", "employee:read", "employee:sensitive", "face:manage",
                         "file:read-all", "org:manage", "policy:manage",
-                        "policy:read", "role:read", "skill:manage", "skill:read", "skill:verify", "user:create",
-                        "user:lock", "user:read", "user:update");
+                        "policy:read", "project:create", "project:read-all", "role:read", "skill:manage", "skill:read",
+                        "skill:verify", "user:create",
+                        "user:lock", "user:read", "user:update", "work-team:admin", "work-team:create");
     }
 
     @Test
