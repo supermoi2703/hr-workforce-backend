@@ -4,7 +4,7 @@
 > `quangnn/feature/project` và `quangnn/feature/projects-ui`. Hai nhánh đã merge vào `feature/project-tasks-worklog`,
 > commit của Quang giữ nguyên.
 >
-> **Trạng thái: Trường đã chốt, chờ Quang xem lại.** Điểm chưa chốt ở [mục 13](#13-cần-quang-xem).
+> **Trạng thái: đề xuất, chờ thống nhất.** Điểm chưa chốt ở [mục 13](#13-điểm-cần-xem-thêm).
 >
 > Liên quan: góp ý của Quang [`du-an-task-worklog-gop-y.md`](du-an-task-worklog-gop-y.md); phần dự án và quyền ở
 > [README module `project`](../../src/main/java/com/hrmworkforce/backend/modules/project/README.md). Ba file `du-an-task-worklog*.md` giữ
@@ -25,21 +25,21 @@ Câu hỏi "sao không dùng Jira?": Jira mạnh ở luồng việc của đội
 
 Không làm: trường tự tạo, workflow tuỳ biến, JQL, automation, tích hợp Git, Gantt kéo thả.
 
-## 2. Quyết định đã chốt
+## 2. Quyết định dự kiến chốt
 
-| # | Điểm | Chốt | Nguồn |
-|---|---|---|---|
-| 1 | Phạm vi | Hướng tới mức B: có List, Board, Sprint, log giờ, năng lực | Trường |
-| 2 | Ai tạo dự án | Trưởng phòng cho phòng mình, giám đốc mọi phòng. HR không tạo, Admin gỡ rối | Quang |
-| 3 | Ai xem | Mọi nhân viên xem thông tin chung và người tham gia. Mô tả, task, % phân bổ chỉ người liên quan | Quang |
-| 4 | Quyền quản lý | PM sửa thông tin vận hành. Trưởng phòng chủ quản, giám đốc đổi PM, loại, tính phí, đóng dự án | Quang |
-| 5 | Lưu PM | Một dòng `project_members`, có lịch sử theo ngày | Quang |
-| 6 | Đội dự án | **Không có bảng đội.** Khi thêm người, chọn nguồn là team tổ chức hoặc dự án cũ rồi tick từng người | Trường, Quang |
-| 7 | Thông tin bắt buộc | Có phòng chủ quản, văn phòng chủ quản, ngày bắt đầu | Quang |
-| 8 | Đóng dự án | Chỉ đọc, mọi người rời dự án, không mở lại. Thêm điều kiện: không còn việc đang mở | Quang, thêm điều kiện |
-| 9 | Dữ liệu việc | Giữ lịch sử `work_item_history`, có task chung (`is_common`) | Hai bên |
-| 10 | Phụ trách | Quang phụ trách chính. Trường hỗ trợ, nhất là phần metric | Trường |
-| 11 | Cách làm nhánh | Nhánh chung để thống nhất lần này; từ sau theo `docs/02`, PR nhỏ vào `main` | Quang |
+| # | Điểm | Đề xuất |
+|---|---|---|
+| 1 | Phạm vi | Hướng tới mức B: có List, Board, Sprint, log giờ, năng lực |
+| 2 | Ai tạo dự án | Trưởng phòng cho phòng mình, giám đốc mọi phòng. HR không tạo, Admin gỡ rối |
+| 3 | Ai xem | Mọi nhân viên xem thông tin chung và người tham gia. Mô tả, task, % phân bổ chỉ người liên quan |
+| 4 | Quyền quản lý | PM sửa thông tin vận hành. Trưởng phòng chủ quản, giám đốc đổi PM, loại, tính phí, đóng dự án |
+| 5 | Lưu PM | Một dòng `project_members`, có lịch sử theo ngày |
+| 6 | Đội dự án | **Không có bảng đội.** Khi thêm người, chọn nguồn là team tổ chức hoặc dự án cũ rồi tick từng người |
+| 7 | Thông tin bắt buộc | Có phòng chủ quản, văn phòng chủ quản, ngày bắt đầu |
+| 8 | Đóng dự án | Chỉ đọc, mọi người rời dự án, không mở lại. Thêm điều kiện: không còn việc đang mở |
+| 9 | Dữ liệu việc | Giữ lịch sử `work_item_history`, có task chung (`is_common`) |
+| 10 | Phụ trách | Theo bảng chia việc ở mục 15 |
+| 11 | Cách làm nhánh | Nhánh chung để thống nhất lần này; từ sau theo `docs/02`, PR nhỏ vào `main` |
 
 ### Vì sao không có bảng đội
 
@@ -348,15 +348,15 @@ Phần dự án và người quan sát: README module `project` mục 5. Phần 
 | GET, POST | `/api/tasks/{id}/worklogs` | Xem việc, `LOG_WORK` |
 | DELETE | `/api/worklogs/{id}` | Chính người log |
 
-## 13. Cần Quang xem
+## 13. Điểm cần xem thêm
 
 | # | Điểm | Đề xuất hiện tại |
 |---|---|---|
 | 1 | `ProjectStaffingService` cho thêm người trực tiếp | Chỉ để demo. 3.4 xong thì đổi thành tạo đề xuất phân bổ. Bước chọn nguồn giữ nguyên |
 | 2 | `ProjectService.close` thêm điều kiện hết việc đang mở | Đúng ghi chú ở README mục 3. Điều kiện về tuần chờ duyệt thêm khi có 3.15 |
-| 3 | `CreateProjectRequest`, `ProjectResponse`, `can` có thêm trường | Đổi tương thích, test của Quang vẫn chạy |
-| 4 | Chia việc sau khi xem | Quang phụ trách chính, Trường hỗ trợ metric |
-| 5 | OT | **Chưa chốt.** Trường đang đọc mục 5 của file góp ý. Chưa có code OT |
+| 3 | `CreateProjectRequest`, `ProjectResponse`, `can` có thêm trường | Đổi tương thích, test sẵn có vẫn chạy |
+| 4 | Chia việc | Theo bảng ở mục 15 |
+| 5 | OT | **Chưa chốt.** Xem mục 5 của file góp ý. Chưa có code OT |
 | 6 | Chưa kiểm thử đủ | Test phần việc, sprint, năng lực viết lại sau; xem mục 14 |
 
 ## 14. Kiểm thử
