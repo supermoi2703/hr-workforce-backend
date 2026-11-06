@@ -3,7 +3,7 @@
 Module này trả lời hai câu: **công ty có dự án nào, ai chịu trách nhiệm** và **ai đang tham gia dự án nào, với vai trò gì**.
 Chủ sở hữu: Quang (việc 3.1 + 3.2).
 
-> **Trạng thái (06/11/2026): bản thật**, chưa có frontend. Luật lấy từ đề xuất
+> **Trạng thái (06/11/2026): bản thật**, frontend ở `/projects`. Luật lấy từ đề xuất
 > `docs/de-xuat/du-an-task-worklog-gop-y.md` trên nhánh `feature/project-tasks-worklog` (**đang chờ
 > Trường review**, kết quả review có thể đổi bảng quyền ở mục 3). Đặc tả gốc: `docs/06` C4.
 >
@@ -139,3 +139,10 @@ làm phần đó, `leave` khai báo SPI để hỏi PM, `project` implement, cù
 
 Khác `du-an-task-worklog-giao-dien-api.md`: dùng `PUT` tách theo người có quyền thay cho một `PATCH /api/projects/{id}`, để
 mỗi API ứng với một ô trong bảng quyền và theo đúng kiểu API của module `organization`.
+
+---
+
+## 6. Dữ liệu mẫu
+
+`scripts/dev/demo-projects.sql` (chạy sau `demo-org-chart.sql`): 10 dự án đủ các trạng thái, đầu file ghi xem bằng tài khoản nào và
+lệnh xóa. Dòng `MEMBER` ghi thẳng bằng SQL vì 3.4 chưa có. Dự án có ngày kết thúc thì `MEMBER` phải có `to_date` trong khoảng đó.
