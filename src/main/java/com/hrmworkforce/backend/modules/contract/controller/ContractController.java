@@ -59,9 +59,10 @@ public class ContractController {
             @RequestParam(required = false) UUID officeId,
             @RequestParam(required = false) ContractType type,
             @RequestParam(required = false) ContractState state,
+            @RequestParam(required = false) String keyword,
             @ParameterObject @PageableDefault(size = 20, sort = "startDate", direction = Sort.Direction.DESC)
             Pageable pageable) {
-        return ApiResponse.ok(PageResponse.from(contractService.list(employeeId, officeId, type, state, pageable)));
+        return ApiResponse.ok(PageResponse.from(contractService.list(employeeId, officeId, type, state, keyword, pageable)));
     }
 
     @Operation(summary = "Contracts ending soon with no follow-up contract (days defaults to the policy value)")

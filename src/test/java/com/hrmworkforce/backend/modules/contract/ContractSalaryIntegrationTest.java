@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.contract;
 
 import com.hrmworkforce.backend.common.time.BusinessTime;
 import com.hrmworkforce.backend.modules.contract.dto.ContractDtos.CreateContractRequest;
+import com.hrmworkforce.backend.modules.contract.dto.ContractDtos.EndContractRequest;
 import com.hrmworkforce.backend.modules.contract.dto.ContractDtos.SalaryAmounts;
 import com.hrmworkforce.backend.modules.contract.dto.ContractDtos.SalaryRequest;
 import com.hrmworkforce.backend.modules.contract.enums.ContractType;
@@ -113,6 +114,21 @@ class ContractSalaryIntegrationTest extends AbstractIntegrationTest {
         assertThat(detail.salaries()).hasSize(2);
         assertThat(detail.salaries()).filteredOn(s -> s.replaced()).singleElement()
                 .satisfies(s -> assertThat(s.baseSalary()).isEqualByComparingTo("20111000"));
+    }
+
+    @Test
+    void upcomingContractChangesItsFirstSalaryOnlyThroughTheContract() {
+        LocalDate start = today.plusDays(10);
+        contractService.end(contractId, new EndContractRequest(today, "Chuyển loại",
+                contractService.get(contractId).version()));
+        UUID next = contractService.create(new CreateContractRequest(an, "CS-2", ContractType.INDEFINITE, start, null,
+                amounts(30_000_000))).contract().id();
+
+        assertCode(ErrorCode.CONTRACT_SALARY_LOCKED, () -> contractService.addSalary(next,
+                new SalaryRequest(start, amounts(31_000_000), null)));
+
+        contractService.addSalary(next, new SalaryRequest(start.plusDays(1), amounts(31_000_000), null));
+        assertThat(baseOn(start)).isEqualTo(30_000_000);
     }
 
     @Test

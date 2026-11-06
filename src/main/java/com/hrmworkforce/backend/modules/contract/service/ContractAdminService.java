@@ -86,13 +86,14 @@ public class ContractAdminService {
 
     @Transactional(readOnly = true)
     public Page<ContractListItem> list(UUID employeeId, UUID officeId, ContractType type, ContractState state,
-                                       Pageable pageable) {
+                                       String keyword, Pageable pageable) {
         Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(PermissionCodes.CONTRACT_READ);
         if (visible.isPresent() && visible.get().isEmpty()) {
             return Page.empty(pageable);
         }
         Specification<EmploymentContract> spec = Stream.of(
                         ContractSpecifications.employeeId(employeeId),
+                        ContractSpecifications.keyword(keyword, employeeQueryService.idsMatching(keyword)),
                         ContractSpecifications.type(type),
                         ContractSpecifications.state(state, today()),
                         visible.map(ContractSpecifications::employeeIdIn).orElse(null),
@@ -249,6 +250,11 @@ public class ContractAdminService {
         EmploymentContract contract = loadInScope(contractId, PermissionCodes.CONTRACT_MANAGE);
         lock(contract.getEmployeeId());
         requireInContract(contract, request.effectiveFrom());
+        // Hợp đồng chưa bắt đầu: mức đầu tiên sửa qua PUT hợp đồng. Thêm mức cùng ngày sẽ làm PUT sửa nhầm mức bị thay thế.
+        if (state(contract) == ContractState.UPCOMING && request.effectiveFrom().equals(contract.getStartDate())) {
+            throw new BusinessException(ErrorCode.CONTRACT_SALARY_LOCKED,
+                    "Edit the contract to change the first salary of a contract that has not started");
+        }
         String reason = blankToNull(request.reason());
         if (!request.effectiveFrom().isAfter(today()) && reason == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,

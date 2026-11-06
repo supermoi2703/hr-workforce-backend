@@ -152,6 +152,19 @@ class ContractControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void listSearchesByContractNumberAndEmployee() throws Exception {
+        create(hr, body(an, "HD-TIM_1", "INDEFINITE", today, null)).andExpect(status().isCreated());
+        String code = jdbcTemplate.queryForObject("SELECT employee_code FROM employees WHERE id = ?", String.class,
+                an.getEmployeeId());
+
+        list(hr, "?keyword=hd-tim").andExpect(jsonPath("$.data.totalElements").value(1));
+        list(hr, "?keyword=" + code).andExpect(jsonPath("$.data.totalElements").value(1));
+        // _ là ký tự thường, không phải ký tự đại diện của LIKE
+        list(hr, "?keyword=HD_TIM").andExpect(jsonPath("$.data.totalElements").value(0));
+        list(hr, "?keyword=khong-co").andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test
     void onlyUpcomingContractsCanBeChangedOrDeleted() throws Exception {
         String upcoming = id(create(hr, body(an, "HD-2", "FIXED_TERM", today.plusDays(30), today.plusDays(90))));
         Map<String, Object> change = body(an, "HD-2B", "FIXED_TERM", today.plusDays(40), today.plusDays(90));

@@ -2,7 +2,7 @@
 
 `06` A6: biết **tại một ngày bất kỳ** nhân viên có hợp đồng gì, lương cơ bản, phụ cấp cố định và mức đóng bảo hiểm bao nhiêu. Bảng lương (Trường, 2.7) đọc qua `ContractQueryService`.
 
-> **Trạng thái: backend xong (1.5)**, migration `V20261106_1__create_contract_tables.sql`. Frontend `/contracts` làm sau.
+> **Trạng thái: backend xong (1.5)**, migration `V20261106_1__create_contract_tables.sql`. Frontend: `/contracts`, tab "Hợp đồng" trong hồ sơ, mục hợp đồng ở `/profile`.
 
 ## 1. Mô hình dữ liệu
 
@@ -49,6 +49,7 @@ erDiagram
 
 **Mức lương:**
 - Mức có hiệu lực **sau hôm nay** thì sửa / xóa được, trừ mức đầu tiên của hợp đồng.
+- Hợp đồng **chưa bắt đầu** không thêm được mức trùng ngày bắt đầu (`409 CONTRACT_SALARY_LOCKED`): sửa mức đầu tiên qua `PUT` hợp đồng.
 - Mức đã có hiệu lực là **bất biến**. Sai thì thêm mức mới với **lý do bắt buộc**, được chọn ngày quá khứ.
 - **Cùng `effective_from` thì mức tạo sau thắng.** Mức cũ còn trong lịch sử với `replaced: true`. Đây là cách sửa số nhập sai.
 - Chênh lệch ở kỳ lương đã khóa xử lý bằng `ADJUST` kỳ sau (`payroll.md` mục 8).
@@ -63,7 +64,7 @@ erDiagram
 | Method | Đường dẫn | Quyền | Ghi chú |
 |---|---|---|---|
 | GET | `/me` | Có hồ sơ | Hợp đồng và lịch sử lương của chính mình |
-| GET | `?employeeId&officeId&type&state&page&size&sort` | `contract:read` | Trong phạm vi. **Không có số tiền** |
+| GET | `?employeeId&officeId&type&state&keyword&page&size&sort` | `contract:read` | Trong phạm vi. **Không có số tiền**. `keyword`: số hợp đồng, mã hoặc họ tên nhân viên |
 | GET | `/expiring?days=` | `contract:read` | Trong phạm vi. Bỏ hợp đồng đã có hợp đồng nối tiếp và người đã nghỉ việc. `days` mặc định theo `contract.expiry_warning_days` (30) |
 | GET | `/{id}` | `contract:read` | Có lịch sử lương. Ngoài phạm vi → 404 |
 | POST | `` | `contract:manage` | Kèm `salary` là mức đầu tiên |
