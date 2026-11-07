@@ -36,10 +36,11 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
     @Test
     void hrHasTheSeededAccountManagementPermissions() {
         assertThat(permissionsOf("HR"))
-                .containsExactly("allocation:read", "approval:read-all", "attendance:kiosk", "attendance:punch", "attendance:read",
-                        "calendar:manage", "employee:manage", "employee:read", "employee:sensitive", "face:manage",
-                        "file:read-all", "org:manage", "policy:manage",
-                        "policy:read", "project:read", "role:read", "skill:manage", "skill:read", "skill:verify", "user:create",
+                .containsExactly("allocation:read", "approval:read-all", "attendance:kiosk", "attendance:punch",
+                        "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
+                        "employee:read", "employee:sensitive", "face:manage", "file:read-all", "org:manage",
+                        "policy:manage", "policy:read", "project:read", "role:read", "skill:manage", "skill:read",
+                        "skill:verify", "user:create",
                         "user:lock", "user:read", "user:update");
     }
 
@@ -54,6 +55,17 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 "HR:employee:manage", "HR:employee:read", "HR:employee:sensitive",
                 "HR_COMPANY:employee:manage", "HR_COMPANY:employee:read", "HR_COMPANY:employee:sensitive",
                 "MANAGER:employee:read"); // Manager không xem / sửa thông tin nhạy cảm
+    }
+
+    @Test
+    void contractPermissionsAreNotForManagers() {
+        assertThat(jdbcTemplate.queryForList("""
+                select r.code || ':' || p.code from role_permissions rp
+                join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
+                where p.code like 'contract:%' order by 1
+                """, String.class)).containsExactly(
+                "ADMIN:contract:manage", "ADMIN:contract:read", "HR:contract:manage", "HR:contract:read",
+                "HR_COMPANY:contract:manage", "HR_COMPANY:contract:read");
     }
 
     @Test

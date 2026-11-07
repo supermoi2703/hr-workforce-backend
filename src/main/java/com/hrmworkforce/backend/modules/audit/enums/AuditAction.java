@@ -73,6 +73,15 @@ public enum AuditAction {
     /** Tài khoản có sẵn được gắn vào hồ sơ (target user, meta "employeeId"). */
     USER_LINKED_TO_EMPLOYEE(ADMINISTRATION, false),
 
+    // ===== Hợp đồng (target CONTRACT). KHÔNG ghi số tiền: chỉ id, ngày, lý do, tên trường đổi =====
+    CONTRACT_CREATED(ADMINISTRATION, false),
+    CONTRACT_UPDATED(ADMINISTRATION, false),
+    CONTRACT_ENDED(ADMINISTRATION, false),
+    CONTRACT_DELETED(ADMINISTRATION, false),
+    CONTRACT_SALARY_ADDED(ADMINISTRATION, false),
+    CONTRACT_SALARY_UPDATED(ADMINISTRATION, false),
+    CONTRACT_SALARY_DELETED(ADMINISTRATION, false),
+
     // ===== Kỹ năng =====
     // Danh mục: target SKILL
     SKILL_CREATED(ADMINISTRATION, false),

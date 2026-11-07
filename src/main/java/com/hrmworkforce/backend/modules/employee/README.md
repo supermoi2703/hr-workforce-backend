@@ -245,6 +245,8 @@ Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sq
 
 **Tài khoản không có hồ sơ** (Admin, tài khoản kỹ thuật) vẫn tạo qua `POST /api/users`, nhưng **chỉ người có phạm vi ALL thấy** trong `/api/users`. Tài khoản của nhân viên luôn cấp từ hồ sơ.
 
+**Hợp đồng (1.5):** hồ sơ chuyển `TERMINATED` thì hợp đồng kết thúc tại ngày nghỉ. `employment_type` đổi theo hợp đồng đang chạy qua `EmployeeEmploymentService.applyContractType` (audit `EMPLOYEE_UPDATED`, `reason: CONTRACT`); HR vẫn sửa được ở `PUT /api/employees/{id}`, nhưng hợp đồng tiếp theo sẽ đặt lại. Xem README `contract`.
+
 **Module khác dùng:**
 - `EmployeeQueryService` (mục 0), giữ nguyên.
 - `EmployeeSensitiveQueryService.taxDependentsOf(employeeId)` (Trường, 2.8): số người phụ thuộc, chưa khai → 0. Không trả CCCD / ngân hàng.

@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -66,6 +67,15 @@ public class EmployeeQueryService {
 
     public Set<UUID> idsInOffice(UUID officeId) {
         return officeId == null ? Set.of() : employeeRepository.findIdsByOfficeId(officeId);
+    }
+
+    /** Id các hồ sơ có mã hoặc họ tên chứa từ khóa. Từ khóa trống → tập rỗng. Không lọc phạm vi dữ liệu. */
+    public Set<UUID> idsMatching(String keyword) {
+        Specification<Employee> spec = EmployeeSpecifications.keyword(keyword);
+        if (spec == null) {
+            return Set.of();
+        }
+        return employeeRepository.findAll(spec).stream().map(Employee::getId).collect(Collectors.toSet());
     }
 
     public boolean exists(UUID id) {
