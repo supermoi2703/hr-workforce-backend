@@ -52,6 +52,11 @@ class ProjectPeople {
         return employee.status() != EmployeeStatus.TERMINATED;
     }
 
+    // Nhận việc mới được: không tính người đã nghỉ việc và người đang nghỉ dài hạn.
+    static boolean isAvailable(EmployeeSummary employee) {
+        return isWorking(employee) && employee.status() != EmployeeStatus.ON_LEAVE;
+    }
+
     static Person toPerson(EmployeeSummary e) {
         return new Person(e.id(), e.employeeCode(), e.fullName());
     }

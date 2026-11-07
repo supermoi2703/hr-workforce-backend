@@ -99,7 +99,7 @@ public class SprintService {
 
     public List<SprintPersonCapacity> capacity(UUID id) {
         Sprint sprint = load(id);
-        access.require(access.load(sprint.getProjectId()), ProjectAction.VIEW_TASK_CONTENT);
+        access.require(access.load(sprint.getProjectId()), ProjectAction.VIEW_ALLOCATION);
         return capacityService.sprintCapacity(sprint);
     }
 
@@ -107,6 +107,9 @@ public class SprintService {
     public void setEnabled(UUID projectId, boolean enabled) {
         Project project = access.load(projectId);
         access.requireWrite(project, ProjectAction.MANAGE_SPRINT);
+        if (!enabled && sprintRepository.findByProjectIdAndStatus(projectId, SprintStatus.ACTIVE).isPresent()) {
+            throw new BusinessException(ErrorCode.SPRINT_INVALID_STATE);
+        }
         project.setSprintEnabled(enabled);
     }
 

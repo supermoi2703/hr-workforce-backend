@@ -117,6 +117,6 @@ public final class CapacityCalculator {
 
     public static boolean isHigh(List<RiskCode> codes) {
         return codes.contains(RiskCode.DUE_ON_LEAVE) || codes.contains(RiskCode.NOT_ENOUGH_TIME)
-                || codes.contains(RiskCode.OVERDUE);
+                || codes.contains(RiskCode.OVERDUE) || codes.contains(RiskCode.ASSIGNEE_UNAVAILABLE);
     }
 }

@@ -63,14 +63,16 @@ public class CapacityService {
                     calendarService.schedulesOf(office, from, to).entrySet().stream()
                             .filter(e -> e.getValue().isWorkingDay())
                             .map(Map.Entry::getKey).collect(Collectors.toSet()));
-            result.put(employee.id(), CapacityCalculator.personDays(working, leave.getOrDefault(employee.id(), Map.of())));
+            // Nghỉ dài hạn không có đơn nghỉ từng ngày nên năng lực bằng 0 theo trạng thái hồ sơ.
+            Set<LocalDate> days = ProjectPeople.isAvailable(employee) ? working : Set.of();
+            result.put(employee.id(), CapacityCalculator.personDays(days, leave.getOrDefault(employee.id(), Map.of())));
         }
         return result;
     }
 
     public CapacityResponse projectCapacity(UUID projectId, LocalDate from, Integer weeks) {
         Project project = access.load(projectId);
-        access.requireAny(project, ProjectAction.VIEW_TASK_CONTENT, ProjectAction.VIEW_ALLOCATION);
+        access.require(project, ProjectAction.VIEW_ALLOCATION);
         LocalDate today = LocalDate.now(clock);
         LocalDate start = CapacityCalculator.mondayOf(from == null ? today : from);
         int count = Math.clamp(weeks == null ? DEFAULT_WEEKS : weeks, 1, MAX_WEEKS);

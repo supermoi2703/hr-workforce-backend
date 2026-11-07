@@ -11,6 +11,7 @@ import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.SprintResult;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WeekCount;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WorkloadRow;
 import com.hrmworkforce.backend.modules.project.entity.Project;
+import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.entity.Task;
 import com.hrmworkforce.backend.modules.project.entity.TaskEvent;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
@@ -68,8 +69,9 @@ public class ProjectInsightService {
         access.requireAny(project, ProjectAction.VIEW_TASK_CONTENT, ProjectAction.VIEW_ALLOCATION);
         boolean viewTasks = access.can(project, ProjectAction.VIEW_TASK_CONTENT);
         LocalDate today = LocalDate.now(clock);
+        // Việc chung (họp, đào tạo) luôn mở và không có người làm nên không tính vào tiến độ, thẻ chưa giao.
         List<Task> tasks = taskRepository.findByProjectId(projectId).stream()
-                .filter(t -> t.getStatus() != TaskStatus.CANCELLED).toList();
+                .filter(t -> t.getStatus() != TaskStatus.CANCELLED && !t.isCommon()).toList();
         List<Task> open = tasks.stream().filter(t -> t.getStatus().isOpen()).toList();
         Set<UUID> blocked = open.isEmpty() ? Set.of() : linkRepository.blockedAmong(open.stream().map(Task::getId).toList());
 
@@ -93,7 +95,7 @@ public class ProjectInsightService {
                 (int) open.stream().filter(t -> HIGH.contains(t.getPriority())).count(),
                 (int) open.stream().filter(t -> t.getDueDate() != null && t.getDueDate().isBefore(today)).count(),
                 blocked.size(),
-                riskRows(project, open).size(),
+                access.can(project, ProjectAction.EDIT_ANY_TASK) ? riskRows(project, open).size() : 0,
                 byStatus, byPriority,
                 tasks.stream().mapToInt(t -> t.getEstimateMinutes() == null ? 0 : t.getEstimateMinutes()).sum(),
                 tasks.stream().mapToInt(Task::getLoggedMinutes).sum(),
@@ -104,7 +106,8 @@ public class ProjectInsightService {
 
     public List<RiskItem> risks(UUID projectId) {
         Project project = access.load(projectId);
-        access.require(project, ProjectAction.VIEW_TASK_CONTENT);
+        // Cảnh báo có ngày nghỉ của từng người nên chỉ người điều phối xem, không mở cho mọi thành viên.
+        access.require(project, ProjectAction.EDIT_ANY_TASK);
         List<Task> open = taskRepository.findByProjectId(projectId).stream().filter(t -> t.getStatus().isOpen()).toList();
         return riskRows(project, open);
     }
@@ -156,13 +159,21 @@ public class ProjectInsightService {
         Set<UUID> blocked = linkRepository.blockedAmong(tasks.stream().map(Task::getId).toList());
         Map<UUID, Person> persons = new HashMap<>();
         employees.forEach(e -> persons.put(e.id(), ProjectPeople.toPerson(e)));
+        Set<UUID> available = access.workers(project.getId()).stream().map(ProjectMember::getEmployeeId)
+                .filter(id -> employees.stream().anyMatch(e -> e.id().equals(id) && ProjectPeople.isAvailable(e)))
+                .collect(Collectors.toSet());
         List<RiskItem> rows = new ArrayList<>();
         for (Task t : tasks) {
             PersonDays d = days.get(t.getAssigneeEmployeeId());
             if (d == null) {
                 continue;
             }
-            List<RiskCode> codes = CapacityCalculator.risks(today, t.getDueDate(), t.remaining(), blocked.contains(t.getId()), d);
+            List<RiskCode> codes = new ArrayList<>(
+                    CapacityCalculator.risks(today, t.getDueDate(), t.remaining(), blocked.contains(t.getId()), d));
+            if (!available.contains(t.getAssigneeEmployeeId())) {
+                codes.add(0, RiskCode.ASSIGNEE_UNAVAILABLE);
+                codes.remove(RiskCode.NOT_ENOUGH_TIME);
+            }
             if (!codes.isEmpty()) {
                 List<LocalDate> leave = t.getDueDate() == null || t.getDueDate().isBefore(today) ? List.of()
                         : d.leaveBetween(today, t.getDueDate());
