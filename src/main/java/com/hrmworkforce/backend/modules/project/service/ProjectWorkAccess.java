@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.project.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskCan;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
@@ -22,7 +23,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /*
  Quyền của phần việc, sprint, năng lực. Bảng quyền vẫn ở ProjectPermissionTable; lớp này chỉ thêm luật theo từng việc
@@ -36,6 +39,7 @@ public class ProjectWorkAccess {
     private final ProjectMemberRepository memberRepository;
     private final ProjectAccessService accessService;
     private final CurrentUserProvider currentUser;
+    private final ProjectPeople people;
     private final Clock clock;
 
     public Project load(UUID projectId) {
@@ -91,7 +95,7 @@ public class ProjectWorkAccess {
         boolean edit = open && canEdit(project, task);
         boolean any = open && can(project, ProjectAction.EDIT_ANY_TASK);
         return new TaskCan(edit, edit && (task.getStatus() != TaskStatus.CANCELLED || any), any,
-                any && task.getLoggedMinutes() == 0, edit,
+                any && task.getStatus() == TaskStatus.TODO && task.getLoggedMinutes() == 0, edit,
                 open && can(project, ProjectAction.COMMENT),
                 open && can(project, ProjectAction.LOG_WORK));
     }
@@ -102,9 +106,18 @@ public class ProjectWorkAccess {
         return memberRepository.findAllByProjectId(projectId).stream().filter(row -> row.isCurrentOn(today)).toList();
     }
 
-    // Người nhận việc được: PM và thành viên, không có người quan sát.
+    // PM và thành viên còn làm ở công ty: người quan sát không nhận việc, người đã nghỉ việc không tính năng lực.
     public List<ProjectMember> workers(UUID projectId) {
-        return currentMembers(projectId).stream().filter(row -> row.getRole() != ProjectRole.OBSERVER).toList();
+        List<ProjectMember> rows = currentMembers(projectId).stream()
+                .filter(row -> row.getRole() != ProjectRole.OBSERVER).toList();
+        Set<UUID> working = people.summaries(rows.stream().map(ProjectMember::getEmployeeId).toList()).stream()
+                .filter(ProjectPeople::isWorking).map(EmployeeSummary::id).collect(Collectors.toSet());
+        return rows.stream().filter(row -> working.contains(row.getEmployeeId())).toList();
+    }
+
+    // Vai trò đúng ngày đó, dùng cho hành động gắn với một ngày như log giờ.
+    public Optional<ProjectRole> roleOn(UUID projectId, UUID employeeId, LocalDate day) {
+        return accessService.roleOf(projectId, employeeId, day);
     }
 
     public Optional<ProjectRole> currentRole(UUID projectId, UUID employeeId) {

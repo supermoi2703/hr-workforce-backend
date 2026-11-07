@@ -54,7 +54,7 @@ public class AssigneeSuggestionService {
         List<UUID> candidateIds = access.workers(project.getId()).stream()
                 .map(ProjectMember::getEmployeeId)
                 .filter(id -> !id.equals(task.getAssigneeEmployeeId())).toList();
-        List<EmployeeSummary> candidates = people.summaries(candidateIds);
+        List<EmployeeSummary> candidates = people.summaries(candidateIds).stream().filter(ProjectPeople::isAvailable).toList();
         Map<UUID, PersonDays> days = capacityService.availability(candidates, today, until);
         Map<UUID, List<Task>> open = capacityService.openByPerson(candidates);
         Set<UUID> required = taskSkillRepository.findByTaskId(taskId).stream().map(TaskSkill::getSkillId)

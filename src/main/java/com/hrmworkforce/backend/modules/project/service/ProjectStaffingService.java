@@ -36,6 +36,7 @@ import java.util.stream.Collectors;
 public class ProjectStaffingService {
 
     private static final int PERCENT_STEP = 5;
+    private static final int MAX_PERCENT = 100;
 
     private final ProjectWorkAccess access;
     private final ProjectMemberRepository memberRepository;
@@ -61,7 +62,7 @@ public class ProjectStaffingService {
         Set<UUID> inProject = access.currentMembers(projectId).stream().map(ProjectMember::getEmployeeId)
                 .collect(Collectors.toSet());
         return people.summaries(ids).stream()
-                .filter(ProjectPeople::isWorking)
+                .filter(ProjectPeople::isAvailable)
                 .sorted(Comparator.comparing(EmployeeSummary::fullName))
                 .map(e -> new Candidate(ProjectPeople.toPerson(e), inProject.contains(e.id())))
                 .toList();
@@ -110,7 +111,38 @@ public class ProjectStaffingService {
     public void remove(UUID projectId, UUID employeeId) {
         Project project = access.load(projectId);
         access.requireWrite(project, ProjectAction.MANAGE_MEMBERS);
-        ProjectMember row = memberRow(projectId, employeeId);
+        endRow(memberRow(projectId, employeeId));
+        unassignOpenTasks(projectId, employeeId);
+    }
+
+    // Nghỉ việc: rời mọi dự án, trừ dòng PM vì dự án phải luôn có PM. Việc đang mở trên mọi dự án về "chưa giao".
+    @Transactional
+    public void employeeLeftCompany(UUID employeeId) {
+        LocalDate today = access.today();
+        memberRepository.findOverlapping(employeeId, today, LocalDate.of(9999, 12, 31)).stream()
+                .filter(row -> row.getRole() != ProjectRole.PM)
+                .forEach(this::endRow);
+        for (Task task : taskRepository.openAssignedTo(List.of(employeeId))) {
+            unassign(task, employeeId);
+        }
+    }
+
+    @Transactional
+    public void unassignOpenTasks(UUID projectId, UUID employeeId) {
+        for (Task task : taskRepository.findByProjectIdAndAssigneeEmployeeId(projectId, employeeId)) {
+            if (task.getStatus().isOpen()) {
+                unassign(task, employeeId);
+            }
+        }
+    }
+
+    private void unassign(Task task, UUID employeeId) {
+        task.setAssigneeEmployeeId(null);
+        events.record(task, TaskEventKind.ASSIGNEE_CHANGED, employeeId.toString(), null);
+    }
+
+    // Kết thúc hôm qua để hôm nay người đó đã hết quyền; vào dự án hôm nay rồi rời ngay thì xoá dòng.
+    private void endRow(ProjectMember row) {
         LocalDate today = access.today();
         if (row.getFromDate().isBefore(today)) {
             row.setToDate(today.minusDays(1));
@@ -118,12 +150,6 @@ public class ProjectStaffingService {
             memberRepository.delete(row);
         }
         memberRepository.flush();
-        for (Task task : taskRepository.findByProjectIdAndAssigneeEmployeeId(projectId, employeeId)) {
-            if (task.getStatus().isOpen()) {
-                task.setAssigneeEmployeeId(null);
-                events.record(task, TaskEventKind.ASSIGNEE_CHANGED, employeeId.toString(), null);
-            }
-        }
     }
 
     // PM đổi bằng API của 3.2, người quan sát bớt bằng API observers: ở đây chỉ xử lý thành viên.
@@ -134,7 +160,7 @@ public class ProjectStaffingService {
     }
 
     private static void requirePercent(int percent) {
-        if (percent < PERCENT_STEP || percent > 100 || percent % PERCENT_STEP != 0) {
+        if (percent < PERCENT_STEP || percent > MAX_PERCENT || percent % PERCENT_STEP != 0) {
             throw new BusinessException(ErrorCode.PROJECT_ALLOCATION_PERCENT_INVALID);
         }
     }
