@@ -9,4 +9,6 @@ import java.util.UUID;
 public interface TaskCommentRepository extends JpaRepository<TaskComment, UUID> {
 
     List<TaskComment> findByTaskIdOrderByCreatedAtAsc(UUID taskId);
+
+    boolean existsByTaskId(UUID taskId);
 }

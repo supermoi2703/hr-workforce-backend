@@ -269,7 +269,15 @@ public enum ErrorCode {
     WORKLOG_DAY_NOT_ALLOWED("WORKLOG_DAY_NOT_ALLOWED", HttpStatus.BAD_REQUEST,
             "Time cannot be logged on this day"),
     WORKLOG_STEP("WORKLOG_STEP", HttpStatus.BAD_REQUEST,
-            "Logged time must be a multiple of 15 minutes");
+            "Logged time must be a multiple of 15 minutes"),
+    WORKLOG_DAY_LIMIT("WORKLOG_DAY_LIMIT", HttpStatus.BAD_REQUEST,
+            "This exceeds the hours you can log for the day"),
+    WORKLOG_NOT_MEMBER_ON_DAY("WORKLOG_NOT_MEMBER_ON_DAY", HttpStatus.FORBIDDEN,
+            "You were not working on this project on that day"),
+    WORKLOG_TASK_CLOSED("WORKLOG_TASK_CLOSED", HttpStatus.CONFLICT,
+            "Time cannot be logged on a cancelled task or one finished more than 7 days ago"),
+    TASK_NOT_DELETABLE("TASK_NOT_DELETABLE", HttpStatus.CONFLICT,
+            "Only a new task without subtasks or comments can be deleted; cancel it instead");
 
     private final String code;
     private final HttpStatus httpStatus;

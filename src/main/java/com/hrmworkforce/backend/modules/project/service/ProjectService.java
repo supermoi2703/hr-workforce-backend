@@ -24,6 +24,7 @@ import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
+import com.hrmworkforce.backend.modules.project.enums.SprintStatus;
 import com.hrmworkforce.backend.modules.project.event.ProjectDetailsChangedEvent;
 import com.hrmworkforce.backend.modules.project.event.ProjectManagerChangedEvent;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
@@ -53,6 +54,7 @@ import java.util.stream.Collectors;
 public class ProjectService {
 
     private final com.hrmworkforce.backend.modules.project.repository.TaskRepository taskRepository;
+    private final com.hrmworkforce.backend.modules.project.repository.SprintRepository sprintRepository;
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository memberRepository;
     private final ProjectAccessService accessService;
@@ -197,10 +199,13 @@ public class ProjectService {
     @Transactional
     public ProjectResponse close(UUID id) {
         accessService.require(id, ProjectAction.CLOSE);
-        if (taskRepository.findByProjectId(id).stream().anyMatch(task -> task.getStatus().isOpen())) {
+        Project project = loadOpenForUpdate(id, null);
+        // Việc chung (họp, đào tạo) luôn mở nên không tính.
+        if (taskRepository.findByProjectId(id).stream().anyMatch(task -> task.getStatus().isOpen() && !task.isCommon())) {
             throw new BusinessException(ErrorCode.PROJECT_HAS_OPEN_TASKS);
         }
-        Project project = loadOpenForUpdate(id, null);
+        sprintRepository.findByProjectIdAndStatus(id, SprintStatus.ACTIVE)
+                .ifPresent(sprint -> sprint.setStatus(SprintStatus.CLOSED));
         LocalDate today = today();
         memberRepository.findAllByProjectId(id).stream()
                 .filter(row -> row.getToDate() == null)

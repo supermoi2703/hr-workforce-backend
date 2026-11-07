@@ -35,7 +35,7 @@ public final class ProjectDtos {
     public record Candidate(Person person, boolean alreadyInProject) {
     }
 
-    public record StaffingRequest(@NotEmpty List<UUID> employeeIds, @NotNull Integer allocationPercent) {
+    public record StaffingRequest(@NotEmpty List<@NotNull UUID> employeeIds, @NotNull Integer allocationPercent) {
     }
 
     public record AllocationRequest(@NotNull Integer allocationPercent) {
@@ -84,7 +84,7 @@ public final class ProjectDtos {
     public record TaskCard(UUID id, String key, String title, TaskType type, TaskStatus status, TaskPriority priority,
                            Person assignee, LocalDate dueDate, Integer estimateMinutes, Integer remainingMinutes,
                            int loggedMinutes, UUID sprintId, UUID parentId, boolean blocked, boolean overdue,
-                           Long version) {
+                           boolean common, Long version) {
     }
 
     public record TaskCan(boolean edit, boolean transition, boolean cancel, boolean delete, boolean assign,

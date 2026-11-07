@@ -18,12 +18,14 @@ import com.hrmworkforce.backend.modules.project.entity.TaskLink;
 import com.hrmworkforce.backend.modules.project.entity.TaskSkill;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
+import com.hrmworkforce.backend.modules.project.enums.SprintStatus;
 import com.hrmworkforce.backend.modules.project.enums.TaskEventKind;
 import com.hrmworkforce.backend.modules.project.enums.TaskPriority;
 import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
 import com.hrmworkforce.backend.modules.project.enums.TaskType;
 import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
 import com.hrmworkforce.backend.modules.project.repository.SprintRepository;
+import com.hrmworkforce.backend.modules.project.repository.TaskCommentRepository;
 import com.hrmworkforce.backend.modules.project.repository.TaskLinkRepository;
 import com.hrmworkforce.backend.modules.project.repository.TaskRepository;
 import com.hrmworkforce.backend.modules.project.repository.TaskSkillRepository;
@@ -62,6 +64,7 @@ public class TaskService {
     private final TaskSkillRepository skillRepository;
     private final ProjectRepository projectRepository;
     private final SprintRepository sprintRepository;
+    private final TaskCommentRepository commentRepository;
     private final SkillQueryService skillQueryService;
     private final ProjectWorkAccess access;
     private final TaskEventRecorder events;
@@ -82,7 +85,7 @@ public class TaskService {
         access.require(access.load(projectId), ProjectAction.VIEW_TASK_CONTENT);
         Instant doneSince = clock.instant().minus(DONE_ON_BOARD);
         List<Task> tasks = taskRepository.findByProjectId(projectId).stream()
-                .filter(t -> t.getStatus() != TaskStatus.CANCELLED)
+                .filter(t -> t.getStatus() != TaskStatus.CANCELLED && !t.isCommon())
                 .filter(t -> t.getStatus() != TaskStatus.DONE || t.getCompletedAt() == null
                         || t.getCompletedAt().isAfter(doneSince))
                 .filter(t -> sprintId == null || sprintId.equals(t.getSprintId()))
@@ -106,7 +109,8 @@ public class TaskService {
     public TaskResponse create(UUID projectId, TaskRequest request) {
         Project project = access.load(projectId);
         access.requireWrite(project, ProjectAction.CREATE_TASK);
-        validateAssignee(projectId, request.assigneeId());
+        boolean common = Boolean.TRUE.equals(request.common());
+        validateAssignee(projectId, common ? null : request.assigneeId());
         validateParent(projectId, null, request.parentId());
         validateSprint(project, request.sprintId());
         int number = projectRepository.nextTaskNumber(projectId);
@@ -116,11 +120,11 @@ public class TaskService {
         task.setTaskKey(project.getCode() + "-" + number);
         task.setReporterEmployeeId(currentUser.employeeId().orElse(null));
         task.setType(request.type() == null ? TaskType.TASK : request.type());
-        task.setCommon(Boolean.TRUE.equals(request.common()));
+        task.setCommon(common);
         task.setTitle(request.title().trim());
         task.setDescription(request.description());
         task.setPriority(request.priority() == null ? TaskPriority.MEDIUM : request.priority());
-        task.setAssigneeEmployeeId(request.assigneeId());
+        task.setAssigneeEmployeeId(common ? null : request.assigneeId());
         task.setParentId(request.parentId());
         task.setSprintId(request.sprintId());
         task.setDueDate(request.dueDate());
@@ -235,6 +239,11 @@ public class TaskService {
         if (task.getLoggedMinutes() > 0) {
             throw new BusinessException(ErrorCode.TASK_HAS_WORKLOG);
         }
+        // Xoá kéo theo bình luận và lịch sử nên chỉ cho việc vừa tạo nhầm. Còn lại dùng huỷ để giữ dữ liệu.
+        boolean hasChildren = !taskRepository.findByParentId(id).isEmpty();
+        if (task.getStatus() != TaskStatus.TODO || hasChildren || commentRepository.existsByTaskId(id)) {
+            throw new BusinessException(ErrorCode.TASK_NOT_DELETABLE);
+        }
         taskRepository.delete(task);
     }
 
@@ -277,7 +286,8 @@ public class TaskService {
             return;
         }
         ProjectRole role = access.currentRole(projectId, assigneeId).orElse(null);
-        if (role == null || role == ProjectRole.OBSERVER) {
+        boolean available = people.summaries(List.of(assigneeId)).stream().anyMatch(ProjectPeople::isAvailable);
+        if (role == null || role == ProjectRole.OBSERVER || !available) {
             throw new BusinessException(ErrorCode.PROJECT_MEMBER_INVALID);
         }
     }
@@ -303,6 +313,9 @@ public class TaskService {
         Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new BusinessException(ErrorCode.SPRINT_NOT_FOUND));
         if (!sprint.getProjectId().equals(project.getId())) {
             throw new BusinessException(ErrorCode.SPRINT_NOT_FOUND);
+        }
+        if (sprint.getStatus() == SprintStatus.CLOSED) {
+            throw new BusinessException(ErrorCode.SPRINT_INVALID_STATE);
         }
     }
 

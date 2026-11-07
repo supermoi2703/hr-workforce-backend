@@ -43,6 +43,6 @@ class TaskViews {
         boolean overdue = t.getStatus().isOpen() && t.getDueDate() != null && t.getDueDate().isBefore(today);
         return new TaskCard(t.getId(), t.getTaskKey(), t.getTitle(), t.getType(), t.getStatus(), t.getPriority(), assignee,
                 t.getDueDate(), t.getEstimateMinutes(), t.getRemainingMinutes(), t.getLoggedMinutes(), t.getSprintId(),
-                t.getParentId(), blocked, overdue, t.getVersion());
+                t.getParentId(), blocked, overdue, t.isCommon(), t.getVersion());
     }
 }
