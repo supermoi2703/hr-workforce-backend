@@ -2,7 +2,7 @@
 -- Việc mẫu cho dự án HRM và MINHLONG (3.11–3.13). CHỈ DÙNG Ở DB LOCAL, không phải migration.
 --
 -- Chạy SAU demo-projects.sql và sau khi app đã khởi động với V20261107_1.
--- Chạy lại không lỗi: id cố định, dòng đã có thì bỏ qua. Ngày tính theo hôm nay nên demo lúc nào cũng có việc đúng hạn.
+-- Chạy lại không lỗi: id cố định, dòng đã có thì bỏ qua, riêng giờ log được ghi lại. Ngày tính theo hôm nay nên demo lúc nào cũng có việc đúng hạn.
 --
 -- Nội dung:
 --   HRM dùng sprint (Scrum): 1 sprint đang chạy, 1 sprint kế hoạch, backlog, việc con, liên kết chặn, việc chung.
@@ -88,11 +88,27 @@ CROSS JOIN LATERAL (VALUES
 WHERE w.id::text LIKE '00000000-0000-0000-00c9-%' AND e.occurred_at IS NOT NULL
 ON CONFLICT (id) DO NOTHING;
 
+-- Giờ đã log chia thành phần 4 giờ, mỗi người mỗi ngày một phần, lùi dần theo ngày làm việc: đúng trần 8 giờ một ngày.
+-- Ngày tính theo hôm nay nên xoá dòng cũ của file này rồi ghi lại.
+DELETE FROM worklogs WHERE id::text LIKE '00000000-0000-0000-00cb-%';
+
+WITH chunks AS (
+    SELECT w.id, w.project_id, w.assignee_employee_id, c.n,
+           least(240, w.logged_minutes - (c.n - 1) * 240) AS minutes,
+           row_number() OVER (PARTITION BY w.assignee_employee_id ORDER BY w.id, c.n) AS turn
+    FROM work_items w
+             CROSS JOIN LATERAL generate_series(1, ceil(w.logged_minutes / 240.0)::int) AS c(n)
+    WHERE w.id::text LIKE '00000000-0000-0000-00c9-%' AND w.logged_minutes > 0 AND w.assignee_employee_id IS NOT NULL
+), workdays AS (
+    SELECT d::date AS day, row_number() OVER (ORDER BY d DESC) AS turn
+    FROM generate_series(current_date - 1, current_date - 60, interval '-1 day') AS d
+    WHERE extract(isodow FROM d) < 6
+)
 INSERT INTO worklogs (id, work_item_id, project_id, employee_id, work_date, minutes, note)
-SELECT ('00000000-0000-0000-00cb-' || right(w.id::text, 12))::uuid, w.id, w.project_id, w.assignee_employee_id,
-       current_date - 1, w.logged_minutes, 'Dữ liệu mẫu'
-FROM work_items w
-WHERE w.id::text LIKE '00000000-0000-0000-00c9-%' AND w.logged_minutes > 0 AND w.assignee_employee_id IS NOT NULL
+SELECT ('00000000-0000-0000-00cb-' || lpad((c.n * 1000 + right(c.id::text, 3)::int)::text, 12, '0'))::uuid,
+       c.id, c.project_id, c.assignee_employee_id, d.day, c.minutes, 'Dữ liệu mẫu'
+FROM chunks c
+         JOIN workdays d ON d.turn = c.turn
 ON CONFLICT (id) DO NOTHING;
 
 -- Cấp số việc tiếp theo cho đúng, tránh trùng mã khi tạo việc mới trên giao diện.
