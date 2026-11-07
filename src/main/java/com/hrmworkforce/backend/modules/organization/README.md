@@ -61,7 +61,9 @@ Thuộc tính:      Chức vụ (positions) + cấp bậc (employees.level)
 - **Ban Giám đốc** là một phòng ban đặc biệt (`departments.is_executive`, tối đa một phòng): trưởng của nó là **giám đốc**,
   sếp của các trưởng phòng; thành viên (phó giám đốc, trợ lý) có sếp là giám đốc.
 - **Không có cột `manager_id`.** Sếp trực tiếp được **suy ra** (mục 4).
-- PM, trưởng team, trưởng phòng, giám đốc, HR văn phòng **không phải role**: suy ra từ dữ liệu. Hệ thống chỉ có 4 role.
+- PM, trưởng team, trưởng phòng, giám đốc **không phải role**: suy ra từ dữ liệu. Hệ thống có 5 role (`ADMIN`, `HR`,
+  `HR_COMPANY`, `MANAGER`, `EMPLOYEE`). HR văn phòng là role `HR` với phạm vi văn phòng. Phân biệt các khái niệm:
+  `docs/08-vai-tro-va-phan-quyen.md`.
 
 ---
 
@@ -75,6 +77,10 @@ Thuộc tính:      Chức vụ (positions) + cấp bậc (employees.level)
 | `hrOf(employeeId)` | `Set<UUID>` HR đang làm việc cùng văn phòng (tài khoản ACTIVE role HR) | Bước HR văn phòng |
 | `departmentHeadOf(employeeId)` | `Optional<UUID>` trưởng phòng | Duyệt phân bổ (3.4): trưởng phòng + PM |
 | `teamMembersOf(teamId)` | `Set<UUID>` thành viên, **gồm cả trưởng team** | Phạm vi, cây tổ chức |
+| `headOfDepartment(departmentId)` | `Optional<UUID>` trưởng phòng hợp lệ của phòng đó | Quyền của trưởng phòng chủ quản (3.1) |
+| `departmentsHeadedBy(employeeId)` | `Set<UUID>` phòng ban người đó đứng đầu | Ai được tạo dự án cho phòng nào (3.1) |
+| `directorId()` | `Optional<UUID>` giám đốc | Quyền của giám đốc trên dự án (3.1) |
+| `departmentRefs(ids)`, `officeRefs(ids)` | `Map<UUID, OrgUnitRefResponse>` mã, tên, kể cả đơn vị đã ngừng dùng | Hiển thị đơn vị ở module khác |
 | `officeExists`, `departmentExists`, `teamExists`, `positionExists` | `boolean` tồn tại và chưa ngừng dùng | Hồ sơ (1.4), điều chuyển (1.9) |
 
 ### Quy tắc chung

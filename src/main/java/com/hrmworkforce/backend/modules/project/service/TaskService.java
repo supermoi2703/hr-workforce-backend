@@ -1,0 +1,373 @@
+package com.hrmworkforce.backend.modules.project.service;
+
+import com.hrmworkforce.backend.common.exception.BusinessException;
+import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.response.PageResponse;
+import com.hrmworkforce.backend.common.security.CurrentUserProvider;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.AssignRequest;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LinkedTask;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MoveSprintRequest;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskCard;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskRequest;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskResponse;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TransitionRequest;
+import com.hrmworkforce.backend.modules.project.entity.Project;
+import com.hrmworkforce.backend.modules.project.entity.Sprint;
+import com.hrmworkforce.backend.modules.project.entity.Task;
+import com.hrmworkforce.backend.modules.project.entity.TaskLink;
+import com.hrmworkforce.backend.modules.project.entity.TaskSkill;
+import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
+import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
+import com.hrmworkforce.backend.modules.project.enums.SprintStatus;
+import com.hrmworkforce.backend.modules.project.enums.TaskEventKind;
+import com.hrmworkforce.backend.modules.project.enums.TaskPriority;
+import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
+import com.hrmworkforce.backend.modules.project.enums.TaskType;
+import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
+import com.hrmworkforce.backend.modules.project.repository.SprintRepository;
+import com.hrmworkforce.backend.modules.project.repository.TaskCommentRepository;
+import com.hrmworkforce.backend.modules.project.repository.TaskLinkRepository;
+import com.hrmworkforce.backend.modules.project.repository.TaskRepository;
+import com.hrmworkforce.backend.modules.project.repository.TaskSkillRepository;
+import com.hrmworkforce.backend.modules.skill.service.SkillQueryService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class TaskService {
+
+    // Cột "Xong" trên Board chỉ hiện việc xong gần đây.
+    private static final Duration DONE_ON_BOARD = Duration.ofDays(14);
+
+    private final TaskRepository taskRepository;
+    private final TaskLinkRepository linkRepository;
+    private final TaskSkillRepository skillRepository;
+    private final ProjectRepository projectRepository;
+    private final SprintRepository sprintRepository;
+    private final TaskCommentRepository commentRepository;
+    private final SkillQueryService skillQueryService;
+    private final ProjectWorkAccess access;
+    private final TaskEventRecorder events;
+    private final TaskViews views;
+    private final ProjectPeople people;
+    private final CurrentUserProvider currentUser;
+    private final Clock clock;
+
+    public PageResponse<TaskCard> list(UUID projectId, TaskStatus status, UUID assigneeId, String q, Pageable pageable) {
+        access.require(access.load(projectId), ProjectAction.VIEW_TASK_CONTENT);
+        String pattern = q == null || q.isBlank() ? "%" : "%" + q.trim().toLowerCase() + "%";
+        Page<Task> page = taskRepository.search(projectId, status == null, status == null ? TaskStatus.TODO : status,
+                assigneeId == null, assigneeId == null ? new UUID(0, 0) : assigneeId, pattern, pageable);
+        return PageResponse.from(new PageImpl<>(views.cards(page.getContent()), pageable, page.getTotalElements()));
+    }
+
+    public List<TaskCard> board(UUID projectId, UUID sprintId, UUID assigneeId) {
+        access.require(access.load(projectId), ProjectAction.VIEW_TASK_CONTENT);
+        Instant doneSince = clock.instant().minus(DONE_ON_BOARD);
+        List<Task> tasks = taskRepository.findByProjectId(projectId).stream()
+                .filter(t -> t.getStatus() != TaskStatus.CANCELLED && !t.isCommon())
+                .filter(t -> t.getStatus() != TaskStatus.DONE || t.getCompletedAt() == null
+                        || t.getCompletedAt().isAfter(doneSince))
+                .filter(t -> sprintId == null || sprintId.equals(t.getSprintId()))
+                .filter(t -> assigneeId == null || assigneeId.equals(t.getAssigneeEmployeeId()))
+                .sorted(Comparator.comparing((Task t) -> t.getPriority().ordinal()).reversed()
+                        .thenComparing(Task::getDueDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(Task::getNumber))
+                .toList();
+        return views.cards(tasks);
+    }
+
+    public TaskResponse getByKey(String key) {
+        Task task = taskRepository.findByTaskKey(key.toUpperCase())
+                .orElseThrow(() -> new BusinessException(ErrorCode.TASK_NOT_FOUND));
+        Project project = access.load(task.getProjectId());
+        requireVisible(project);
+        return response(project, task);
+    }
+
+    @Transactional
+    public TaskResponse create(UUID projectId, TaskRequest request) {
+        Project project = access.load(projectId);
+        access.requireWrite(project, ProjectAction.CREATE_TASK);
+        boolean common = Boolean.TRUE.equals(request.common());
+        validateAssignee(projectId, common ? null : request.assigneeId());
+        validateParent(projectId, null, request.parentId());
+        validateSprint(project, request.sprintId());
+        int number = projectRepository.nextTaskNumber(projectId);
+        Task task = new Task();
+        task.setProjectId(projectId);
+        task.setNumber(number);
+        task.setTaskKey(project.getCode() + "-" + number);
+        task.setReporterEmployeeId(currentUser.employeeId().orElse(null));
+        task.setType(request.type() == null ? TaskType.TASK : request.type());
+        task.setCommon(common);
+        task.setTitle(request.title().trim());
+        task.setDescription(request.description());
+        task.setPriority(request.priority() == null ? TaskPriority.MEDIUM : request.priority());
+        task.setAssigneeEmployeeId(common ? null : request.assigneeId());
+        task.setParentId(request.parentId());
+        task.setSprintId(request.sprintId());
+        task.setDueDate(request.dueDate());
+        task.setEstimateMinutes(request.estimateMinutes());
+        task.setRemainingMinutes(request.remainingMinutes() != null ? request.remainingMinutes() : request.estimateMinutes());
+        taskRepository.saveAndFlush(task);
+        replaceSkills(task, request.skillIds());
+        events.record(task, TaskEventKind.CREATED, null, task.getStatus().name());
+        if (task.getAssigneeEmployeeId() != null) {
+            events.record(task, TaskEventKind.ASSIGNEE_CHANGED, null, task.getAssigneeEmployeeId().toString());
+        }
+        return response(project, task);
+    }
+
+    @Transactional
+    public TaskResponse update(UUID id, TaskRequest request) {
+        Task task = load(id);
+        Project project = access.load(task.getProjectId());
+        access.requireEdit(project, task);
+        ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
+        validateAssignee(project.getId(), request.assigneeId());
+        validateParent(project.getId(), task.getId(), request.parentId());
+
+        if (!task.getTitle().equals(request.title().trim())) {
+            events.record(task, TaskEventKind.TITLE_CHANGED, clip(task.getTitle()), clip(request.title().trim()));
+            task.setTitle(request.title().trim());
+        }
+        changeAssignee(task, request.assigneeId());
+        if (!Objects.equals(task.getDueDate(), request.dueDate())) {
+            events.record(task, TaskEventKind.DUE_CHANGED, text(task.getDueDate()), text(request.dueDate()));
+            task.setDueDate(request.dueDate());
+        }
+        if (!Objects.equals(task.getEstimateMinutes(), request.estimateMinutes())) {
+            events.record(task, TaskEventKind.ESTIMATE_CHANGED, text(task.getEstimateMinutes()), text(request.estimateMinutes()));
+            if (request.remainingMinutes() == null) {
+                int spent = task.getLoggedMinutes();
+                task.setRemainingMinutes(request.estimateMinutes() == null ? null : Math.max(request.estimateMinutes() - spent, 0));
+            }
+            task.setEstimateMinutes(request.estimateMinutes());
+        }
+        if (request.remainingMinutes() != null) {
+            task.setRemainingMinutes(request.remainingMinutes());
+        }
+        TaskPriority priority = request.priority() == null ? task.getPriority() : request.priority();
+        if (priority != task.getPriority()) {
+            events.record(task, TaskEventKind.PRIORITY_CHANGED, task.getPriority().name(), priority.name());
+            task.setPriority(priority);
+        }
+        task.setType(request.type() == null ? task.getType() : request.type());
+        task.setDescription(request.description());
+        task.setParentId(request.parentId());
+        if (request.skillIds() != null) {
+            replaceSkills(task, request.skillIds());
+        }
+        taskRepository.flush();
+        return response(project, task);
+    }
+
+    @Transactional
+    public TaskResponse transition(UUID id, TransitionRequest request) {
+        Task task = load(id);
+        Project project = access.load(task.getProjectId());
+        access.requireEdit(project, task);
+        ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
+        TaskStatus from = task.getStatus();
+        TaskStatus to = request.to();
+        if (from == to) {
+            return response(project, task);
+        }
+        if ((from == TaskStatus.CANCELLED || to == TaskStatus.CANCELLED)
+                && !access.can(project, ProjectAction.EDIT_ANY_TASK)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        applyTransition(task, from, to);
+        events.record(task, TaskEventKind.STATUS_CHANGED, from.name(), to.name());
+        taskRepository.flush();
+        return response(project, task);
+    }
+
+    @Transactional
+    public TaskResponse assign(UUID id, AssignRequest request) {
+        Task task = load(id);
+        Project project = access.load(task.getProjectId());
+        access.requireEdit(project, task);
+        ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
+        validateAssignee(project.getId(), request.assigneeId());
+        changeAssignee(task, request.assigneeId());
+        taskRepository.flush();
+        return response(project, task);
+    }
+
+    @Transactional
+    public TaskResponse moveToSprint(UUID id, MoveSprintRequest request) {
+        Task task = load(id);
+        Project project = access.load(task.getProjectId());
+        access.requireWrite(project, ProjectAction.MANAGE_SPRINT);
+        ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
+        validateSprint(project, request.sprintId());
+        if (!Objects.equals(task.getSprintId(), request.sprintId())) {
+            events.record(task, TaskEventKind.SPRINT_CHANGED, text(task.getSprintId()), text(request.sprintId()));
+            task.setSprintId(request.sprintId());
+            taskRepository.flush();
+        }
+        return response(project, task);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        Task task = load(id);
+        Project project = access.load(task.getProjectId());
+        access.requireWrite(project, ProjectAction.EDIT_ANY_TASK);
+        if (task.getLoggedMinutes() > 0) {
+            throw new BusinessException(ErrorCode.TASK_HAS_WORKLOG);
+        }
+        // Xoá kéo theo bình luận và lịch sử nên chỉ cho việc vừa tạo nhầm. Còn lại dùng huỷ để giữ dữ liệu.
+        boolean hasChildren = !taskRepository.findByParentId(id).isEmpty();
+        if (task.getStatus() != TaskStatus.TODO || hasChildren || commentRepository.existsByTaskId(id)) {
+            throw new BusinessException(ErrorCode.TASK_NOT_DELETABLE);
+        }
+        taskRepository.delete(task);
+    }
+
+    public Task load(UUID id) {
+        return taskRepository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.TASK_NOT_FOUND));
+    }
+
+    public void requireVisible(Project project) {
+        if (!access.can(project, ProjectAction.VIEW_TASK_CONTENT)) {
+            throw new BusinessException(ErrorCode.TASK_NOT_FOUND);
+        }
+    }
+
+    // Thời điểm hoàn thành và giờ còn lại đổi theo trạng thái (đặc tả mục 5.3). Hàm thuần theo dữ liệu việc để dễ test.
+    void applyTransition(Task task, TaskStatus from, TaskStatus to) {
+        task.setStatus(to);
+        if (to == TaskStatus.IN_PROGRESS && task.getStartedAt() == null) {
+            task.setStartedAt(clock.instant());
+        }
+        if (to == TaskStatus.DONE) {
+            task.setCompletedAt(clock.instant());
+            task.setRemainingMinutes(0);
+        } else if (from == TaskStatus.DONE) {
+            task.setCompletedAt(null);
+            if (task.getEstimateMinutes() != null) {
+                task.setRemainingMinutes(Math.max(task.getEstimateMinutes() - task.getLoggedMinutes(), 0));
+            }
+        }
+    }
+
+    private void changeAssignee(Task task, UUID assigneeId) {
+        if (!Objects.equals(task.getAssigneeEmployeeId(), assigneeId)) {
+            events.record(task, TaskEventKind.ASSIGNEE_CHANGED, text(task.getAssigneeEmployeeId()), text(assigneeId));
+            task.setAssigneeEmployeeId(assigneeId);
+        }
+    }
+
+    private void validateAssignee(UUID projectId, UUID assigneeId) {
+        if (assigneeId == null) {
+            return;
+        }
+        ProjectRole role = access.currentRole(projectId, assigneeId).orElse(null);
+        boolean available = people.summaries(List.of(assigneeId)).stream().anyMatch(ProjectPeople::isAvailable);
+        if (role == null || role == ProjectRole.OBSERVER || !available) {
+            throw new BusinessException(ErrorCode.PROJECT_MEMBER_INVALID);
+        }
+    }
+
+    private void validateParent(UUID projectId, UUID taskId, UUID parentId) {
+        if (parentId == null) {
+            return;
+        }
+        Task parent = taskRepository.findById(parentId).orElseThrow(() -> new BusinessException(ErrorCode.TASK_INVALID_PARENT));
+        boolean hasChildren = taskId != null && !taskRepository.findByParentId(taskId).isEmpty();
+        if (!parent.getProjectId().equals(projectId) || parent.getParentId() != null || parentId.equals(taskId) || hasChildren) {
+            throw new BusinessException(ErrorCode.TASK_INVALID_PARENT);
+        }
+    }
+
+    private void validateSprint(Project project, UUID sprintId) {
+        if (sprintId == null) {
+            return;
+        }
+        if (!project.isSprintEnabled()) {
+            throw new BusinessException(ErrorCode.SPRINT_DISABLED);
+        }
+        Sprint sprint = sprintRepository.findById(sprintId).orElseThrow(() -> new BusinessException(ErrorCode.SPRINT_NOT_FOUND));
+        if (!sprint.getProjectId().equals(project.getId())) {
+            throw new BusinessException(ErrorCode.SPRINT_NOT_FOUND);
+        }
+        if (sprint.getStatus() == SprintStatus.CLOSED) {
+            throw new BusinessException(ErrorCode.SPRINT_INVALID_STATE);
+        }
+    }
+
+    private void replaceSkills(Task task, List<UUID> skillIds) {
+        skillRepository.deleteByTaskId(task.getId());
+        skillRepository.flush();
+        if (skillIds == null) {
+            return;
+        }
+        for (UUID skillId : new HashSet<>(skillIds)) {
+            if (!skillQueryService.skillExists(skillId)) {
+                throw new BusinessException(ErrorCode.SKILL_NOT_FOUND);
+            }
+            TaskSkill row = new TaskSkill();
+            row.setTaskId(task.getId());
+            row.setSkillId(skillId);
+            skillRepository.save(row);
+        }
+        skillRepository.flush();
+    }
+
+    private TaskResponse response(Project project, Task task) {
+        List<TaskLink> blocks = linkRepository.findByBlockerTaskId(task.getId());
+        List<TaskLink> blockedBy = linkRepository.findByBlockedTaskId(task.getId());
+        Set<UUID> ids = new HashSet<>();
+        blocks.forEach(l -> ids.add(l.getBlockedTaskId()));
+        blockedBy.forEach(l -> ids.add(l.getBlockerTaskId()));
+        if (task.getParentId() != null) {
+            ids.add(task.getParentId());
+        }
+        Map<UUID, Task> related = taskRepository.findAllById(ids).stream().collect(Collectors.toMap(Task::getId, Function.identity()));
+        List<LinkedTask> children = taskRepository.findByParentId(task.getId()).stream()
+                .sorted(Comparator.comparing(Task::getNumber)).map(t -> linked(null, t)).toList();
+        Task parent = task.getParentId() == null ? null : related.get(task.getParentId());
+        return new TaskResponse(views.card(task), project.getId(), project.getCode(), task.getDescription(),
+                people.of(task.getReporterEmployeeId()), task.isCommon(), task.getStartedAt(), task.getCompletedAt(),
+                task.getCreatedAt(), parent == null ? null : linked(null, parent), children,
+                new ArrayList<>(blocks.stream().map(l -> linked(l.getId(), related.get(l.getBlockedTaskId()))).toList()),
+                new ArrayList<>(blockedBy.stream().map(l -> linked(l.getId(), related.get(l.getBlockerTaskId()))).toList()),
+                skillRepository.findByTaskId(task.getId()).stream().map(TaskSkill::getSkillId).toList(),
+                access.taskCan(project, task));
+    }
+
+    private static LinkedTask linked(UUID linkId, Task t) {
+        return new LinkedTask(linkId, t.getId(), t.getTaskKey(), t.getTitle(), t.getStatus());
+    }
+
+    private static String text(Object value) {
+        return value == null ? null : value.toString();
+    }
+
+    private static String clip(String value) {
+        return value.length() <= 100 ? value : value.substring(0, 100);
+    }
+}

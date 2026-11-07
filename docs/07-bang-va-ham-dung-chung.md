@@ -22,7 +22,7 @@ Tài liệu gồm ba phần:
 
 **Chủ sở hữu** (`04` mục 4.1):
 - **Cường:** `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_*`.
-- **Quang:** `offices`, `departments`, `teams`, `positions`, `org_unit_head_history`, `skills`, `employee_skills`, `notifications`.
+- **Quang:** `offices`, `departments`, `teams`, `positions`, `org_unit_head_history`, `skills`, `employee_skills`, `projects`, `project_members`, `notifications`.
 
 **Thêm bảng mới phải cập nhật ERD ở file này.** Test `ErdDocumentationTest` kiểm tra mọi bảng trong DB đều có mặt ở đây, quên thì CI đỏ. Khi làm báo cáo đồ án, dán từng khối Mermaid vào [mermaid.live](https://mermaid.live) để xuất PNG.
 
@@ -244,6 +244,109 @@ erDiagram
 - **Mức hiệu lực** = `confirmed_level` nếu có, không thì `self_level`. Module khác đọc qua `SkillQueryService` (mức + cờ `confirmed`), không đọc thẳng bảng. Thang mức: [`policies/skill.md`](policies/skill.md).
 - Nhân viên đổi mức tự khai thì xác nhận cũ bị xóa (trừ khi mức mới bằng mức đã chốt). Lịch sử thay đổi nằm ở `audit_logs`, không có bảng lịch sử riêng.
 - Chi tiết: [modules/skill/README.md](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md).
+
+### A2c. Dự án và thành viên (Quang, 3.1 + 3.2)
+
+```mermaid
+erDiagram
+    departments ||--o{ projects : "owner_department_id"
+    offices ||--o{ projects : "office_id"
+    employees |o--o{ projects : "appointed_by_employee_id"
+    projects ||--o{ project_members : "project_id"
+    employees ||--o{ project_members : "employee_id"
+
+    projects {
+        uuid id PK
+        varchar code UK "2-10 ký tự, không đổi"
+        varchar name
+        varchar description
+        varchar type "TIME_AND_MATERIAL FIXED_PRICE ODC PRODUCT TRAINING INTERNAL"
+        boolean billable
+        uuid owner_department_id FK
+        uuid office_id FK
+        date start_date
+        date end_date "ngày kết thúc dự kiến"
+        varchar status "ACTIVE CLOSED"
+        date closed_on
+        uuid appointed_by_employee_id FK "người chỉ định PM"
+    }
+    project_members {
+        uuid id PK
+        uuid project_id FK
+        uuid employee_id FK
+        varchar role "PM MEMBER OBSERVER"
+        int allocation_percent "bội số của 5; OBSERVER không có"
+        date from_date
+        date to_date "null = chưa kết thúc"
+    }
+```
+
+- **PM là một dòng `project_members`**, không phải cột của `projects`, vì vai trò có hiệu lực theo ngày. Mỗi dự án có một PM đang giữ, mỗi người có một dòng đang mở trong một dự án (unique index có điều kiện).
+- Module khác đọc qua `ProjectQueryService`, `ProjectAccessService`, `AllocationQueryService`.
+- Chi tiết: [modules/project/README.md](../src/main/java/com/hrmworkforce/backend/modules/project/README.md).
+
+**Việc, sprint, giờ làm** (`V20261107_1`). Đặc tả: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md).
+
+```mermaid
+erDiagram
+    projects ||--o{ sprints : "project_id"
+    projects ||--o{ work_items : "project_id"
+    sprints |o--o{ work_items : "sprint_id"
+    work_items ||--o{ work_item_links : "blocker, blocked"
+    work_items ||--o{ work_item_skills : "work_item_id"
+    work_items ||--o{ work_item_comments : "work_item_id"
+    work_items ||--o{ work_item_history : "work_item_id"
+    work_items ||--o{ worklogs : "work_item_id"
+    sprints {
+        uuid id PK
+        uuid project_id FK
+        varchar status
+        date start_date
+        date end_date
+        int committed_minutes
+    }
+    work_items {
+        uuid id PK
+        uuid project_id FK
+        varchar task_key UK
+        uuid parent_id FK
+        boolean is_common
+        varchar status
+        uuid assignee_employee_id FK
+        uuid sprint_id FK
+        date due_date
+        int estimate_minutes
+        int remaining_minutes
+        int logged_minutes
+    }
+    work_item_links {
+        uuid blocker_work_item_id FK
+        uuid blocked_work_item_id FK
+    }
+    work_item_skills {
+        uuid work_item_id FK
+        uuid skill_id FK
+    }
+    work_item_comments {
+        uuid work_item_id FK
+        uuid author_employee_id FK
+        text body
+    }
+    work_item_history {
+        uuid work_item_id FK
+        varchar kind
+        varchar from_value
+        varchar to_value
+        timestamptz occurred_at
+    }
+    worklogs {
+        uuid work_item_id FK
+        uuid employee_id FK
+        date work_date
+        int minutes
+        varchar status
+    }
+```
 
 ### A3. Phê duyệt, chính sách, audit, thông báo
 
@@ -468,6 +571,8 @@ erDiagram
         varchar leave_part "FULL_DAY MORNING AFTERNOON; null = không nghỉ"
         varchar leave_type_code
         timestamptz computed_at
+        varchar remote_part "buổi WFH đã duyệt"
+        boolean outside_office "chấm cá nhân không có đơn WFH"
     }
 ```
 
@@ -482,6 +587,7 @@ erDiagram
 erDiagram
     leave_types ||--o{ leave_requests : "leave_type_code"
     employees ||--o{ leave_requests : "employee_id"
+    employees ||--o{ remote_work_requests : "employee_id"
     employees ||--o{ leave_balance_entries : "employee_id"
     leave_requests |o--o{ leave_balance_entries : "request_id"
 
@@ -505,6 +611,19 @@ erDiagram
         varchar part "FULL_DAY MORNING AFTERNOON; nửa ngày chỉ khi một ngày"
         numeric days "số ngày làm việc thực"
         varchar reason
+        boolean short_notice
+        varchar status "PENDING APPROVED REJECTED WITHDRAWN CANCELLED"
+        timestamptz decided_at
+        varchar cancel_status "yêu cầu hủy: PENDING APPROVED REJECTED WITHDRAWN"
+        varchar cancel_reason
+    }
+    remote_work_requests {
+        uuid id PK
+        uuid employee_id FK
+        date work_date "mỗi đơn một ngày"
+        varchar part "FULL_DAY MORNING AFTERNOON"
+        varchar reason_code "HEALTH FAMILY PERSONAL_TRAVEL DISASTER OFFICE_INCIDENT WORK_REQUIRED"
+        varchar detail
         boolean short_notice
         varchar status "PENDING APPROVED REJECTED WITHDRAWN CANCELLED"
         timestamptz decided_at
@@ -579,10 +698,13 @@ erDiagram
 | `EmployeeEmploymentService` | Module hợp đồng đổi `employment_type` của hồ sơ | `applyContractType(employeeId, type)` | **Thật** (1.5; không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getTime / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài). **1.6.1 (04/11):** `SubmitApproval` có thêm `subjectEmployeeId` (người được đề xuất, không bắt buộc; constructor 6 tham số cũ vẫn dùng được), người duyệt tính theo người đó. `ApprovalSummary` / `ApprovalOutcome` có `subjectEmployeeId`. Bước `ALL` không bỏ ghế. Tự giao lại khi người duyệt bị khóa / thôi làm trưởng (`ApprovalReassignedEvent`) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
-| `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
+| `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `headOfDepartment`, `departmentsHeadedBy`, `directorId`, `departmentRefs`, `officeRefs`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
+| `ProjectQueryService` (Quang) | Dự án, PM theo ngày, PM của các dự án một người đang tham gia | `find`, `projectManagerOn`, `activeProjectManagersOf(employeeId, from, to)` | **Thật** (06/11) | — | [project](../src/main/java/com/hrmworkforce/backend/modules/project/README.md) |
+| `ProjectAccessService` (Quang) | Vai trò và quyền trên từng dự án | `roleOf(projectId, employeeId, day)`, `can`, `require`, `allowedActions` | **Thật** (06/11) | — | [project](../src/main/java/com/hrmworkforce/backend/modules/project/README.md) |
+| `AllocationQueryService` (Quang) | Phân bổ của PM và thành viên dự án còn chạy | `allocationsOf(employeeId, from, to)`, `allocatedPercentOn(employeeId, day)` | **Thật** (06/11); đề xuất đang chờ duyệt thêm ở 3.4 | — | [project](../src/main/java/com/hrmworkforce/backend/modules/project/README.md) |
 | `SkillQueryService` (Quang) | Kỹ năng của nhân viên cho AI-3, phân bổ 3.4 | `skillsOf(employeeId)`, `skillsOf(ids)`, `employeesMatching(requirements, confirmedOnly)`, `skillExists` | **Thật** (31/10) | — | [skill](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md) |
 | `OfficeCalendarService` (Trường; IP: Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `schedulesOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Thật** (31/10, #16): giờ theo tham số `calendar.work_start`, ngày lễ / làm bù ở `calendar_special_days`. IP văn phòng hoãn: `isOfficeIp` tạm coi mạng nội bộ là văn phòng | — | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |
-| `LeaveQueryService` (Trường) | Ngày nghỉ đã duyệt của nhân viên (bảng công, dashboard, gợi ý nhân sự) | `approvedLeaveDays(employeeIds, from, to)` | **Thật** (không tự lọc phạm vi) | — | [leave](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md) |
+| `LeaveQueryService` (Trường) | Ngày nghỉ và buổi WFH đã duyệt của nhân viên (bảng công, dashboard, gợi ý nhân sự) | `approvedLeaveDays(employeeIds, from, to)`, `approvedRemoteDays(employeeIds, from, to)` | **Thật** (không tự lọc phạm vi) | — | [leave](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md) |
 | `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
 | `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
 

@@ -2,7 +2,7 @@
 
 `06` A6: biết **tại một ngày bất kỳ** nhân viên có hợp đồng gì, lương cơ bản, phụ cấp cố định và mức đóng bảo hiểm bao nhiêu. Bảng lương (Trường, 2.7) đọc qua `ContractQueryService`.
 
-> **Trạng thái: backend xong (1.5)**, migration `V20261106_1__create_contract_tables.sql`. Frontend: `/contracts`, tab "Hợp đồng" trong hồ sơ, mục hợp đồng ở `/profile`.
+> **Trạng thái: backend xong (1.5)**, migration `V20261107_2__create_contract_tables.sql`. Frontend: `/contracts`, tab "Hợp đồng" trong hồ sơ, mục hợp đồng ở `/profile`.
 
 ## 1. Mô hình dữ liệu
 

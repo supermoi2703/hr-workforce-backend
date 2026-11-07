@@ -56,6 +56,13 @@ public final class PermissionCodes {
     public static final String CONTRACT_READ = "contract:read";
     public static final String CONTRACT_MANAGE = "contract:manage";
 
+    // Dự án (module project). Quyền trên từng dự án theo vai trò trong dự án và sơ đồ tổ chức, không theo role.
+    public static final String PROJECT_READ = "project:read";
+    // Gỡ rối: thao tác trên mọi dự án khi không có trưởng phòng, giám đốc (chỉ ADMIN)
+    public static final String PROJECT_MANAGE = "project:manage";
+    // Xem % phân bổ của người tham gia dự án (HR)
+    public static final String ALLOCATION_READ = "allocation:read";
+
     private PermissionCodes() {
     }
 }

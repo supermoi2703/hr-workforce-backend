@@ -60,13 +60,13 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void employeeOnlyHasAttendancePermissions() throws Exception {
+    void employeeHasAttendanceAndProjectPermissions() throws Exception {
         User employee = createUser("employee.me@test.com", "Employee", RoleCodes.EMPLOYEE);
 
         callMe(tokenFor(employee))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roles", contains("EMPLOYEE")))
-                .andExpect(jsonPath("$.data.permissions", contains("attendance:punch", "attendance:read")));
+                .andExpect(jsonPath("$.data.permissions", contains("attendance:punch", "attendance:read", "project:read")));
     }
 
     @Test
