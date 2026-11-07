@@ -71,7 +71,7 @@ Số liệu đo để chọn ngưỡng: `docs/ai-eval/face/README.md`.
 | POST | `/api/attendance-punches/me` | `attendance:punch` | 1:1 với khuôn mặt của chính mình; chỉ khớp cao mới ghi |
 | GET | `/api/attendance-punches?from&to&employeeId` | `attendance:read` + phạm vi dữ liệu | Mới nhất trước; tối đa 62 ngày |
 
-Quyền: `attendance:punch`, `attendance:read` cho cả 4 role; `attendance:kiosk`, `face:manage` cho ADMIN, HR.
+Quyền: `attendance:punch`, `attendance:read` cho mọi role; `attendance:kiosk`, `face:manage` cho ADMIN, HR.
 Kiosk bản demo chạy bằng tài khoản HR đang đăng nhập; `kiosk_device_id` để sẵn cho token thiết bị.
 
 ```mermaid

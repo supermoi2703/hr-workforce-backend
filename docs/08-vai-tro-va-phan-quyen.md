@@ -1,0 +1,165 @@
+# Vai trò và phân quyền
+
+File này trả lời các câu hay bị hỏi lại: có bao nhiêu role, chức vụ có liên quan quyền không, giám đốc là ai, manager có phải PM không,
+ai tạo dự án, ai thêm người. Ma trận ở mục 4 lấy từ DB sau khi chạy đủ migration, mục 6 lấy từ `ProjectPermissionTable`. Luồng nghiệp vụ
+chi tiết ở `docs/06`.
+
+## 1. Bốn thứ khác nhau
+
+Một người có đủ cả 4 thứ này cùng lúc, và 4 thứ này độc lập với nhau.
+
+| Lớp | Lưu ở đâu | Dùng để | Số lượng | Ví dụ với chị Chi |
+|---|---|---|---|---|
+| Role hệ thống | `roles`, `user_roles` | Được mở chức năng nào, thấy dữ liệu tới đâu | 5 | `MANAGER` |
+| Chức vụ | `positions` | Hiển thị trên hồ sơ, **không dùng để phân quyền** | 9 ở dữ liệu mẫu | Trưởng phòng |
+| Vị trí trên sơ đồ tổ chức | `departments.head_employee_id`, `teams.lead_employee_id`, `is_executive` | Ai duyệt đơn cho ai, ai tạo dự án | Theo sơ đồ | Trưởng phòng Phát triển phần mềm |
+| Tư cách trên dự án | `project_members` và suy ra từ sơ đồ | Làm được gì trong một dự án | 3 vai trò dự án, 7 tư cách | Trưởng phòng chủ quản của dự án HRM |
+
+Hệ quả cần nhớ:
+
+- Đổi chức vụ của một người không đổi quyền của người đó.
+- `MANAGER` là role, PM là vai trò trên một dự án. Hai thứ không liên quan: nhân viên role `EMPLOYEE` vẫn làm PM được nếu được chọn.
+- Giám đốc không phải role. Giám đốc là trưởng phòng ban có `is_executive = true`.
+
+## 2. Actor trong báo cáo
+
+`docs/06` gộp 7 actor: Admin, HR, Employee, Manager/Trưởng bộ phận, Giám đốc, PM, Hệ thống. Khi vẽ use case nên tách Manager thành
+Trưởng team và Trưởng phòng vì quyền khác nhau (ví dụ tạo dự án), thành 8 actor.
+
+| Actor | Nhận biết bằng |
+|---|---|
+| Admin | Role `ADMIN` |
+| HR | Role `HR` (một văn phòng) hoặc `HR_COMPANY` (toàn công ty) |
+| Employee | Role `EMPLOYEE` |
+| Trưởng team | `teams.lead_employee_id` |
+| Trưởng phòng | `departments.head_employee_id` |
+| Giám đốc | Trưởng phòng ban `is_executive` |
+| PM | Dòng `project_members` có `role = 'PM'` |
+| Hệ thống | Job, listener |
+
+## 3. Năm role
+
+| Role | Phạm vi dữ liệu | Số quyền | Có sẵn và không xoá được | Ý nghĩa |
+|---|---|---:|---|---|
+| `ADMIN` | Toàn công ty | 28 | Có | Quản trị hệ thống, role, audit, gỡ rối dự án |
+| `HR` | Văn phòng của mình | 23 | Có | HR một văn phòng |
+| `HR_COMPANY` | Toàn công ty | 23 | Không | Cùng bộ quyền với `HR`, chỉ rộng hơn về phạm vi |
+| `MANAGER` | Team của mình | 6 | Có | Quản lý trực tiếp |
+| `EMPLOYEE` | Bản thân | 3 | Có | Nhân viên |
+
+Admin tạo thêm role qua `POST /api/roles`. Hai role `HR` và `HR_COMPANY` khác nhau đúng ở phạm vi dữ liệu. Người được gán cả hai thì lấy
+phạm vi rộng hơn.
+
+## 4. Ma trận role và quyền
+
+`x` là có quyền. Quyền hệ thống chỉ mở cửa chức năng; dữ liệu thấy được vẫn bị cắt theo phạm vi ở mục 3.
+
+| Quyền | ADMIN | HR | HR_COMPANY | MANAGER | EMPLOYEE |
+|---|---|---|---|---|---|
+| `allocation:read` | x | x | x |  |  |
+| `approval:read-all` | x | x | x |  |  |
+| `attendance:kiosk` | x | x | x |  |  |
+| `attendance:punch` | x | x | x | x | x |
+| `attendance:read` | x | x | x | x | x |
+| `audit:read` | x |  |  |  |  |
+| `calendar:manage` | x | x | x |  |  |
+| `employee:manage` | x | x | x |  |  |
+| `employee:read` | x | x | x | x |  |
+| `employee:sensitive` | x | x | x |  |  |
+| `face:manage` | x | x | x |  |  |
+| `file:read-all` | x | x | x |  |  |
+| `org:manage` | x | x | x |  |  |
+| `policy:manage` | x | x | x |  |  |
+| `policy:read` | x | x | x |  |  |
+| `project:manage` | x |  |  |  |  |
+| `project:read` | x | x | x | x | x |
+| `role:assign` | x |  |  |  |  |
+| `role:manage` | x |  |  |  |  |
+| `role:read` | x | x | x |  |  |
+| `session:read-all` | x |  |  |  |  |
+| `skill:manage` | x | x | x |  |  |
+| `skill:read` | x | x | x | x |  |
+| `skill:verify` | x | x | x | x |  |
+| `user:create` | x | x | x |  |  |
+| `user:lock` | x | x | x |  |  |
+| `user:read` | x | x | x |  |  |
+| `user:update` | x | x | x |  |  |
+
+Lưu ý: nhân viên tạo đơn nghỉ, xem phiếu lương của mình không cần quyền trong bảng này vì đó là dữ liệu của chính họ. Quyền trong dự án
+không nằm ở đây mà ở mục 6.
+
+## 5. Tư cách trên dự án suy ra thế nào
+
+Ma trận dự án **không** theo 5 role. Mỗi lần gọi API, hệ thống tính người đang đăng nhập có những tư cách nào trên đúng dự án đó, rồi tra
+bảng ở mục 6. Một người có thể có nhiều tư cách và được cộng quyền.
+
+| Tư cách | Điều kiện |
+|---|---|
+| `PM`, `MEMBER`, `OBSERVER` | Có dòng `project_members` còn hiệu lực với vai trò đó |
+| `OWNER_HEAD` | Là trưởng phòng của phòng chủ quản dự án |
+| `DIRECTOR` | Là giám đốc |
+| `ADMIN` | Có quyền `project:manage` |
+| `ALLOCATION_READER` | Có quyền `allocation:read` (`HR`, `HR_COMPANY`, `ADMIN`) |
+
+Role chỉ ảnh hưởng tới dự án qua 2 tư cách cuối. Ví dụ `manager@test.com` (Bình) mở dự án MINHLONG thấy nút quản lý vì Bình là PM ở đó,
+không phải vì Bình có role `MANAGER`. Sang dự án Bình không tham gia thì Bình chỉ là người ngoài.
+
+## 6. Ma trận trên dự án
+
+| Hành động | PM | Thành viên | Quan sát | Trưởng phòng chủ quản | Giám đốc | Admin | Đọc phân bổ (HR) |
+|---|---|---|---|---|---|---|---|
+| Xem nội dung việc | x | x | x | x | x | x | |
+| Xem phân bổ, năng lực | x | | | x | x | x | x |
+| Sửa thông tin dự án | x | | | x | x | x | |
+| Sửa loại, phòng, văn phòng, đổi PM | | | | x | x | x | |
+| Thêm, bớt người quan sát | x | | | x | x | x | |
+| Thêm, bớt thành viên | x | | | x | x | x | |
+| Đóng dự án | | | | x | x | x | |
+| Tạo việc | x | x | | x | x | x | |
+| Sửa mọi việc, giao việc, xem cảnh báo | x | | | x | x | x | |
+| Bình luận | x | x | x | x | x | x | |
+| Quản lý sprint | x | | | x | x | x | |
+| Log giờ | x | x | | | | | |
+
+Thành viên sửa được việc do mình tạo hoặc đang làm, không sửa được việc của người khác. Người ngoài dự án, gồm cả HR, không mở được việc
+(404). HR xem được số liệu tổng và phân bổ, không xem nội dung việc. Thành viên chỉ thấy % phân bổ của chính mình.
+
+## 7. Ai tạo dự án
+
+Không có bước đăng ký. Người có quyền tạo dự án rồi chọn PM ngay lúc tạo. Dựa vào vị trí trên sơ đồ tổ chức, không dựa vào role.
+
+| Người | Tạo được | Ví dụ ở dữ liệu mẫu |
+|---|---|---|
+| Giám đốc | Mọi phòng | `thanh.nv@demo-org.local` |
+| Trưởng phòng | Chỉ phòng mình | `chi.dq@demo-org.local` tạo cho PTPM; tạo cho phòng Kinh doanh bị 403 |
+| Admin | Mọi phòng, để gỡ rối | `admin@test.com` |
+| Trưởng team | Không | `manager@test.com` bị 403 dù có role `MANAGER` |
+| HR, Employee | Không, trừ khi đang là trưởng phòng | `hr@test.com` tạo được cho HCNS vì là trưởng phòng HCNS |
+
+Nút "Tạo dự án" hiện theo `GET /api/projects/create-scope`. API chặn lại lần nữa khi gửi lên.
+
+## 8. Ai thêm người
+
+| Việc | PM | Trưởng phòng chủ quản | Giám đốc | Admin | Thành viên, HR, người ngoài |
+|---|---|---|---|---|---|
+| Thêm, bớt thành viên, đổi % | Có | Có | Có | Có | Không |
+| Thêm, bớt người quan sát | Có | Có | Có | Có | Không |
+| Đổi PM | Không | Có | Có | Có | Không |
+
+- Chọn người từ một team tổ chức, một dự án cũ hoặc từng người, rồi tick. Không có bảng đội riêng.
+- Người đang nghỉ dài hạn hoặc đã nghỉ việc không hiện trong danh sách chọn.
+- Bớt người hoặc đổi PM: việc đang mở của người đó về "chưa giao".
+- Thêm trực tiếp là bản tạm. Việc 3.4 sẽ đổi thành tạo đề xuất phân bổ có duyệt, kèm trần 100%.
+
+## 9. Tài khoản để thử
+
+Chạy các script theo `CHAY-LOCAL.md`. Mật khẩu `Admin12345`.
+
+| Tài khoản | Role | Vị trí | Dùng để thử |
+|---|---|---|---|
+| `admin@test.com` | `ADMIN` | Không có hồ sơ | Gỡ rối, không log giờ |
+| `thanh.nv@demo-org.local` | `MANAGER` | Giám đốc | Tạo dự án mọi phòng |
+| `chi.dq@demo-org.local` | `MANAGER` | Trưởng phòng PTPM | Tạo, đóng dự án của phòng |
+| `manager@test.com` | `MANAGER` | Trưởng team Backend, PM dự án HRM, MINHLONG | Quản lý việc, thêm người |
+| `employee@test.com` | `EMPLOYEE` | Thành viên HRM | Góc nhìn thành viên |
+| `hr@test.com` | `HR` | Trưởng phòng HCNS | Xem phân bổ, không xem nội dung việc |

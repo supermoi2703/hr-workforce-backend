@@ -128,7 +128,7 @@ làm phần đó, `leave` khai báo SPI để hỏi PM, `project` implement, cù
 | GET | `/api/projects?q=&status=&type=&departmentId=&officeId=&mine=&page=&size=&sort=` | `project:read` | Mặc định sắp theo mã |
 | GET | `/api/projects/create-scope` | `project:read` | `{allDepartments, departmentIds}` |
 | GET | `/api/projects/{id}`, `/api/projects/by-code/{code}` | `project:read` | Có `myRole`, `can`, `version` |
-| POST | `/api/projects` | Trưởng phòng, giám đốc | Tạo kèm PM |
+| POST | `/api/projects` | Trưởng phòng phòng mình, giám đốc, Admin `project:manage` | Tạo kèm PM |
 | PUT | `/api/projects/{id}` | `EDIT_DETAILS` | Tên, mô tả, thời gian, `version` |
 | PUT | `/api/projects/{id}/settings` | `MANAGE_SETTINGS` | Loại, tính phí, phòng, văn phòng, `version` |
 | PUT | `/api/projects/{id}/pm` | `MANAGE_SETTINGS` | Đổi PM hoặc đổi % của PM |
@@ -164,7 +164,11 @@ với entity `Task` và API `/api/tasks`.
 | `ProjectInsightService`, `AssigneeSuggestionService` | Tổng quan, rủi ro, metric, gợi ý giao lại |
 | `MyWorkService` | Việc của tôi trên mọi dự án |
 | `TaskQueryService` | Service public cho module `worklog` |
+| `ProjectStaffListener` | Nhân viên nghỉ việc, đổi PM: đưa việc đang mở về "chưa giao" |
 
 - Mọi thay đổi trên việc phải đi qua `TaskEventRecorder`, vì `work_item_history` là nguồn của metric.
 - Không có bảng đội dự án: xem lý do ở đặc tả mục 2.
-- Dữ liệu mẫu: `scripts/dev/demo-work-items.sql`, chạy sau `demo-projects.sql`.
+- Việc chung (`is_common`) không nằm trên Board, không tính vào tiến độ và không chặn đóng dự án.
+- Chỉ xoá được việc mới tạo; việc khác dùng `CANCELLED` để giữ lịch sử cho metric.
+- Đóng dự án: hết việc đang mở, sprint đang chạy tự đóng.
+- Dữ liệu mẫu: `scripts/dev/demo-work-items.sql`, chạy sau `demo-projects.sql`. Tài khoản giám đốc, trưởng phòng để thử tạo dự án: `scripts/dev/demo-project-accounts.sql`.

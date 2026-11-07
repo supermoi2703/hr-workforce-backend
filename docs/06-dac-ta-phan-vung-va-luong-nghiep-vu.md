@@ -67,8 +67,9 @@ Mỗi module có hoạt động ở một hoặc nhiều **tầng**:
 
 ## 3. Mỗi actor làm gì trong hệ thống
 
-Có 4 **vai trò hệ thống** (dùng để phân quyền) và các **vai trò nghiệp vụ** suy ra từ dữ liệu (một người
-có thể vừa là Employee vừa là PM của một dự án).
+Có 5 **vai trò hệ thống** (`ADMIN`, `HR`, `HR_COMPANY`, `MANAGER`, `EMPLOYEE`, dùng để phân quyền) và các **vai trò nghiệp
+vụ** suy ra từ dữ liệu (một người có thể vừa là Employee vừa là PM của một dự án). Phân biệt role, chức vụ, vị trí trên sơ
+đồ, vai trò trong dự án: [`08-vai-tro-va-phan-quyen.md`](08-vai-tro-va-phan-quyen.md).
 
 | Actor | Loại | Làm gì chính |
 |---|---|---|
@@ -76,7 +77,7 @@ có thể vừa là Employee vừa là PM của một dự án).
 | **HR** (toàn công ty hoặc HR văn phòng) | Hệ thống | Lập hồ sơ, hợp đồng; cấu hình phép, lịch làm việc, lương; chốt công, chạy lương, phát phiếu lương; xác nhận các biến động nhân sự |
 | **Manager / Trưởng bộ phận** | Hệ thống + suy ra từ tổ chức | Duyệt đơn của cấp dưới; xem công, phép, hiệu suất của đội; đồng ý cho người của mình vào dự án; đánh giá cấp dưới |
 | **PM** | Suy ra từ dự án | Quản lý thành viên dự án; đề xuất cần người; duyệt nhật ký công việc của thành viên; tham gia đánh giá |
-| **Giám đốc** | Suy ra từ tổ chức (trưởng phòng Ban Giám đốc, `docs/de-xuat/to-chuc-va-luat-duyet.md` mục 1) | Cấp trên của các trưởng phòng: duyệt đơn của trưởng phòng |
+| **Giám đốc** | Suy ra từ tổ chức (trưởng phòng Ban Giám đốc, `docs/de-xuat/to-chuc-va-luat-duyet.md` mục 1) | Cấp trên của các trưởng phòng: duyệt đơn của trưởng phòng; tạo dự án cho mọi phòng |
 | **Employee** | Hệ thống | Check-in/out; ghi nhật ký công việc; xin nghỉ, làm từ xa, đổi giờ làm, giải trình; xem bảng công, phiếu lương, KPI, dự án của mình |
 | **Hệ thống** (tác vụ tự động) | — | Tính công mỗi ngày, cộng phép định kỳ, khóa nhật ký theo tuần, nhắc quên check-out, gửi thông báo, gợi ý nhân sự |
 

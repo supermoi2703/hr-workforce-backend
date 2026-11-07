@@ -160,7 +160,7 @@ Các bảng dùng chung khác của 0.3 (`audit_logs`, `user_sessions`, `roles` 
 2. **Tên migration:** `V8__create_audit_logs.sql` đã merge và đã chạy trên staging nên **giữ nguyên** (không sửa migration đã chạy). Migration mới đặt tên theo C1, ví dụ `V20261022_1__create_employees.sql`.
 3. **`EmployeeQueryService`:** đồng ý, chủ sở hữu là Cường. Có `findById`, `findByIds`, `search(officeId, departmentId, teamId, status, pageable)`, trả DTO gồm các cột tổ chức ở mục 3, **không** có thông tin nhạy cảm. Bản giả lập có ở `shared-contracts`.
 4. **Mở rộng audit:** **giữ enum chung** (`AuditAction`, `AuditTargetType` trong module `audit`). Module nào cần thì thêm giá trị trong PR của mình. Như vậy gõ sai sẽ báo lỗi lúc biên dịch, và mỗi action đi kèm sẵn nhóm lưu giữ. Các loại `EMPLOYEE`, `OFFICE`, `ORG_UNIT`, `PROJECT`, `ALLOCATION`, `SKILL` sẽ được thêm sẵn ở `shared-contracts`.
-5. **C5:** đồng ý. Giữ 4 role hệ thống (ADMIN, HR, MANAGER, EMPLOYEE). PM, trưởng phòng ban (thay cho "Trưởng khối") và HR văn phòng đều **suy ra** từ dữ liệu tổ chức và dự án.
+5. **C5:** đồng ý. Giữ role hệ thống, nay là 5 vì có thêm HR_COMPANY (ADMIN, HR, MANAGER, EMPLOYEE). PM, trưởng phòng ban (thay cho "Trưởng khối") và HR văn phòng đều **suy ra** từ dữ liệu tổ chức và dự án.
 6. **Bảng `notifications`:** Quang tạo trong 1.7, đúng chủ sở hữu ghi ở `04` mục 4.1.
 
 C4 chốt theo đề xuất của Quang: mô hình Phòng ban → Team, văn phòng là trục độc lập, không có cột `manager_id`, không có cấp khối, các cột tham chiếu tổ chức để `uuid` chưa FK.

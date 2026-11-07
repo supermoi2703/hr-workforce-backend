@@ -61,7 +61,9 @@ Thuộc tính:      Chức vụ (positions) + cấp bậc (employees.level)
 - **Ban Giám đốc** là một phòng ban đặc biệt (`departments.is_executive`, tối đa một phòng): trưởng của nó là **giám đốc**,
   sếp của các trưởng phòng; thành viên (phó giám đốc, trợ lý) có sếp là giám đốc.
 - **Không có cột `manager_id`.** Sếp trực tiếp được **suy ra** (mục 4).
-- PM, trưởng team, trưởng phòng, giám đốc, HR văn phòng **không phải role**: suy ra từ dữ liệu. Hệ thống chỉ có 4 role.
+- PM, trưởng team, trưởng phòng, giám đốc **không phải role**: suy ra từ dữ liệu. Hệ thống có 5 role (`ADMIN`, `HR`,
+  `HR_COMPANY`, `MANAGER`, `EMPLOYEE`). HR văn phòng là role `HR` với phạm vi văn phòng. Phân biệt các khái niệm:
+  `docs/08-vai-tro-va-phan-quyen.md`.
 
 ---
 
