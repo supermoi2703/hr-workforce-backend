@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 // Hai người ghi cùng lúc mà lọt qua kiểm tra version: trả 409 thay vì 500 để giao diện tải lại.
-@RestControllerAdvice(basePackageClasses = ProjectExceptionAdvice.class)
+@RestControllerAdvice(basePackages = {"com.hrmworkforce.backend.modules.project.controller",
+        "com.hrmworkforce.backend.modules.worklog.controller"})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class ProjectExceptionAdvice {
 
