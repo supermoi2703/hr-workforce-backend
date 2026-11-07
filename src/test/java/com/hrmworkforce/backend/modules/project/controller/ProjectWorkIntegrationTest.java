@@ -1,0 +1,540 @@
+package com.hrmworkforce.backend.modules.project.controller;
+
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
+import com.hrmworkforce.backend.modules.employee.event.EmployeeStatusChangedEvent;
+import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
+import com.hrmworkforce.backend.modules.organization.OrgTestData;
+import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
+import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
+import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
+import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
+import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
+import com.hrmworkforce.backend.modules.user.enums.UserStatus;
+import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import com.hrmworkforce.backend.support.TestEmployeeFactory;
+import com.hrmworkforce.backend.support.TestTokens;
+import com.hrmworkforce.backend.support.TestUserFactory;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/*
+ Kịch bản ở docs/de-xuat/dieu-phoi-cong-viec.md mục 14: thành viên, việc, sprint, giờ, đóng dự án, người nghỉ.
+ Công ty mẫu: Chi là trưởng phòng PTPM, Lan là PM dự án PW, An và Binh là thành viên, Viet quan sát, Dung ngoài dự án,
+ Ha là HR. Dự án bắt đầu 60 ngày trước để có ngày đã qua mà log giờ.
+ */
+@Transactional
+class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private OrgTestData org;
+    @Autowired
+    private TestUserFactory users;
+    @Autowired
+    private TestEmployeeFactory employeeFactory;
+    @Autowired
+    private EmployeeRepository employeeRepository;
+    @Autowired
+    private ProjectMemberRepository memberRepository;
+    @Autowired
+    private TestTokens tokens;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private ApplicationEventPublisher publisher;
+    @Autowired
+    private Clock clock;
+
+    private UUID hn;
+    private UUID ptpm;
+    private UUID backend;
+    private UUID lan;
+    private UUID an;
+    private UUID binh;
+    private UUID viet;
+    private UUID dung;
+    private String chiToken;
+    private String lanToken;
+    private String anToken;
+    private String binhToken;
+    private String vietToken;
+    private String dungToken;
+    private String hrToken;
+    private String adminToken;
+    private UUID project;
+    private LocalDate today;
+    private LocalDate workday;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        today = LocalDate.now(clock.withZone(OrgConstants.BUSINESS_ZONE));
+        // Thứ Hai gần nhất đã qua: ngày làm việc chắc chắn, không phụ thuộc hôm chạy test.
+        workday = today.minusDays(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        hn = org.office("PWHN");
+        ptpm = org.department("PWDEV", false);
+        UUID sales = org.department("PWSALE", false);
+        backend = org.team("PWBACK", ptpm);
+        UUID chi = org.employee("Chi", hn, ptpm, null);
+        lan = org.employee("Lan", hn, sales, null);
+        an = org.employee("An", hn, ptpm, backend);
+        binh = org.employee("Binh", hn, ptpm, backend);
+        viet = org.employee("Viet", hn, ptpm, null);
+        dung = org.employee("Dung", hn, sales, null);
+        UUID ha = org.employee("Ha", hn, sales, null);
+        org.head(ptpm, chi);
+        chiToken = token("chi@work.test", RoleCodes.MANAGER, chi);
+        lanToken = token("lan@work.test", RoleCodes.EMPLOYEE, lan);
+        anToken = token("an@work.test", RoleCodes.EMPLOYEE, an);
+        binhToken = token("binh@work.test", RoleCodes.EMPLOYEE, binh);
+        vietToken = token("viet@work.test", RoleCodes.EMPLOYEE, viet);
+        dungToken = token("dung@work.test", RoleCodes.EMPLOYEE, dung);
+        hrToken = token("ha@work.test", RoleCodes.HR, ha);
+        adminToken = tokens.bearer(users.create("admin@work.test", UserStatus.ACTIVE, RoleCodes.ADMIN));
+
+        project = uuid(send(post("/api/projects"), chiToken, """
+                {"code": "PW", "name": "Work", "type": "INTERNAL", "billable": false, "ownerDepartmentId": "%s",
+                 "officeId": "%s", "pmEmployeeId": "%s", "pmAllocationPercent": 50, "startDate": "%s",
+                 "sprintEnabled": true}
+                """.formatted(ptpm, hn, lan, today.minusDays(60))).andExpect(status().isCreated()));
+        member(an, 50);
+        member(binh, 50);
+        send(post("/api/projects/" + project + "/observers"), lanToken, "{\"employeeId\": \"" + viet + "\"}")
+                .andExpect(status().isCreated());
+    }
+
+    // ===== Thêm người vào dự án
+
+    @Test
+    void t2_pickFromOrgTeamAndUntickWhoIsNotNeeded() throws Exception {
+        UUID other = uuid(send(post("/api/projects"), chiToken, """
+                {"code": "PWB", "name": "Next", "type": "INTERNAL", "billable": false, "ownerDepartmentId": "%s",
+                 "officeId": "%s", "pmEmployeeId": "%s", "pmAllocationPercent": 25, "startDate": "%s"}
+                """.formatted(ptpm, hn, lan, today)));
+
+        send(get("/api/projects/" + other + "/member-candidates").param("sourceProjectId", project.toString()), lanToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')]".formatted(an), hasSize(1)))
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')]".formatted(viet), hasSize(0)));
+
+        // Bỏ tick Binh: chỉ gửi An.
+        send(post("/api/projects/" + other + "/members"), lanToken,
+                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(an))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(1));
+
+        send(get("/api/projects/" + other + "/members"), lanToken, null)
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')]".formatted(binh), hasSize(0)));
+        send(get("/api/projects/" + project + "/members"), lanToken, null)
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')]".formatted(binh), hasSize(1)));
+    }
+
+    @Test
+    void t3_personAlreadyInProjectIsMarkedAndNotAddedTwice() throws Exception {
+        send(get("/api/projects/" + project + "/member-candidates").param("sourceTeamId", backend.toString()), lanToken, null)
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].alreadyInProject".formatted(an), contains(true)));
+        send(post("/api/projects/" + project + "/members"), lanToken,
+                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(an))
+                .andExpect(jsonPath("$.data").value(0));
+    }
+
+    @Test
+    void emptyPersonIdIsRejected() throws Exception {
+        send(post("/api/projects/" + project + "/members"), lanToken, "{\"employeeIds\": [null], \"allocationPercent\": 25}")
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void onlyPmHeadAndAdminAddPeople() throws Exception {
+        String body = "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(dung);
+        send(post("/api/projects/" + project + "/members"), anToken, body).andExpect(status().isForbidden());
+        send(post("/api/projects/" + project + "/members"), hrToken, body).andExpect(status().isForbidden());
+        send(post("/api/projects/" + project + "/members"), chiToken, body).andExpect(status().isOk());
+    }
+
+    @Test
+    void t4_removingMemberUnassignsOpenTasksAndCutsAccessToday() throws Exception {
+        String key = key(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
+        send(delete("/api/projects/" + project + "/members/" + an), lanToken, null).andExpect(status().isOk());
+
+        send(get("/api/tasks/by-key/" + key), lanToken, null).andExpect(jsonPath("$.data.card.assignee").value(nullValue()));
+        send(get("/api/tasks/by-key/" + key), anToken, null).andExpect(status().isNotFound());
+    }
+
+    // ===== Lộ thông tin
+
+    @Test
+    void t5_t6_outsiderAndHrSeeOnlyWhatTheyShould() throws Exception {
+        String key = key(task(lanToken, ""));
+        send(get("/api/tasks/by-key/" + key), dungToken, null).andExpect(status().isNotFound());
+        send(get("/api/projects/by-code/PW"), dungToken, null).andExpect(status().isOk());
+        send(get("/api/projects/" + project + "/board"), dungToken, null).andExpect(status().isForbidden());
+        send(get("/api/projects/" + project + "/overview"), dungToken, null).andExpect(status().isForbidden());
+
+        send(get("/api/projects/" + project + "/overview"), hrToken, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.recentEvents", hasSize(0)));
+        send(get("/api/tasks/by-key/" + key), hrToken, null).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void membersDoNotSeeColleaguesLeaveOrAllocation() throws Exception {
+        String sprint = id2(send(post("/api/projects/" + project + "/sprints"), lanToken, sprintJson()));
+        send(get("/api/projects/" + project + "/capacity"), anToken, null).andExpect(status().isForbidden());
+        send(get("/api/projects/" + project + "/risks"), anToken, null).andExpect(status().isForbidden());
+        send(get("/api/sprints/" + sprint + "/capacity"), anToken, null).andExpect(status().isForbidden());
+        send(get("/api/projects/" + project + "/capacity"), lanToken, null).andExpect(status().isOk());
+        send(get("/api/projects/" + project + "/capacity"), hrToken, null).andExpect(status().isOk());
+        send(get("/api/projects/" + project + "/overview"), anToken, null).andExpect(jsonPath("$.data.risks").value(0));
+    }
+
+    @Test
+    void worklogNoteIsOnlyForTheAuthorAndManagers() throws Exception {
+        String task = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
+        log(anToken, task, workday, 60, "Bí mật khách hàng").andExpect(status().isCreated());
+        send(get("/api/tasks/" + task + "/worklogs"), anToken, null).andExpect(jsonPath("$.data[0].note").value("Bí mật khách hàng"));
+        send(get("/api/tasks/" + task + "/worklogs"), lanToken, null).andExpect(jsonPath("$.data[0].note").value("Bí mật khách hàng"));
+        send(get("/api/tasks/" + task + "/worklogs"), binhToken, null).andExpect(jsonPath("$.data[0].note").value(nullValue()));
+        send(get("/api/tasks/" + task + "/worklogs"), vietToken, null).andExpect(jsonPath("$.data[0].note").value(nullValue()));
+    }
+
+    // ===== Quyền trên việc
+
+    @Test
+    void t7_t8_rolesOnTasks() throws Exception {
+        task(vietToken, "").andExpect(status().isForbidden());
+        ResultActions created = task(lanToken, ",\"assigneeId\": \"%s\"".formatted(binh));
+        String id = id3(created);
+        int version = version(created);
+        move(anToken, id, "IN_PROGRESS", version).andExpect(status().isForbidden());
+        ResultActions moved = move(binhToken, id, "IN_PROGRESS", version).andExpect(status().isOk());
+        move(binhToken, id, "CANCELLED", version(moved)).andExpect(status().isForbidden());
+        move(lanToken, id, "CANCELLED", version(moved)).andExpect(status().isOk());
+    }
+
+    @Test
+    void t10_staleVersionIsRejected() throws Exception {
+        ResultActions created = task(lanToken, "");
+        move(lanToken, id3(created), "IN_PROGRESS", version(created)).andExpect(status().isOk());
+        move(lanToken, id3(created), "DONE", version(created))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_VERSION"));
+    }
+
+    @Test
+    void t11_statusChangesKeepTimesAndRemaining() throws Exception {
+        ResultActions created = task(lanToken, ",\"estimateMinutes\": 480");
+        String id = id3(created);
+        ResultActions started = move(lanToken, id, "IN_PROGRESS", version(created));
+        started.andExpect(jsonPath("$.data.startedAt").exists());
+        ResultActions done = move(lanToken, id, "DONE", version(started));
+        done.andExpect(jsonPath("$.data.completedAt").exists()).andExpect(jsonPath("$.data.card.remainingMinutes").value(0));
+        move(lanToken, id, "TODO", version(done))
+                .andExpect(jsonPath("$.data.completedAt").value(nullValue()))
+                .andExpect(jsonPath("$.data.startedAt").exists())
+                .andExpect(jsonPath("$.data.card.remainingMinutes").value(480));
+    }
+
+    @Test
+    void t12_linkCycleIsRejected() throws Exception {
+        ResultActions a = task(lanToken, "");
+        String keyB = key(task(lanToken, ""));
+        send(post("/api/tasks/" + id3(a) + "/links"), lanToken, "{\"targetKey\": \"%s\", \"direction\": \"BLOCKS\"}".formatted(keyB))
+                .andExpect(status().isOk());
+        send(post("/api/tasks/" + id3(a) + "/links"), lanToken, "{\"targetKey\": \"%s\", \"direction\": \"BLOCKED_BY\"}".formatted(keyB))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("TASK_LINK_CYCLE"));
+    }
+
+    @Test
+    void t13_assigneeMustBeAWorkingMember() throws Exception {
+        task(lanToken, ",\"assigneeId\": \"%s\"".formatted(dung)).andExpect(jsonPath("$.code").value("PROJECT_MEMBER_INVALID"));
+        task(lanToken, ",\"assigneeId\": \"%s\"".formatted(viet)).andExpect(jsonPath("$.code").value("PROJECT_MEMBER_INVALID"));
+    }
+
+    // ===== Xoá
+
+    @Test
+    void onlyAFreshTaskCanBeDeleted() throws Exception {
+        ResultActions commented = task(lanToken, "");
+        send(post("/api/tasks/" + id3(commented) + "/comments"), lanToken, "{\"body\": \"ok\"}").andExpect(status().isCreated());
+        send(delete("/api/tasks/" + id3(commented)), lanToken, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TASK_NOT_DELETABLE"));
+
+        ResultActions parent = task(lanToken, "");
+        task(lanToken, ",\"parentId\": \"%s\"".formatted(id3(parent))).andExpect(status().isCreated());
+        send(delete("/api/tasks/" + id3(parent)), lanToken, null).andExpect(jsonPath("$.code").value("TASK_NOT_DELETABLE"));
+
+        ResultActions started = task(lanToken, "");
+        move(lanToken, id3(started), "IN_PROGRESS", version(started)).andExpect(status().isOk());
+        send(delete("/api/tasks/" + id3(started)), lanToken, null).andExpect(jsonPath("$.code").value("TASK_NOT_DELETABLE"));
+
+        ResultActions fresh = task(lanToken, "");
+        send(delete("/api/tasks/" + id3(fresh)), anToken, null).andExpect(status().isForbidden());
+        send(delete("/api/tasks/" + id3(fresh)), lanToken, null).andExpect(status().isOk());
+    }
+
+    // ===== Sprint
+
+    @Test
+    void t14_t15_sprintLifecycle() throws Exception {
+        String first = id2(send(post("/api/projects/" + project + "/sprints"), lanToken, sprintJson()));
+        String second = id2(send(post("/api/projects/" + project + "/sprints"), lanToken, sprintJson()));
+        String key = key(task(lanToken, ",\"estimateMinutes\": 120, \"sprintId\": \"%s\"".formatted(first)));
+        send(post("/api/sprints/" + first + "/start"), lanToken, null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.committedMinutes").value(120));
+        send(post("/api/sprints/" + second + "/start"), lanToken, null).andExpect(jsonPath("$.code").value("SPRINT_ALREADY_ACTIVE"));
+        send(put("/api/projects/" + project + "/sprint-mode"), lanToken, "{\"enabled\": false}")
+                .andExpect(jsonPath("$.code").value("SPRINT_INVALID_STATE"));
+        send(post("/api/sprints/" + first + "/close"), lanToken, null).andExpect(status().isOk());
+        send(get("/api/tasks/by-key/" + key), lanToken, null).andExpect(jsonPath("$.data.card.sprintId").value(nullValue()));
+        task(lanToken, ",\"sprintId\": \"%s\"".formatted(first)).andExpect(jsonPath("$.code").value("SPRINT_INVALID_STATE"));
+    }
+
+    // ===== Giờ làm
+
+    @Test
+    void t17_logRules() throws Exception {
+        String task = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
+        log(anToken, task, today.plusDays(1), 60, null).andExpect(jsonPath("$.code").value("WORKLOG_DAY_NOT_ALLOWED"));
+        log(anToken, task, today.minusDays(40), 60, null).andExpect(jsonPath("$.code").value("WORKLOG_DAY_NOT_ALLOWED"));
+        log(anToken, task, workday.minusDays(1), 60, null).andExpect(jsonPath("$.code").value("WORKLOG_DAY_NOT_ALLOWED")); // Chủ nhật
+        log(anToken, task, workday, 50, null).andExpect(jsonPath("$.code").value("WORKLOG_STEP"));
+        log(vietToken, task, workday, 60, null).andExpect(status().isForbidden());
+        leave(an, workday, "FULL_DAY");
+        log(anToken, task, workday, 60, null).andExpect(jsonPath("$.code").value("WORKLOG_DAY_NOT_ALLOWED"));
+    }
+
+    @Test
+    void dailyLimitCountsEveryTaskAndHalfDayLeave() throws Exception {
+        String first = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
+        String second = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
+        log(anToken, first, workday, 300, null).andExpect(status().isCreated());
+        log(anToken, second, workday, 240, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("WORKLOG_DAY_LIMIT"));
+        log(anToken, second, workday, 180, null).andExpect(status().isCreated());
+
+        LocalDate tuesday = workday.plusDays(1).isBefore(today) ? workday.plusDays(1) : workday.minusDays(6);
+        leave(an, tuesday, "MORNING");
+        log(anToken, first, tuesday, 300, null).andExpect(jsonPath("$.code").value("WORKLOG_DAY_LIMIT"));
+        log(anToken, first, tuesday, 240, null).andExpect(status().isCreated());
+    }
+
+    @Test
+    void cannotLogForADayBeforeJoiningTheProject() throws Exception {
+        send(post("/api/projects/" + project + "/members"), lanToken,
+                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(dung)).andExpect(status().isOk());
+        String task = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(dung)));
+        log(dungToken, task, workday, 60, null)
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("WORKLOG_NOT_MEMBER_ON_DAY"));
+    }
+
+    @Test
+    void cannotLogOnACancelledTask() throws Exception {
+        ResultActions created = task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an));
+        move(lanToken, id3(created), "CANCELLED", version(created)).andExpect(status().isOk());
+        log(anToken, id3(created), workday, 60, null).andExpect(jsonPath("$.code").value("WORKLOG_TASK_CLOSED"));
+    }
+
+    @Test
+    void t18_t19_logAndUndo() throws Exception {
+        ResultActions created = task(lanToken, ",\"assigneeId\": \"%s\", \"estimateMinutes\": 480".formatted(an));
+        String id = id3(created);
+        String key = key(created);
+        String log = id2(log(anToken, id, workday, 120, null).andExpect(status().isCreated()));
+        send(get("/api/tasks/by-key/" + key), anToken, null)
+                .andExpect(jsonPath("$.data.card.loggedMinutes").value(120))
+                .andExpect(jsonPath("$.data.card.remainingMinutes").value(360));
+        send(delete("/api/tasks/" + id), lanToken, null).andExpect(jsonPath("$.code").value("TASK_HAS_WORKLOG"));
+        send(delete("/api/worklogs/" + log), binhToken, null).andExpect(status().isForbidden());
+        send(delete("/api/worklogs/" + log), anToken, null).andExpect(status().isOk());
+        send(get("/api/tasks/by-key/" + key), anToken, null)
+                .andExpect(jsonPath("$.data.card.loggedMinutes").value(0))
+                .andExpect(jsonPath("$.data.card.remainingMinutes").value(480));
+    }
+
+    // ===== Đóng dự án
+
+    @Test
+    void t20_closingNeedsNoOpenTasksAndThenEverythingIsReadOnly() throws Exception {
+        ResultActions created = task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an));
+        String id = id3(created);
+        String log = id2(log(anToken, id, workday, 60, null));
+        String sprint = id2(send(post("/api/projects/" + project + "/sprints"), lanToken, sprintJson()));
+        send(post("/api/sprints/" + sprint + "/start"), lanToken, null).andExpect(status().isOk());
+        task(lanToken, ",\"common\": true, \"title\": \"Họp\"").andExpect(status().isCreated());
+
+        send(post("/api/projects/" + project + "/close"), chiToken, null)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PROJECT_HAS_OPEN_TASKS"));
+        ResultActions current = send(get("/api/tasks/by-key/" + key(created)), lanToken, null);
+        move(lanToken, id, "DONE", version(current)).andExpect(status().isOk());
+        // Việc chung vẫn mở nhưng không chặn đóng dự án.
+        send(post("/api/projects/" + project + "/close"), chiToken, null).andExpect(status().isOk());
+
+        assertThat(jdbc.queryForObject("select status from sprints where id = ?::uuid", String.class, sprint)).isEqualTo("CLOSED");
+        task(lanToken, "").andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
+        send(post("/api/tasks/" + id + "/comments"), lanToken, "{\"body\": \"x\"}").andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
+        send(delete("/api/worklogs/" + log), anToken, null).andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
+        send(post("/api/projects/" + project + "/members"), chiToken,
+                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(dung)).andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
+        send(put("/api/projects/" + project + "/sprint-mode"), chiToken, "{\"enabled\": false}").andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
+    }
+
+    // ===== Người nghỉ
+
+    @Test
+    void employeeWhoLeftTheCompanyKeepsNoTasks() throws Exception {
+        String key = key(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
+        org.status(an, EmployeeStatus.TERMINATED);
+        publisher.publishEvent(new EmployeeStatusChangedEvent(an, EmployeeStatus.ACTIVE, EmployeeStatus.TERMINATED));
+
+        send(get("/api/tasks/by-key/" + key), lanToken, null).andExpect(jsonPath("$.data.card.assignee").value(nullValue()));
+        send(get("/api/projects/" + project + "/members"), lanToken, null)
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')]".formatted(an), hasSize(0)));
+        send(get("/api/projects/" + project + "/capacity"), lanToken, null)
+                .andExpect(jsonPath("$.data.people[?(@.person.id == '%s')]".formatted(an), hasSize(0)));
+    }
+
+    @Test
+    void longLeaveFlagsTheTaskAndBlocksNewAssignment() throws Exception {
+        ResultActions created = task(lanToken, ",\"assigneeId\": \"%s\", \"dueDate\": \"%s\", \"estimateMinutes\": 60"
+                .formatted(an, today.plusDays(10)));
+        String id = id3(created);
+        org.status(an, EmployeeStatus.ON_LEAVE);
+
+        send(get("/api/projects/" + project + "/risks"), lanToken, null)
+                .andExpect(jsonPath("$.data[0].codes", hasItem("ASSIGNEE_UNAVAILABLE")))
+                .andExpect(jsonPath("$.data[0].high").value(true));
+        send(get("/api/tasks/" + id + "/assignee-suggestions"), lanToken, null)
+                .andExpect(jsonPath("$.data[*].person.id", not(hasItem(an.toString()))));
+        task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)).andExpect(jsonPath("$.code").value("PROJECT_MEMBER_INVALID"));
+    }
+
+    @Test
+    void formerPmKeepsNoOpenTasks() throws Exception {
+        String key = key(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(lan)));
+        send(put("/api/projects/" + project + "/pm"), chiToken, "{\"employeeId\": \"%s\", \"allocationPercent\": 25}".formatted(dung))
+                .andExpect(status().isOk());
+        send(get("/api/tasks/by-key/" + key), chiToken, null).andExpect(jsonPath("$.data.card.assignee").value(nullValue()));
+    }
+
+    // ===== Cảnh báo nghỉ phép (điểm nhấn demo)
+
+    @Test
+    void t16_leaveOnDueDateRaisesARiskUntilReassigned() throws Exception {
+        LocalDate due = today.plusWeeks(1).with(TemporalAdjusters.nextOrSame(DayOfWeek.WEDNESDAY));
+        ResultActions created = task(lanToken, ",\"assigneeId\": \"%s\", \"dueDate\": \"%s\", \"estimateMinutes\": 60".formatted(an, due));
+        String id = id3(created);
+        send(get("/api/projects/" + project + "/risks"), lanToken, null).andExpect(jsonPath("$.data", hasSize(0)));
+        leave(an, due, "FULL_DAY");
+        send(get("/api/projects/" + project + "/risks"), lanToken, null).andExpect(jsonPath("$.data[0].codes", hasItem("DUE_ON_LEAVE")));
+        send(post("/api/tasks/" + id + "/assign"), lanToken, "{\"assigneeId\": \"%s\", \"version\": %d}".formatted(binh, version(created)))
+                .andExpect(status().isOk());
+        send(get("/api/projects/" + project + "/risks"), lanToken, null).andExpect(jsonPath("$.data", hasSize(0)));
+        send(get("/api/tasks/" + id + "/events"), lanToken, null).andExpect(jsonPath("$.data[?(@.kind == 'ASSIGNEE_CHANGED')]", hasSize(2)));
+    }
+
+    // ===== Việc chung
+
+    @Test
+    void commonTasksStayOutOfBoardAndCards() throws Exception {
+        task(lanToken, ",\"common\": true, \"title\": \"Họp\"").andExpect(status().isCreated());
+        send(get("/api/projects/" + project + "/board"), lanToken, null).andExpect(jsonPath("$.data", hasSize(0)));
+        send(get("/api/projects/" + project + "/overview"), lanToken, null).andExpect(jsonPath("$.data.unassigned").value(0));
+    }
+
+    // ===== Hỗ trợ
+
+    private void member(UUID employee, int percent) {
+        ProjectMember row = new ProjectMember();
+        row.setProjectId(project);
+        row.setEmployeeId(employee);
+        row.setRole(ProjectRole.MEMBER);
+        row.setAllocationPercent(percent);
+        row.setFromDate(today.minusDays(60));
+        memberRepository.saveAndFlush(row);
+    }
+
+    private void leave(UUID employee, LocalDate day, String part) {
+        jdbc.update("""
+                insert into leave_requests (employee_id, leave_type_code, start_date, end_date, part, days, reason, status)
+                values (?, 'ANNUAL', ?, ?, ?, 1, 'test', 'APPROVED')
+                """, employee, day, day, part);
+    }
+
+    private ResultActions task(String token, String extra) throws Exception {
+        String json = extra.contains("\"title\"") ? "{" + extra.substring(1) + "}" : "{\"title\": \"Việc\"" + extra + "}";
+        return send(post("/api/projects/" + project + "/tasks"), token, json);
+    }
+
+    private ResultActions move(String token, String id, String to, int version) throws Exception {
+        return send(post("/api/tasks/" + id + "/transitions"), token, "{\"to\": \"%s\", \"version\": %d}".formatted(to, version));
+    }
+
+    private ResultActions log(String token, String task, LocalDate day, int minutes, String note) throws Exception {
+        String json = "{\"workDate\": \"%s\", \"minutes\": %d%s}".formatted(day, minutes, note == null ? "" : ", \"note\": \"" + note + "\"");
+        return send(post("/api/tasks/" + task + "/worklogs"), token, json);
+    }
+
+    private String sprintJson() {
+        return "{\"name\": \"S\", \"startDate\": \"%s\", \"endDate\": \"%s\"}".formatted(today, today.plusDays(13));
+    }
+
+    private static <T> T read(ResultActions result, String path) throws Exception {
+        return JsonPath.read(result.andReturn().getResponse().getContentAsString(), path);
+    }
+
+    private static UUID uuid(ResultActions result) throws Exception {
+        return UUID.fromString(read(result, "$.data.id"));
+    }
+
+    private static String id2(ResultActions result) throws Exception {
+        return read(result, "$.data.id");
+    }
+
+    private static String id3(ResultActions result) throws Exception {
+        return read(result, "$.data.card.id");
+    }
+
+    private static String key(ResultActions result) throws Exception {
+        return read(result, "$.data.card.key");
+    }
+
+    private static int version(ResultActions result) throws Exception {
+        return read(result, "$.data.card.version");
+    }
+
+    private String token(String email, String role, UUID employeeId) {
+        var user = users.create(email, UserStatus.ACTIVE, role);
+        return tokens.bearer(employeeFactory.link(user, employeeRepository.findById(employeeId).orElseThrow()));
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String token, String json) throws Exception {
+        request.header(HttpHeaders.AUTHORIZATION, token);
+        if (json != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json);
+        }
+        return mockMvc.perform(request);
+    }
+}
