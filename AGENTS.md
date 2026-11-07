@@ -57,11 +57,14 @@ working hours and holidays; real `OfficeCalendarService`, office IP check
 postponed), `attendance` and `face` (face check-in: office kiosk 1:N,
 personal punch 1:1), `timesheet` (personal working hours, daily timesheet),
 `leave` (leave types, annual leave balance, leave and remote work requests
-with approval; `LeaveQueryService`) and `skill` (skill catalog, employee self-declared /
-manager-confirmed skills; `SkillQueryService`). See each module's
+with approval; `LeaveQueryService`), `skill` (skill catalog, employee self-declared /
+manager-confirmed skills; `SkillQueryService`), `project` (projects, members,
+per-project permissions; `ProjectQueryService`, `ProjectAccessService`,
+`AllocationQueryService`; tasks, sprints, capacity, risks) and
+`worklog` (time logged on tasks). See each module's
 `README.md`; inject the service interface, never a `Mock*` class. Planned
 (names may change, see `docs/01-...md` §2 for owners): `payroll`,
-`project`, `allocation`, `dashboard`, `notification`, `ai`.
+`allocation`, `dashboard`, `notification`, `ai`.
 
 Inside a module, create only the subpackages you need: `controller/`,
 `dto/request/`, `dto/response/`, `service/`, `repository/`, `entity/`,

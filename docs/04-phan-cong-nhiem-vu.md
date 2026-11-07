@@ -58,7 +58,7 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 0.1 | Khung backend: Spring Boot, Docker Compose (PostgreSQL), định dạng lỗi/phản hồi chung, Swagger, `CLAUDE.md`, mẫu PR | `cuongvv/feature/backend-setup` | 15/10 | `GET /actuator/health` chạy; test mẫu Testcontainers chạy |
 | 0.3 | Bảng dùng chung: `users`, `roles`, `employees` (có `office_id`), `approval_*`, `audit_logs`, `notifications`, `policy_settings`; ERD | `cuongvv/feature/shared-schema` | **18/10** | Flyway chạy sạch; Trường và Quang đã approve ERD |
 | 0.4 | Hàm dùng chung (bản giả lập): `CurrentUserProvider`, `DataScopeService` (SELF/TEAM/OFFICE/ALL), `ApprovalService`, `AuditService`, `PolicySettings`; đăng nhập giả lập | `cuongvv/feature/shared-contracts` | **18/10** | Trường và Quang code được ngay bằng bản giả lập |
-| 1.1 | Đăng nhập: JWT + refresh token, đổi mật khẩu, tạo tài khoản | `cuongvv/feature/auth` | 25/10 | Đăng nhập thật cho 4 vai trò |
+| 1.1 | Đăng nhập: JWT + refresh token, đổi mật khẩu, tạo tài khoản | `cuongvv/feature/auth` | 25/10 | Đăng nhập thật cho các vai trò |
 | 1.2 | Phân quyền + phạm vi dữ liệu thật (thêm OFFICE cho HR văn phòng); trang gán vai trò | `cuongvv/feature/rbac-data-scope` | 01/11 | Manager chỉ thấy đội mình; HR văn phòng chỉ thấy văn phòng mình |
 | 🧪 AI-2 | Lab hỏi đáp chính sách (RAG) + hạ tầng LLM dùng chung | `cuongvv/feature/ai-policy-lab` | 01/11 | Trang `/lab/policy-qa` trả lời có trích nguồn |
 
@@ -170,7 +170,12 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 2.3 | Bảng công | Trường | 2 | 12/11 | 2.2, 2.1 | Bắt buộc |
 | 2.5 | Đơn nghỉ / WFH có duyệt | Trường | 2 | 15/11 | 2.4, 1.6 | Bắt buộc |
 | 2.10.2 | Check-in khuôn mặt | Trường | 2 | 15/11 | AI-1, 2.2 | Bắt buộc |
-| 3.1+3.2 | Dự án + thành viên | Quang | 2 | 08/11 | 1.3 | Bắt buộc |
+| 3.1+3.2 | Dự án + thành viên, quyền theo dự án | Quang | 2 | 08/11 | 1.3 | Bắt buộc |
+| 3.11 | Việc, Board, bình luận, lịch sử, Việc của tôi | Trường hỗ trợ bản chạy được | 2 | 08/11 | 3.1 | Nên có |
+| 3.12 | Năng lực, việc rủi ro, gợi ý giao lại, tổng quan, metric | Trường hỗ trợ bản chạy được; Quang nối vào 3.6, AI-3 | 2 | 08/11 | 3.11, 2.5 | Nên có |
+| 3.13 | Sprint, backlog | Trường hỗ trợ bản chạy được | 2 | 08/11 | 3.11 | Có thể cắt |
+| 3.14 | Log giờ cơ bản trên việc | Trường hỗ trợ bản chạy được | 2 | 08/11 | 3.11 | Có thể cắt |
+| 3.15 | Nộp tuần, duyệt, khoá kỳ | Chốt sau cùng với OT | 3 | 29/11 | 3.14, 2.6 | Có thể cắt |
 | 3.4 | Phân bổ có duyệt | Quang | 2 | 15/11 | 3.2, 1.6 | Bắt buộc |
 | AI-3 (lab) | Lab gợi ý phân bổ | Quang | 2 | 15/11 | 3.9, 3.2 (giả lập) | Nên có |
 | 1.5 | Hợp đồng | Cường | 3 | 22/11 | 1.4 | Bắt buộc |
@@ -190,7 +195,7 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | — | Tích hợp đầu–cuối | Cường | 4 | 04/12 | M5 | Bắt buộc |
 | — | Kịch bản demo tổng | Quang | 4 | 04/12 | M5 | Bắt buộc |
 
-**Không làm** trong đồ án này: onboarding/offboarding, worklog, quên mật khẩu qua email, tích hợp hệ thống ngoài.
+**Không làm** trong đồ án này: onboarding/offboarding, quên mật khẩu qua email, tích hợp hệ thống ngoài. Đặc tả dự án, đội, việc, sprint, giờ làm: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md).
 
 Chấm công khuôn mặt **có** cả hai chế độ (chốt 28/10): kiosk văn phòng nhận diện **1:N**, chấm công cá nhân **1:1**. Chống giả mạo khuôn mặt làm ở mức cơ bản (luật gắn cờ + kiểm tra ngầm), chi tiết ở `docs/policies/attendance.md`.
 
@@ -206,6 +211,8 @@ Chỉ chủ sở hữu được sửa. Người khác cần thay đổi thì m�
 |---|---|
 | Backend `common/`, `config/`, `infrastructure/`; module `auth`, `user` và phần dùng chung `datascope`, `approval`, `audit`, `policy` (đặt dưới `modules/`) | Cường |
 | Module `organization`, `notification` (dưới `modules/`); dải IP văn phòng khi làm lại | Quang |
+| Module `project` phần dự án, thành viên, phân bổ | Quang |
+| Module `project` phần việc, sprint, thống kê; module `worklog` | Trường hỗ trợ (`de-xuat/dieu-phoi-cong-viec.md` mục 15) |
 | Module `calendar` (giờ làm văn phòng, ngày lễ / nghỉ bù / làm bù), bảng `calendar_special_days` | Trường |
 | Bảng `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_settings` | Cường |
 | Bảng `offices`, `departments`, `teams`, `positions`, `notifications` | Quang |
@@ -223,6 +230,7 @@ Chỉ chủ sở hữu được sửa. Người khác cần thay đổi thì m�
 | `ApprovalService` | Cường | **08/11** | Trường (2.5), Quang (3.4), Cường (1.9) |
 | `TimesheetQueryService`, `LeaveQueryService` | Trường | 15/11 | Trường (2.8), Quang (3.6), AI |
 | `AllocationQueryService` | Quang | 08/11 | Quang (3.4, 3.6, AI-3) |
+| `ProjectQueryService`, `ProjectAccessService` | Quang | 08/11 | Trường (đơn nghỉ, worklog), Quang (3.4, 3.6) |
 | `ContractQueryService` | Cường | 22/11 | Trường (2.8) |
 | `NotificationService`, `AuditService` | Quang / Cường | 22/11 / 26/11 | Tất cả |
 | `PayrollQueryService` | Trường | 29/11 | Quang (3.6) |
@@ -400,7 +408,7 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | C2 | Hạ tầng chạy cục bộ, CI và môi trường demo: ngoài PostgreSQL, module auth hiện dùng thêm Redis (OTP, giới hạn tần suất) và SMTP (gửi mail) | Cả nhóm | Thêm Redis vào Docker Compose và CI; khi dev dùng SMTP giả lập (vd. Mailpit) hoặc cờ tắt gửi mail | Đã chốt 14/10: CI chạy test bằng Testcontainers (Postgres + Redis); local dùng `docker-compose.yml` (Postgres, Redis, Mailpit); cloud: Render + Supabase + Upstash + Vercel. Chi tiết: `05-ha-tang-va-cloud.md` |
 | C3 | Danh sách bảng dùng chung (0.3) và hàm dùng chung bản giả lập (0.4) tối thiểu cần có ở M1 (18/10) để Trường và Quang bắt đầu module | Cả nhóm | Trường và Quang gửi Cường danh sách hàm/bảng mình cần dùng trước 16/10. Chi tiết phần của Quang: [`de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`](de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md) | |
 | C4 | Quan hệ `employees` ↔ `offices`/`departments`/`teams`/quản lý trực tiếp | Cường (0.3), Quang (1.3) | Quang phác phần bảng tổ chức gửi Cường; cột tham chiếu chéo để `uuid`, thêm khóa ngoại bằng migration sau. Quang đề xuất mô hình Phòng ban → Team (không có cấp khối; "Trưởng khối" hiểu là trưởng phòng ban), văn phòng là trục độc lập, quản lý trực tiếp suy ra từ trưởng team, rồi trưởng phòng (không lưu cột `manager_id`). Chi tiết phần của Quang: [`de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`](de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md) | |
-| C5 | "PM", "Trưởng khối", "HR văn phòng" là role riêng hay suy ra từ dữ liệu (thành viên dự án, trưởng phòng ban, văn phòng) | Cường (1.2, 1.6), Quang (3.1, 3.4) | Giữ 4 role hệ thống; PM/Trưởng khối/HR văn phòng suy ra từ dữ liệu tổ chức và dự án | |
+| C5 | "PM", "Trưởng khối", "HR văn phòng" là role riêng hay suy ra từ dữ liệu (thành viên dự án, trưởng phòng ban, văn phòng) | Cường (1.2, 1.6), Quang (3.1, 3.4) | Giữ role hệ thống (nay là 5: `ADMIN`, `HR`, `HR_COMPANY`, `MANAGER`, `EMPLOYEE`); PM/Trưởng khối suy ra từ dữ liệu tổ chức và dự án. Xem `08-vai-tro-va-phan-quyen.md` | |
 | C6 | Ranh giới frontend giữa API client (Quang) và auth (Cường): lưu token, refresh khi 401 `TOKEN_EXPIRED`, `useCurrentUser` | Cả nhóm (mọi màn hình) | API client có chỗ cắm sẵn, dùng auth giả lập; `useCurrentUser` trả dữ liệu khớp `MeResponse`; Cường thay bằng bản thật | |
 | C7 | Frontend gọi backend: proxy `rewrites` của Next hay gọi thẳng (CORS). Next chạy cổng 3000 | Cả nhóm | Dùng proxy `/api` → `localhost:8080`; sửa file `.example` về cổng 3000 | Cổng: đã sửa về 3000 (14/10, cả `.example`, test và README auth). Proxy hay CORS: chưa chốt |
 | C8 | Người đứng đầu công ty: trưởng phòng không có sếp nên đơn của họ rơi về HR duyệt | Cường (1.2, 1.6), Trường (seed) | Phòng **Ban Giám đốc** (`departments.is_executive`): giám đốc là sếp của trưởng phòng. Đã làm ở module organization. Chi tiết: [`de-xuat/to-chuc-va-luat-duyet.md`](de-xuat/to-chuc-va-luat-duyet.md) mục 1 | |
@@ -427,3 +435,4 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 04/11/2026 | 3.9: cấp trên trên sơ đồ tổ chức xác nhận kỹ năng không cần role; chốt mức khác phải ghi lý do (#23). Thêm điểm cần chốt C14 (quyền với cấp dưới theo sơ đồ, quyền dùng chức năng theo role) | Quang |
 | 02/11/2026 | 2.1: phần giờ làm văn phòng và ngày lễ (module `calendar`, bảng `calendar_special_days`) do Trường làm ở #16; dải IP văn phòng vẫn hoãn, giữ cho Quang. Sửa mục 3 và 4.1 cho đúng người làm; bỏ bảng `shifts`, `holidays` (không có ca linh hoạt, ngày lễ nằm ở `calendar_special_days`) | Trường |
 | 06/11/2026 | Chấm công: đăng ký khuôn mặt ngày nhận việc là điều kiện của mọi cách chấm, bỏ cách chấm thay thế; ngày WFH bắt buộc chấm một lần vào và một lần ra, đúng giờ. Thêm `docs/policies/remote-work.md`: chỉ nhân viên chính thức, WFH chủ động có giới hạn, WFH khách quan không giới hạn. Thiếu giờ ra tính 0 công đến khi giải trình xong. Hoãn quy tắc ghi nhật ký 2 lần ngày WFH | Trường |
+| 07/11/2026 | Thống nhất điều phối công việc giữa nhánh `feature/project-tasks-worklog` và `quangnn/feature/project`: hướng tới mức B, thêm 3.11–3.15, không có bảng đội, Quang phụ trách chính. Đặc tả: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md). Thêm kết quả đo khuôn mặt `docs/ai-eval/face/README.md` | Trường |

@@ -1,10 +1,12 @@
 package com.hrmworkforce.backend.modules.organization.service;
 
+import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
 import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Department;
 import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Employee;
 import com.hrmworkforce.backend.modules.organization.service.OrgMockData.Team;
 
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -92,6 +94,32 @@ public class MockOrgQueryService implements OrgQueryService {
     public Optional<UUID> departmentHeadOf(UUID employeeId) {
         Objects.requireNonNull(employeeId, "employeeId");
         return Optional.ofNullable(employees.get(employeeId)).map(this::activeDepartmentHeadOf);
+    }
+
+    @Override
+    public Optional<UUID> headOfDepartment(UUID departmentId) {
+        throw new UnsupportedOperationException("Not in the mock company; test against OrgQueryServiceImpl");
+    }
+
+    @Override
+    public Set<UUID> departmentsHeadedBy(UUID employeeId) {
+        throw new UnsupportedOperationException("Not in the mock company; test against OrgQueryServiceImpl");
+    }
+
+    /** Công ty mẫu không có Ban Giám đốc. */
+    @Override
+    public Optional<UUID> directorId() {
+        return Optional.empty();
+    }
+
+    @Override
+    public Map<UUID, OrgUnitRefResponse> departmentRefs(Collection<UUID> departmentIds) {
+        throw new UnsupportedOperationException("Not in the mock company; test against OrgQueryServiceImpl");
+    }
+
+    @Override
+    public Map<UUID, OrgUnitRefResponse> officeRefs(Collection<UUID> officeIds) {
+        throw new UnsupportedOperationException("Not in the mock company; test against OrgQueryServiceImpl");
     }
 
     @Override

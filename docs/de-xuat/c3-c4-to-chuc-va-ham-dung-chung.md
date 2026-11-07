@@ -181,7 +181,7 @@ của Trường (hạn 25/10) cần bản giả lập, interface + bản giả l
 4. **Mở rộng audit:** module khác thêm giá trị vào enum `AuditTargetType`/`AuditAction` (file của Cường),
    hay chuyển sang mã chuỗi để mỗi module tự khai báo?
 5. **C5:** chốt "PM, Trưởng khối (= trưởng phòng ban), HR văn phòng suy ra từ dữ liệu tổ chức và dự án,
-   giữ 4 role hệ thống" (mục 5 đang theo hướng này).
+   giữ 4 role hệ thống" (mục 5 đang theo hướng này; sau đó thêm `HR_COMPANY` thành 5, xem `08-vai-tro-va-phan-quyen.md`).
 6. **Bảng `notifications`:** 0.3 tạo khung, hay để Quang tạo trong 1.7?
 
 ## 7. Thay đổi
