@@ -91,7 +91,7 @@ VALUES ('leave.wfh_max_days_per_week', NULL, '2', DATE '2000-01-01');
 |---|---|---|---|---|
 | `approval.leave_hr_step_min_days` | INTEGER (1–365) | 3 | Có | approval (Cường) |
 
-Các module khác seed khóa trong migration của mình (`face.*`, `attendance.*`, `calendar.*`, `schedule.*`, `leave.*`); xem bằng `GET /api/policies`. Ba khóa giờ `calendar.work_start`, `schedule.start_earliest`, `schedule.start_latest` là kiểu `TIME` (từ `V20261103_1`).
+Các module khác seed khóa trong migration của mình (`face.*`, `attendance.*`, `calendar.*`, `schedule.*`, `leave.*`, `project.*`); xem bằng `GET /api/policies`. Ba khóa giờ `calendar.work_start`, `schedule.start_earliest`, `schedule.start_latest` là kiểu `TIME` (từ `V20261103_1`).
 
 ## 4. API (Admin, HR)
 

@@ -22,7 +22,7 @@ Tài liệu gồm ba phần:
 
 **Chủ sở hữu** (`04` mục 4.1):
 - **Cường:** `users`, `roles`, `permissions`, `user_roles`, `role_permissions`, `user_sessions`, `employees`, `approval_*`, `audit_logs`, `policy_*`.
-- **Quang:** `offices`, `departments`, `teams`, `positions`, `org_unit_head_history`, `skills`, `employee_skills`, `projects`, `project_members`, `notifications`.
+- **Quang:** `offices`, `departments`, `teams`, `positions`, `org_unit_head_history`, `skills`, `employee_skills`, `projects`, `project_members`, `allocation_requests`, `notifications`.
 
 **Thêm bảng mới phải cập nhật ERD ở file này.** Test `ErdDocumentationTest` kiểm tra mọi bảng trong DB đều có mặt ở đây, quên thì CI đỏ. Khi làm báo cáo đồ án, dán từng khối Mermaid vào [mermaid.live](https://mermaid.live) để xuất PNG.
 
@@ -245,7 +245,7 @@ erDiagram
 - Nhân viên đổi mức tự khai thì xác nhận cũ bị xóa (trừ khi mức mới bằng mức đã chốt). Lịch sử thay đổi nằm ở `audit_logs`, không có bảng lịch sử riêng.
 - Chi tiết: [modules/skill/README.md](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md).
 
-### A2c. Dự án và thành viên (Quang, 3.1 + 3.2)
+### A2c. Dự án, thành viên, phân bổ (Quang, 3.1 + 3.2 + 3.4)
 
 ```mermaid
 erDiagram
@@ -254,6 +254,8 @@ erDiagram
     employees |o--o{ projects : "appointed_by_employee_id"
     projects ||--o{ project_members : "project_id"
     employees ||--o{ project_members : "employee_id"
+    projects ||--o{ allocation_requests : "project_id"
+    employees ||--o{ allocation_requests : "employee_id, requested_by_employee_id"
 
     projects {
         uuid id PK
@@ -279,9 +281,23 @@ erDiagram
         date from_date
         date to_date "null = chưa kết thúc"
     }
+    allocation_requests {
+        uuid id PK
+        uuid project_id FK
+        uuid employee_id FK "người được phân bổ"
+        int percent "bội số của 5, từ 5 đến 100"
+        date from_date
+        date to_date "null = không có ngày kết thúc"
+        varchar note
+        varchar status "PENDING APPROVED REJECTED WITHDRAWN"
+        uuid requested_by_employee_id FK "null: Admin không có hồ sơ"
+        uuid approval_request_id "yêu cầu duyệt loại ALLOCATION"
+        timestamptz decided_at
+    }
 ```
 
 - **PM là một dòng `project_members`**, không phải cột của `projects`, vì vai trò có hiệu lực theo ngày. Mỗi dự án có một PM đang giữ, mỗi người có một dòng đang mở trong một dự án (unique index có điều kiện).
+- **Đề xuất phân bổ** (`V20261108_1`, 3.4): "từ ngày A đến ngày B, X% cho dự án". Trưởng phòng của nhân viên + PM duyệt qua bộ máy approval (loại `ALLOCATION`); duyệt xong thì phân bổ trong khoảng đó thành một dòng `MEMBER` với X%, ngoài khoảng giữ nguyên. Trần 100% tính cả đề xuất đang chờ. Luật: README module mục 8.
 - Module khác đọc qua `ProjectQueryService`, `ProjectAccessService`, `AllocationQueryService`.
 - Chi tiết: [modules/project/README.md](../src/main/java/com/hrmworkforce/backend/modules/project/README.md).
 
