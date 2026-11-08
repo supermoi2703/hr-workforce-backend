@@ -61,6 +61,10 @@ public enum AuditAction {
     PROJECT_PM_CHANGED(WORKFLOW, false),
     PROJECT_OBSERVER_ADDED(WORKFLOW, false),
     PROJECT_OBSERVER_REMOVED(WORKFLOW, false),
+    /** Đề xuất phân bổ đã duyệt được áp; meta "employeeId", "percent", "from", "to", "requestId". */
+    ALLOCATION_APPLIED(WORKFLOW, false),
+    /** Kết thúc sớm phân bổ, không qua duyệt; meta "employeeId", "lastDay". */
+    ALLOCATION_ENDED(WORKFLOW, false),
 
     // ===== Hồ sơ nhân viên (target EMPLOYEE) =====
     EMPLOYEE_CREATED(ADMINISTRATION, false),

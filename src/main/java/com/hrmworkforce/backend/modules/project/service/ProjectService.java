@@ -64,6 +64,8 @@ public class ProjectService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
+    private final AllocationLimitChecker limitChecker;
+    private final AllocationRequestService allocationRequestService;
     private final Clock clock;
 
     @Transactional
@@ -79,7 +81,11 @@ public class ProjectService {
         }
         requireDateRange(request.startDate(), request.endDate());
         requirePercent(request.pmAllocationPercent());
-        requirePresent(request.pmEmployeeId());
+        EmployeeSummary pm = requirePresent(request.pmEmployeeId());
+        // Gán PM cũng là một phân bổ: tính vào trần 100% (3.4)
+        limitChecker.lock(pm.id());
+        limitChecker.require(pm.id(), pm.employeeCode(), null, request.startDate(), request.endDate(),
+                request.pmAllocationPercent(), true, today());
 
         Project project = new Project();
         project.setCode(code);
@@ -155,6 +161,14 @@ public class ProjectService {
     @Transactional
     public ProjectResponse changeManager(UUID id, ChangeProjectManagerRequest request) {
         accessService.require(id, ProjectAction.MANAGE_SETTINGS);
+        // Đổi sang người khác: đề xuất phân bổ đang chờ PM cũ duyệt bị rút, người tạo gửi lại để PM mới quyết định. Rút
+        // TRƯỚC khi khóa dòng dự án: lúc duyệt, bộ máy duyệt khóa đơn rồi mới khóa dự án; cùng thứ tự thì không kẹt nhau.
+        boolean newPerson = memberRepository.findByProjectIdAndRoleAndToDateIsNull(id, ProjectRole.PM)
+                .filter(row -> !row.getEmployeeId().equals(request.employeeId()))
+                .isPresent();
+        if (newPerson) {
+            allocationRequestService.withdrawPendingOfProject(id, "Dự án đổi PM");
+        }
         Project project = loadOpenForUpdate(id, null);
         requirePercent(request.allocationPercent());
         ProjectMember current = memberRepository.findByProjectIdAndRoleAndToDateIsNull(id, ProjectRole.PM)
@@ -162,6 +176,11 @@ public class ProjectService {
 
         if (current.getEmployeeId().equals(request.employeeId())) {
             if (!Objects.equals(current.getAllocationPercent(), request.allocationPercent())) {
+                EmployeeSummary pm = employeeQueryService.findById(current.getEmployeeId())
+                        .orElseThrow(() -> new BusinessException(ErrorCode.PROJECT_EMPLOYEE_INVALID));
+                limitChecker.lock(pm.id());
+                limitChecker.require(pm.id(), pm.employeeCode(), id, latest(today(), current.getFromDate()),
+                        project.getEndDate(), request.allocationPercent(), true, today());
                 Integer previous = current.getAllocationPercent();
                 current.setAllocationPercent(request.allocationPercent());
                 memberRepository.saveAndFlush(current);
@@ -171,15 +190,21 @@ public class ProjectService {
             return responses.detail(project, today());
         }
 
-        requirePresent(request.employeeId());
+        EmployeeSummary newPm = requirePresent(request.employeeId());
         LocalDate effectiveFrom = latest(today(), project.getStartDate());
-        memberRepository.findByProjectIdAndEmployeeIdAndToDateIsNull(id, request.employeeId()).ifPresent(row -> {
-            if (row.getRole() != ProjectRole.OBSERVER) {
-                throw new BusinessException(ErrorCode.PROJECT_EMPLOYEE_ALREADY_IN_PROJECT,
-                        "End the allocation of this member before making them the PM");
-            }
-            endRow(row, effectiveFrom);
-        });
+        // Mọi dòng còn hiệu lực từ ngày PM mới bắt đầu, kể cả phân bổ có ngày kết thúc hoặc bắt đầu sau này
+        List<ProjectMember> rows = memberRepository.findAllByProjectId(id).stream()
+                .filter(row -> row.getEmployeeId().equals(request.employeeId()))
+                .filter(row -> row.getToDate() == null || !row.getToDate().isBefore(effectiveFrom))
+                .toList();
+        if (rows.stream().anyMatch(row -> row.getRole() != ProjectRole.OBSERVER)) {
+            throw new BusinessException(ErrorCode.PROJECT_EMPLOYEE_ALREADY_IN_PROJECT,
+                    "End the allocation of this member before making them the PM");
+        }
+        limitChecker.lock(newPm.id());
+        limitChecker.require(newPm.id(), newPm.employeeCode(), id, effectiveFrom, project.getEndDate(),
+                request.allocationPercent(), true, today());
+        rows.forEach(row -> endRow(row, effectiveFrom));
         endRow(current, effectiveFrom);
         // Hibernate chạy INSERT trước UPDATE / DELETE khi flush: đóng dòng cũ trước, không thì vướng index "đang giữ"
         memberRepository.flush();
@@ -199,6 +224,9 @@ public class ProjectService {
     @Transactional
     public ProjectResponse close(UUID id) {
         accessService.require(id, ProjectAction.CLOSE);
+        // Rút đề xuất phân bổ đang chờ trước khi khóa dòng dự án (cùng thứ tự khóa với lúc duyệt, xem changeManager).
+        // Không đóng được thì cả transaction quay lại, đề xuất vẫn chờ.
+        allocationRequestService.withdrawPendingOfProject(id, "Dự án đã đóng");
         Project project = loadOpenForUpdate(id, null);
         // Việc chung (họp, đào tạo) luôn mở nên không tính.
         if (taskRepository.findByProjectId(id).stream().anyMatch(task -> task.getStatus().isOpen() && !task.isCommon())) {
@@ -207,8 +235,10 @@ public class ProjectService {
         sprintRepository.findByProjectIdAndStatus(id, SprintStatus.ACTIVE)
                 .ifPresent(sprint -> sprint.setStatus(SprintStatus.CLOSED));
         LocalDate today = today();
+        // Mọi người rời trong hôm nay, kể cả phân bổ có ngày kết thúc sau hôm nay (trước 3.4 chỉ cắt dòng không có ngày
+        // kết thúc). Dòng chưa bắt đầu còn đúng một ngày để giữ lịch sử ai là PM.
         memberRepository.findAllByProjectId(id).stream()
-                .filter(row -> row.getToDate() == null)
+                .filter(row -> row.getToDate() == null || row.getToDate().isAfter(today))
                 .forEach(row -> row.setToDate(latest(today, row.getFromDate())));
         memberRepository.flush();
         project.setStatus(ProjectStatus.CLOSED);
@@ -294,13 +324,14 @@ public class ProjectService {
         }
     }
 
-    private void requirePresent(UUID employeeId) {
+    private EmployeeSummary requirePresent(UUID employeeId) {
         EmployeeSummary employee = employeeQueryService.findById(employeeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PROJECT_EMPLOYEE_INVALID));
         if (employee.status() != EmployeeStatus.ACTIVE) {
             throw new BusinessException(ErrorCode.PROJECT_EMPLOYEE_NOT_ACTIVE,
                     "Employee " + employee.employeeCode() + " is " + employee.status());
         }
+        return employee;
     }
 
     private static void requireDateRange(LocalDate start, LocalDate end) {
