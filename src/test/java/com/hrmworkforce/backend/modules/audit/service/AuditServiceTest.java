@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.modules.audit.dto.response.AuditLogResponse;
 import com.hrmworkforce.backend.modules.audit.entity.AuditLog;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.enums.AuditCategory;
+import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
 import com.hrmworkforce.backend.modules.audit.repository.AuditLogRepository;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -26,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AuditServiceTest extends AbstractIntegrationTest {
 
@@ -35,6 +38,8 @@ class AuditServiceTest extends AbstractIntegrationTest {
     private AuditLogRepository repository;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @AfterEach
     void resetContexts() {
@@ -121,6 +126,35 @@ class AuditServiceTest extends AbstractIntegrationTest {
                 .containsEntry("to", List.of("EMPLOYEE", "MANAGER"))
                 .doesNotContainKey("ignored");
         assertThat(response.target().label()).isEqualTo("target@test.com");
+    }
+
+    @Test
+    void employeeTargetIsTheSubjectAndOtherTargetsNameTheirOwn() {
+        UUID employee = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        auditService.record(AuditEvent.of(AuditAction.EMPLOYEE_UPDATED)
+                .target(AuditTargetType.EMPLOYEE, employee.toString(), "NV00001"));
+        auditService.record(AuditEvent.of(AuditAction.CONTRACT_ENDED)
+                .target(AuditTargetType.CONTRACT, UUID.randomUUID().toString(), "HD-1").subjectEmployee(employee));
+        auditService.record(AuditEvent.of(AuditAction.CONTRACT_ENDED)
+                .target(AuditTargetType.CONTRACT, UUID.randomUUID().toString(), "HD-2").subjectEmployee(other));
+        auditService.record(AuditEvent.of(AuditAction.LOGIN_SUCCESS));
+
+        assertThat(auditService.employeeHistory(employee,
+                List.of(AuditAction.EMPLOYEE_UPDATED, AuditAction.CONTRACT_ENDED), PageRequest.of(0, 10)))
+                .extracting(AuditLogResponse::action)
+                .containsExactlyInAnyOrder(AuditAction.EMPLOYEE_UPDATED, AuditAction.CONTRACT_ENDED);
+        assertThat(auditService.employeeHistory(employee, List.of(AuditAction.EMPLOYEE_UPDATED),
+                PageRequest.of(0, 10)).getTotalElements()).isEqualTo(1);
+    }
+
+    @Test
+    void rowsCannotBeUpdatedButCanBeDeletedByTheCleanupJob() {
+        auditService.record(AuditEvent.of(AuditAction.LOGIN_SUCCESS));
+
+        assertThatThrownBy(() -> jdbcTemplate.update("update audit_logs set actor_email = 'giả mạo'"))
+                .hasMessageContaining("audit_logs is append-only");
+        assertThat(jdbcTemplate.update("delete from audit_logs")).isEqualTo(1);
     }
 
     @Test

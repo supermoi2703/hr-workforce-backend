@@ -8,11 +8,14 @@ import com.hrmworkforce.backend.modules.employee.dto.request.EmployeeStatusReque
 import com.hrmworkforce.backend.modules.employee.dto.request.MyProfileRequest;
 import com.hrmworkforce.backend.modules.employee.dto.request.SensitiveInfoRequest;
 import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeDetailResponse;
+import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeHistoryItem;
 import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeListItem;
 import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeStatusResponse;
 import com.hrmworkforce.backend.modules.employee.dto.response.SensitiveInfoResponse;
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeHistoryGroup;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeAdminService;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeHistoryService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeSelfService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeSensitiveService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
@@ -47,6 +50,7 @@ public class EmployeeController {
     private final EmployeeAdminService adminService;
     private final EmployeeSelfService selfService;
     private final EmployeeSensitiveService sensitiveService;
+    private final EmployeeHistoryService historyService;
 
     // ===== Hồ sơ của tôi =====
 
@@ -117,6 +121,16 @@ public class EmployeeController {
     public ApiResponse<EmployeeStatusResponse> changeStatus(@PathVariable UUID id,
                                                             @Valid @RequestBody EmployeeStatusRequest request) {
         return ApiResponse.ok(adminService.changeStatus(id, request));
+    }
+
+    @Operation(summary = "Change history of an employee, newest first; groups needing another permission are left out")
+    @PreAuthorize("hasAuthority('" + PermissionCodes.EMPLOYEE_MANAGE + "')")
+    @GetMapping("/{id}/history")
+    public ApiResponse<PageResponse<EmployeeHistoryItem>> history(
+            @PathVariable UUID id,
+            @RequestParam(required = false) EmployeeHistoryGroup group,
+            @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
+        return ApiResponse.ok(PageResponse.from(historyService.list(id, group, pageable)));
     }
 
     @Operation(summary = "Sensitive details of an employee (national id, tax code, social insurance, bank, dependents)")

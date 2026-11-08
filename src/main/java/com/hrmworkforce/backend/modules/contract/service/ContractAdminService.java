@@ -43,6 +43,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -200,6 +201,7 @@ public class ContractAdminService {
                 throw new BusinessException(ErrorCode.CONTRACT_SALARY_OUT_OF_RANGE);
             }
         }
+        Map<String, Object> before = auditFields(contract);
         first.setEffectiveFrom(request.startDate());
         applyAmounts(first, request.salary());
         contract.setContractNumber(number);
@@ -208,9 +210,9 @@ public class ContractAdminService {
         contract.setEndDate(request.endDate());
         EmploymentContract saved = contractRepository.saveAndFlush(contract);
         syncEmploymentType(saved);
-        auditService.record(audit(AuditAction.CONTRACT_UPDATED, saved).meta("type", saved.getType().name())
-                .meta("startDate", saved.getStartDate().toString())
-                .meta("endDate", Objects.toString(saved.getEndDate(), null)));
+        Map<String, Object> changes = diff(before, auditFields(saved));
+        auditService.record(audit(AuditAction.CONTRACT_UPDATED, saved)
+                .meta("changes", changes.isEmpty() ? null : changes));
         return toDetail(saved);
     }
 
@@ -476,7 +478,30 @@ public class ContractAdminService {
 
     private static AuditEvent audit(AuditAction action, EmploymentContract contract) {
         return AuditEvent.of(action).target(AuditTargetType.CONTRACT, contract.getId().toString(),
-                contract.getContractNumber());
+                contract.getContractNumber()).subjectEmployee(contract.getEmployeeId());
+    }
+
+    /** Trường ghi trước / sau khi sửa hợp đồng. Không có số tiền. */
+    private static Map<String, Object> auditFields(EmploymentContract c) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("contractNumber", c.getContractNumber());
+        fields.put("type", c.getType().name());
+        fields.put("startDate", c.getStartDate().toString());
+        fields.put("endDate", Objects.toString(c.getEndDate(), null));
+        return fields;
+    }
+
+    private static Map<String, Object> diff(Map<String, Object> before, Map<String, Object> after) {
+        Map<String, Object> changes = new LinkedHashMap<>();
+        before.forEach((field, value) -> {
+            if (!Objects.equals(value, after.get(field))) {
+                Map<String, Object> change = new LinkedHashMap<>();
+                change.put("before", value);
+                change.put("after", after.get(field));
+                changes.put(field, change);
+            }
+        });
+        return changes;
     }
 
     /** Không ghi số tiền. */

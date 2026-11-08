@@ -72,6 +72,25 @@ auditService.record(AuditEvent.of(AuditAction.USER_LOCKED)
 2. Nếu cần loại đối tượng mới, thêm vào `AuditTargetType` (ví dụ `LEAVE_REQUEST`).
 3. Gọi `record` / `recordIndependent` ở service.
 
+## 3b. Lịch sử theo nhân viên (1.8)
+
+Cột `subject_employee_id` cho biết dòng nói về nhân viên nào, để tab "Lịch sử" trong hồ sơ gộp được các đối tượng khác nhau. Cột không có FK.
+
+| Đối tượng | Nhân viên lấy từ |
+|---|---|
+| `EMPLOYEE` | Tự gán trong `AuditEvent.target(...)`, kể cả log kỹ năng của module `skill` |
+| `CONTRACT` | `contract.getEmployeeId()` |
+| `APPROVAL_REQUEST` | `subjectEmployeeId`, không có thì `requesterEmployeeId` |
+| `USER` | Tạo, khóa / mở, vô hiệu / bật, đổi role, gắn hồ sơ. **Không gắn** `USER_UPDATED` khi đồng bộ email: `EMPLOYEE_UPDATED` đã có `workEmail` trước / sau, nên sửa hồ sơ ra đúng 1 dòng |
+
+Module khác muốn log của mình hiện ở tab thì gọi `.subjectEmployee(id)` **và** thêm action vào `EmployeeHistoryGroup` (kèm khóa metadata được hiện). Log đăng nhập không gắn nhân viên. API đọc: `GET /api/employees/{id}/history`, xem README `employee` mục 7.
+
+**Trước / sau:** hồ sơ và hợp đồng ghi `changes: {trường: {before, after}}`. Thông tin cá nhân chỉ ghi tên trường (`personalFields`), thông tin nhạy cảm chỉ ghi tên trường (`fields`), số tiền không ghi. Đây là chủ đích: dữ liệu đó không được nằm trong log giữ 365 ngày.
+
+**Chỉ ghi thêm:** trigger `trg_audit_logs_no_update` chặn `UPDATE` ở tầng DB, kể cả SQL viết tay. `DELETE` vẫn được cho job dọn. Test cần dòng cũ thì `INSERT` thẳng, không `UPDATE` được `created_at`.
+
+**Hạn lưu giữ:** lịch sử hồ sơ cũng theo mục 5, tức 365 ngày. `06` A4 ghi "không xóa", đã báo nhóm sửa cho khớp.
+
 ## 4. API
 
 | Method | Đường dẫn | Quyền | Ghi chú |
@@ -116,7 +135,8 @@ app:
 
 | Test | Nội dung |
 |---|---|
-| `AuditServiceTest` | `record` rollback cùng nghiệp vụ; `recordIndependent` còn sau rollback; IP / UA từ request, cắt 512 ký tự, bỏ CR/LF; lấy actor từ SecurityContext; metadata jsonb |
+| `AuditServiceTest` | `record` rollback cùng nghiệp vụ; `recordIndependent` còn sau rollback; IP / UA từ request, cắt 512 ký tự, bỏ CR/LF; lấy actor từ SecurityContext; metadata jsonb; gắn nhân viên; `UPDATE` bị chặn, `DELETE` vẫn được |
+| `AuditSubjectBackfillTest` | Chạy lại phần điền dữ liệu cũ của migration, kể cả hợp đồng đã xóa |
 | `AuditCleanupJobTest` | Xóa theo nhóm (đăng nhập 200 ngày bị xóa, quản trị 200 ngày được giữ) |
 | `AuditLogControllerIntegrationTest` | Quyền `audit:read`, lọc, phân trang, mới nhất trước, chặn sort lạ, `/api/auth/activity` |
 | `AuthAuditIntegrationTest`, `AdminAuditIntegrationTest` | Sự kiện thật từ các luồng auth / quản trị; bị chặn chỉ ghi 1 dòng; thao tác bị từ chối không có audit |

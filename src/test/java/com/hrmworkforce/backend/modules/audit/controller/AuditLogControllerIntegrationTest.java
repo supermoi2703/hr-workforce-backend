@@ -55,15 +55,14 @@ class AuditLogControllerIntegrationTest extends AbstractIntegrationTest {
     void adminCanFilterAndResultsAreNewestFirst() throws Exception {
         User admin = users.create("auditapi.admin@test.com", UserStatus.ACTIVE, RoleCodes.ADMIN);
         User target = users.create("auditapi.target@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
-        auditService.record(AuditEvent.of(AuditAction.USER_LOCKED).actor(admin.getId(), admin.getEmail())
-                .targetUser(target.getId(), target.getEmail()).meta("seq", 1));
+        // Dòng cũ chèn thẳng: audit_logs chỉ ghi thêm, trigger chặn UPDATE nên không lùi ngày được
+        jdbcTemplate.update("""
+                insert into audit_logs (action, category, outcome, actor_id, actor_email, created_at)
+                values ('USER_LOCKED', 'ADMINISTRATION', 'SUCCESS', ?, ?, ?)
+                """, admin.getId(), admin.getEmail(), Timestamp.from(Instant.now().minus(Duration.ofHours(2))));
         auditService.record(AuditEvent.of(AuditAction.USER_UNLOCKED).actor(admin.getId(), admin.getEmail())
                 .targetUser(target.getId(), target.getEmail()).meta("seq", 2));
         auditService.record(AuditEvent.of(AuditAction.LOGIN_SUCCESS).self(target.getId(), target.getEmail()));
-        entityManager.flush(); // để câu UPDATE bằng JDBC thấy các dòng vừa ghi
-        entityManager.clear();
-        jdbcTemplate.update("update audit_logs set created_at = ? where action = 'USER_LOCKED'",
-                Timestamp.from(Instant.now().minus(Duration.ofHours(2))));
         String bearer = tokens.bearer(admin);
 
         mockMvc.perform(get("/api/audit-logs").param("actorId", admin.getId().toString())

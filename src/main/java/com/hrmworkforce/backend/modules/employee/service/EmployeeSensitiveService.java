@@ -73,8 +73,9 @@ public class EmployeeSensitiveService {
         info.setTaxDependents(request.taxDependents());
 
         List<String> changed = changedFields(before, info);
-        if (changed.isEmpty() && info.getVersion() != null) {
-            return toResponse(info);
+        if (changed.isEmpty()) {
+            // Không tạo dòng rỗng lần đầu: chưa có thông tin nào để lưu hay để ghi lịch sử
+            return toResponse(employeeId);
         }
         EmployeeSensitiveInfo saved = repository.saveAndFlush(info);
         // Chỉ tên trường, không ghi giá trị (CCCD, số tài khoản... không được nằm trong audit / log)

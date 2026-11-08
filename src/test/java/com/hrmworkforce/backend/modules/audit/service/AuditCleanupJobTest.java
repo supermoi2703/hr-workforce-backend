@@ -1,6 +1,5 @@
 package com.hrmworkforce.backend.modules.audit.service;
 
-import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.repository.AuditLogRepository;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
@@ -20,8 +19,6 @@ class AuditCleanupJobTest extends AbstractIntegrationTest {
     @Autowired
     private AuditCleanupJob cleanupJob;
     @Autowired
-    private AuditService auditService;
-    @Autowired
     private AuditLogRepository repository;
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -40,10 +37,11 @@ class AuditCleanupJobTest extends AbstractIntegrationTest {
                 .containsExactlyInAnyOrder("LOGIN_SUCCESS/10", "USER_LOCKED/200");
     }
 
+    /** Chèn thẳng dòng cũ: audit_logs chỉ ghi thêm, trigger chặn UPDATE nên không lùi ngày được. */
     private void record(AuditAction action, int daysAgo) {
-        auditService.record(AuditEvent.of(action).meta("daysAgo", daysAgo));
-        jdbcTemplate.update("update audit_logs set created_at = ? where metadata ->> 'daysAgo' = ? and action = ?",
-                Timestamp.from(Instant.now().minus(Duration.ofDays(daysAgo))), String.valueOf(daysAgo), action.name());
+        jdbcTemplate.update("insert into audit_logs (action, category, outcome, created_at) values (?, ?, 'SUCCESS', ?)",
+                action.name(), action.getCategory().name(),
+                Timestamp.from(Instant.now().minus(Duration.ofDays(daysAgo))));
     }
 
     private static long ageInDays(Instant createdAt) {

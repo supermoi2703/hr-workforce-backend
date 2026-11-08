@@ -172,7 +172,7 @@ C4 chốt theo đề xuất của Quang: mô hình Phòng ban → Team, văn ph�
 | Entity `Employee`, enum Java, repository, `EmployeeQueryService` | 0.4 (xong) |
 | FK 2 chiều với bảng tổ chức, bảng thông tin nhạy cảm, API hồ sơ, tự sửa thông tin cá nhân, đồng bộ email, `TERMINATED` → khóa tài khoản, audit `EMPLOYEE_*` | 1.4 (xong, mục 7) |
 | Frontend `/employees`, trang "hồ sơ của tôi" | 1.4 (frontend) |
-| Tab "Lịch sử" trong hồ sơ (đọc audit `EMPLOYEE_*`) | 1.8 |
+| Tab "Lịch sử" trong hồ sơ | 1.8 (xong, mục 7) |
 | Đổi văn phòng / phòng / team / chức vụ qua điều chuyển có duyệt và ngày hiệu lực | 1.9 |
 | Job tự chuyển `ONBOARDING` → `ACTIVE` khi tới ngày vào; mã hóa thông tin nhạy cảm trong DB | Chưa làm (hướng phát triển) |
 
@@ -206,6 +206,7 @@ Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sq
 | GET / PUT | `/api/employees/me` | Có hồ sơ | Nhân viên tự sửa `personal` (thay cả nhóm 5 trường), bắt buộc `version` |
 | GET / PUT | `/api/employees/{id}/sensitive` | `employee:sensitive` | Trong phạm vi. `version` bắt buộc khi đã có dữ liệu |
 | GET | `/api/employees/me/sensitive` | Có hồ sơ | Chỉ xem |
+| GET | `/api/employees/{id}/history?group=&page&size` | `employee:manage` | Tab Lịch sử, trong phạm vi. Mới nhất trước, `size` ≤ 100. Không có IP, thiết bị |
 | POST | `/api/employees/{id}/account` | `user:create` | Module **user**. Tạo tài khoản (email = `work_email`, OTP kích hoạt), hoặc gắn tài khoản có sẵn chưa gắn hồ sơ cùng email. Role khác EMPLOYEE cần `role:assign` |
 
 **Quyền và phạm vi** (permission gán ở migration 1.4):
@@ -242,6 +243,15 @@ Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sq
 - `EMPLOYEE_UPDATED`: `changes: {trường: {before, after}}` với trường tổ chức / công việc; `personalFields` chỉ có **tên** trường cá nhân đổi; `self: true` khi nhân viên tự sửa. Mỗi lần sửa có thay đổi ra đúng 1 bản ghi.
 - `EMPLOYEE_STATUS_CHANGED`.
 - `EMPLOYEE_SENSITIVE_UPDATED`: chỉ `fields` (tên trường), **không ghi giá trị**.
+
+**Lịch sử (1.8):** `EmployeeHistoryGroup` khai báo từng nhóm, quyền cần thêm và khóa metadata được trả. Nhóm thiếu quyền bị loại ngay trong truy vấn nên phân trang vẫn đúng. Khóa ngoài danh sách không được trả, nên ghi chú duyệt (`comment`) và ghi chú kỹ năng không lộ ra tab.
+
+| Nhóm | Quyền cần thêm |
+|---|---|
+| `PROFILE`, `APPROVAL`, `SKILL` | Không |
+| `SENSITIVE` | `employee:sensitive` |
+| `CONTRACT` | `contract:read` |
+| `ACCOUNT` | `user:read` |
 
 **Tài khoản không có hồ sơ** (Admin, tài khoản kỹ thuật) vẫn tạo qua `POST /api/users`, nhưng **chỉ người có phạm vi ALL thấy** trong `/api/users`. Tài khoản của nhân viên luôn cấp từ hồ sơ.
 

@@ -143,7 +143,8 @@ public class UserAdminService {
         // Không log email (dữ liệu cá nhân, log giữ lâu hơn audit); email đã có trong audit USER_CREATED
         log.info("User {} created account {} with roles {}", actor.userId(), saved.getId(), new TreeSet<>(roleCodes));
         auditService.record(AuditEvent.of(AuditAction.USER_CREATED)
-                .actor(actor).targetUser(saved.getId(), email).meta("roles", new TreeSet<>(roleCodes))
+                .actor(actor).targetUser(saved.getId(), email).subjectEmployee(employeeId)
+                .meta("roles", new TreeSet<>(roleCodes))
                 .meta("employeeId", employeeId == null ? null : employeeId.toString()));
         eventPublisher.publishEvent(new UserInvitedEvent(saved.getId()));
         return userMapper.toDetail(saved);
@@ -204,7 +205,7 @@ public class UserAdminService {
         log.info("User {} changed roles of user {} to {}", actor.userId(), userId, new TreeSet<>(requested));
         UserDetailResponse response = userMapper.toDetail(userRepository.save(user));
         auditService.record(AuditEvent.of(AuditAction.USER_ROLES_CHANGED).actor(actor)
-                .targetUser(userId, user.getEmail())
+                .targetUser(userId, user.getEmail()).subjectEmployee(user.getEmployeeId())
                 .meta("from", previous).meta("to", new TreeSet<>(requested)));
         return response;
     }
@@ -248,7 +249,7 @@ public class UserAdminService {
             log.info("Account {} of terminated employee {}: {} -> {}", user.getId(), employeeId, previous, target);
             auditService.record(AuditEvent.of(target == UserStatus.LOCKED ? AuditAction.USER_LOCKED
                             : AuditAction.USER_DISABLED).targetUser(user.getId(), user.getEmail())
-                    .meta("from", previous.name()).meta("to", target.name()).meta("reason", "EMPLOYEE_TERMINATED"));
+                    .subjectEmployee(employeeId).meta("from", previous.name()).meta("to", target.name()).meta("reason", "EMPLOYEE_TERMINATED"));
             eventPublisher.publishEvent(new UserAccessRevokedEvent(user.getId()));
         });
     }
@@ -268,6 +269,7 @@ public class UserAdminService {
             String previous = user.getEmail();
             user.setEmail(email);
             userRepository.saveAndFlush(user);
+            // Không gắn nhân viên: EMPLOYEE_UPDATED đã có workEmail trước / sau, sửa hồ sơ ra đúng 1 dòng lịch sử
             auditService.record(AuditEvent.of(AuditAction.USER_UPDATED).targetUser(user.getId(), email)
                     .meta("email", Map.of("from", previous, "to", email)).meta("reason", "EMPLOYEE_WORK_EMAIL"));
         });
@@ -291,7 +293,8 @@ public class UserAdminService {
         user.setEmployeeId(employeeId);
         UserDetailResponse response = userMapper.toDetail(userRepository.saveAndFlush(user));
         auditService.record(AuditEvent.of(AuditAction.USER_LINKED_TO_EMPLOYEE).actor(actor)
-                .targetUser(userId, user.getEmail()).meta("employeeId", employeeId.toString()));
+                .targetUser(userId, user.getEmail()).subjectEmployee(employeeId)
+                .meta("employeeId", employeeId.toString()));
         return response;
     }
 
@@ -310,7 +313,7 @@ public class UserAdminService {
         UserDetailResponse response = userMapper.toDetail(userRepository.saveAndFlush(user));
         log.info("User {} changed status of user {}: {} -> {}", actor.userId(), userId, previous, target);
         auditService.record(AuditEvent.of(auditAction).actor(actor).targetUser(userId, user.getEmail())
-                .meta("from", previous.name()).meta("to", target.name()));
+                .subjectEmployee(user.getEmployeeId()).meta("from", previous.name()).meta("to", target.name()));
 
         if (revokeAccess) {
             // Module auth thu hồi mọi refresh token (đồng bộ, cùng transaction)

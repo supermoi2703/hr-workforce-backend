@@ -154,7 +154,8 @@ public class EmployeeAdminService {
             eventPublisher.publishEvent(new EmployeeWorkEmailChangedEvent(id, previousEmail, workEmail));
         }
         auditService.record(EmployeeProfileSupport.audit(AuditAction.EMPLOYEE_UPDATED, saved)
-                .meta("changes", changes).meta("personalFields", personalChanged));
+                .meta("changes", changes.isEmpty() ? null : changes)
+                .meta("personalFields", personalChanged.isEmpty() ? null : personalChanged));
         return support.toDetail(saved);
     }
 

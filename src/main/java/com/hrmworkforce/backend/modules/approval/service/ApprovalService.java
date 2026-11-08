@@ -507,6 +507,8 @@ public class ApprovalService {
     private AuditEvent audit(AuditAction action, ApprovalRequest request) {
         return AuditEvent.of(action)
                 .target(AuditTargetType.APPROVAL_REQUEST, request.getId().toString(), request.getTitle())
+                .subjectEmployee(request.getSubjectEmployeeId() != null ? request.getSubjectEmployeeId()
+                        : request.getRequesterEmployeeId())
                 .meta("type", request.getType())
                 .meta("refId", request.getRefId());
     }
