@@ -18,7 +18,7 @@ Nhân vật ví dụ: **An** (thành viên team Backend, Hà Nội), **Bình** (
 | 1 | **Ban Giám đốc**: một phòng đặc biệt; giám đốc là sếp của các trưởng phòng | Quang | **Đã làm** |
 | 2 | Người duyệt **vắng dài** (`ON_LEAVE`, `ONBOARDING`) bị bỏ qua khi tìm người duyệt; giám đốc vắng thì HR giao quyền tạm | Quang | **Đã làm** (phần ủy quyền: đề xuất cho Cường) |
 | 3 | Bộ máy duyệt tìm người theo **người được đề xuất**, không theo người tạo đơn; không bỏ ghế người duyệt chỉ định | Cường | Đề xuất |
-| 4 | **Phân bổ**: ai tạo, ai duyệt, nhập %, trường hợp PM đồng thời là trưởng phòng | Quang (3.4), Cường đồng ý ngoại lệ | Đề xuất cho 3.4 |
+| 4 | **Phân bổ**: ai tạo, ai duyệt, nhập %, trường hợp PM đồng thời là trưởng phòng | Quang (3.4), Cường đồng ý ngoại lệ | **Đã làm** ở 3.4 (README `project` mục 8), trừ duyệt khi gán PM. Chỗ khác đề xuất: mục 11, dòng 08/11 |
 | 5 | **Điều chuyển** cần cả bên nhận đồng ý | Cường (1.9) | Đề xuất |
 | 6 | **HR toàn công ty** là một quyền riêng; HR mặc định chỉ thấy văn phòng mình | Cường (1.2) | Đề xuất |
 | 7 | Đơn đang chờ khi tổ chức thay đổi | Cường; Quang phát event | Event **đã có**; phần tính lại: đề xuất |
@@ -216,3 +216,4 @@ Ban Giám đốc; xóa dòng 79 "Giám đốc văn phòng" ở `06`.
 | 30/10/2026 | Mục 4: luật khi PM vắng (ngắn: chờ; dài: quản lý trực tiếp của PM; lâu dài: đổi PM) và bảo đảm mỗi phía duyệt có người | Quang |
 | 30/10/2026 | Mục 4: PM vắng dài thì chuyển cho người chỉ định PM, không có thì trưởng phòng của PM (thay "quản lý trực tiếp của PM"); đề xuất chỉ trưởng phòng / giám đốc được chỉ định PM | Quang |
 | 30/10/2026 | Mục 4: trưởng phòng tự phân bổ chính mình (giám đốc duyệt); gán PM cũng là một phân bổ; bảng tóm tắt ai duyệt | Quang |
+| 08/11/2026 | Mục 4 làm ở 3.4. Khác đề xuất: (1) PM vắng dài thì trưởng phòng **chủ quản** rồi giám đốc duyệt phía dự án, vì 3.1 đã chốt trưởng phòng chủ quản có quyền trên dự án; (2) tăng / giảm theo giai đoạn không cần kết thúc phân bổ cũ trước: mỗi đề xuất đặt % cho một khoảng ngày, ngoài khoảng giữ nguyên; kết thúc sớm làm trực tiếp, không cần duyệt; (3) gán PM chỉ bị chặn khi vượt trần, chưa có bước trưởng phòng của PM hay giám đốc duyệt. Ngưỡng ở `PolicySettings` như đề xuất: khóa `project.allocation_max_percent`, mặc định 100 | Quang |

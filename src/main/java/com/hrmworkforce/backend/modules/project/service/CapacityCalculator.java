@@ -14,6 +14,7 @@ import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.ToIntFunction;
 
 /*
  Hàm thuần tính năng lực, tải, rủi ro (đặc tả mục 6). Không đọc DB nên test được từng công thức.
@@ -41,6 +42,19 @@ public final class CapacityCalculator {
         public List<LocalDate> leaveBetween(LocalDate from, LocalDate to) {
             return leaveDays.stream().filter(d -> !d.isBefore(from) && !d.isAfter(to)).sorted().toList();
         }
+    }
+
+    /**
+     * Phần năng lực dành cho một dự án (3.4): phút làm được mỗi ngày nhân % phân bổ ngày đó. Người 50% ở dự án thì sprint
+     * của dự án chỉ tính nửa thời gian của họ. Phút là bội của 240, % là bội của 5 nên phép chia luôn chẵn.
+     */
+    public static int projectShare(PersonDays days, LocalDate from, LocalDate to, ToIntFunction<LocalDate> percentOn) {
+        if (to.isBefore(from)) {
+            return 0;
+        }
+        return days.minutes().subMap(from, true, to, true).entrySet().stream()
+                .mapToInt(entry -> entry.getValue() * percentOn.applyAsInt(entry.getKey()) / 100)
+                .sum();
     }
 
     public static PersonDays personDays(Set<LocalDate> workingDays, Map<LocalDate, LeaveDay> leave) {

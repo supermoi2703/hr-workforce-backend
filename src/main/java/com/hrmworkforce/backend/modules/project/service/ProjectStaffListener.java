@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 
 /*
  Người không còn làm thì việc không được treo tên họ. Chạy đồng bộ trong transaction của thao tác gốc.
- Nghỉ việc: rời mọi dự án, trừ dòng PM (dự án phải luôn có PM, cảnh báo ASSIGNEE_UNAVAILABLE nhắc người có quyền đổi PM).
+ Nghỉ việc: rời mọi dự án, trừ dòng PM (dự án phải luôn có PM, cảnh báo ASSIGNEE_UNAVAILABLE nhắc người có quyền đổi PM),
+ đề xuất phân bổ đang chờ về họ bị rút.
  Nghỉ dài hạn (ON_LEAVE): giữ thành viên, việc vẫn gắn tên nhưng hiện cảnh báo để giao lại.
  */
 @Component
@@ -17,11 +18,13 @@ import org.springframework.stereotype.Component;
 public class ProjectStaffListener {
 
     private final ProjectStaffingService staffingService;
+    private final AllocationRequestService allocationRequestService;
 
     @EventListener
     public void onEmployeeStatusChanged(EmployeeStatusChangedEvent event) {
         if (event.to() == EmployeeStatus.TERMINATED) {
             staffingService.employeeLeftCompany(event.employeeId());
+            allocationRequestService.withdrawPendingOfEmployee(event.employeeId(), "Nhân viên đã nghỉ việc");
         }
     }
 

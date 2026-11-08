@@ -30,6 +30,7 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -143,44 +144,44 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data[?(@.person.id == '%s')]".formatted(an), hasSize(1)))
                 .andExpect(jsonPath("$.data[?(@.person.id == '%s')]".formatted(viet), hasSize(0)));
 
-        // Bỏ tick Binh: chỉ gửi An.
-        send(post("/api/projects/" + other + "/members"), lanToken,
-                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(an))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data").value(1));
+        // Bỏ tick Binh: chỉ đề xuất An. Vào dự án qua đề xuất phân bổ có duyệt (3.4).
+        send(post("/api/projects/" + other + "/allocation-requests"), lanToken, proposeJson(25, an))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data", hasSize(1)))
+                .andExpect(jsonPath("$.data[0].employee.id").value(an.toString()));
 
-        send(get("/api/projects/" + other + "/members"), lanToken, null)
-                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')]".formatted(binh), hasSize(0)));
         send(get("/api/projects/" + project + "/members"), lanToken, null)
                 .andExpect(jsonPath("$.data[?(@.employee.id == '%s')]".formatted(binh), hasSize(1)));
     }
 
     @Test
-    void t3_personAlreadyInProjectIsMarkedAndNotAddedTwice() throws Exception {
-        send(get("/api/projects/" + project + "/member-candidates").param("sourceTeamId", backend.toString()), lanToken, null)
-                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].alreadyInProject".formatted(an), contains(true)));
-        send(post("/api/projects/" + project + "/members"), lanToken,
-                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(an))
-                .andExpect(jsonPath("$.data").value(0));
+    void t3_personAlreadyInProjectIsMarkedWithWhatIsLeft() throws Exception {
+        send(get("/api/projects/" + project + "/member-candidates").param("sourceTeamId", backend.toString())
+                        .param("from", today.toString()), lanToken, null)
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].alreadyInProject".formatted(an), contains(true)))
+                // 50% của An ở chính dự án này không tính: đề xuất mới sẽ thay phần đó
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].freePercent".formatted(an), contains(100)));
     }
 
     @Test
     void emptyPersonIdIsRejected() throws Exception {
-        send(post("/api/projects/" + project + "/members"), lanToken, "{\"employeeIds\": [null], \"allocationPercent\": 25}")
+        send(post("/api/projects/" + project + "/allocation-requests"), lanToken,
+                "{\"employeeIds\": [null], \"percent\": 25, \"fromDate\": \"%s\"}".formatted(today))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void onlyPmHeadAndAdminAddPeople() throws Exception {
-        String body = "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(dung);
-        send(post("/api/projects/" + project + "/members"), anToken, body).andExpect(status().isForbidden());
-        send(post("/api/projects/" + project + "/members"), hrToken, body).andExpect(status().isForbidden());
-        send(post("/api/projects/" + project + "/members"), chiToken, body).andExpect(status().isOk());
+    void onlyPmHeadAndAdminProposePeople() throws Exception {
+        String body = proposeJson(25, dung);
+        send(post("/api/projects/" + project + "/allocation-requests"), anToken, body).andExpect(status().isForbidden());
+        send(post("/api/projects/" + project + "/allocation-requests"), hrToken, body).andExpect(status().isForbidden());
+        send(post("/api/projects/" + project + "/allocation-requests"), chiToken, body).andExpect(status().isCreated());
     }
 
     @Test
     void t4_removingMemberUnassignsOpenTasksAndCutsAccessToday() throws Exception {
         String key = key(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
-        send(delete("/api/projects/" + project + "/members/" + an), lanToken, null).andExpect(status().isOk());
+        send(post("/api/projects/" + project + "/members/" + an + "/end"), lanToken, null).andExpect(status().isOk());
 
         send(get("/api/tasks/by-key/" + key), lanToken, null).andExpect(jsonPath("$.data.card.assignee").value(nullValue()));
         send(get("/api/tasks/by-key/" + key), anToken, null).andExpect(status().isNotFound());
@@ -210,6 +211,24 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         send(get("/api/projects/" + project + "/capacity"), lanToken, null).andExpect(status().isOk());
         send(get("/api/projects/" + project + "/capacity"), hrToken, null).andExpect(status().isOk());
         send(get("/api/projects/" + project + "/overview"), anToken, null).andExpect(jsonPath("$.data.risks").value(0));
+    }
+
+    @Test
+    void sprintCapacityCountsOnlyTheShareAllocatedToTheProject() throws Exception {
+        memberRepository.findAllByProjectId(project).stream()
+                .filter(row -> row.getEmployeeId().equals(binh))
+                .forEach(row -> row.setAllocationPercent(100));
+        memberRepository.flush();
+        String sprint = id2(send(post("/api/projects/" + project + "/sprints"), lanToken, sprintJson()));
+
+        ResultActions result = send(get("/api/sprints/" + sprint + "/capacity"), lanToken, null)
+                .andExpect(status().isOk());
+        List<Integer> anMinutes = read(result, "$.data[?(@.person.id == '%s')].capacityMinutes".formatted(an));
+        List<Integer> binhMinutes = read(result, "$.data[?(@.person.id == '%s')].capacityMinutes".formatted(binh));
+
+        // Cùng văn phòng, không nghỉ: An 50% góp đúng nửa số giờ của Bình 100%
+        assertThat(binhMinutes.getFirst()).isPositive();
+        assertThat(anMinutes.getFirst() * 2).isEqualTo(binhMinutes.getFirst());
     }
 
     @Test
@@ -343,8 +362,7 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void cannotLogForADayBeforeJoiningTheProject() throws Exception {
-        send(post("/api/projects/" + project + "/members"), lanToken,
-                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(dung)).andExpect(status().isOk());
+        member(dung, 25, today);
         String task = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(dung)));
         log(dungToken, task, workday, 60, null)
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("WORKLOG_NOT_MEMBER_ON_DAY"));
@@ -396,8 +414,8 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         task(lanToken, "").andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
         send(post("/api/tasks/" + id + "/comments"), lanToken, "{\"body\": \"x\"}").andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
         send(delete("/api/worklogs/" + log), anToken, null).andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
-        send(post("/api/projects/" + project + "/members"), chiToken,
-                "{\"employeeIds\": [\"%s\"], \"allocationPercent\": 25}".formatted(dung)).andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
+        send(post("/api/projects/" + project + "/allocation-requests"), chiToken, proposeJson(25, dung))
+                .andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
         send(put("/api/projects/" + project + "/sprint-mode"), chiToken, "{\"enabled\": false}").andExpect(jsonPath("$.code").value("PROJECT_CLOSED"));
     }
 
@@ -467,13 +485,22 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     // ===== Hỗ trợ
 
     private void member(UUID employee, int percent) {
+        member(employee, percent, today.minusDays(60));
+    }
+
+    /** Thành viên ghi thẳng; luồng thật là đề xuất phân bổ có duyệt (AllocationIntegrationTest). */
+    private void member(UUID employee, int percent, LocalDate from) {
         ProjectMember row = new ProjectMember();
         row.setProjectId(project);
         row.setEmployeeId(employee);
         row.setRole(ProjectRole.MEMBER);
         row.setAllocationPercent(percent);
-        row.setFromDate(today.minusDays(60));
+        row.setFromDate(from);
         memberRepository.saveAndFlush(row);
+    }
+
+    private String proposeJson(int percent, UUID employee) {
+        return "{\"employeeIds\": [\"%s\"], \"percent\": %d, \"fromDate\": \"%s\"}".formatted(employee, percent, today);
     }
 
     private void leave(UUID employee, LocalDate day, String part) {

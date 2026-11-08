@@ -257,6 +257,20 @@ public enum ErrorCode {
             "The employee is not an observer of the project"),
     PROJECT_MEMBER_OUTSIDE_DATES("PROJECT_MEMBER_OUTSIDE_DATES", HttpStatus.CONFLICT,
             "Some participants fall outside the new project dates"),
+
+    // ===== Phân bổ (3.4) =====
+    ALLOCATION_OVER_LIMIT("ALLOCATION_OVER_LIMIT", HttpStatus.CONFLICT,
+            "The total allocation of the employee would go over the limit (100% by default), counting pending requests"),
+    ALLOCATION_DATES_INVALID("ALLOCATION_DATES_INVALID", HttpStatus.BAD_REQUEST,
+            "The allocation must start today or later and stay inside the project dates"),
+    ALLOCATION_REQUEST_PENDING("ALLOCATION_REQUEST_PENDING", HttpStatus.CONFLICT,
+            "The employee already has a pending allocation request in this project for these dates"),
+    ALLOCATION_EMPLOYEE_IS_PM("ALLOCATION_EMPLOYEE_IS_PM", HttpStatus.CONFLICT,
+            "The employee is the project manager in this period; change the PM allocation instead"),
+    ALLOCATION_NO_LONGER_VALID("ALLOCATION_NO_LONGER_VALID", HttpStatus.CONFLICT,
+            "The request no longer fits the project; reject it and ask for a new one"),
+    ALLOCATION_MEMBER_NOT_FOUND("ALLOCATION_MEMBER_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "The employee has no running allocation in this project"),
     STALE_VERSION("STALE_VERSION", HttpStatus.CONFLICT, "Someone else changed this record; reload and try again"),
 
     // ===== Việc, sprint, giờ =====

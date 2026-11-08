@@ -10,7 +10,6 @@ import com.hrmworkforce.backend.modules.project.enums.TaskType;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -30,15 +29,13 @@ public final class ProjectDtos {
     public record Person(UUID id, String employeeCode, String fullName) {
     }
 
-    // ===== Thành viên (tạm, tới khi có 3.4)
+    // ===== Chọn người cho đề xuất phân bổ (3.4)
 
-    public record Candidate(Person person, boolean alreadyInProject) {
-    }
-
-    public record StaffingRequest(@NotEmpty List<@NotNull UUID> employeeIds, @NotNull Integer allocationPercent) {
-    }
-
-    public record AllocationRequest(@NotNull Integer allocationPercent) {
+    /**
+     * @param freePercent % còn trống ít nhất trong khoảng hỏi, đã trừ đề xuất đang chờ, không tính dự án này; null khi
+     *                    không hỏi khoảng ngày
+     */
+    public record Candidate(Person person, boolean alreadyInProject, Integer freePercent) {
     }
 
     public record SprintModeRequest(@NotNull Boolean enabled) {

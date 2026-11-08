@@ -343,7 +343,7 @@ flowchart TD
 | `ProjectService`, `ProjectMemberService`, `ProjectReadService` | Dự án, PM, người quan sát | Quang |
 | `ProjectQueryService`, `AllocationQueryService` | Service public | Quang |
 | `ProjectWorkAccess` | Luật theo từng việc, chặn ghi khi đã đóng | Nhánh chung |
-| `ProjectStaffingService` | Thêm, bớt thành viên. **Tạm, thay bằng 3.4** | Nhánh chung |
+| `ProjectStaffingService` | Chọn người (team tổ chức, dự án cũ, kèm % còn trống) cho đề xuất phân bổ 3.4 | Nhánh chung, Quang sửa ở 3.4 |
 | `TaskService`, `TaskActivityService`, `TaskEventRecorder` | Việc, bình luận, liên kết, lịch sử | Nhánh chung |
 | `SprintService` | Sprint, backlog | Nhánh chung |
 | `CapacityCalculator`, `CapacityService` | Công thức thuần và phần đọc dữ liệu | Nhánh chung |
@@ -382,8 +382,8 @@ Phần dự án và người quan sát: README module `project` mục 5. Phần 
 | Method | Path | Quyền |
 |---|---|---|
 | GET | `/api/projects/{id}/member-candidates?sourceTeamId&sourceProjectId` | `MANAGE_MEMBERS` |
-| POST | `/api/projects/{id}/members` `{employeeIds, allocationPercent}` | `MANAGE_MEMBERS` |
-| PUT, DELETE | `/api/projects/{id}/members/{employeeId}` | `MANAGE_MEMBERS` |
+| POST | `/api/projects/{id}/allocation-requests` `{employeeIds, percent, fromDate, toDate, note}` (3.4, thay thêm người trực tiếp) | `MANAGE_MEMBERS` hoặc trưởng phòng của người được đề xuất |
+| POST | `/api/projects/{id}/members/{employeeId}/end` `{lastDay}` (kết thúc sớm, không cần duyệt) | `MANAGE_MEMBERS` |
 | PUT | `/api/projects/{id}/sprint-mode` `{enabled}` | `MANAGE_SPRINT` |
 | GET | `/api/projects/{id}/overview`, `/capacity` | Xem việc hoặc xem phân bổ |
 | GET | `/api/projects/{id}/risks`, `/metrics` | `VIEW_TASK_CONTENT` |
@@ -407,13 +407,13 @@ Phần dự án và người quan sát: README module `project` mục 5. Phần 
 
 | # | Điểm | Đề xuất hiện tại |
 |---|---|---|
-| 1 | `ProjectStaffingService` cho thêm người trực tiếp | Chỉ để demo. 3.4 xong thì đổi thành tạo đề xuất phân bổ. Bước chọn nguồn giữ nguyên |
+| 1 | `ProjectStaffingService` cho thêm người trực tiếp | **Đã thay ở 3.4**: thêm người là tạo đề xuất phân bổ; bước chọn nguồn giữ nguyên (README `project` mục 8) |
 | 2 | `ProjectService.close` thêm điều kiện hết việc đang mở | Đúng ghi chú ở README mục 3. Điều kiện về tuần chờ duyệt thêm khi có 3.15 |
 | 3 | `CreateProjectRequest`, `ProjectResponse`, `can` có thêm trường | Đổi tương thích, test sẵn có vẫn chạy |
 | 3a | PM cũ, người nghỉ việc | `ProjectStaffListener` đưa việc đang mở về "chưa giao". PM nghỉ việc chưa có luồng chuyển PM tự động |
 | 4 | Chia việc | Theo bảng ở mục 15 |
 | 5 | OT | **Chưa chốt.** Xem mục 5 của file góp ý. Chưa có code OT |
-| 6 | Trần 100% | Chưa chặn khi thêm người trực tiếp; thuộc 3.4 |
+| 6 | Trần 100% | **Đã làm ở 3.4**: chặn lúc tạo đề xuất (tính cả đề xuất đang chờ), lúc duyệt, lúc gán PM. Năng lực sprint tính theo % phân bổ |
 | 7 | Mức độ của việc | Đang dùng một trường ưu tiên (`priority`), chưa tách mức nghiêm trọng riêng cho lỗi |
 
 ## 14. Kiểm thử

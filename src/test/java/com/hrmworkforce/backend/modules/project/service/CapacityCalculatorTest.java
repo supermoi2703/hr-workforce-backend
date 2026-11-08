@@ -39,6 +39,18 @@ class CapacityCalculatorTest {
     }
 
     @Test
+    void projectShareCountsOnlyTheAllocatedPercentOfEachDay() {
+        LocalDate thursday = MON.plusDays(3);
+        PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(thursday, full(thursday)));
+
+        // 50% tới thứ Tư, 100% từ thứ Năm; thứ Năm nghỉ cả ngày
+        int share = CapacityCalculator.projectShare(days, MON, FRI, day -> day.isBefore(thursday) ? 50 : 100);
+
+        assertThat(share).isEqualTo(3 * 240 + 480);
+        assertThat(CapacityCalculator.projectShare(days, MON, FRI, day -> 0)).isZero();
+    }
+
+    @Test
     void holidayAndFullDayLeaveAreRemoved() {
         Set<LocalDate> working = weekdays();
         working.remove(MON.plusDays(1));
