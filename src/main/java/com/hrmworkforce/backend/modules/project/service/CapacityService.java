@@ -13,6 +13,7 @@ import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.entity.Sprint;
 import com.hrmworkforce.backend.modules.project.entity.Task;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
+import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.TaskRepository;
 import com.hrmworkforce.backend.modules.project.service.CapacityCalculator.PersonDays;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ public class CapacityService {
     private final OfficeCalendarService calendarService;
     private final LeaveQueryService leaveQueryService;
     private final TaskRepository taskRepository;
+    private final ProjectMemberRepository memberRepository;
     private final ProjectWorkAccess access;
     private final ProjectPeople people;
     private final Clock clock;
@@ -102,17 +104,24 @@ public class CapacityService {
         return new CapacityResponse(starts, rows);
     }
 
-    // Giờ năng lực của cả sprint so với giờ đã nhận trong sprint: dùng khi lập kế hoạch.
+    // Giờ năng lực của cả sprint so với giờ đã nhận trong sprint: dùng khi lập kế hoạch. Chỉ tính phần thời gian dành cho
+    // dự án này theo % phân bổ từng ngày (3.4): người 50% góp nửa số giờ làm được.
     public List<SprintPersonCapacity> sprintCapacity(Sprint sprint) {
         List<EmployeeSummary> employees = people.summaries(access.workers(sprint.getProjectId()).stream()
                 .map(ProjectMember::getEmployeeId).toList());
         Map<UUID, PersonDays> days = availability(employees, sprint.getStartDate(), sprint.getEndDate());
+        Map<UUID, List<ProjectMember>> rows = memberRepository.findAllByProjectId(sprint.getProjectId()).stream()
+                .filter(row -> row.getAllocationPercent() != null)
+                .collect(Collectors.groupingBy(ProjectMember::getEmployeeId));
         Map<UUID, Integer> assigned = taskRepository.findBySprintId(sprint.getId()).stream()
                 .filter(t -> t.getStatus().isOpen() && t.getAssigneeEmployeeId() != null)
                 .collect(Collectors.groupingBy(Task::getAssigneeEmployeeId, Collectors.summingInt(Task::remaining)));
         return employees.stream().sorted(Comparator.comparing(EmployeeSummary::fullName)).map(e -> {
             PersonDays d = days.get(e.id());
-            int capacity = d.capacity(sprint.getStartDate(), sprint.getEndDate());
+            List<ProjectMember> own = rows.getOrDefault(e.id(), List.of());
+            int capacity = CapacityCalculator.projectShare(d, sprint.getStartDate(), sprint.getEndDate(),
+                    day -> own.stream().filter(row -> row.isEffectiveOn(day))
+                            .mapToInt(ProjectMember::getAllocationPercent).sum());
             int load = assigned.getOrDefault(e.id(), 0);
             return new SprintPersonCapacity(ProjectPeople.toPerson(e), capacity, load,
                     d.leaveBetween(sprint.getStartDate(), sprint.getEndDate()).size(), load > capacity);
