@@ -297,7 +297,7 @@ erDiagram
 ```
 
 - **PM là một dòng `project_members`**, không phải cột của `projects`, vì vai trò có hiệu lực theo ngày. Mỗi dự án có một PM đang giữ, mỗi người có một dòng đang mở trong một dự án (unique index có điều kiện).
-- **Đề xuất phân bổ** (`V20261108_1`, 3.4): "từ ngày A đến ngày B, X% cho dự án". Trưởng phòng của nhân viên + PM duyệt qua bộ máy approval (loại `ALLOCATION`); duyệt xong thì phân bổ trong khoảng đó thành một dòng `MEMBER` với X%, ngoài khoảng giữ nguyên. Trần 100% tính cả đề xuất đang chờ. Luật: README module mục 8.
+- **Đề xuất phân bổ** (`V20261108_2`, 3.4): "từ ngày A đến ngày B, X% cho dự án". Trưởng phòng của nhân viên + PM duyệt qua bộ máy approval (loại `ALLOCATION`); duyệt xong thì phân bổ trong khoảng đó thành một dòng `MEMBER` với X%, ngoài khoảng giữ nguyên. Trần 100% tính cả đề xuất đang chờ. Luật: README module mục 8.
 - Module khác đọc qua `ProjectQueryService`, `ProjectAccessService`, `AllocationQueryService`.
 - Chi tiết: [modules/project/README.md](../src/main/java/com/hrmworkforce/backend/modules/project/README.md).
 

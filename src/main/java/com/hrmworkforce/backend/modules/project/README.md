@@ -40,7 +40,7 @@ project/
     └── AllocationLimit, AllocationLimitChecker       trần 100%: công thức thuần và phần đọc DB
 ```
 
-Migration: `V20261106_2__create_project_tables.sql`, `V20261108_1__create_allocation_requests.sql` (3.4).
+Migration: `V20261106_2__create_project_tables.sql`, `V20261108_2__create_allocation_requests.sql` (3.4).
 
 ---
 
@@ -184,7 +184,7 @@ với entity `Task` và API `/api/tasks`.
 
 ## 8. Phân bổ có duyệt (3.4)
 
-Đặc tả: `docs/06` C5. Luật gốc: `docs/de-xuat/to-chuc-va-luat-duyet.md` mục 4. Migration: `V20261108_1`. Test:
+Đặc tả: `docs/06` C5. Luật gốc: `docs/de-xuat/to-chuc-va-luat-duyet.md` mục 4. Migration: `V20261108_2`. Test:
 `AllocationIntegrationTest` (luồng, quyền), `AllocationLimitTest` (trần 100%).
 
 ```
