@@ -29,6 +29,7 @@ public final class AuditEvent {
     private AuditTargetType targetType;
     private String targetId;
     private String targetLabel;
+    private UUID subjectEmployeeId;
     private final Map<String, Object> metadata = new LinkedHashMap<>();
 
     private AuditEvent(AuditAction action) {
@@ -68,11 +69,26 @@ public final class AuditEvent {
         return this;
     }
 
-    /** Đối tượng bất kỳ (module mới thêm loại vào AuditTargetType). */
+    /**
+     * Đối tượng bất kỳ (module mới thêm loại vào AuditTargetType). Đối tượng là EMPLOYEE thì tự là nhân viên mà sự kiện
+     * nói về, không cần gọi {@link #subjectEmployee}.
+     */
     public AuditEvent target(AuditTargetType type, String id, String label) {
         this.targetType = type;
         this.targetId = id;
         this.targetLabel = label;
+        if (type == AuditTargetType.EMPLOYEE && id != null) {
+            this.subjectEmployeeId = UUID.fromString(id);
+        }
+        return this;
+    }
+
+    /**
+     * Nhân viên mà sự kiện nói về, khi đối tượng không phải EMPLOYEE (hợp đồng, tài khoản, đơn...). Dòng có nhân viên
+     * mới hiện được ở tab Lịch sử trong hồ sơ, nếu action thuộc một nhóm của EmployeeHistoryGroup.
+     */
+    public AuditEvent subjectEmployee(UUID employeeId) {
+        this.subjectEmployeeId = employeeId;
         return this;
     }
 

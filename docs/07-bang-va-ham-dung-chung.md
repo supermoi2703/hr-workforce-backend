@@ -444,6 +444,7 @@ erDiagram
         varchar target_type
         varchar target_id
         varchar target_label "snapshot"
+        uuid subject_employee_id "nhân viên mà dòng nói về (không FK)"
         varchar ip_address
         varchar user_agent
         jsonb metadata
@@ -705,7 +706,7 @@ erDiagram
 | `SkillQueryService` (Quang) | Kỹ năng của nhân viên cho AI-3, phân bổ 3.4 | `skillsOf(employeeId)`, `skillsOf(ids)`, `employeesMatching(requirements, confirmedOnly)`, `skillExists` | **Thật** (31/10) | — | [skill](../src/main/java/com/hrmworkforce/backend/modules/skill/README.md) |
 | `OfficeCalendarService` (Trường; IP: Quang) | Lịch làm việc văn phòng: giờ làm, ngày lễ, IP, múi giờ | `scheduleOf`, `schedulesOf`, `isHoliday`, `isOfficeIp`, `zoneOf` | **Thật** (31/10, #16): giờ theo tham số `calendar.work_start`, ngày lễ / làm bù ở `calendar_special_days`. IP văn phòng hoãn: `isOfficeIp` tạm coi mạng nội bộ là văn phòng | — | [calendar](../src/main/java/com/hrmworkforce/backend/modules/calendar/README.md) |
 | `LeaveQueryService` (Trường) | Ngày nghỉ và buổi WFH đã duyệt của nhân viên (bảng công, dashboard, gợi ý nhân sự) | `approvedLeaveDays(employeeIds, from, to)`, `approvedRemoteDays(employeeIds, from, to)` | **Thật** (không tự lọc phạm vi) | — | [leave](../src/main/java/com/hrmworkforce/backend/modules/leave/README.md) |
-| `AuditService` | Ghi nhật ký thay đổi | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
+| `AuditService` | Ghi nhật ký thay đổi. Log nói về một nhân viên (đối tượng không phải `EMPLOYEE`) thì gọi thêm `.subjectEmployee(id)` để hiện ở tab Lịch sử | `record(AuditEvent)`, `recordIndependent(AuditEvent)` | **Thật** | — | [audit](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md) |
 | `FileService` | Lưu file (ảnh chấm công, đính kèm đơn) | `store(purpose, bytes, contentType, ownerUserId)` + API `/api/files` (presigned URL) | **Thật** | — | [file](../src/main/java/com/hrmworkforce/backend/modules/file/README.md) |
 
 **`OrgQueryService` đã là bản thật (30/10, Quang):**

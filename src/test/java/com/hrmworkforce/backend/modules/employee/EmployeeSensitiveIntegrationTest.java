@@ -94,6 +94,22 @@ class EmployeeSensitiveIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void savingNothingLeavesNoRowAndNoHistory() throws Exception {
+        Map<String, Object> empty = new HashMap<>();
+        empty.put("taxDependents", 0);
+        empty.put("version", null);
+
+        save(ha, an, empty).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.version").value(nullValue()));
+
+        assertThat(jdbcTemplate.queryForObject("""
+                select count(*) from audit_logs where action = 'EMPLOYEE_SENSITIVE_UPDATED' and target_id = ?
+                """, Integer.class, an.getEmployeeId().toString())).isZero();
+        assertThat(jdbcTemplate.queryForObject("select count(*) from employee_sensitive_info where employee_id = ?",
+                Integer.class, an.getEmployeeId())).isZero();
+    }
+
+    @Test
     void employeeOnlyReadsTheirOwn() throws Exception {
         save(ha, an, sample(null)).andExpect(status().isOk());
 

@@ -37,6 +37,7 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,6 +62,7 @@ public class AuditService {
     private static final int MAX_USER_AGENT = 512;
     private static final int MAX_LABEL = 254;
     private static final int MAX_IP = 45;
+    private static final int MAX_HISTORY_PAGE_SIZE = 100;
     private static final String SORT_PROPERTY = "createdAt";
     private static final TypeReference<Map<String, Object>> METADATA_TYPE = new TypeReference<>() {
     };
@@ -128,6 +130,21 @@ public class AuditService {
                 entry.getCreatedAt()));
     }
 
+    /**
+     * Các dòng nói về một nhân viên, mới nhất trước. Không kiểm tra quyền và chứa cả IP, metadata đầy đủ: module gọi tới
+     * (tab Lịch sử của module employee) tự lọc nhóm được xem và phần được trả ra.
+     */
+    @Transactional(readOnly = true)
+    public Page<AuditLogResponse> employeeHistory(UUID employeeId, Collection<AuditAction> actions, Pageable pageable) {
+        Specification<AuditLog> spec = allOf(
+                AuditLogSpecifications.subjectEmployeeId(employeeId),
+                AuditLogSpecifications.actionIn(actions));
+        Pageable newestFirst = PageRequest.of(pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), MAX_HISTORY_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, SORT_PROPERTY, "id"));
+        return repository.findAll(spec, newestFirst).map(this::toResponse);
+    }
+
     /** Search criteria cho Admin. Null → không lọc. */
     public record AuditSearchCriteria(AuditAction action, AuditOutcome outcome, UUID actorId,
                                       AuditTargetType targetType, String targetId, Instant from, Instant to) {
@@ -152,6 +169,7 @@ public class AuditService {
                 event.getTargetType(),
                 event.getTargetId(),
                 clean(event.getTargetLabel(), MAX_LABEL),
+                event.getSubjectEmployeeId(),
                 ip,
                 userAgent,
                 toJson(event.getMetadata()),

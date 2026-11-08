@@ -91,7 +91,7 @@ erDiagram
 | `CONTRACT_SALARY_LOCKED` | 409 | Mức đã hiệu lực, hoặc mức đầu tiên |
 | `CONTRACT_SALARY_OUT_OF_RANGE` | 400 | Ngày hiệu lực ngoài khoảng hợp đồng |
 
-**Audit** (target `CONTRACT`): `CONTRACT_CREATED`, `CONTRACT_UPDATED`, `CONTRACT_ENDED`, `CONTRACT_DELETED`, `CONTRACT_SALARY_ADDED`, `CONTRACT_SALARY_UPDATED`, `CONTRACT_SALARY_DELETED`. **Không ghi số tiền, không log số tiền**, vì người đọc audit không nhất thiết có quyền xem lương. Muốn xem trước / sau thì xem lịch sử lương.
+**Audit** (target `CONTRACT`): `CONTRACT_CREATED`, `CONTRACT_UPDATED`, `CONTRACT_ENDED`, `CONTRACT_DELETED`, `CONTRACT_SALARY_ADDED`, `CONTRACT_SALARY_UPDATED`, `CONTRACT_SALARY_DELETED`. `CONTRACT_UPDATED` ghi `changes: {trường: {before, after}}` cho số hợp đồng, loại, ngày bắt đầu, ngày kết thúc. **Không ghi số tiền, không log số tiền**, vì người đọc audit không nhất thiết có quyền xem lương. Muốn xem trước / sau của mức đã hiệu lực thì xem lịch sử lương. Mọi dòng gắn với nhân viên, hiện ở tab Lịch sử trong hồ sơ (cần `contract:read`).
 
 ## 4. Dùng ở module khác: `ContractQueryService`
 
@@ -120,6 +120,7 @@ for (SalaryPeriod p : periods.get(employeeId)) {   // đổi lương giữa thá
 ## 5. Giới hạn đã biết
 
 - **ADMIN có quyền hợp đồng và lương**, vì quy tắc V4 bắt ADMIN có mọi permission, và Admin vẫn tự gán role được. `06` ghi "không đi kèm Admin", cần sửa cho khớp.
+- **Sửa / xóa mức lương tương lai không còn giá trị cũ:** audit không ghi tiền và dòng được ghi đè. Chấp nhận vì mức đó chưa từng có hiệu lực, không ảnh hưởng kỳ lương nào.
 - **Chưa làm:** file scan hợp đồng (`file:read-all` chưa theo phạm vi văn phòng), đề xuất tăng lương có duyệt (`SALARY_ADJUSTMENT`), thông báo hết hạn (cần 1.7), phụ lục hợp đồng, kiểm tra số lần ký theo Bộ luật Lao động, kiểm tra sàn lương (cảnh báo bất thường thuộc `payroll.md` mục 7).
 
 ## 6. Test

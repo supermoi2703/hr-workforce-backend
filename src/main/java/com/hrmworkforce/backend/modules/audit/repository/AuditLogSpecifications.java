@@ -34,6 +34,10 @@ public final class AuditLogSpecifications {
         return actorId == null ? null : (root, query, cb) -> cb.equal(root.get("actorId"), actorId);
     }
 
+    public static Specification<AuditLog> subjectEmployeeId(UUID employeeId) {
+        return (root, query, cb) -> cb.equal(root.get("subjectEmployeeId"), employeeId);
+    }
+
     public static Specification<AuditLog> targetType(AuditTargetType targetType) {
         return targetType == null ? null : (root, query, cb) -> cb.equal(root.get("targetType"), targetType);
     }

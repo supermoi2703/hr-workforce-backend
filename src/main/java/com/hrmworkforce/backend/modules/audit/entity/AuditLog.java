@@ -66,6 +66,10 @@ public class AuditLog {
     @Column(name = "target_label", length = 254)
     private String targetLabel;
 
+    /** Nhân viên mà dòng này nói về (tab Lịch sử trong hồ sơ). Không FK: dòng audit còn nguyên khi dữ liệu gốc đổi. */
+    @Column(name = "subject_employee_id")
+    private UUID subjectEmployeeId;
+
     @Column(name = "ip_address", length = 45)
     private String ipAddress;
 
@@ -81,7 +85,7 @@ public class AuditLog {
     private Instant createdAt;
 
     public AuditLog(AuditAction action, AuditOutcome outcome, UUID actorId, String actorEmail,
-                    AuditTargetType targetType, String targetId, String targetLabel,
+                    AuditTargetType targetType, String targetId, String targetLabel, UUID subjectEmployeeId,
                     String ipAddress, String userAgent, String metadata, Instant createdAt) {
         this.action = action;
         this.category = action.getCategory();
@@ -91,6 +95,7 @@ public class AuditLog {
         this.targetType = targetType;
         this.targetId = targetId;
         this.targetLabel = targetLabel;
+        this.subjectEmployeeId = subjectEmployeeId;
         this.ipAddress = ipAddress;
         this.userAgent = userAgent;
         this.metadata = metadata;

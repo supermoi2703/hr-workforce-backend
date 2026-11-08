@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -174,6 +175,12 @@ class ContractControllerIntegrationTest extends AbstractIntegrationTest {
         put(hr, upcoming, change).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.contract.contractNumber").value("HD-2B"))
                 .andExpect(jsonPath("$.data.salaries[0].effectiveFrom").value(today.plusDays(40).toString()));
+        entityManager.flush(); // audit chỉ save, chưa ghi xuống DB
+        assertThat(jdbcTemplate.queryForObject("""
+                select metadata::text from audit_logs where action = 'CONTRACT_UPDATED' and target_id = ?
+                """, String.class, upcoming))
+                .contains("\"contractNumber\"", "\"before\": \"HD-2\"", "\"after\": \"HD-2B\"", "\"startDate\"")
+                .doesNotContain("\"type\"", "20000000"); // chỉ trường đổi, không có số tiền
         change.put("version", 0);
         put(hr, upcoming, change).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONTRACT_VERSION_CONFLICT"));
