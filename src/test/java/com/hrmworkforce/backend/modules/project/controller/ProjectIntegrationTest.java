@@ -42,6 +42,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -616,7 +619,39 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.message", containsString(code)));
     }
 
+    // ===== Ô chọn người (GET /api/projects/people) =====
+
+    @Test
+    void peoplePickerFindsAnyoneButOnlyForPeopleWhoStaffProjects() throws Exception {
+        people(dungToken, "Lan").andExpect(status().isForbidden());
+
+        people(chiToken, "Lan").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id == '" + lan + "')].department.code").value(contains("SALES")))
+                .andExpect(jsonPath("$.data[0]", not(hasKey("workEmail"))));
+        people(thanhToken, "Dung").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id", hasItem(dung.toString())));
+        people(adminToken, "Binh").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id", hasItem(binh.toString())));
+
+        people(lanToken, "Dung").andExpect(status().isForbidden());
+        createProject("pick", sales, lan);
+        // PM chọn được người phòng khác
+        people(lanToken, "Dung").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].id", hasItem(dung.toString())));
+    }
+
+    @Test
+    void peoplePickerNeedsTwoCharacters() throws Exception {
+        people(chiToken, " a ").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
     // ===== Hỗ trợ =====
+
+    private ResultActions people(String token, String keyword) throws Exception {
+        return mockMvc.perform(get("/api/projects/people").param("keyword", keyword)
+                .header(HttpHeaders.AUTHORIZATION, token));
+    }
 
     private UUID createProject(String code, UUID departmentId, UUID pm) throws Exception {
         String body = send(post("/api/projects"), adminToken, createJson(code, departmentId, pm, 50))
