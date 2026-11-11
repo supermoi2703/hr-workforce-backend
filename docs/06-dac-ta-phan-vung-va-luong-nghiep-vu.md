@@ -458,7 +458,8 @@ Thuộc tính của nhân viên: Chức vụ + cấp bậc (Developer – Senior
     cột `departments.division_id` sau, không ảnh hưởng dữ liệu cũ.
   - Quản lý trực tiếp **suy ra** từ tổ chức (trưởng team, nếu không có thì trưởng phòng), không lưu cột riêng.
   - Chi tiết bảng và cột: `docs/de-xuat/c3-c4-to-chuc-va-ham-dung-chung.md`.
-- **Actor:** Admin/HR thiết lập; mọi người xem cây tổ chức.
+- **Actor:** Admin/HR thiết lập; mọi người xem khung cây tổ chức (phòng ban, team, trưởng phòng); danh sách người
+  theo phạm vi người xem (README `organization` mục 11).
 - **Luồng:** tạo/sửa/ngừng dùng đơn vị → gán trưởng đơn vị → xem nhân viên theo văn phòng hoặc theo cây
   phòng ban → team.
 - **Dữ liệu:** `offices`, `departments`, `teams`, `positions`.

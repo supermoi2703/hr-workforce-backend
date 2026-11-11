@@ -77,7 +77,7 @@ phòng và giám đốc; **vai trò trong dự án** cho PM, thành viên, quan 
 | Đổi PM, phòng và văn phòng chủ quản, loại, tính phí | – | – | – | ✓ | – | ✓ |
 | Đóng dự án | – | – | – | ✓ | – | ✓ |
 
-Mọi nhân viên xem được thông tin chung và người tham gia (giống danh bạ tổ chức), gồm cả cờ tính phí. Mô tả dự án là chữ tự
+Mọi nhân viên xem được thông tin chung và người tham gia, gồm cả cờ tính phí. Mô tả dự án là chữ tự
 do, có thể chứa thông tin khách hàng, nên API trả `null` cho người không được xem. Ngoài bảng: một người luôn xem được % của
 chính mình, và **trưởng phòng của một người** xem được % của người đó dù khác phòng chủ quản, vì đó là người duyệt phân bổ.
 
@@ -131,6 +131,7 @@ làm phần đó, `leave` khai báo SPI để hỏi PM, `project` implement, cù
 |---|---|---|---|
 | GET | `/api/projects?q=&status=&type=&departmentId=&officeId=&mine=&page=&size=&sort=` | `project:read` | Mặc định sắp theo mã |
 | GET | `/api/projects/create-scope` | `project:read` | `{allDepartments, departmentIds}` |
+| GET | `/api/projects/people?keyword=` | `project:manage`, giám đốc, trưởng phòng hoặc đang là PM (khác thì 403) | Ô chọn người (PM, quan sát, đề xuất phân bổ): tìm cả công ty, `keyword` ≥ 2 ký tự (thiếu thì 400), tối đa 10 người, chỉ cột danh bạ `{id, employeeCode, fullName, position, department}`. Không dùng `/api/org-chart/members` vì cây tổ chức chỉ cho thấy phòng mình |
 | GET | `/api/projects/{id}`, `/api/projects/by-code/{code}` | `project:read` | Có `myRole`, `can`, `version` |
 | POST | `/api/projects` | Trưởng phòng phòng mình, giám đốc, Admin `project:manage` | Tạo kèm PM |
 | PUT | `/api/projects/{id}` | `EDIT_DETAILS` | Tên, mô tả, thời gian, `version` |

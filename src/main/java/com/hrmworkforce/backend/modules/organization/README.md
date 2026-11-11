@@ -36,6 +36,7 @@ organization/
     ├── ApprovalOrgDirectory   nối bộ máy duyệt với sơ đồ tổ chức, bỏ qua người vắng dài (mục 5)
     ├── OrgUnitHeadService     gán trưởng phòng / trưởng team, lịch sử, audit, event
     ├── OrgChartService        cây tổ chức chỉ đọc cho màn hình /organization (mục 11)
+    ├── OrgChartViewer         người xem được thấy ai trên cây tổ chức (mục 11)
     ├── WorkingEmployees       đọc nhân viên cho module này ("đang làm việc", "có mặt")
     ├── OrgUnitLookup          đơn vị còn dùng (cho *Exists)
     └── *AdminService          CRUD văn phòng, phòng ban, team, chức vụ (chỉ controller của module này gọi)
@@ -224,7 +225,8 @@ Lý do từng câu: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../
   - API mục 11 thêm `avatarUrl` (có thể `null`) vào `OrgChartMemberResponse` và `OrgChartPersonResponse`; frontend truyền
     vào `imageUrl` ở bảng người, ô trưởng đơn vị, ô thành viên.
   - **Không** dùng ảnh đăng ký chấm công khuôn mặt (module `face`) làm ảnh đại diện: đó là dữ liệu sinh trắc chỉ dùng để
-    nhận diện, còn cây tổ chức thì ai đăng nhập cũng xem được (mục 11 chỉ trả cột danh bạ).
+    nhận diện, còn cây tổ chức thì mọi nhân viên đều thấy một phần (người cùng phòng, trưởng các phòng; mục 11 chỉ trả
+    cột danh bạ).
 - Nếu chậm: cache `subordinatesOf` (mục 3, quy tắc 8).
 
 ---
@@ -261,7 +263,7 @@ Bốn nhóm giống nhau: `/api/offices`, `/api/departments`, `/api/teams`, `/ap
 | PUT | `/api/teams/{id}/lead` | `org:manage` | Như trên |
 | GET | `/api/departments/{id}/head-history`, `/api/teams/{id}/lead-history` | Đã đăng nhập | Mới nhất trước: `employeeId`, `employeeCode`, `fullName`, `validFrom`, `validTo` |
 
-- Permission **`org:manage`**: ADMIN và HR (06 mục C1: "Admin/HR thiết lập; mọi người xem cây tổ chức").
+- Permission **`org:manage`**: ADMIN và HR (06 mục C1: "Admin/HR thiết lập"). Ai xem được gì trên cây: mục 11.
 - Mã đơn vị: 2–20 ký tự, chữ, số, `-`, `_`. Gửi chữ thường cũng được: backend **tự viết hoa** khi lưu và khi kiểm tra trùng.
   Database có `CHECK` cùng định dạng.
 - `timezone`: chỉ nhận tên vùng IANA (`Asia/Ho_Chi_Minh`), không nhận độ lệch cố định (`+07:00`).
