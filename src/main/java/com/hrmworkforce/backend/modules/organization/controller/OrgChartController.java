@@ -23,7 +23,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Cây tổ chức cho màn hình /organization. Chỉ đọc; mọi người đã đăng nhập đều xem được (06 C1).
+ * Cây tổ chức cho màn hình /organization. Chỉ đọc. Mọi người đã đăng nhập đều xem được khung (phòng ban, team, trưởng
+ * phòng); danh sách người và số người theo phạm vi người xem (OrgChartService, README mục 11).
  */
 @Tag(name = "Organization: org chart")
 @RestController
@@ -34,7 +35,8 @@ public class OrgChartController {
     private final OrgChartService orgChartService;
 
     @Operation(summary = "Departments with their teams: valid heads and headcounts of working employees; "
-            + "executive board first, then by code")
+            + "executive board first, then by code. Units the caller cannot fully see are restricted: "
+            + "headcounts and team lead are null")
     @PreAuthorize("isAuthenticated()")
     @GetMapping
     public ApiResponse<OrgChartResponse> tree(
@@ -44,15 +46,17 @@ public class OrgChartController {
         return ApiResponse.ok(orgChartService.tree(officeId));
     }
 
-    @Operation(summary = "Offices in use with headcounts of working employees, ordered by code")
+    @Operation(summary = "Offices in use with headcounts of working employees (null when the caller cannot see "
+            + "everyone there), ordered by code")
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/offices")
     public ApiResponse<List<OrgChartOfficeResponse>> offices() {
         return ApiResponse.ok(orgChartService.offices());
     }
 
-    @Operation(summary = "Working employees of a chart node: filters are combined, department heads first, "
-            + "then team leads, then by name (the sort parameter is ignored)")
+    @Operation(summary = "Working employees of a chart node that the caller may see (employee:read scope, own "
+            + "department, all department heads): filters are combined, department heads first, then team leads, "
+            + "then by name (the sort parameter is ignored)")
     @PreAuthorize("isAuthenticated()")
     @GetMapping("/members")
     public ApiResponse<PageResponse<OrgChartMemberResponse>> members(

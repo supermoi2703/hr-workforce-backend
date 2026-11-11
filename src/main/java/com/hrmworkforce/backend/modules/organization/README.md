@@ -340,9 +340,28 @@ Bản thật được kiểm tra trên công ty dựng trong DB (có Ban Giám �
 
 ## 11. API cây tổ chức (màn hình `/organization`)
 
-Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: "mọi người xem cây tổ chức"), nên:
+Chỉ đọc. **Mọi người đã đăng nhập** đều xem được **khung** (06 C1: "mọi người xem cây tổ chức"): phòng ban, team, trưởng
+phòng. **Người** và **số người** thì theo phạm vi người xem (`OrgChartViewer`, quyết định 11/2026: nhân viên thử việc không
+nên thấy danh bạ cả công ty):
 
-- **Không lọc theo phạm vi dữ liệu** (`DataScopeService`): Employee cũng thấy cả công ty.
+| Người xem | Thấy đủ người của |
+|---|---|
+| ADMIN, HR_COMPANY (`employee:read` phạm vi ALL) | Cả công ty |
+| HR (phạm vi OFFICE) | Văn phòng mình + phòng ban mình |
+| MANAGER (phạm vi TEAM) | Cấp dưới theo sơ đồ (`subordinatesOf`) + phòng ban mình |
+| Nhân viên khác, kể cả thử việc | Phòng ban mình |
+
+Cộng thêm, ai cũng thấy **trưởng phòng còn hợp lệ của mọi phòng** (kể cả giám đốc), và **trưởng team của mọi team có ít
+nhất một người mình thấy** (để tuyến báo cáo của người đó đúng). Thành viên và số người của đơn vị ngoài phạm vi thì
+**không**. Tài khoản chưa gắn hồ sơ: chỉ thấy các trưởng phòng.
+
+- Đơn vị mà người xem không thấy hết người: `restricted = true`, các số người là `null`. `lead` của team chỉ có khi người
+  xem thấy trưởng team; team `restricted` có `lead = null` thì có thể là bị ẩn chứ không chắc là chỗ trống. Số người ở gốc
+  và ở `/offices` cũng `null` nếu không thấy hết.
+- `/members` (kể cả `keyword`) chỉ trả người trong phạm vi: đơn vị ngoài phạm vi chỉ còn trưởng phòng, không trả 403.
+- Ô chọn người của khu dự án **không** dùng `/members` mà dùng `GET /api/projects/people` (module project): tìm cả công ty
+  nhưng chỉ cho `project:manage`, giám đốc, trưởng phòng, PM; từ khóa ≥ 2 ký tự, tối đa 10 người. Code trong module khác
+  cần tìm cả công ty thì gọi `OrgChartService.searchDirectory` sau khi tự kiểm tra quyền.
 - Chỉ trả **cột danh bạ**: mã, họ tên, email công việc, chức vụ, văn phòng, phòng ban, team, có phải trưởng không. **Không**
   trả cấp bậc, loại nhân viên, trạng thái (ví dụ nghỉ dài), ngày vào làm, thông tin cá nhân. Muốn thêm cột thì cân nhắc lại
   điểm này trước.
@@ -373,13 +392,14 @@ Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: 
     {
       "id": "…", "code": "BGD", "name": "Ban Giám đốc", "executive": true,
       "head": { "id": "…", "employeeCode": "NV00001", "fullName": "…" },
-      "employeeCount": 3, "withoutTeamCount": 3, "directStaffCount": 2, "teams": []
+      "employeeCount": 3, "withoutTeamCount": 3, "directStaffCount": 2, "restricted": false, "teams": []
     },
     {
       "id": "…", "code": "PTPM", "name": "Phòng Phát triển phần mềm", "executive": false,
       "head": { "id": "…", "employeeCode": "NV00004", "fullName": "…" },
-      "employeeCount": 9, "withoutTeamCount": 2, "directStaffCount": 1,
-      "teams": [{ "id": "…", "code": "BACKEND", "name": "Team Backend", "lead": null, "employeeCount": 7 }]
+      "employeeCount": 9, "withoutTeamCount": 2, "directStaffCount": 1, "restricted": false,
+      "teams": [{ "id": "…", "code": "BACKEND", "name": "Team Backend", "lead": null, "employeeCount": 7,
+                  "restricted": false }]
     }
   ]
 }
@@ -396,7 +416,8 @@ Chỉ đọc. **Mọi người đã đăng nhập** đều xem được (06 C1: 
 
 ### 11.3. `GET /api/org-chart/offices`
 
-`[{ "id", "code", "name", "city", "employeeCount" }]`: chỉ văn phòng đang dùng, sắp theo mã.
+`[{ "id", "code", "name", "city", "employeeCount" }]`: chỉ văn phòng đang dùng, sắp theo mã. `employeeCount = null` nếu
+người xem không thấy hết người ở văn phòng đó.
 
 ### 11.4. `GET /api/org-chart/members`
 

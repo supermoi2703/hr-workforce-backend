@@ -64,7 +64,7 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private PositionRepository positionRepository;
 
-    /** Role EMPLOYEE: mọi người đã đăng nhập đều xem được cây tổ chức. */
+    /** Role ADMIN (phạm vi ALL): thấy hết, để kiểm tra cách dựng cây; phạm vi xem kiểm tra riêng ở cuối file. */
     private String token;
     private UUID hn;
     private UUID dn;
@@ -77,16 +77,19 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
     private UUID binh;
     private UUID anh;
     private UUID developer;
+    private UUID ns;
+    private UUID ha;
+    private UUID nga;
 
     @BeforeEach
     void setUp() {
-        token = tokens.bearer(users.create("chart.employee@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE));
+        token = tokens.bearer(users.create("chart.admin@test.com", UserStatus.ACTIVE, RoleCodes.ADMIN));
         hn = org.office("OCHN");
         dn = org.office("OCDN");
         oldOffice = org.office("OCOLD");
         UUID bgd = org.department("OCBGD", true);
         ptpm = org.department("OCPTPM", false);
-        UUID ns = org.department("OCNS", false);
+        ns = org.department("OCNS", false);
         UUID closed = org.department("OCCLOSED", false);
         // Tạo lệch thứ tự mã để kiểm tra sắp xếp
         qa = org.team("OCQA", ptpm);
@@ -108,8 +111,8 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
         org.employee("Dũng", hn, ptpm, qa);
         org.employee("Khoa", hn, ptpm, oldTeam);
         org.employee("Minh", hn, ptpm, null);
-        org.employee("Hà", hn, ns, null);
-        org.employee("Nga", dn, ns, null, EmployeeStatus.ON_LEAVE);
+        ha = org.employee("Hà", hn, ns, null);
+        nga = org.employee("Nga", dn, ns, null, EmployeeStatus.ON_LEAVE);
 
         org.head(bgd, director);
         org.head(ptpm, chi);
@@ -290,10 +293,97 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
         }
     }
 
+    // ===== Phạm vi xem =====
+
+    @Test
+    void employeeSeesOwnDepartmentFullyAndOnlyHeadsElsewhere() throws Exception {
+        String employee = tokens.bearer(org.account("chart.ha@test.com", RoleCodes.EMPLOYEE, ha));
+
+        DocumentContext chart = getJson("/api/org-chart", employee);
+        assertThat(chart.read("$.data.employeeCount", Object.class)).as("không thấy hết công ty").isNull();
+        assertThat(node(chart, "$.data.departments", "OCNS")).as("phòng mình: thấy đủ")
+                .containsEntry("restricted", false).containsEntry("employeeCount", 2);
+        Map<String, Object> ptpmNode = node(chart, "$.data.departments", "OCPTPM");
+        assertThat(ptpmNode).containsEntry("restricted", true).containsEntry("employeeCount", null)
+                .containsEntry("withoutTeamCount", null).containsEntry("directStaffCount", null);
+        assertThat(person(ptpmNode, "head")).as("trưởng phòng khác vẫn hiện").containsEntry("id", chi.toString());
+        assertThat(children(ptpmNode)).as("team phòng khác: không có trưởng team, không có số người")
+                .allSatisfy(team -> assertThat(team).containsEntry("restricted", true)
+                        .containsEntry("lead", null).containsEntry("employeeCount", null));
+        assertThat(person(node(chart, "$.data.departments", "OCBGD"), "head"))
+                .containsEntry("id", director.toString());
+
+        assertThat(getJson("/api/org-chart/members?departmentId=" + ns, employee)
+                .read("$.data.content[*].fullName", List.class)).containsExactly("Hà", "Nga");
+        assertThat(getJson("/api/org-chart/members?departmentId=" + ptpm, employee)
+                .read("$.data.content[*].fullName", List.class)).as("phòng khác: chỉ trưởng phòng").containsExactly("Chi");
+        assertThat(getJson("/api/org-chart/members?teamId=" + backend, employee)
+                .read("$.data.totalElements", Integer.class)).as("trưởng team phòng khác cũng không hiện").isZero();
+        assertThat(getJson("/api/org-chart/members?keyword=Minh", employee).read("$.data.totalElements", Integer.class))
+                .as("tìm theo tên không vượt phạm vi").isZero();
+
+        DocumentContext offices = getJson("/api/org-chart/offices", employee);
+        assertThat(node(offices, "$.data", "OCHN")).containsEntry("employeeCount", null);
+    }
+
+    @Test
+    void accountWithoutProfileSeesOnlyDepartmentHeads() throws Exception {
+        String noProfile = tokens.bearer(users.create("chart.noprofile@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE));
+
+        assertThat(getJson("/api/org-chart/members?departmentId=" + ptpm, noProfile)
+                .read("$.data.content[*].fullName", List.class)).containsExactly("Chi");
+        assertThat(node(getJson("/api/org-chart", noProfile), "$.data.departments", "OCNS"))
+                .containsEntry("restricted", true);
+    }
+
+    @Test
+    void officeHrSeesTheirOfficeAndOwnDepartment() throws Exception {
+        String hr = tokens.bearer(org.hrAccount("chart.hr@test.com", nga));
+
+        assertThat(getJson("/api/org-chart/members?officeId=" + dn, hr).read("$.data.content[*].fullName", List.class))
+                .as("văn phòng ĐN: thấy hết").containsExactly("Ánh", "Dương", "Giang", "Nga");
+        assertThat(getJson("/api/org-chart/members?departmentId=" + ptpm, hr)
+                .read("$.data.content[*].fullName", List.class))
+                .as("PTPM: trưởng phòng, trưởng team của người mình thấy (Bình), người ở ĐN")
+                .containsExactly("Chi", "Bình", "Ánh", "Dương", "Giang");
+        assertThat(getJson("/api/org-chart/members?teamId=" + backend, hr)
+                .read("$.data.content[*].fullName", List.class)).as("trưởng team ở HN vẫn hiện")
+                .containsExactly("Bình", "Ánh", "Dương");
+        assertThat(getJson("/api/org-chart/members?departmentId=" + ns, hr)
+                .read("$.data.content[*].fullName", List.class)).as("phòng mình").containsExactly("Hà", "Nga");
+
+        DocumentContext offices = getJson("/api/org-chart/offices", hr);
+        assertThat(node(offices, "$.data", "OCDN")).containsEntry("employeeCount", 4);
+        assertThat(node(offices, "$.data", "OCHN")).containsEntry("employeeCount", null);
+
+        Map<String, Object> ptpmInDn = node(getJson("/api/org-chart?officeId=" + dn, hr), "$.data.departments", "OCPTPM");
+        assertThat(ptpmInDn).containsEntry("restricted", false).containsEntry("employeeCount", 3);
+        assertThat(person(children(ptpmInDn).get(0), "lead")).containsEntry("id", binh.toString());
+
+        Map<String, Object> backendInCompany = children(
+                node(getJson("/api/org-chart", hr), "$.data.departments", "OCPTPM")).get(0);
+        assertThat(backendInCompany).as("cả công ty: không thấy hết team nhưng vẫn thấy trưởng team")
+                .containsEntry("restricted", true).containsEntry("employeeCount", null);
+        assertThat(person(backendInCompany, "lead")).containsEntry("id", binh.toString());
+    }
+
+    @Test
+    void adminSeesEverything() throws Exception {
+        DocumentContext chart = getJson("/api/org-chart");
+        assertThat(chart.read("$.data.employeeCount", Object.class)).isNotNull();
+        assertThat(node(chart, "$.data.departments", "OCPTPM")).containsEntry("restricted", false);
+        assertThat(getJson("/api/org-chart/members?keyword=Minh").read("$.data.content[*].fullName", List.class))
+                .contains("Minh");
+    }
+
     // ===== helpers =====
 
     private DocumentContext getJson(String url) throws Exception {
-        String body = mockMvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, token))
+        return getJson(url, token);
+    }
+
+    private DocumentContext getJson(String url, String bearer) throws Exception {
+        String body = mockMvc.perform(get(url).header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         return JsonPath.parse(body);

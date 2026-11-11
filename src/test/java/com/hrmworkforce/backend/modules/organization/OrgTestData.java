@@ -126,7 +126,12 @@ public class OrgTestData {
 
     /** Tài khoản ACTIVE role HR gắn với hồ sơ nhân viên. */
     public User hrAccount(String email, UUID employeeId) {
-        User user = users.create(email, UserStatus.ACTIVE, RoleCodes.HR);
+        return account(email, RoleCodes.HR, employeeId);
+    }
+
+    /** Tài khoản ACTIVE với role cho trước, gắn với hồ sơ nhân viên. */
+    public User account(String email, String roleCode, UUID employeeId) {
+        User user = users.create(email, UserStatus.ACTIVE, roleCode);
         return employeeFactory.link(user, employeeRepository.findById(employeeId).orElseThrow());
     }
 }
