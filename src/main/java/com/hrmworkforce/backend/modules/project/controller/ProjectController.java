@@ -10,11 +10,13 @@ import com.hrmworkforce.backend.modules.project.dto.request.UpdateProjectRequest
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectCreateScopeResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectListItemResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectMemberResponse;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectPersonOptionResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectResponse;
 import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
 import com.hrmworkforce.backend.modules.project.enums.ProjectType;
 import com.hrmworkforce.backend.modules.project.service.ProjectAccessService;
 import com.hrmworkforce.backend.modules.project.service.ProjectMemberService;
+import com.hrmworkforce.backend.modules.project.service.ProjectPeopleSearchService;
 import com.hrmworkforce.backend.modules.project.service.ProjectReadService;
 import com.hrmworkforce.backend.modules.project.service.ProjectService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
@@ -59,6 +61,7 @@ public class ProjectController {
     private final ProjectService projectService;
     private final ProjectMemberService memberService;
     private final ProjectAccessService accessService;
+    private final ProjectPeopleSearchService peopleSearchService;
 
     @Operation(summary = "List projects. Every employee sees general project information; mine=true keeps own projects")
     @GetMapping
@@ -72,6 +75,14 @@ public class ProjectController {
             @ParameterObject @PageableDefault(size = 20, sort = "code", direction = Sort.Direction.ASC)
             Pageable pageable) {
         return ApiResponse.ok(readService.list(q, status, type, departmentId, officeId, mine, pageable));
+    }
+
+    @Operation(summary = "Find working employees across the company for project pickers (PM, observer, allocation). "
+            + "Only for project:manage, the director, department heads and current PMs; keyword of at least 2 "
+            + "characters, at most 10 results")
+    @GetMapping("/people")
+    public ApiResponse<List<ProjectPersonOptionResponse>> people(@RequestParam String keyword) {
+        return ApiResponse.ok(peopleSearchService.search(keyword));
     }
 
     @Operation(summary = "Departments the current user can create projects for")

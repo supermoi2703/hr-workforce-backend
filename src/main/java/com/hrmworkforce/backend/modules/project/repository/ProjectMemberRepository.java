@@ -24,6 +24,9 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
 
     Optional<ProjectMember> findByProjectIdAndEmployeeIdAndToDateIsNull(UUID projectId, UUID employeeId);
 
+    /** Đang (hoặc sắp) giữ vai trò này ở ít nhất một dự án: dòng chưa kết thúc. */
+    boolean existsByEmployeeIdAndRoleAndToDateIsNull(UUID employeeId, ProjectRole role);
+
     /** Dòng có hiệu lực đúng ngày {@code day}. */
     @Query("""
             select m from ProjectMember m
