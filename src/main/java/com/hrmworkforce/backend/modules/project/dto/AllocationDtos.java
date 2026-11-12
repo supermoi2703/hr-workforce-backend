@@ -1,7 +1,9 @@
 package com.hrmworkforce.backend.modules.project.dto;
 
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectPersonOptionResponse;
 import com.hrmworkforce.backend.modules.project.enums.AllocationRequestStatus;
+import com.hrmworkforce.backend.modules.project.enums.AllocationViewerReach;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -82,11 +84,21 @@ public final class AllocationDtos {
      * Một dòng trong lịch phân bổ của một người.
      *
      * @param status    APPROVED cho phân bổ đã có hiệu lực, PENDING cho đề xuất đang chờ
-     * @param requestId id đề xuất đang chờ; null với phân bổ đã duyệt
+     * @param requestId         id đề xuất đang chờ; null với phân bổ đã duyệt
+     * @param approvalRequestId id đơn duyệt của đề xuất đang chờ (mở trang Phê duyệt); null với phân bổ đã duyệt
      */
     public record PersonAllocationItem(UUID projectId, String projectCode, String projectName, boolean projectClosed,
                                        ProjectRole role, int percent, LocalDate fromDate, LocalDate toDate,
-                                       AllocationRequestStatus status, UUID requestId) {
+                                       AllocationRequestStatus status, UUID requestId, UUID approvalRequestId) {
+    }
+
+    /**
+     * Ô chọn người của trang lịch phân bổ: những người mình xem được lịch, không gồm chính mình.
+     *
+     * @param reach  SELF: {@code people} rỗng; SCOPED: danh sách có hạn, lọc theo từ khóa nếu có; ALL: chỉ trả người khớp
+     *               từ khóa (từ 2 ký tự)
+     */
+    public record AllocationPeopleResponse(AllocationViewerReach reach, List<ProjectPersonOptionResponse> people) {
     }
 
     /** Lịch phân bổ của một người trong [from, to], kèm tổng theo đoạn ngày. */

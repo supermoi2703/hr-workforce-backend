@@ -1,12 +1,14 @@
 package com.hrmworkforce.backend.modules.project.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
+import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.AllocationPeopleResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.AllocationRequestResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.AvailabilityResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.EndAllocationRequest;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.PersonAllocationsResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.ProposeAllocationRequest;
 import com.hrmworkforce.backend.modules.project.enums.AllocationRequestStatus;
+import com.hrmworkforce.backend.modules.project.service.AllocationPeopleService;
 import com.hrmworkforce.backend.modules.project.service.AllocationRequestService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +40,7 @@ import java.util.UUID;
 public class AllocationController {
 
     private final AllocationRequestService allocationService;
+    private final AllocationPeopleService peopleService;
 
     @Operation(summary = "Propose the same percent and period for one or more people; each person gets an approval "
             + "request for their department head and the PM. Blocked when anyone would go over 100%, pending "
@@ -77,12 +80,21 @@ public class AllocationController {
     }
 
     @Operation(summary = "Allocation schedule of one person across projects, approved and pending, with totals per "
-            + "period. For the person, their managers, the director and allocation readers. Default: next 180 days")
+            + "period. For the person, their managers, the director, allocation readers within their data scope and "
+            + "project admins. Default: next 180 days")
     @GetMapping("/allocations")
     public ApiResponse<PersonAllocationsResponse> schedule(
             @RequestParam UUID employeeId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ApiResponse.ok(allocationService.personSchedule(employeeId, from, to));
+    }
+
+    @Operation(summary = "People whose allocation schedule the caller can open, for the person picker. reach SELF: "
+            + "nobody else; SCOPED: a bounded list (subordinates, own office for office HR), filtered by keyword when "
+            + "given; ALL: company-wide search, keyword of at least 2 characters")
+    @GetMapping("/allocations/people")
+    public ApiResponse<AllocationPeopleResponse> people(@RequestParam(required = false) String keyword) {
+        return ApiResponse.ok(peopleService.search(keyword));
     }
 }
