@@ -169,13 +169,15 @@ Bước đang chờ **giữ người đã giao**, để ổn định và dễ tr
 | Người duyệt thôi làm trưởng phòng / trưởng team | `OrgUnitHeadChangedEvent` (module organization) | Quy tắc tổ chức. **Không** đụng bước `SPECIFIC`, vì người module chỉ định (ví dụ PM) vẫn giữ |
 | Hồ sơ người duyệt chuyển `ON_LEAVE` (vắng dài) | `EmployeeStatusChangedEvent` (module employee, 1.4) | Như trên (quy tắc tổ chức, không đụng `SPECIFIC`). Lý do `EMPLOYEE_UNAVAILABLE` |
 | Hồ sơ người duyệt chuyển `TERMINATED` | Tài khoản bị khóa → `UserAccessRevokedEvent` | Mọi quy tắc (như khóa tài khoản) |
+| **Người được đề xuất** đổi đơn vị (điều chuyển có hiệu lực, 1.9) | `EmployeeTransferredEvent` (module employee) | Yêu cầu đang chờ **về người này** lấy văn phòng mới và tính lại bước đang chờ theo tổ chức mới. Lý do `SUBJECT_MOVED`. Không đụng bước `SPECIFIC` |
+| **Người duyệt** được điều chuyển, không còn là quản lý hợp lệ (1.9) | Cũng `EmployeeTransferredEvent` | Như thôi làm trưởng đơn vị: lý do `UNIT_HEAD_CHANGED` |
 
 **Cách tính lại:**
 1. Tính lại danh sách người duyệt của bước theo tổ chức hiện tại.
 2. Người cũ vẫn nằm trong danh sách (ví dụ còn làm trưởng đơn vị khác) → giữ nguyên.
 3. Người cũ không còn trong danh sách:
    - Dòng của họ chuyển `NOT_REQUIRED`, những người mới được thêm vào bước.
-   - Dòng thời gian ghi `REASSIGNED`, metadata `{reason: ACCOUNT_REVOKED | UNIT_HEAD_CHANGED, fromUserIds, toUserIds}`.
+   - Dòng thời gian ghi `REASSIGNED`, metadata `{reason: ACCOUNT_REVOKED | UNIT_HEAD_CHANGED | EMPLOYEE_UNAVAILABLE | SUBJECT_MOVED, fromUserIds, toUserIds}`.
    - Phát `ApprovalReassignedEvent` để gửi thông báo cho người mới.
 4. **Ghế của người cũ không bị bỏ.** Bước `ALL` vẫn cần người thay ghế đó; bước `ANY` còn người khác đang chờ thì chỉ bỏ người cũ.
 5. Người đã quyết định rồi thì không bị động tới.
@@ -183,7 +185,6 @@ Bước đang chờ **giữ người đã giao**, để ổn định và dễ tr
 **Thời điểm chạy:** listener chạy **đồng bộ, cùng transaction** với thao tác khóa tài khoản / đổi trưởng đơn vị, nên cả hai cùng commit hoặc cùng quay lại.
 
 **Chưa làm:**
-- Tính lại khi người được đề xuất đổi đơn vị (làm cùng 1.9).
 - Đơn vị trước đó trống trưởng nay có trưởng: đơn đang ở cấp trên vẫn giữ.
 - Nút "giao lại" thủ công cho HR.
 

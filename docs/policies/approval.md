@@ -38,6 +38,18 @@ Mỗi yêu cầu có thể gồm **một hoặc nhiều bước duyệt**, làm 
   - Phân bổ **chính mình** (Chi tự đưa mình vào dự án): phía nhân sự phải do **cấp trên của Chi** (giám đốc) duyệt, vì không ai tự quyết việc dùng thời gian của chính mình.
 - Người duyệt được tìm theo **nhân viên được phân bổ**, không theo người tạo đề xuất. Ví dụ PM ở Đà Nẵng xin An ở Hà Nội: HR Hà Nội và cấp trên của An là người liên quan.
 
+### 2.2a. Điều chuyển nhân sự
+Điều chuyển là đổi văn phòng, phòng ban, team hoặc chức vụ của một nhân viên đang làm việc. Quản lý của người đó hoặc HR tạo đề xuất (người chưa nhận việc thì HR sửa hồ sơ trực tiếp). Mỗi đề xuất có **ngày hiệu lực** từ hôm nay trở đi và **lý do**.
+- **Bước 1** tùy loại thay đổi:
+  - **Đổi phòng ban:** cần **cả** quản lý hiện tại của người đó **và** trưởng phòng nơi đến (phòng chưa có trưởng thì giám đốc). Bên nào tạo đề xuất thì coi như bên đó đã đồng ý.
+  - **Đổi team trong cùng phòng:** trưởng phòng duyệt.
+  - **Chỉ đổi văn phòng hoặc chức vụ:** quản lý trực tiếp duyệt.
+- **Bước 2:** HR của văn phòng hiện tại xác nhận. HR tạo đề xuất thì bước này coi như đã xong.
+- **Hồ sơ chỉ đổi khi tới ngày hiệu lực**, không đổi ngay lúc duyệt xong. Đến ngày đó quản lý trực tiếp, đơn nghỉ và bảng công của người đó đi theo đơn vị mới. Đã tới ngày lúc duyệt xong thì hồ sơ đổi ngay.
+- Mỗi nhân viên chỉ có **một** đề xuất điều chuyển đang chạy. Không tự đề xuất cho chính mình.
+- Đề xuất đã duyệt mà chưa tới ngày hiệu lực thì HR **hủy** được. Nhân viên nghỉ việc thì đề xuất đang chờ bị rút, đề xuất đã duyệt bị hủy. Đơn vị đích không còn dùng tới ngày hiệu lực thì đề xuất bị hủy kèm lý do.
+- Các lần điều chuyển được giữ lại làm **lịch sử công tác** của nhân viên.
+
 ### 2.3. Người theo dõi
 Một yêu cầu có thể có **người theo dõi**, ví dụ PM được báo khi nhân viên trong dự án xin nghỉ. Người theo dõi nhận thông báo và xem được yêu cầu, nhưng **không duyệt**.
 
@@ -94,9 +106,11 @@ Những người khác không thấy yêu cầu. Người được đề xuất 
 
 ## 7a. Khi người duyệt không còn duyệt được
 
-Yêu cầu đang chờ **giữ nguyên người duyệt đã giao**, kể cả khi sơ đồ tổ chức thay đổi. Chỉ có hai trường hợp yêu cầu được **tự giao lại** cho người khác theo sơ đồ tổ chức hiện tại:
+Yêu cầu đang chờ **giữ nguyên người duyệt đã giao**, kể cả khi sơ đồ tổ chức thay đổi. Chỉ có các trường hợp sau yêu cầu được **tự giao lại** cho người khác theo sơ đồ tổ chức hiện tại:
 - Tài khoản của người duyệt bị khóa hoặc vô hiệu hóa (ví dụ người đó nghỉ việc).
 - Người duyệt thôi làm trưởng phòng hoặc trưởng team. Trưởng mới nhận yêu cầu.
+- Người được đề xuất (người xin nghỉ, người được điều chuyển) đổi đơn vị. Quản lý mới nhận yêu cầu.
+- Người duyệt được điều chuyển nên không còn là quản lý của người xin nữa.
 
 Dòng thời gian ghi rõ việc giao lại và lý do. Ai đã duyệt rồi thì quyết định của họ được giữ.
 
@@ -168,3 +182,10 @@ Các kịch bản dưới đây dùng làm mẫu cho kiểm thử và demo. Hệ
 - **Tình huống:** PM tạo đề xuất đưa An vào dự án của chính PM.
 - **Diễn biến:** PM được ghi nhận là đã đồng ý ngay khi tạo. Trưởng phòng duyệt.
 - **Kết quả:** đề xuất **được duyệt**.
+
+**KB10. Điều chuyển sang phòng khác.**
+- **Tình huống:** Bình (trưởng team Backend, phòng PTPM) đề xuất chuyển An sang phòng Kinh doanh từ 01/12.
+- **Diễn biến:**
+  - Bình là quản lý hiện tại của An nên đã đồng ý bằng việc tạo đề xuất. Dũng (trưởng phòng Kinh doanh) phải duyệt.
+  - Sau đó HR văn phòng xác nhận.
+- **Kết quả:** đề xuất **được duyệt** nhưng hồ sơ của An vẫn ở PTPM. Đến 01/12 hồ sơ chuyển sang Kinh doanh, và đơn nghỉ An đang gửi dở cũng chuyển sang quản lý mới.

@@ -197,6 +197,22 @@ public enum ErrorCode {
     EMPLOYEE_ALREADY_HAS_ACCOUNT("EMPLOYEE_ALREADY_HAS_ACCOUNT", HttpStatus.CONFLICT,
             "This employee already has an account"),
     EMPLOYEE_TERMINATED("EMPLOYEE_TERMINATED", HttpStatus.CONFLICT, "The employee has left the company"),
+    EMPLOYEE_UNIT_CHANGE_REQUIRES_TRANSFER("EMPLOYEE_UNIT_CHANGE_REQUIRES_TRANSFER", HttpStatus.CONFLICT,
+            "Office, department, team and position of a working employee change through a transfer proposal"),
+
+    // ===== Transfer =====
+    TRANSFER_NOT_FOUND("TRANSFER_NOT_FOUND", HttpStatus.NOT_FOUND, "Transfer does not exist"),
+    TRANSFER_SELF("TRANSFER_SELF", HttpStatus.FORBIDDEN, "You cannot propose a transfer for yourself"),
+    TRANSFER_EMPLOYEE_ONBOARDING("TRANSFER_EMPLOYEE_ONBOARDING", HttpStatus.CONFLICT,
+            "The employee has not started yet: edit the profile directly instead"),
+    TRANSFER_ALREADY_OPEN("TRANSFER_ALREADY_OPEN", HttpStatus.CONFLICT,
+            "The employee already has a transfer that is waiting for approval or for its effective date"),
+    TRANSFER_NO_CHANGE("TRANSFER_NO_CHANGE", HttpStatus.BAD_REQUEST,
+            "The office, department, team and position are all the same as the current ones"),
+    TRANSFER_INVALID_DATE("TRANSFER_INVALID_DATE", HttpStatus.BAD_REQUEST,
+            "The effective date cannot be in the past"),
+    TRANSFER_NOT_CANCELLABLE("TRANSFER_NOT_CANCELLABLE", HttpStatus.CONFLICT,
+            "Only an approved transfer that has not taken effect can be cancelled; withdraw a pending one in approvals"),
 
     // ===== Contract =====
     CONTRACT_NOT_FOUND("CONTRACT_NOT_FOUND", HttpStatus.NOT_FOUND, "Contract does not exist"),

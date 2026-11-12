@@ -50,7 +50,8 @@ import java.util.stream.Stream;
  *     <li>tạo / sửa / đổi trạng thái: employee:manage; HR có phạm vi hẹp hơn ALL chỉ thao tác trong văn phòng của
  *     mình (chuyển văn phòng là việc của HR toàn công ty, hoặc của điều chuyển 1.9).</li>
  * </ul>
- * Đổi văn phòng / phòng / team / chức vụ ở đây là sửa TẠM trước khi có điều chuyển (1.9): có audit before / after.
+ * Văn phòng / phòng / team / chức vụ của hồ sơ đã nhận việc đổi qua điều chuyển (1.9, module transfer); ở đây chỉ sửa
+ * được khi hồ sơ còn ONBOARDING.
  */
 @Slf4j
 @Service
@@ -131,6 +132,11 @@ public class EmployeeAdminService {
     public EmployeeDetailResponse update(UUID id, EmployeeRequest request) {
         Employee employee = loadManageable(id);
         EmployeeProfileSupport.requireVersion(employee, request.version());
+        if (employee.getStatus() != EmployeeStatus.ONBOARDING && unitsChanged(employee, request)) {
+            // 1.9: người đã làm việc đổi đơn vị qua điều chuyển (có duyệt, có ngày hiệu lực). Hồ sơ chưa nhận việc vẫn sửa
+            // trực tiếp được để chữa nhập sai trước ngày vào làm.
+            throw new BusinessException(ErrorCode.EMPLOYEE_UNIT_CHANGE_REQUIRES_TRANSFER);
+        }
         if (!request.officeId().equals(employee.getOfficeId())) {
             requireOwnOffice(request.officeId());
         }
@@ -195,6 +201,13 @@ public class EmployeeAdminService {
         List<String> warnings = (to == EmployeeStatus.TERMINATED || to == EmployeeStatus.ON_LEAVE)
                 && orgRules.isUnitHead(id) ? List.of(EmployeeOrgRules.WARNING_UNIT_HEAD) : List.of();
         return new EmployeeStatusResponse(support.toDetail(saved), warnings);
+    }
+
+    private static boolean unitsChanged(Employee employee, EmployeeRequest request) {
+        return !request.officeId().equals(employee.getOfficeId())
+                || !request.departmentId().equals(employee.getDepartmentId())
+                || !Objects.equals(request.teamId(), employee.getTeamId())
+                || !request.positionId().equals(employee.getPositionId());
     }
 
     /** Trong phạm vi employee:manage; ngoài phạm vi → 404 như hồ sơ không tồn tại. */

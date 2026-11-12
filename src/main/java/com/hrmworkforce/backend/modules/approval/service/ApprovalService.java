@@ -233,6 +233,28 @@ public class ApprovalService {
         return reassignRuleSteps(employeeId, ReassignReason.EMPLOYEE_UNAVAILABLE);
     }
 
+    /**
+     * Người được đề xuất vừa đổi đơn vị (điều chuyển có hiệu lực): các yêu cầu đang chờ về họ lấy văn phòng mới và tính lại
+     * người duyệt của bước đang chờ theo tổ chức mới (vd đơn nghỉ đang chờ trưởng team cũ). Bước SPECIFIC giữ nguyên
+     * người đã chỉ định. Các bước sau tự tìm theo tổ chức mới khi bắt đầu.
+     *
+     * @return số yêu cầu đã giao lại
+     */
+    @Transactional
+    public int reassignForMovedSubject(UUID employeeId, UUID newOfficeId) {
+        return (int) requestRepository.findPendingIdsBySubject(employeeId).stream()
+                .filter(id -> {
+                    ApprovalRequest request = requestRepository.findByIdForUpdate(id).orElse(null);
+                    if (request == null || !request.isPending()) {
+                        return false;
+                    }
+                    request.setOfficeId(newOfficeId);
+                    requestRepository.saveAndFlush(request);
+                    return reassign(id, a -> true, ReassignReason.SUBJECT_MOVED);
+                })
+                .count();
+    }
+
     private int reassignRuleSteps(UUID employeeId, ReassignReason reason) {
         return (int) approverRepository.findPendingRuleRequestIdsOfEmployee(employeeId).stream()
                 .filter(id -> reassign(id, a -> employeeId.equals(a.getApproverEmployeeId()), reason))

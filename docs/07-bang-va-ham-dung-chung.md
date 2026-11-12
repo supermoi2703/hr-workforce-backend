@@ -41,6 +41,7 @@ erDiagram
     employees ||--o| employee_sensitive_info : "employee_id"
     employees ||--o{ employment_contracts : "employee_id"
     employment_contracts ||--|{ contract_salaries : "contract_id"
+    employees ||--o{ employee_transfers : "employee_id"
     users ||--o{ approval_requests : "người tạo"
     approval_requests ||--|{ approval_steps : ""
     approval_steps ||--o{ approval_step_approvers : "người duyệt (users)"
@@ -680,6 +681,36 @@ erDiagram
 - Không có `valid_to`: mức lương áp dụng tới ngày trước mức kế tiếp. Cùng `effective_from` thì mức tạo sau thắng.
 - Xem [modules/contract/README.md](../src/main/java/com/hrmworkforce/backend/modules/contract/README.md).
 
+### A8. Điều chuyển và lịch sử công tác (Cường, 1.9)
+
+```mermaid
+erDiagram
+    employees ||--o{ employee_transfers : "employee_id"
+    employee_transfers }o..o| approval_requests : "ref_id (type TRANSFER, không FK)"
+
+    employee_transfers {
+        uuid id PK
+        uuid employee_id FK
+        uuid from_office_id "ảnh chụp lúc tạo, không FK"
+        uuid from_department_id
+        uuid from_team_id
+        uuid from_position_id
+        uuid to_office_id "trạng thái đích đầy đủ"
+        uuid to_department_id
+        uuid to_team_id
+        uuid to_position_id
+        date effective_date "hồ sơ chỉ đổi khi tới ngày này"
+        varchar reason
+        varchar status "PENDING APPROVED APPLIED REJECTED WITHDRAWN CANCELLED"
+        date applied_on
+        varchar cancel_reason
+    }
+```
+
+- Mỗi nhân viên chỉ một đề xuất đang chạy (`PENDING` hoặc `APPROVED`): index duy nhất một phần.
+- Dòng `APPLIED` là **lịch sử công tác**, giữ vĩnh viễn (audit chỉ giữ 365 ngày).
+- Xem [modules/transfer/README.md](../src/main/java/com/hrmworkforce/backend/modules/transfer/README.md).
+
 ---
 
 ## B. Hàm dùng chung
@@ -694,11 +725,11 @@ erDiagram
 | `DataScopeService` | Lọc dữ liệu theo phạm vi SELF / TEAM / OFFICE / ALL | `scopeOf(perm)`, `visibleEmployeeIds(perm)` (`Optional.empty()` = tất cả), `canAccessEmployee()`, `requireAccess()` | **Thật** (1.2): phạm vi theo cột `roles.data_scope` (EMPLOYEE SELF, MANAGER TEAM theo sơ đồ tổ chức, HR **OFFICE**, `HR_COMPANY` / ADMIN ALL) | — | [datascope](../src/main/java/com/hrmworkforce/backend/modules/datascope/README.md) |
 | `EmployeeQueryService` | Đọc hồ sơ nhân viên (không có thông tin cá nhân) | `findById`, `findByIds`, `search`, `idsInTeam`, `idsInOffice`, `exists` | **Thật** (không tự lọc phạm vi). API hồ sơ `/api/employees` có từ 1.4 | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `EmployeeSensitiveQueryService` | Phần thông tin nhạy cảm cần cho nghiệp vụ (thuế TNCN 2.8) | `taxDependentsOf(employeeId)` (chưa khai → 0) | **Thật** (1.4; không trả CCCD / ngân hàng, không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
-| Event của hồ sơ (`modules/employee/event`) | Phản ứng khi hồ sơ đổi | `EmployeeStatusChangedEvent(employeeId, from, to)`, `EmployeeWorkEmailChangedEvent` (đồng bộ, cùng transaction) | **Thật** (1.4): module user khóa tài khoản khi `TERMINATED`, đổi email tài khoản; module approval giao lại đơn khi `ON_LEAVE` | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| Event của hồ sơ (`modules/employee/event`) | Phản ứng khi hồ sơ đổi | `EmployeeStatusChangedEvent(employeeId, from, to)`, `EmployeeWorkEmailChangedEvent`, `EmployeeTransferredEvent` (đồng bộ, cùng transaction) | **Thật** (1.4): module user khóa tài khoản khi `TERMINATED`, đổi email tài khoản; module approval giao lại đơn khi `ON_LEAVE`; module transfer rút / hủy điều chuyển khi `TERMINATED`. **1.9:** `EmployeeTransferredEvent` (điều chuyển có hiệu lực): module approval tính lại người duyệt của đơn đang chờ | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `ContractQueryService` | Hợp đồng và lương theo ngày cho tính lương, dashboard, thông báo | `salaryOn`, `salaryPeriods`, `salaryPeriodsOf(ids, from, to)`, `contractOn`, `expiringBetween` | **Thật** (1.5; không tự lọc phạm vi, không kiểm tra quyền) | — | [contract](../src/main/java/com/hrmworkforce/backend/modules/contract/README.md) |
-| `EmployeeEmploymentService` | Module hợp đồng đổi `employment_type` của hồ sơ | `applyContractType(employeeId, type)` | **Thật** (1.5; không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
+| `EmployeeEmploymentService` | Module hợp đồng và điều chuyển đổi hồ sơ theo quy trình khác | `applyContractType(employeeId, type)`; `applyTransfer(employeeId, officeId, departmentId, teamId, positionId)` (1.9, phát `EmployeeTransferredEvent`), `requireValidUnits`, `isUnitHead` | **Thật** (không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getTime / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
-| `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài). **1.6.1 (04/11):** `SubmitApproval` có thêm `subjectEmployeeId` (người được đề xuất, không bắt buộc; constructor 6 tham số cũ vẫn dùng được), người duyệt tính theo người đó. `ApprovalSummary` / `ApprovalOutcome` có `subjectEmployeeId`. Bước `ALL` không bỏ ghế. Tự giao lại khi người duyệt bị khóa / thôi làm trưởng (`ApprovalReassignedEvent`) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
+| `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài). **1.6.1 (04/11):** `SubmitApproval` có thêm `subjectEmployeeId` (người được đề xuất, không bắt buộc; constructor 6 tham số cũ vẫn dùng được), người duyệt tính theo người đó. `ApprovalSummary` / `ApprovalOutcome` có `subjectEmployeeId`. Bước `ALL` không bỏ ghế. Tự giao lại khi người duyệt bị khóa / thôi làm trưởng (`ApprovalReassignedEvent`). **1.9:** `ApprovalType.TRANSFER` đã có handler; đơn đang chờ về người vừa được điều chuyển tự tính lại (lý do `SUBJECT_MOVED`) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |
 | `OrgQueryService` (Quang) | Cơ cấu tổ chức: sếp trực tiếp, cấp dưới, văn phòng, HR văn phòng, trưởng phòng, thành viên team, đơn vị còn dùng | `managerOf`, `subordinatesOf`, `officeOf`, `hrOf`, `departmentHeadOf`, `headOfDepartment`, `departmentsHeadedBy`, `directorId`, `departmentRefs`, `officeRefs`, `teamMembersOf`, `officeExists` / `departmentExists` / `teamExists` / `positionExists` | **Thật** (30/10) | — | [organization](../src/main/java/com/hrmworkforce/backend/modules/organization/README.md) |
 | `ProjectQueryService` (Quang) | Dự án, PM theo ngày, PM của các dự án một người đang tham gia | `find`, `projectManagerOn`, `activeProjectManagersOf(employeeId, from, to)` | **Thật** (06/11) | — | [project](../src/main/java/com/hrmworkforce/backend/modules/project/README.md) |
 | `ProjectAccessService` (Quang) | Vai trò và quyền trên từng dự án | `roleOf(projectId, employeeId, day)`, `can`, `require`, `allowedActions` | **Thật** (06/11) | — | [project](../src/main/java/com/hrmworkforce/backend/modules/project/README.md) |

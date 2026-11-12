@@ -16,6 +16,7 @@ import com.hrmworkforce.backend.modules.approval.enums.ApproverDecision;
 import com.hrmworkforce.backend.modules.approval.enums.ApproverRule;
 import com.hrmworkforce.backend.modules.approval.enums.HistoryAction;
 import com.hrmworkforce.backend.modules.approval.enums.StepStatus;
+import com.hrmworkforce.backend.modules.approval.service.ApprovalHandlerRegistry;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalQueryService;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalService;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
@@ -27,12 +28,14 @@ import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.RecordingApprovalHandler;
 import com.hrmworkforce.backend.support.TestApprovalPeople;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -53,6 +56,8 @@ class ApprovalServiceIntegrationTest extends AbstractIntegrationTest {
     private ApprovalService approvalService;
     @Autowired
     private ApprovalQueryService queryService;
+    @Autowired
+    private ApprovalHandlerRegistry handlerRegistry;
     @Autowired
     private RecordingApprovalHandler handler;
     @Autowired
@@ -257,9 +262,20 @@ class ApprovalServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void typeWithoutHandlerCannotBeSubmitted() {
+        // Loại nào chưa có handler thì mới thử được; module nào thêm handler thì loại đó rời khỏi danh sách này
+        ApprovalType unhandled = Arrays.stream(ApprovalType.values()).filter(type -> {
+            try {
+                handlerRegistry.require(type);
+                return false;
+            } catch (IllegalStateException ex) {
+                return true;
+            }
+        }).findFirst().orElse(null);
+        Assumptions.assumeTrue(unhandled != null, "Mọi loại yêu cầu đã có handler");
+
         people.login(requester);
-        assertThatThrownBy(() -> approvalService.submit(new SubmitApproval(ApprovalType.TRANSFER, UUID.randomUUID(),
-                "Transfer", null, List.of(specific("Lead", ApprovalMode.ANY, lead)), List.of())))
+        assertThatThrownBy(() -> approvalService.submit(new SubmitApproval(unhandled, UUID.randomUUID(),
+                "Unhandled", null, List.of(specific("Lead", ApprovalMode.ANY, lead)), List.of())))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("No ApprovalHandler");
     }

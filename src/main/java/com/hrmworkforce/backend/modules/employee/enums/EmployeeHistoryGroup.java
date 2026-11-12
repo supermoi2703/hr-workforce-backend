@@ -41,6 +41,11 @@ public enum EmployeeHistoryGroup {
                     AuditAction.APPROVAL_WITHDRAWN),
             Set.of("type")),
 
+    // TRANSFER_APPLIED không nằm ở đây: EMPLOYEE_UPDATED (reason TRANSFER) ở nhóm PROFILE đã có trước / sau
+    TRANSFER(null,
+            Set.of(AuditAction.TRANSFER_CREATED, AuditAction.TRANSFER_CANCELLED),
+            Set.of("effectiveDate", "reason", "note")),
+
     SKILL(null,
             Set.of(AuditAction.EMPLOYEE_SKILL_DECLARED, AuditAction.EMPLOYEE_SKILL_REMOVED,
                     AuditAction.EMPLOYEE_SKILL_CONFIRMED),

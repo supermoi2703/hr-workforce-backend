@@ -82,6 +82,13 @@ public enum AuditAction {
     CONTRACT_SALARY_UPDATED(ADMINISTRATION, false),
     CONTRACT_SALARY_DELETED(ADMINISTRATION, false),
 
+    // ===== Điều chuyển (target TRANSFER, gắn với nhân viên). Hồ sơ đổi ghi thêm EMPLOYEE_UPDATED (reason TRANSFER) =====
+    TRANSFER_CREATED(ADMINISTRATION, false),
+    /** Hồ sơ đã đổi sang đơn vị mới. Không nằm trong tab Lịch sử: EMPLOYEE_UPDATED đã có trước / sau. */
+    TRANSFER_APPLIED(ADMINISTRATION, false),
+    /** meta "reason": MANUAL (HR hủy, kèm "note"), EMPLOYEE_TERMINATED, ORG_UNIT_UNAVAILABLE. */
+    TRANSFER_CANCELLED(ADMINISTRATION, false),
+
     // ===== Kỹ năng =====
     // Danh mục: target SKILL
     SKILL_CREATED(ADMINISTRATION, false),

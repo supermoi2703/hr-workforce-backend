@@ -118,7 +118,21 @@ không phải vì Bình có role `MANAGER`. Sang dự án Bình không tham gia 
 | Tạo việc | x | x | | x | x | x | |
 | Sửa mọi việc, giao việc, xem cảnh báo | x | | | x | x | x | |
 | Bình luận | x | x | x | x | x | x | |
-| Quản lý sprint | x | | | x | x | x | |
+| Quản lý sprint | x | | | x | x | x | |[ERROR] Command execution failed: Process exited with an error: 1 (Exit value: 1)
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD FAILURE
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  36.044 s
+[INFO] Finished at: 2026-11-10T11:55:53+07:00
+[INFO] ------------------------------------------------------------------------
+[ERROR] Failed to execute goal org.codehaus.mojo:exec-maven-plugin:3.7.0:exec (default-cli) on project backend: Command execution failed.: Process exited with an error: 1 (Exit value: 1) -> [Help 1]
+[ERROR] 
+[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
+[ERROR] Re-run Maven using the -X switch to enable full debug logging.
+[ERROR] 
+[ERROR] For more information about the errors and possible solutions, please read the following articles:
+[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
+
 | Log giờ | x | x | | | | | |
 
 Thành viên sửa được việc do mình tạo hoặc đang làm, không sửa được việc của người khác. Người ngoài dự án, gồm cả HR, không mở được việc
