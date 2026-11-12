@@ -37,7 +37,6 @@ import com.hrmworkforce.backend.modules.project.repository.AllocationRequestRepo
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
 import com.hrmworkforce.backend.modules.project.service.AllocationLimit.Segment;
-import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -92,6 +91,7 @@ public class AllocationRequestService {
     private final EmployeeQueryService employeeQueryService;
     private final CurrentUserProvider currentUserProvider;
     private final ProjectPeople people;
+    private final AllocationViewerScope viewerScope;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
@@ -263,8 +263,9 @@ public class AllocationRequestService {
     }
 
     /**
-     * Lịch phân bổ của một người trên mọi dự án (đã duyệt và đang chờ). Xem được: chính người đó, cấp trên trên sơ đồ tổ
-     * chức, giám đốc, người có {@code allocation:read} (HR) hoặc {@code project:manage}.
+     * Lịch phân bổ của một người trên mọi dự án (đã duyệt và đang chờ). Ai xem được: {@link AllocationViewerScope}
+     * (chính người đó, cấp trên trên sơ đồ tổ chức, giám đốc, {@code allocation:read} theo phạm vi dữ liệu,
+     * {@code project:manage}).
      */
     @Transactional(readOnly = true)
     public PersonAllocationsResponse personSchedule(UUID employeeId, LocalDate from, LocalDate to) {
@@ -289,10 +290,10 @@ public class AllocationRequestService {
         List<PersonAllocationItem> items = new ArrayList<>();
         rows.forEach(row -> items.add(item(projects.get(row.getProjectId()), row.getRole(),
                 row.getAllocationPercent(), row.getFromDate(), row.getToDate(), AllocationRequestStatus.APPROVED,
-                null)));
+                null, null)));
         pending.forEach(request -> items.add(item(projects.get(request.getProjectId()), ProjectRole.MEMBER,
                 request.getPercent(), request.getFromDate(), request.getToDate(), AllocationRequestStatus.PENDING,
-                request.getId())));
+                request.getId(), request.getApprovalRequestId())));
         items.sort(Comparator.comparing(PersonAllocationItem::fromDate).thenComparing(PersonAllocationItem::projectCode));
         List<Segment> segments = limitChecker.segments(employeeId, start, end, null, true);
         return new PersonAllocationsResponse(ProjectPeople.toPerson(employee), start, end, items,
@@ -377,15 +378,7 @@ public class AllocationRequestService {
     // ===== Hỗ trợ =====
 
     private void requireScheduleReader(UUID employeeId) {
-        if (currentUserProvider.hasPermission(PermissionCodes.ALLOCATION_READ)
-                || currentUserProvider.hasPermission(PermissionCodes.PROJECT_MANAGE)) {
-            return;
-        }
-        Optional<UUID> me = currentUserProvider.employeeId();
-        boolean allowed = me.isPresent() && (me.get().equals(employeeId)
-                || me.equals(orgQueryService.directorId())
-                || orgQueryService.subordinatesOf(me.get(), false).contains(employeeId));
-        if (!allowed) {
+        if (!viewerScope.canView(employeeId)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }
@@ -444,9 +437,10 @@ public class AllocationRequestService {
     }
 
     private static PersonAllocationItem item(Project project, ProjectRole role, int percent, LocalDate from,
-                                             LocalDate to, AllocationRequestStatus status, UUID requestId) {
+                                             LocalDate to, AllocationRequestStatus status, UUID requestId,
+                                             UUID approvalRequestId) {
         return new PersonAllocationItem(project.getId(), project.getCode(), project.getName(), project.isClosed(),
-                role, percent, from, to, status, requestId);
+                role, percent, from, to, status, requestId, approvalRequestId);
     }
 
     private static List<AllocationSegment> segments(List<Segment> segments, int limit) {

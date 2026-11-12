@@ -287,12 +287,16 @@ Rút đi qua `ApprovalService.withdrawByModule`, nên dòng thời gian của đ
 | GET | `/api/projects/{id}/allocation-availability?employeeId=&from=&to=` | Như người tạo | % còn trống theo đoạn ngày, không tính dự án này |
 | GET | `/api/projects/{id}/member-candidates?sourceTeamId=&sourceProjectId=&from=&to=` | `MANAGE_MEMBERS` | Có `from` thì kèm `freePercent` của từng người |
 | POST | `/api/projects/{id}/members/{employeeId}/end` | `MANAGE_MEMBERS` | `{lastDay}` hoặc không có body (rời ngay) |
-| GET | `/api/allocations?employeeId=&from=&to=` | Chính người đó, cấp trên trên sơ đồ, giám đốc, `allocation:read`, `project:manage` | Lịch phân bổ trên mọi dự án (đã duyệt + đang chờ) và tổng theo đoạn ngày. Mặc định 180 ngày tới |
+| GET | `/api/allocations?employeeId=&from=&to=` | Chính người đó, cấp trên trên sơ đồ, giám đốc, `allocation:read` theo phạm vi dữ liệu (HR văn phòng: văn phòng mình), `project:manage` | Lịch phân bổ trên mọi dự án (đã duyệt + đang chờ) và tổng theo đoạn ngày. Mặc định 180 ngày tới. Dòng đang chờ có `requestId` và `approvalRequestId` (mở đơn) |
+| GET | `/api/allocations/people?keyword=` | `project:read` | Ô chọn người của trang `/allocations`: người mình mở được lịch, không gồm chính mình, chỉ cột danh bạ. `reach`: `SELF` (không ai), `SCOPED` (cấp dưới, văn phòng của HR văn phòng; tối đa 50, `keyword` để lọc), `ALL` (tìm cả công ty, `keyword` ≥ 2 ký tự, tối đa 10) |
 
 Đã bỏ (thay bằng đề xuất): `POST /api/projects/{id}/members`, `PUT` và `DELETE /api/projects/{id}/members/{employeeId}`.
 
 Ai xem được tổng % còn trống của một người: người được tạo đề xuất cho người đó (để chọn người). Chi tiết từng dự án của người
 đó chỉ có ở lịch phân bổ, cho chính họ, cấp trên và HR: PM không xem được % của người ở dự án khác.
+
+Luật "ai mở được lịch của ai" nằm một chỗ, `AllocationViewerScope`, dùng chung cho lịch và ô chọn người. Trưởng team
+(kể cả role Employee) xem được team mình vì họ duyệt nghỉ phép, chuyển team của thành viên và theo dõi đơn phân bổ của họ.
 
 ### 8.7. Năng lực sprint theo % phân bổ
 
@@ -303,7 +307,9 @@ ngày đó (`CapacityCalculator.projectShare`). An 50% góp nửa số giờ. L�
 ### 8.8. Chưa làm
 
 - Gán PM vẫn trực tiếp: chưa có bước trưởng phòng của PM đồng ý (PM khác phòng) hay giám đốc duyệt (trưởng phòng tự làm PM).
-- Trang `/allocations` cho nhân viên và trưởng phòng (frontend). Trưởng phòng đưa người vào dự án khác hiện chỉ có API.
+- ~~Trang `/allocations`~~ đã làm (frontend, 12/11). Trưởng phòng đưa người vào dự án khác hiện chỉ có API.
+- % phân bổ trong trang dự án (`ALLOCATION_READER`, bảng mục 3) chưa theo phạm vi dữ liệu: HR văn phòng vẫn thấy % ở mọi dự
+  án. Lịch phân bổ và ô chọn người đã theo phạm vi.
 - ~~Thông báo (1.7)~~ đã nối (`modules/notification/README.md`): kết thúc phân bổ, đổi PM; phân bổ bắt đầu / đổi mức
   báo qua `APPROVAL_COMPLETED` cho người theo dõi.
 - `AllocationQueryService` (service public) vẫn tính dòng PM tới khi đóng dự án, khác cách tính trần ở 8.3: xem lại khi làm 3.6.

@@ -118,25 +118,16 @@ không phải vì Bình có role `MANAGER`. Sang dự án Bình không tham gia 
 | Tạo việc | x | x | | x | x | x | |
 | Sửa mọi việc, giao việc, xem cảnh báo | x | | | x | x | x | |
 | Bình luận | x | x | x | x | x | x | |
-| Quản lý sprint | x | | | x | x | x | |[ERROR] Command execution failed: Process exited with an error: 1 (Exit value: 1)
-[INFO] ------------------------------------------------------------------------
-[INFO] BUILD FAILURE
-[INFO] ------------------------------------------------------------------------
-[INFO] Total time:  36.044 s
-[INFO] Finished at: 2026-11-10T11:55:53+07:00
-[INFO] ------------------------------------------------------------------------
-[ERROR] Failed to execute goal org.codehaus.mojo:exec-maven-plugin:3.7.0:exec (default-cli) on project backend: Command execution failed.: Process exited with an error: 1 (Exit value: 1) -> [Help 1]
-[ERROR] 
-[ERROR] To see the full stack trace of the errors, re-run Maven with the -e switch.
-[ERROR] Re-run Maven using the -X switch to enable full debug logging.
-[ERROR] 
-[ERROR] For more information about the errors and possible solutions, please read the following articles:
-[ERROR] [Help 1] http://cwiki.apache.org/confluence/display/MAVEN/MojoExecutionException
-
+| Quản lý sprint | x | | | x | x | x | |
 | Log giờ | x | x | | | | | |
 
 Thành viên sửa được việc do mình tạo hoặc đang làm, không sửa được việc của người khác. Người ngoài dự án, gồm cả HR, không mở được việc
 (404). HR xem được số liệu tổng và phân bổ, không xem nội dung việc. Thành viên chỉ thấy % phân bổ của chính mình.
+
+Trang **Phân bổ nhân sự** (`/allocations`, lịch phân bổ của một người trên mọi dự án) mở cho mọi người: ai cũng xem lịch của
+mình; trưởng team, trưởng phòng xem cấp dưới trên sơ đồ; giám đốc và `project:manage` xem mọi người; `allocation:read` **theo
+phạm vi dữ liệu** (HR văn phòng chỉ văn phòng mình, `HR_COMPANY` và Admin cả công ty). Luật nằm ở `AllocationViewerScope`
+(README module project mục 8.6). Riêng cột "Đọc phân bổ (HR)" ở bảng trên vẫn chưa cắt theo văn phòng (README mục 8.8).
 
 ## 7. Ai tạo dự án
 

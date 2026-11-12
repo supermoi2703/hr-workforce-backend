@@ -10,6 +10,9 @@ import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.event.AllocationChangedEvent;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
+import com.hrmworkforce.backend.modules.user.entity.User;
+import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
+import com.hrmworkforce.backend.modules.user.repository.UserRepository;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.TestEmployeeFactory;
@@ -43,7 +46,9 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -82,6 +87,10 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     private ApplicationEvents events;
     @Autowired
     private Clock clock;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private UserRepository userRepository;
 
     private UUID hn;
     private UUID ptpm;
@@ -477,6 +486,74 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         schedule(lanToken, an).andExpect(status().isForbidden());
     }
 
+    @Test
+    void aPendingRequestInTheScheduleLinksToItsApproval() throws Exception {
+        String approval = read(propose(lanToken, crm, 40, today.plusDays(7), null, an)
+                .andExpect(status().isCreated()), "$.data[0].approvalRequestId");
+
+        schedule(anToken, an)
+                .andExpect(jsonPath("$.data.items[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.data.items[0].approvalRequestId").value(approval))
+                .andExpect(jsonPath("$.data.items[0].requestId").isNotEmpty());
+    }
+
+    @Test
+    void officeHrSeesSchedulesOfTheirOwnOfficeOnly() throws Exception {
+        UUID hcm = org.office("ALHCM");
+        UUID khoa = org.employee("Khoa", hcm, sales, null);
+
+        // HR văn phòng Hà Nội: phạm vi allocation:read là văn phòng mình
+        schedule(hrToken, an).andExpect(status().isOk());
+        schedule(hrToken, khoa).andExpect(status().isForbidden());
+        // Trưởng phòng Minh vẫn xem được người phòng mình ở văn phòng khác (theo sơ đồ, không theo văn phòng)
+        schedule(minhToken, khoa).andExpect(status().isOk());
+        schedule(companyHrToken(), khoa).andExpect(status().isOk());
+        schedule(adminToken, khoa).andExpect(status().isOk());
+    }
+
+    // ===== Ô chọn người của trang lịch =====
+
+    @Test
+    void anEmployeeWithoutSubordinatesPicksNobody() throws Exception {
+        people(anToken, null)
+                .andExpect(jsonPath("$.data.reach").value("SELF"))
+                .andExpect(jsonPath("$.data.people", hasSize(0)));
+    }
+
+    @Test
+    void aTeamLeadPicksFromTheirTeamOnly() throws Exception {
+        people(binhToken, null)
+                .andExpect(jsonPath("$.data.reach").value("SCOPED"))
+                .andExpect(jsonPath("$.data.people[*].id", contains(an.toString())))
+                .andExpect(jsonPath("$.data.people[0].department.code").value("ALDEV"));
+        people(binhToken, "Dung").andExpect(jsonPath("$.data.people", hasSize(0)));
+    }
+
+    @Test
+    void aDepartmentHeadPicksFromTheWholeDepartmentAndCanFilter() throws Exception {
+        people(chiToken, null)
+                .andExpect(jsonPath("$.data.reach").value("SCOPED"))
+                .andExpect(jsonPath("$.data.people[*].fullName", contains("An", "Binh")));
+        people(chiToken, "bin").andExpect(jsonPath("$.data.people[*].fullName", contains("Binh")));
+    }
+
+    @Test
+    void officeHrPicksFromTheirOfficeAndCompanyWideReadersSearch() throws Exception {
+        UUID hcm = org.office("ALHCM");
+        org.employee("Khoa", hcm, sales, null);
+
+        people(hrToken, null)
+                .andExpect(jsonPath("$.data.reach").value("SCOPED"))
+                .andExpect(jsonPath("$.data.people[*].fullName", hasItem("An")))
+                .andExpect(jsonPath("$.data.people[*].fullName", not(hasItem("Khoa"))))
+                .andExpect(jsonPath("$.data.people[*].fullName", not(hasItem("Ha"))));
+        for (String token : List.of(companyHrToken(), adminToken, thanhToken)) {
+            people(token, "K").andExpect(jsonPath("$.data.reach").value("ALL"))
+                    .andExpect(jsonPath("$.data.people", hasSize(0)));
+            people(token, "Khoa").andExpect(jsonPath("$.data.people[*].fullName", hasItem("Khoa")));
+        }
+    }
+
     // ===== Hỗ trợ =====
 
     private UUID project(String code, UUID departmentId, UUID pm, int percent, LocalDate end) throws Exception {
@@ -513,6 +590,21 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     private ResultActions schedule(String token, UUID employeeId) throws Exception {
         return send(get("/api/allocations").param("employeeId", employeeId.toString()), token, null);
+    }
+
+    private ResultActions people(String token, String keyword) throws Exception {
+        MockHttpServletRequestBuilder request = get("/api/allocations/people");
+        if (keyword != null) {
+            request.param("keyword", keyword);
+        }
+        return send(request, token, null).andExpect(status().isOk());
+    }
+
+    /** HR trụ sở: mang cả HR và HR_COMPANY (phạm vi toàn công ty), không gắn hồ sơ. */
+    private String companyHrToken() {
+        User user = users.create("company.hr@alloc.test", UserStatus.ACTIVE, RoleCodes.HR);
+        user.addRole(roleRepository.findByCode("HR_COMPANY").orElseThrow());
+        return tokens.bearer(userRepository.saveAndFlush(user));
     }
 
     private ResultActions detail(String token, String approvalId) throws Exception {
