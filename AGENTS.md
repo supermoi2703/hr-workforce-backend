@@ -62,10 +62,11 @@ manager-confirmed skills; `SkillQueryService`), `project` (projects, members,
 per-project permissions, allocation requests with approval and the 100% cap;
 `ProjectQueryService`, `ProjectAccessService`, `AllocationQueryService`;
 tasks, sprints, capacity, risks) and
-`worklog` (time logged on tasks). See each module's
+`worklog` (time logged on tasks) and `notification` (in-app notifications; public
+`NotificationService`, STOMP/WebSocket signal at `/ws`). See each module's
 `README.md`; inject the service interface, never a `Mock*` class. Planned
 (names may change, see `docs/01-...md` §2 for owners): `payroll`,
-`dashboard`, `notification`, `ai`.
+`dashboard`, `ai`.
 
 Inside a module, create only the subpackages you need: `controller/`,
 `dto/request/`, `dto/response/`, `service/`, `repository/`, `entity/`,

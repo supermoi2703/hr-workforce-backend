@@ -184,7 +184,8 @@ chức vụ; khoảng 60% đã xác nhận (`confirmed_by_employee_id` = sếp t
 
 ## 7. Việc còn lại
 
-- Quyền tìm cho PM (3.4). Thông báo (1.7): báo quản lý khi có kỹ năng chờ xác nhận (`EmployeeSkillDeclaredEvent`), báo
-  nhân viên khi được xác nhận / chốt mức (`EmployeeSkillConfirmedEvent`, kèm ghi chú).
+- Quyền tìm cho PM (3.4). Thông báo (1.7) đã nối: khai → báo quản lý trực tiếp, xác nhận / chốt mức → báo nhân viên
+  kèm ghi chú (`modules/notification/README.md`). Chưa báo HR có `skill:verify` (chưa có hàm ngược của
+  `SkillVerifierScope`: "ai xác nhận được cho người này").
 - Khóa ngoại `employee_skills.employee_id` → `employees`.
 - Nhóm đồng ý thang mức ở `docs/policies/skill.md`.

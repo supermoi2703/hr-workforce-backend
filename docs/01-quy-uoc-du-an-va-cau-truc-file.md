@@ -39,7 +39,7 @@ src/main/java/com/hrmworkforce/backend/
     ├── employee/, approval/, audit/, policy/        # Dự kiến — Cường
     ├── attendance/, timesheet/, leave/, payroll/    # Dự kiến — Trường
     ├── organization/, calendar/, skill/, project/,
-    │   allocation/, dashboard/, notification/       # Dự kiến — Quang
+    │   notification/ (đã có), allocation/, dashboard/ # Quang
     └── ai/                      # Tính năng AI, tách riêng để dễ bật/tắt và đổi hạ tầng
 ```
 

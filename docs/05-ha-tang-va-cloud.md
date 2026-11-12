@@ -201,7 +201,21 @@ AI service có workflow CD riêng (hoặc một job riêng trong cùng repo), im
 4. Merge workflow CD. Lần chạy đầu sẽ đẩy được image nhưng bước deploy lỗi vì chưa có hook; đó là bình thường.
 5. Render: New → Web Service → Existing Image → image vừa đẩy; vùng Singapore; instance Free; khai báo biến môi trường (mục 6); Health Check Path `/actuator/health` (nhóm `liveness` chưa bật); **tắt Auto-Deploy**; chép Deploy Hook vào secret `RENDER_DEPLOY_HOOK` của environment `staging`, và URL service vào variable `API_URL`.
 6. Chạy lại workflow CD, xác nhận API trả `UP`.
-7. Vercel: import repo frontend; Production Branch = `production`; khai báo `BACKEND_ORIGIN` cho Preview (URL staging) và Production (URL prod).
+7. Vercel: import repo frontend; Production Branch = `production`; khai báo cho Preview (staging) và Production (prod): `BACKEND_URL`
+   (URL backend) và `NEXT_PUBLIC_WS_URL` (`wss://<host backend>/ws`, chuông thông báo). Biến `NEXT_PUBLIC_*` được nhúng lúc
+   build: khai hoặc đổi xong phải **Redeploy** thì mới có hiệu lực.
+
+### 5.4. Việc cần làm trên cloud khi merge tính năng
+
+Tính năng nào thêm biến môi trường hoặc cấu hình cloud thì ghi một dòng ở đây trong cùng PR. Người deploy rà bảng này
+sau mỗi lần merge / release; làm xong thì đổi trạng thái.
+
+| Từ | Việc | Ở đâu | Trạng thái |
+|---|---|---|---|
+| 1.7 thông báo | Khai `NEXT_PUBLIC_WS_URL` = `wss://<host backend>/ws`, rồi Redeploy | Vercel: Preview (staging) và Production (prod) | Chưa làm |
+| 1.7 thông báo | `APP_CORS_ALLOWED_ORIGINS` phải có URL Vercel của môi trường (WebSocket chỉ nhận Origin trong danh sách) | Render: `hrm-api-staging`, `hrm-api-prod` | Kiểm lại |
+| 1.7 thông báo | Mở 2 trình duyệt trên staging, thử chuông nhảy số ngay; để im hơn 15 phút xem Render free có cắt kết nối không | Staging | Chưa làm |
+| Sửa tài liệu 12/11 | Biến proxy của frontend tên là `BACKEND_URL` (`next.config.ts`). Bản cũ của tài liệu này ghi nhầm `BACKEND_ORIGIN`: nếu đã khai theo tên cũ thì đổi tên rồi Redeploy, không thì frontend gọi nhầm `localhost:8080` | Vercel: Preview và Production | Kiểm lại |
 
 ---
 
@@ -244,10 +258,16 @@ Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), `AI_SER
 
 | Biến | local (`.env.local`) | Preview | Production |
 |---|---|---|---|
-| `BACKEND_ORIGIN` | `http://localhost:8080` | URL `hrm-api-staging` | URL `hrm-api-prod` |
+| `BACKEND_URL` | `http://localhost:8080` | URL `hrm-api-staging` | URL `hrm-api-prod` |
 | `NEXT_PUBLIC_APP_ENV` | `local` | `staging` | `production` |
+| `NEXT_PUBLIC_WS_URL` | `ws://localhost:8080/ws` | `wss://` + host `hrm-api-staging` + `/ws` | `wss://` + host `hrm-api-prod` + `/ws` |
 
-Frontend gọi `/api/*` trên chính domain của nó; `next.config.ts` có rewrite chuyển tiếp sang `BACKEND_ORIGIN`. Nhờ vậy không cần CORS, và cookie refresh token là cookie cùng site.
+Frontend gọi `/api/*` trên chính domain của nó; `next.config.ts` có rewrite chuyển tiếp sang `BACKEND_URL`. Nhờ vậy không cần CORS, và cookie refresh token là cookie cùng site.
+
+Riêng chuông thông báo (1.7) dùng WebSocket ở `/ws`, mà rewrite của Vercel không chuyển tiếp WebSocket, nên trình duyệt
+nối **thẳng** tới backend qua `NEXT_PUBLIC_WS_URL`. Backend chỉ nhận Origin trong `APP_CORS_ALLOWED_ORIGINS`, nên biến đó
+phải có URL Vercel của môi trường. Render bản free ngủ sau 15 phút không có request: kiểm trên staging xem kết nối đang
+mở có giữ máy thức không. Để trống biến thì không nối, chuông vẫn chạy bằng cách hỏi lại mỗi 30 giây.
 
 ### GitHub Environments
 

@@ -304,5 +304,6 @@ ngày đó (`CapacityCalculator.projectShare`). An 50% góp nửa số giờ. L�
 
 - Gán PM vẫn trực tiếp: chưa có bước trưởng phòng của PM đồng ý (PM khác phòng) hay giám đốc duyệt (trưởng phòng tự làm PM).
 - Trang `/allocations` cho nhân viên và trưởng phòng (frontend). Trưởng phòng đưa người vào dự án khác hiện chỉ có API.
-- Thông báo (1.7): nghe `AllocationChangedEvent` và event của bộ máy duyệt.
+- ~~Thông báo (1.7)~~ đã nối (`modules/notification/README.md`): kết thúc phân bổ, đổi PM; phân bổ bắt đầu / đổi mức
+  báo qua `APPROVAL_COMPLETED` cho người theo dõi.
 - `AllocationQueryService` (service public) vẫn tính dòng PM tới khi đóng dự án, khác cách tính trần ở 8.3: xem lại khi làm 3.6.

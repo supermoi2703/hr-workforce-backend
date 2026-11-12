@@ -237,7 +237,7 @@ class LeaveApprovalHandler implements ApprovalHandler {
 }
 ```
 - Handler chạy **trong cùng transaction** với lần duyệt cuối. Ném exception (ví dụ không đủ phép) thì **cả quyết định quay lại** và yêu cầu vẫn `PENDING`.
-- **Không gửi email trong handler.** Thông báo nghe `ApprovalStepStartedEvent` / `ApprovalCompletedEvent` bằng `@TransactionalEventListener(AFTER_COMMIT)` + `@Async`.
+- **Không gửi email trong handler.** Thông báo (module `notification`) nghe `ApprovalStepStartedEvent` / `ApprovalReassignedEvent` / `ApprovalCompletedEvent` bằng `@TransactionalEventListener(AFTER_COMMIT)` trong transaction riêng: lỗi thông báo không làm hỏng lần duyệt. `ApprovalCompletedEvent` mang `actorUserId` (không báo cho chính người vừa rút / quyết định) và `comment` (lý do).
 - Loại chưa có handler → `submit` báo `IllegalStateException`. Hai handler cùng loại → app không khởi động.
 
 **Hàm khác:**
@@ -285,7 +285,7 @@ class LeaveApprovalHandler implements ApprovalHandler {
 ## 6. Ngoài phạm vi (chưa làm)
 
 - Ủy quyền duyệt khi người duyệt nghỉ, và tự đẩy lên khi quá hạn chưa duyệt.
-- Gửi thông báo / email và bảng `notifications` (Quang, 1.7). Bộ máy chỉ phát event và ghi log.
+- Gửi email. Thông báo trong ứng dụng đã có ở module `notification` (1.7); bộ máy chỉ phát event.
 - Phần còn thiếu của giao lại tự động: xem mục 3.1.
 
 ## 7. Test
