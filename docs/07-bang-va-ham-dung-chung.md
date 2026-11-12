@@ -52,7 +52,7 @@ erDiagram
     audit_logs }o..o| users : "actor_id (snapshot)"
     employees ||..o{ employee_skills : "employee_id"
     skills ||--o{ employee_skills : "skill_id"
-    notifications }o..|| users : "placeholder (Quang)"
+    notifications }o--|| users : "recipient_user_id"
 ```
 
 ### A1. Tài khoản và quyền
@@ -380,7 +380,7 @@ erDiagram
     users ||--o{ approval_watchers : "user_id"
     policy_definitions ||--o{ policy_values : "policy_key"
     users |o..o{ audit_logs : "actor_id (không FK)"
-    users ||..o{ notifications : "placeholder"
+    users ||--o{ notifications : "recipient_user_id"
 
     approval_requests {
         uuid id PK
@@ -468,7 +468,14 @@ erDiagram
         timestamptz created_at
     }
     notifications {
-        uuid id PK "placeholder (Quang, 1.7)"
+        uuid id PK
+        uuid recipient_user_id FK "xóa tài khoản thì xóa theo"
+        varchar type "APPROVAL_PENDING SKILL_CONFIRMED ..."
+        jsonb params "tham số câu; frontend tự dịch"
+        varchar link "đường dẫn frontend"
+        varchar dedup_key "chống gửi trùng (job nhắc)"
+        timestamptz read_at "null = chưa đọc"
+        timestamptz created_at
     }
     stored_files {
         uuid id PK
@@ -485,7 +492,7 @@ erDiagram
 - **Phê duyệt:** mỗi bản ghi gốc chỉ có một yêu cầu đang chờ (index unique theo `(type, ref_id)` với `status = 'PENDING'`). Xem [modules/approval/README.md](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md).
 - **Chính sách:** giá trị có ngày hiệu lực, cho phép ghi đè theo văn phòng. Xem [modules/policy/README.md](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md).
 - **Audit:** chỉ ghi thêm, không FK tới `users`, để bản ghi vẫn còn khi tài khoản đổi hoặc bị xóa. Xem [modules/audit/README.md](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md).
-- **`notifications`:** do Quang tạo ở 1.7. Bộ máy duyệt chỉ phát event; module thông báo sẽ nghe event đó.
+- **Thông báo:** lưu loại + tham số, không lưu câu đã dịch. Module thông báo nghe event của bộ máy duyệt, kỹ năng, dự án; module khác gọi `NotificationService`. Unique một phần `(recipient_user_id, dedup_key)` chống gửi trùng. Xem [modules/notification/README.md](../src/main/java/com/hrmworkforce/backend/modules/notification/README.md).
 - **File:** nội dung nằm trên kho S3 (MinIO / Supabase), bảng chỉ giữ metadata. Module khác lưu `xxx_file_id` trỏ tới `stored_files.id`, không lưu URL. Xem [modules/file/README.md](../src/main/java/com/hrmworkforce/backend/modules/file/README.md).
 
 ### A4. Chấm công khuôn mặt (Trường, bản demo)
