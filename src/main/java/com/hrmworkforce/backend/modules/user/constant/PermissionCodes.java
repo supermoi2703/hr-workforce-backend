@@ -54,6 +54,11 @@ public final class PermissionCodes {
     // Đề xuất điều chuyển văn phòng / phòng ban / team / chức vụ (module transfer), trong phạm vi DataScopeService
     public static final String EMPLOYEE_TRANSFER = "employee:transfer";
 
+    // Bảng tin nội bộ (module announcement). read: mọi role, chỉ thấy bài thuộc đối tượng nhận của mình.
+    // manage: HR (chỉ văn phòng mình), HR_COMPANY, ADMIN (mọi đối tượng nhận), theo data_scope của role
+    public static final String ANNOUNCEMENT_READ = "announcement:read";
+    public static final String ANNOUNCEMENT_MANAGE = "announcement:manage";
+
     // Hợp đồng và lịch sử lương (module contract), trong phạm vi DataScopeService. Của chính mình: /api/contracts/me
     public static final String CONTRACT_READ = "contract:read";
     public static final String CONTRACT_MANAGE = "contract:manage";

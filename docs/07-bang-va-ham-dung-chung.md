@@ -42,6 +42,8 @@ erDiagram
     employees ||--o{ employment_contracts : "employee_id"
     employment_contracts ||--|{ contract_salaries : "contract_id"
     employees ||--o{ employee_transfers : "employee_id"
+    offices ||--o{ announcements : "office_id (đối tượng nhận)"
+    departments ||--o{ announcements : "department_id (đối tượng nhận)"
     users ||--o{ approval_requests : "người tạo"
     approval_requests ||--|{ approval_steps : ""
     approval_steps ||--o{ approval_step_approvers : "người duyệt (users)"
@@ -727,6 +729,34 @@ erDiagram
 - Dòng `APPLIED` là **lịch sử công tác**, giữ vĩnh viễn (audit chỉ giữ 365 ngày).
 - Xem [modules/transfer/README.md](../src/main/java/com/hrmworkforce/backend/modules/transfer/README.md).
 
+### A9. Bảng tin nội bộ (Cường, announcement)
+
+```mermaid
+erDiagram
+    offices ||--o{ announcements : "office_id (đối tượng nhận)"
+    departments ||--o{ announcements : "department_id (đối tượng nhận)"
+    announcements }o..o| users : "published_by (không FK)"
+
+    announcements {
+        uuid id PK
+        varchar title "tối đa 200"
+        text content "Markdown thô, tối đa 20000"
+        varchar category "POLICY EVENT HEALTH OTHER"
+        varchar status "DRAFT PUBLISHED REMOVED"
+        boolean pinned
+        varchar audience_type "COMPANY OFFICE DEPARTMENT"
+        uuid office_id FK "chỉ khi OFFICE"
+        uuid department_id FK "chỉ khi DEPARTMENT"
+        timestamptz published_at
+        uuid published_by "user id người đăng"
+        timestamptz removed_at
+    }
+```
+
+- Đối tượng nhận nhất quán theo `audience_type` (CHECK trong DB). Phòng ban không thuộc văn phòng nào nên `DEPARTMENT` là người của phòng ở mọi văn phòng.
+- Gỡ bài là đổi `status`, không xóa dòng.
+- Xem [modules/announcement/README.md](../src/main/java/com/hrmworkforce/backend/modules/announcement/README.md).
+
 ---
 
 ## B. Hàm dùng chung
@@ -743,6 +773,7 @@ erDiagram
 | `EmployeeSensitiveQueryService` | Phần thông tin nhạy cảm cần cho nghiệp vụ (thuế TNCN 2.8) | `taxDependentsOf(employeeId)` (chưa khai → 0) | **Thật** (1.4; không trả CCCD / ngân hàng, không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | Event của hồ sơ (`modules/employee/event`) | Phản ứng khi hồ sơ đổi | `EmployeeStatusChangedEvent(employeeId, from, to)`, `EmployeeWorkEmailChangedEvent`, `EmployeeTransferredEvent` (đồng bộ, cùng transaction) | **Thật** (1.4): module user khóa tài khoản khi `TERMINATED`, đổi email tài khoản; module approval giao lại đơn khi `ON_LEAVE`; module transfer rút / hủy điều chuyển khi `TERMINATED`. **1.9:** `EmployeeTransferredEvent` (điều chuyển có hiệu lực): module approval tính lại người duyệt của đơn đang chờ | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `ContractQueryService` | Hợp đồng và lương theo ngày cho tính lương, dashboard, thông báo | `salaryOn`, `salaryPeriods`, `salaryPeriodsOf(ids, from, to)`, `contractOn`, `expiringBetween` | **Thật** (1.5; không tự lọc phạm vi, không kiểm tra quyền) | — | [contract](../src/main/java/com/hrmworkforce/backend/modules/contract/README.md) |
+| `AnnouncementPublishedEvent` (`modules/announcement/event`) | Báo cho người nhận khi một bài bảng tin được đăng | `AnnouncementPublishedEvent(announcementId, title, audienceType, officeId, departmentId, publishedBy)`, phát đúng một lần khi bài chuyển `DRAFT → PUBLISHED` (đồng bộ, cùng transaction) | **Thật** (phát event). **Chưa có người nghe**: module `notification` (Quang, 1.7) thêm listener `@TransactionalEventListener(AFTER_COMMIT)` | — | [announcement](../src/main/java/com/hrmworkforce/backend/modules/announcement/README.md) |
 | `EmployeeEmploymentService` | Module hợp đồng và điều chuyển đổi hồ sơ theo quy trình khác | `applyContractType(employeeId, type)`; `applyTransfer(employeeId, officeId, departmentId, teamId, positionId)` (1.9, phát `EmployeeTransferredEvent`), `requireValidUnits`, `isUnitHead` | **Thật** (không kiểm tra quyền) | — | [employee](../src/main/java/com/hrmworkforce/backend/modules/employee/README.md) |
 | `PolicySettings` | Tham số nghiệp vụ có ngày hiệu lực | `getInt / getDecimal / getBoolean / getDuration / getTime / getString(key[, officeId, date])` | **Thật** | — | [policy](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md) |
 | `ApprovalService` | Gửi yêu cầu duyệt; nhận kết quả qua `ApprovalHandler` | `submit(SubmitApproval)`, `findActiveOrLatest`, `withdrawByModule` + API `/api/approvals` | **Thật**. Từ 30/10 `DIRECT_MANAGER` / `DEPARTMENT_HEAD` tìm theo sơ đồ tổ chức thật (`ApprovalOrgDirectory` của module organization, bỏ qua người vắng dài). **1.6.1 (04/11):** `SubmitApproval` có thêm `subjectEmployeeId` (người được đề xuất, không bắt buộc; constructor 6 tham số cũ vẫn dùng được), người duyệt tính theo người đó. `ApprovalSummary` / `ApprovalOutcome` có `subjectEmployeeId`. Bước `ALL` không bỏ ghế. Tự giao lại khi người duyệt bị khóa / thôi làm trưởng (`ApprovalReassignedEvent`). **1.9:** `ApprovalType.TRANSFER` đã có handler; đơn đang chờ về người vừa được điều chuyển tự tính lại (lý do `SUBJECT_MOVED`) | — | [approval](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md) |

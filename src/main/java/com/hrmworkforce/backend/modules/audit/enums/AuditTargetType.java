@@ -10,6 +10,7 @@ public enum AuditTargetType {
     EMPLOYEE,
     CONTRACT,
     TRANSFER,
+    ANNOUNCEMENT,
     POLICY,
     APPROVAL_REQUEST,
     // Module tổ chức / dự án (Quang)
