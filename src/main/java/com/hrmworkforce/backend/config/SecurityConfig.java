@@ -65,7 +65,10 @@ public class SecurityConfig {
             "/actuator/info",
             "/swagger-ui.html",
             "/swagger-ui/**",
-            "/v3/api-docs/**"
+            "/v3/api-docs/**",
+            // Bắt tay WebSocket thông báo (1.7): trình duyệt không gửi được header Authorization ở đây, nên xác thực ở
+            // frame STOMP CONNECT (notification/realtime/StompAuthInterceptor)
+            "/ws"
     };
 
     /** Luồng đăng nhập Google do trình duyệt điều hướng (GET), Spring xử lý. */
