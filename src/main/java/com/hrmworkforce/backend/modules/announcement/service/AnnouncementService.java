@@ -6,11 +6,11 @@ import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementDetail;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementItem;
+import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CategoryRef;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CreateAnnouncementRequest;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.UpdateAnnouncementRequest;
 import com.hrmworkforce.backend.modules.announcement.entity.Announcement;
 import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementAudience;
-import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementCategory;
 import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementStatus;
 import com.hrmworkforce.backend.modules.announcement.event.AnnouncementPublishedEvent;
 import com.hrmworkforce.backend.modules.announcement.repository.AnnouncementRepository;
@@ -21,6 +21,8 @@ import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.file.enums.FilePurpose;
+import com.hrmworkforce.backend.modules.file.service.FileService;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
@@ -74,6 +76,8 @@ public class AnnouncementService {
     private final OrgQueryService orgQueryService;
     private final UserDirectoryService userDirectoryService;
     private final AuditService auditService;
+    private final AnnouncementCategoryService categoryService;
+    private final FileService fileService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
@@ -90,11 +94,11 @@ public class AnnouncementService {
 
     // ===== Đọc =====
 
-    public Page<AnnouncementItem> list(AnnouncementCategory category, String q, Pageable pageable) {
+    public Page<AnnouncementItem> list(UUID categoryId, String q, Pageable pageable) {
         Viewer viewer = viewer();
         Specification<Announcement> spec = visibleTo(viewer);
-        if (category != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("category"), category));
+        if (categoryId != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("categoryId"), categoryId));
         }
         spec = spec.and(titleContains(q));
         return toItems(repository.findAll(spec, page(pageable, READ_ORDER)));
@@ -128,11 +132,16 @@ public class AnnouncementService {
         ManageScope scope = manageScope();
         Audience audience = resolveAudience(request.audienceType(), request.officeId(), request.departmentId(), scope);
         requireAudienceInUse(audience);
+        categoryService.requireUsable(request.categoryId());
+        if (request.coverFileId() != null) {
+            requireOwnCover(request.coverFileId());
+        }
 
         Announcement announcement = new Announcement();
         announcement.setTitle(request.title().trim());
         announcement.setContent(request.content().trim());
-        announcement.setCategory(request.category());
+        announcement.setCategoryId(request.categoryId());
+        announcement.setCoverFileId(request.coverFileId());
         announcement.setPinned(request.pinned());
         announcement.setStatus(AnnouncementStatus.DRAFT);
         applyAudience(announcement, audience);
@@ -177,9 +186,19 @@ public class AnnouncementService {
             changes.add("content");
             announcement.setContent(content);
         }
-        if (request.category() != announcement.getCategory()) {
+        // Loại và ảnh gửi lại đúng giá trị cũ thì không kiểm tra lại: bài mang loại đã ngừng dùng, hoặc ảnh do HR khác
+        // tải lên, vẫn sửa được
+        if (!request.categoryId().equals(announcement.getCategoryId())) {
+            categoryService.requireUsable(request.categoryId());
             changes.add("category");
-            announcement.setCategory(request.category());
+            announcement.setCategoryId(request.categoryId());
+        }
+        if (!Objects.equals(request.coverFileId(), announcement.getCoverFileId())) {
+            if (request.coverFileId() != null) {
+                requireOwnCover(request.coverFileId());
+            }
+            changes.add("cover");
+            announcement.setCoverFileId(request.coverFileId());
         }
         if (request.pinned() != announcement.isPinned()) {
             changes.add("pinned");
@@ -365,6 +384,21 @@ public class AnnouncementService {
         return PageRequest.of(pageable.getPageNumber(), Math.min(pageable.getPageSize(), MAX_PAGE_SIZE), order);
     }
 
+    // ===== Ảnh bìa =====
+
+    /**
+     * Ảnh bìa phải là file loại ANNOUNCEMENT_COVER đã tải xong và do chính người đang lưu tải lên. Không nhận file của
+     * người khác: bài đăng không được dùng để lấy link xem file riêng tư (vd giấy khám bệnh) của người khác.
+     */
+    private void requireOwnCover(UUID fileId) {
+        UUID userId = currentUser.userId();
+        boolean valid = fileService.findActive(fileId, FilePurpose.ANNOUNCEMENT_COVER)
+                .filter(file -> userId.equals(file.ownerUserId())).isPresent();
+        if (!valid) {
+            throw new BusinessException(ErrorCode.ANNOUNCEMENT_COVER_INVALID);
+        }
+    }
+
     // ===== Chuyển đổi =====
 
     private AuditEvent audit(AuditAction action, Announcement a) {
@@ -375,22 +409,33 @@ public class AnnouncementService {
     private Page<AnnouncementItem> toItems(Page<Announcement> page) {
         Names names = namesOf(page.getContent());
         List<AnnouncementItem> items = page.getContent().stream()
-                .map(a -> new AnnouncementItem(a.getId(), a.getTitle(), excerpt(a.getContent()), a.getCategory(),
+                .map(a -> new AnnouncementItem(a.getId(), a.getTitle(), excerpt(a.getContent()), names.category(a),
                         a.getStatus(), a.isPinned(), a.getAudienceType(), a.getOfficeId(), a.getDepartmentId(),
-                        names.audienceName(a), a.getPublishedAt(), names.publisher(a), a.getUpdatedAt()))
+                        names.audienceName(a), a.getCoverFileId(), names.coverUrl(a), a.getPublishedAt(),
+                        names.publisher(a), a.getUpdatedAt()))
                 .toList();
         return new PageImpl<>(items, page.getPageable(), page.getTotalElements());
     }
 
     private AnnouncementDetail toDetail(Announcement a) {
         Names names = namesOf(List.of(a));
-        return new AnnouncementDetail(a.getId(), a.getTitle(), a.getContent(), a.getCategory(), a.getStatus(),
+        return new AnnouncementDetail(a.getId(), a.getTitle(), a.getContent(), names.category(a), a.getStatus(),
                 a.isPinned(), a.getAudienceType(), a.getOfficeId(), a.getDepartmentId(), names.audienceName(a),
-                a.getPublishedAt(), names.publisher(a), a.getCreatedAt(), a.getUpdatedAt(), a.getVersion());
+                a.getCoverFileId(), names.coverUrl(a), a.getPublishedAt(), names.publisher(a), a.getCreatedAt(),
+                a.getUpdatedAt(), a.getVersion());
     }
 
     private record Names(Map<UUID, OrgUnitRefResponse> offices, Map<UUID, OrgUnitRefResponse> departments,
-                         Map<UUID, String> users) {
+                         Map<UUID, String> users, Map<UUID, CategoryRef> categories, Map<UUID, String> coverUrls) {
+
+        CategoryRef category(Announcement a) {
+            return categories.get(a.getCategoryId());
+        }
+
+        /** Null khi bài không có ảnh bìa, hoặc kho lỗi (bài vẫn hiện, chỉ thiếu ảnh). */
+        String coverUrl(Announcement a) {
+            return a.getCoverFileId() == null ? null : coverUrls.get(a.getCoverFileId());
+        }
 
         String audienceName(Announcement a) {
             return switch (a.getAudienceType()) {
@@ -410,7 +455,13 @@ public class AnnouncementService {
         Set<UUID> officeIds = new HashSet<>();
         Set<UUID> departmentIds = new HashSet<>();
         Set<UUID> userIds = new HashSet<>();
+        Set<UUID> categoryIds = new HashSet<>();
+        Set<UUID> coverIds = new HashSet<>();
         for (Announcement a : announcements) {
+            categoryIds.add(a.getCategoryId());
+            if (a.getCoverFileId() != null) {
+                coverIds.add(a.getCoverFileId());
+            }
             if (a.getOfficeId() != null) {
                 officeIds.add(a.getOfficeId());
             }
@@ -421,8 +472,10 @@ public class AnnouncementService {
                 userIds.add(a.getPublishedBy());
             }
         }
+        // Link ảnh chỉ ký cho bài đã vào được danh sách / chi tiết của người xem (đã qua kiểm tra đối tượng nhận)
         return new Names(orgQueryService.officeRefs(officeIds), orgQueryService.departmentRefs(departmentIds),
-                userDirectoryService.displayNames(userIds));
+                userDirectoryService.displayNames(userIds), categoryService.refs(categoryIds),
+                fileService.downloadUrls(coverIds));
     }
 
     /** Đoạn đầu của nội dung, bỏ ký hiệu Markdown phổ biến để dòng danh sách đọc được. */

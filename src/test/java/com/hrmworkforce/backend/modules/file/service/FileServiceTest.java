@@ -209,6 +209,57 @@ class FileServiceTest {
         assertThat(FileService.sanitizeFileName("C:\\Users\\a\\don.pdf")).isEqualTo("don.pdf");
     }
 
+    // ===== Cho module khác (bảng tin) =====
+
+    @Test
+    void findActiveOnlyReturnsAFinishedFileOfThePurpose() {
+        StoredFile cover = coverFile(FileStatus.ACTIVE);
+        StoredFile unfinished = coverFile(FileStatus.PENDING);
+        StoredFile attachment = pendingFile(ownerId, 100);
+        attachment.setStatus(FileStatus.ACTIVE);
+        for (StoredFile file : new StoredFile[]{cover, unfinished, attachment}) {
+            when(repository.findById(file.getId())).thenReturn(Optional.of(file));
+        }
+
+        assertThat(service.findActive(cover.getId(), FilePurpose.ANNOUNCEMENT_COVER)).isPresent();
+        assertThat(service.findActive(unfinished.getId(), FilePurpose.ANNOUNCEMENT_COVER)).isEmpty(); // chưa tải xong
+        assertThat(service.findActive(attachment.getId(), FilePurpose.ANNOUNCEMENT_COVER)).isEmpty(); // sai mục đích
+        assertThat(service.findActive(UUID.randomUUID(), FilePurpose.ANNOUNCEMENT_COVER)).isEmpty(); // không tồn tại
+    }
+
+    @Test
+    void downloadUrlsSignsEachFinishedFileOnceAndSkipsTheRest() {
+        StoredFile cover = coverFile(FileStatus.ACTIVE);
+        StoredFile unfinished = coverFile(FileStatus.PENDING);
+        when(repository.findAllById(any())).thenReturn(java.util.List.of(cover, unfinished));
+        when(storage.presignDownload(eq(cover.getObjectKey()), any())).thenReturn(
+                new ObjectStorage.PresignedDownload(URI.create("http://localhost:9000/cover"), NOW.plusSeconds(600)));
+
+        assertThat(service.downloadUrls(Set.of(cover.getId(), unfinished.getId())))
+                .containsOnlyKeys(cover.getId()).containsEntry(cover.getId(), "http://localhost:9000/cover");
+        assertThat(service.downloadUrls(Set.of())).isEmpty();
+    }
+
+    @Test
+    void downloadUrlsReturnsNothingInsteadOfFailingWhenTheStorageIsDown() {
+        StoredFile cover = coverFile(FileStatus.ACTIVE);
+        when(repository.findAllById(any())).thenReturn(java.util.List.of(cover));
+        when(storage.presignDownload(anyString(), any())).thenThrow(new BusinessException(ErrorCode.STORAGE_UNAVAILABLE));
+
+        assertThat(service.downloadUrls(Set.of(cover.getId()))).isEmpty();
+    }
+
+    private static StoredFile coverFile(FileStatus status) {
+        StoredFile file = new StoredFile();
+        file.setId(UUID.randomUUID());
+        file.setPurpose(FilePurpose.ANNOUNCEMENT_COVER);
+        file.setObjectKey("announcement/covers/2026/11/12/" + UUID.randomUUID() + ".webp");
+        file.setContentType("image/webp");
+        file.setSizeBytes(100);
+        file.setStatus(status);
+        return file;
+    }
+
     private static StoredFile pendingFile(UUID owner, long size) {
         StoredFile file = new StoredFile();
         file.setId(UUID.randomUUID());

@@ -6,7 +6,6 @@ import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.Announ
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementItem;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CreateAnnouncementRequest;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.UpdateAnnouncementRequest;
-import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementCategory;
 import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementStatus;
 import com.hrmworkforce.backend.modules.announcement.service.AnnouncementService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
@@ -43,10 +42,10 @@ public class AnnouncementController {
     @PreAuthorize("hasAuthority('" + PermissionCodes.ANNOUNCEMENT_READ + "')")
     @GetMapping
     public ApiResponse<PageResponse<AnnouncementItem>> list(
-            @RequestParam(required = false) AnnouncementCategory category,
+            @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String q,
             @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
-        return ApiResponse.ok(PageResponse.from(announcementService.list(category, q, pageable)));
+        return ApiResponse.ok(PageResponse.from(announcementService.list(categoryId, q, pageable)));
     }
 
     @Operation(summary = "A published announcement addressed to me; 404 otherwise")

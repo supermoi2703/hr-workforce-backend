@@ -227,7 +227,17 @@ public enum ErrorCode {
     ANNOUNCEMENT_INVALID_STATE("ANNOUNCEMENT_INVALID_STATE", HttpStatus.CONFLICT,
             "This action is not allowed in the announcement's current state"),
     ANNOUNCEMENT_VERSION_CONFLICT("ANNOUNCEMENT_VERSION_CONFLICT", HttpStatus.CONFLICT,
-            "The announcement was changed by someone else, reload and try again"),
+            "The announcement or category was changed by someone else, reload and try again"),
+    ANNOUNCEMENT_COVER_INVALID("ANNOUNCEMENT_COVER_INVALID", HttpStatus.BAD_REQUEST,
+            "The cover image is not an uploaded announcement cover of yours"),
+    ANNOUNCEMENT_CATEGORY_NOT_FOUND("ANNOUNCEMENT_CATEGORY_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Announcement category does not exist"),
+    ANNOUNCEMENT_CATEGORY_INVALID("ANNOUNCEMENT_CATEGORY_INVALID", HttpStatus.BAD_REQUEST,
+            "The category does not exist or is no longer in use"),
+    ANNOUNCEMENT_CATEGORY_FORBIDDEN("ANNOUNCEMENT_CATEGORY_FORBIDDEN", HttpStatus.FORBIDDEN,
+            "Only company-wide HR and admins manage announcement categories"),
+    ANNOUNCEMENT_CATEGORY_NAME_EXISTS("ANNOUNCEMENT_CATEGORY_NAME_EXISTS", HttpStatus.CONFLICT,
+            "A category with this name already exists"),
 
     // ===== Contract =====
     CONTRACT_NOT_FOUND("CONTRACT_NOT_FOUND", HttpStatus.NOT_FOUND, "Contract does not exist"),

@@ -15,6 +15,7 @@ import com.hrmworkforce.backend.modules.file.enums.FileStatus;
 import com.hrmworkforce.backend.modules.file.repository.StoredFileRepository;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,8 +25,13 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /*
@@ -34,6 +40,7 @@ import java.util.UUID;
  Quyền xem: chủ file, hoặc người có file:read-all (HR, Admin). Người khác nhận 404 như file không tồn tại,
  để không dò được id file của người khác.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FileService {
@@ -141,6 +148,44 @@ public class FileService {
         }
         var presigned = objectStorage.presignDownload(file.getObjectKey(), storageProperties.presignTtl());
         return new DownloadUrlResponse(presigned.url(), presigned.expiresAt());
+    }
+
+    /*
+     Dành cho module khác (vd bảng tin): file đã tải xong (ACTIVE) và đúng mục đích. Không kiểm tra quyền xem: module
+     gọi tự kiểm tra (vd người đăng phải là chủ file) và chỉ được đưa file vào dữ liệu của mình sau khi kiểm tra.
+     */
+    @Transactional(readOnly = true)
+    public Optional<StoredFileResponse> findActive(UUID fileId, FilePurpose purpose) {
+        return repository.findById(fileId)
+                .filter(f -> f.getPurpose() == purpose && f.getStatus() == FileStatus.ACTIVE)
+                .map(StoredFileResponse::from);
+    }
+
+    /*
+     Dành cho module khác: ký link xem (có hạn) cho nhiều file một lần. KHÔNG kiểm tra quyền xem: module gọi chỉ truyền
+     file của dữ liệu mà người xem đã được phép xem (vd ảnh bìa của bài người đó đọc được).
+     Kho chưa cấu hình hoặc lỗi thì trả tập rỗng và ghi log, không ném lỗi: trang của module gọi vẫn mở, chỉ thiếu ảnh.
+     File không ACTIVE bị bỏ qua.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> downloadUrls(Collection<UUID> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> urls = new HashMap<>();
+        for (StoredFile file : repository.findAllById(new HashSet<>(fileIds))) {
+            if (file.getStatus() != FileStatus.ACTIVE) {
+                continue;
+            }
+            try {
+                urls.put(file.getId(), objectStorage.presignDownload(file.getObjectKey(),
+                        storageProperties.presignTtl()).url().toString());
+            } catch (RuntimeException ex) {
+                log.warn("Cannot sign a download url for file {}: {}", file.getId(), ex.getMessage());
+                return Map.of();
+            }
+        }
+        return urls;
     }
 
     private StoredFile findReadable(AuthenticatedUser currentUser, UUID fileId) {

@@ -55,6 +55,10 @@ class AnnouncementIntegrationTest extends AbstractIntegrationTest {
     private final UUID danang = UUID.randomUUID();
     private final UUID ptpm = UUID.randomUUID();
     private final UUID sales = UUID.randomUUID();
+    // Bốn loại có sẵn từ migration V20261112_3
+    private static final UUID EVENT = UUID.fromString("00000000-0000-0000-0000-00000000c002");
+    private static final UUID HEALTH = UUID.fromString("00000000-0000-0000-0000-00000000c003");
+    private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-00000000c004");
 
     @Autowired
     private TestApprovalPeople people;
@@ -375,15 +379,17 @@ class AnnouncementIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void searchByTitleFilterByCategoryAndThePageSizeIsCapped() throws Exception {
-        publishedPost(hrCompany, body("Khám sức khỏe định kỳ", "COMPANY", null, null), "HEALTH");
-        publishedPost(hrCompany, body("Du lịch hè", "COMPANY", null, null), "EVENT");
-        publishedPost(hrCompany, body("Giảm 100% phí gửi xe", "COMPANY", null, null), "OTHER");
+        publishedPost(hrCompany, body("Khám sức khỏe định kỳ", "COMPANY", null, null), HEALTH);
+        publishedPost(hrCompany, body("Du lịch hè", "COMPANY", null, null), EVENT);
+        publishedPost(hrCompany, body("Giảm 100% phí gửi xe", "COMPANY", null, null), OTHER);
 
         send(get("/api/announcements?q=KHÁM"), an, null)
                 .andExpect(jsonPath("$.data.content", hasSize(1)))
                 .andExpect(jsonPath("$.data.content[0].title").value("Khám sức khỏe định kỳ"));
-        send(get("/api/announcements?category=EVENT"), an, null)
-                .andExpect(jsonPath("$.data.content", hasSize(1)));
+        send(get("/api/announcements").param("categoryId", EVENT.toString()), an, null)
+                .andExpect(jsonPath("$.data.content", hasSize(1)))
+                .andExpect(jsonPath("$.data.content[0].category.name").value("Sự kiện"))
+                .andExpect(jsonPath("$.data.content[0].category.color").value("GREEN"));
         // % và _ trong từ khóa là chữ thường, không phải ký tự thay thế của LIKE
         // (.param thay vì chuỗi URL: MockMvc mã hóa lại chuỗi URL nên "%25" thành "%2525")
         send(get("/api/announcements").param("q", "100%"), an, null)
@@ -393,7 +399,135 @@ class AnnouncementIntegrationTest extends AbstractIntegrationTest {
         send(get("/api/announcements?size=500"), an, null).andExpect(jsonPath("$.data.size").value(50));
     }
 
+    // ===== Loại bài =====
+
+    @Test
+    void aCategoryThatIsNotInUseCannotBePickedButOldPostsKeepIt() throws Exception {
+        UUID id = create(hrCompany, body("Bài cũ", "COMPANY", null, null));
+        jdbcTemplate.update("update announcement_categories set active = false where id = ?", OTHER);
+        entityManager.clear();
+
+        // Bài mới không chọn được loại đã ngừng dùng
+        rejected(hrCompany, body("Bài mới", "COMPANY", null, null), status().isBadRequest(),
+                "ANNOUNCEMENT_CATEGORY_INVALID");
+        Map<String, Object> unknown = body("Loại lạ", "COMPANY", null, null);
+        unknown.put("categoryId", UUID.randomUUID());
+        rejected(hrCompany, unknown, status().isBadRequest(), "ANNOUNCEMENT_CATEGORY_INVALID");
+
+        // Bài cũ vẫn sửa được khi giữ nguyên loại, và vẫn hiện đúng loại
+        Map<String, Object> edit = body("Bài cũ, đã sửa", "COMPANY", null, null);
+        edit.put("version", detailOf(hrCompany, id).read("$.data.version", Long.class));
+        send(put("/api/announcements/" + id), hrCompany, edit).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.category.name").value("Khác"));
+
+        // ... nhưng không đổi sang loại đã ngừng dùng khác được
+        jdbcTemplate.update("update announcement_categories set active = false where id = ?", EVENT);
+        entityManager.clear();
+        Map<String, Object> change = body("Bài cũ, đã sửa", "COMPANY", null, null);
+        change.put("categoryId", EVENT);
+        change.put("version", detailOf(hrCompany, id).read("$.data.version", Long.class));
+        send(put("/api/announcements/" + id), hrCompany, change).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_CATEGORY_INVALID"));
+    }
+
+    @Test
+    void changingTheCategoryIsAudited() throws Exception {
+        UUID id = create(hrCompany, body("Đổi loại", "COMPANY", null, null));
+        Map<String, Object> edit = body("Đổi loại", "COMPANY", null, null);
+        edit.put("categoryId", HEALTH);
+        edit.put("version", detailOf(hrCompany, id).read("$.data.version", Long.class));
+
+        send(put("/api/announcements/" + id), hrCompany, edit).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.category.name").value("Sức khỏe"))
+                .andExpect(jsonPath("$.data.category.color").value("AMBER"));
+
+        entityManager.flush();
+        assertThat(jdbcTemplate.queryForObject("""
+                select metadata::text from audit_logs
+                where action = 'ANNOUNCEMENT_UPDATED' and target_id = ?
+                """, String.class, id.toString())).contains("category");
+    }
+
+    // ===== Ảnh bìa =====
+
+    @Test
+    void onlyYourOwnFinishedCoverImageIsAccepted() throws Exception {
+        UUID mine = storedFile(hrCompany, "ANNOUNCEMENT_COVER", "ACTIVE");
+        UUID someoneElses = storedFile(hrHanoi, "ANNOUNCEMENT_COVER", "ACTIVE");
+        UUID unfinished = storedFile(hrCompany, "ANNOUNCEMENT_COVER", "PENDING");
+        UUID wrongKind = storedFile(hrCompany, "LEAVE_ATTACHMENT", "ACTIVE");
+
+        Map<String, Object> ok = body("Có ảnh bìa", "COMPANY", null, null);
+        ok.put("coverFileId", mine);
+        send(post("/api/announcements"), hrCompany, ok).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.coverFileId").value(mine.toString()));
+
+        // File của người khác, chưa tải xong, sai loại hoặc không tồn tại: không dùng được (kể cả lấy link xem file riêng tư)
+        for (UUID bad : List.of(someoneElses, unfinished, wrongKind, UUID.randomUUID())) {
+            Map<String, Object> body = body("Ảnh không hợp lệ", "COMPANY", null, null);
+            body.put("coverFileId", bad);
+            rejected(hrCompany, body, status().isBadRequest(), "ANNOUNCEMENT_COVER_INVALID");
+        }
+    }
+
+    @Test
+    void theCoverStaysWhenAnotherHrEditsAndCanBeChangedOrRemoved() throws Exception {
+        UUID first = storedFile(hrCompany, "ANNOUNCEMENT_COVER", "ACTIVE");
+        Map<String, Object> create = body("Đổi ảnh bìa", "COMPANY", null, null);
+        create.put("coverFileId", first);
+        UUID id = create(hrCompany, create);
+        publish(hrCompany, id);
+
+        // Admin sửa chữ, giữ nguyên ảnh do HR_COMPANY tải lên: không bị kiểm tra lại, ảnh còn nguyên
+        Map<String, Object> keep = body("Đổi ảnh bìa, sửa chữ", "COMPANY", null, null);
+        keep.put("coverFileId", first);
+        keep.put("version", detailOf(admin, id).read("$.data.version", Long.class));
+        send(put("/api/announcements/" + id), admin, keep).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverFileId").value(first.toString()));
+
+        // Đổi sang ảnh của mình
+        UUID second = storedFile(admin, "ANNOUNCEMENT_COVER", "ACTIVE");
+        Map<String, Object> change = body("Đổi ảnh bìa, sửa chữ", "COMPANY", null, null);
+        change.put("coverFileId", second);
+        change.put("version", detailOf(admin, id).read("$.data.version", Long.class));
+        send(put("/api/announcements/" + id), admin, change).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverFileId").value(second.toString()))
+                .andExpect(jsonPath("$.data.status").value("PUBLISHED"));
+
+        // Bỏ ảnh
+        Map<String, Object> remove = body("Đổi ảnh bìa, sửa chữ", "COMPANY", null, null);
+        remove.put("version", detailOf(admin, id).read("$.data.version", Long.class));
+        send(put("/api/announcements/" + id), admin, remove).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverFileId").doesNotExist());
+    }
+
+    @Test
+    void whenTheStorageIsDownThePostStillOpensJustWithoutTheImage() throws Exception {
+        // Môi trường test tắt kho (app.storage.enabled=false): không ký được link, bài vẫn đọc được
+        UUID cover = storedFile(hrCompany, "ANNOUNCEMENT_COVER", "ACTIVE");
+        Map<String, Object> body = body("Kho tắt", "COMPANY", null, null);
+        body.put("coverFileId", cover);
+        UUID id = publishedPost(hrCompany, body);
+
+        send(get("/api/announcements/" + id), an, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.coverFileId").value(cover.toString()))
+                .andExpect(jsonPath("$.data.coverUrl").doesNotExist());
+        send(get("/api/announcements"), an, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].coverUrl").doesNotExist());
+    }
+
     // ===== Hỗ trợ =====
+
+    /** Một dòng stored_files do người dùng này tải lên (chỉ metadata, không có object thật trên kho). */
+    private UUID storedFile(User owner, String purpose, String fileStatus) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                insert into stored_files (id, purpose, object_key, content_type, size_bytes, status, owner_user_id,
+                                          uploaded_at)
+                values (?, ?, ?, 'image/webp', 100, ?, ?, now())
+                """, id, purpose, "test/covers/" + id + ".webp", fileStatus, owner.getId());
+        return id;
+    }
 
     private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
                                User actor, Object body) throws Exception {
@@ -413,7 +547,8 @@ class AnnouncementIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", title);
         body.put("content", "Nội dung của " + title);
-        body.put("category", "OTHER");
+        body.put("categoryId", OTHER);
+        body.put("coverFileId", null);
         body.put("pinned", false);
         body.put("audienceType", audience);
         body.put("officeId", officeId);
@@ -437,8 +572,8 @@ class AnnouncementIntegrationTest extends AbstractIntegrationTest {
         return id;
     }
 
-    private UUID publishedPost(User actor, Map<String, Object> body, String category) throws Exception {
-        body.put("category", category);
+    private UUID publishedPost(User actor, Map<String, Object> body, UUID categoryId) throws Exception {
+        body.put("categoryId", categoryId);
         return publishedPost(actor, body);
     }
 

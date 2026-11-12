@@ -99,6 +99,9 @@ public enum AuditAction {
     ANNOUNCEMENT_UPDATED(ADMINISTRATION, false),
     ANNOUNCEMENT_PUBLISHED(ADMINISTRATION, false),
     ANNOUNCEMENT_REMOVED(ADMINISTRATION, false),
+    // Loại bài (target ANNOUNCEMENT_CATEGORY). meta "changes": tên các trường đổi, gồm cả "active"
+    ANNOUNCEMENT_CATEGORY_CREATED(ADMINISTRATION, false),
+    ANNOUNCEMENT_CATEGORY_UPDATED(ADMINISTRATION, false),
 
     // ===== Kỹ năng =====
     // Danh mục: target SKILL

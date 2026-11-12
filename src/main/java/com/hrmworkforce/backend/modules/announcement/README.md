@@ -2,7 +2,7 @@
 
 HR đăng thông báo chung (đổi chính sách, khám sức khỏe, du lịch công ty), nhân viên đọc ở một chỗ có lưu lại, thay cho email và nhóm chat. Đề xuất: [docs/de-xuat/announcement.md](../../../../../../../../docs/de-xuat/announcement.md). Tính năng **ngoài `docs/04`** (mức "nên có").
 
-> **Trạng thái: xong phần đăng và đọc.** Migration `V20261112_2__create_announcements.sql`. Giao diện: `/announcements` (đọc), `/announcements/manage` (HR).
+> **Trạng thái: xong phần đăng, đọc, loại bài tạo được và ảnh bìa.** Migration `V20261112_2__create_announcements.sql`, `V20261112_3__announcement_categories_and_cover.sql`. Giao diện: `/announcements` (đọc), `/announcements/manage` (HR).
 > **Chưa làm:** thông báo cho người nhận khi có bài mới, chờ module `notification` (1.7, Quang). Event đã phát sẵn, xem mục 5.
 
 ## 1. Luồng
@@ -53,7 +53,7 @@ HR không nhắm được phòng ban vì phòng ban không thuộc văn phòng n
 
 | Method | Đường dẫn | Quyền | Ghi chú |
 |---|---|---|---|
-| GET | `/api/announcements?category=&q=&page=&size=` | `announcement:read` | Bài đã đăng thuộc đối tượng nhận của mình |
+| GET | `/api/announcements?categoryId=&q=&page=&size=` | `announcement:read` | Bài đã đăng thuộc đối tượng nhận của mình |
 | GET | `/api/announcements/{id}` | `announcement:read` | Chi tiết, có nội dung đầy đủ |
 | GET | `/api/announcements/manage?status=&q=` | `announcement:manage` | Mọi trạng thái trong phạm vi quản lý |
 | GET | `/api/announcements/manage/{id}` | `announcement:manage` | Cả nháp và bài đã gỡ |
@@ -62,7 +62,17 @@ HR không nhắm được phòng ban vì phòng ban không thuộc văn phòng n
 | POST | `/api/announcements/{id}/publish` | `announcement:manage` | Nháp → đã đăng, phát event |
 | POST | `/api/announcements/{id}/remove` | `announcement:manage` | Nháp hoặc đã đăng → đã gỡ |
 
-Response danh sách có `excerpt` (đoạn đầu đã bỏ ký hiệu Markdown), `audienceName` (tên văn phòng / phòng ban, null khi `COMPANY`) và `publishedByName`, để trang đọc không cần gọi API tổ chức.
+Response danh sách có `excerpt` (đoạn đầu đã bỏ ký hiệu Markdown), `audienceName` (tên văn phòng / phòng ban, null khi `COMPANY`), `publishedByName`, `category` (`{id, name, color}`) và `coverUrl`, để trang đọc không cần gọi thêm API nào.
+
+**Loại bài** (`/api/announcement-categories`):
+
+| Method | Đường dẫn | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/api/announcement-categories` | `announcement:read` | Loại đang dùng, theo thứ tự hiển thị (bộ lọc, form) |
+| GET | `/api/announcement-categories/all` | `announcement:manage` | Cả loại ngừng dùng |
+| POST | `/api/announcement-categories` | `announcement:manage`, phạm vi `ALL` | Tạo: tên, màu, thứ tự |
+| PUT | `/api/announcement-categories/{id}` | như trên | Sửa kèm `version` |
+| POST | `/api/announcement-categories/{id}/deactivate` · `/activate` | như trên | Ngừng dùng / dùng lại |
 
 | Mã lỗi | HTTP | Khi nào |
 |---|---|---|
@@ -71,7 +81,31 @@ Response danh sách có `excerpt` (đoạn đầu đã bỏ ký hiệu Markdown)
 | `ANNOUNCEMENT_AUDIENCE_FORBIDDEN` | 403 | HR nhắm ngoài văn phòng mình |
 | `ANNOUNCEMENT_AUDIENCE_LOCKED` | 409 | Đổi đối tượng của bài đã đăng |
 | `ANNOUNCEMENT_INVALID_STATE` | 409 | Sai trạng thái |
-| `ANNOUNCEMENT_VERSION_CONFLICT` | 409 | Người khác vừa sửa |
+| `ANNOUNCEMENT_VERSION_CONFLICT` | 409 | Người khác vừa sửa (bài hoặc loại) |
+| `ANNOUNCEMENT_CATEGORY_INVALID` | 400 | Loại không tồn tại hoặc đã ngừng dùng (khi tạo bài, hoặc đổi sang loại đó) |
+| `ANNOUNCEMENT_COVER_INVALID` | 400 | Ảnh bìa không phải file `ANNOUNCEMENT_COVER` đã tải xong của chính người đang lưu |
+| `ANNOUNCEMENT_CATEGORY_FORBIDDEN` | 403 | HR văn phòng, nhân viên tạo / sửa / ngừng loại |
+| `ANNOUNCEMENT_CATEGORY_NAME_EXISTS` | 409 | Trùng tên (không phân biệt hoa thường) |
+| `ANNOUNCEMENT_CATEGORY_NOT_FOUND` | 404 | Không có loại này |
+
+### 4.1. Loại bài
+
+Loại là bảng `announcement_categories` (không còn cố định trong code) để HR tự thêm "Đào tạo", "Chúc mừng"... mà không phải sửa code. Mỗi loại có **một tên** và **một màu nhạt** chọn từ danh sách cố định `CategoryColor` (`SLATE`, `BLUE`, `GREEN`, `AMBER`, `ROSE`, `VIOLET`): không cho nhập mã màu tự do để giao diện luôn đồng bộ và không lỗi ở chế độ tối. Không có icon; thêm cột mới về sau được mà không phá cấu trúc.
+
+- **Ai quản lý:** HR toàn công ty (`HR_COMPANY`) và Admin (phạm vi `ALL` của `announcement:manage`), vì loại dùng chung cả công ty. HR văn phòng chỉ **chọn** loại khi đăng bài.
+- **Không xóa loại, chỉ ngừng dùng.** Loại ngừng dùng không chọn được cho bài mới và không đổi sang được; bài đang mang loại đó vẫn hiện đúng và vẫn sửa được (miễn không đổi loại).
+- Tên loại **không dịch** theo ngôn ngữ giao diện: HR nhập tên nào hiện tên đó.
+- Bốn loại có sẵn từ migration (id cố định `…c001` đến `…c004`): Chính sách (xanh dương), Sự kiện (xanh lá), Sức khỏe (vàng cam), Khác (xám).
+
+### 4.2. Ảnh bìa
+
+Ảnh bìa không bắt buộc; đổi hoặc bỏ được cả khi bài đã đăng (không phải đối tượng nhận nên không khóa).
+
+- **Tải lên:** trình duyệt dùng luồng presigned URL có sẵn của module `file` với mục đích `ANNOUNCEMENT_COVER` (jpeg / png / webp, tối đa 5 MB), rồi gửi `coverFileId` khi lưu bài. Frontend nén ảnh trước khi tải (WebP, cạnh dài ≤ 1600px).
+- **Kiểm tra khi lưu** (`AnnouncementService.requireOwnCover`): file phải đã tải xong, đúng mục đích **và do chính người đang lưu tải lên**. Gửi lại đúng ảnh cũ của bài thì không kiểm tra lại, nên HR khác sửa bài không làm mất ảnh. Chặn việc gắn file riêng tư của người khác (giấy khám bệnh...) vào bài để lấy link xem.
+- **Xem ảnh:** kho là bucket riêng tư và `/api/files/{id}/download-url` chỉ cho chủ file hoặc `file:read-all`, nên nhân viên thường không tải được ảnh do HR upload. Vì vậy backend ký sẵn link 10 phút (`coverUrl`) **sau khi** đã kiểm tra người xem được xem bài (`FileService.downloadUrls`, ký một lần cho cả trang). Bài ngoài đối tượng nhận trả 404 nên không bao giờ ký link ảnh của nó.
+- **Kho lỗi hoặc chưa cấu hình:** `coverUrl` là `null`, bài vẫn đọc được (chỉ thiếu ảnh). Frontend làm mới dữ liệu sau 8 phút để link không hết hạn.
+- Trong **nội dung** bài vẫn không có ảnh: Markdown chặn thẻ ảnh (ảnh ngoài làm lộ IP người đọc).
 
 ## 5. Event và nối thông báo (chưa làm)
 
@@ -83,14 +117,15 @@ Khi module `notification` (1.7) xong, thêm một listener ở **phía thông b�
 
 ## 6. Dữ liệu
 
-Bảng `announcements` (ERD ở `docs/07` mục A9). CHECK trong DB: loại bài, trạng thái, đối tượng nhận nhất quán (`COMPANY` không có đơn vị, `OFFICE` chỉ `office_id`, `DEPARTMENT` chỉ `department_id`), độ dài tiêu đề (200) và nội dung (20000).
+Bảng `announcements` và `announcement_categories` (ERD ở `docs/07` mục A9). CHECK trong DB: màu của loại, trạng thái, đối tượng nhận nhất quán (`COMPANY` không có đơn vị, `OFFICE` chỉ `office_id`, `DEPARTMENT` chỉ `department_id`), độ dài tiêu đề (200) và nội dung (20000).
 
-Audit (target `ANNOUNCEMENT`): `ANNOUNCEMENT_CREATED`, `ANNOUNCEMENT_UPDATED` (meta `changes` là tên các trường đổi, **không ghi nội dung bài**), `ANNOUNCEMENT_PUBLISHED`, `ANNOUNCEMENT_REMOVED`. Không gắn nhân viên nên không có trong tab Lịch sử của hồ sơ.
+Audit (target `ANNOUNCEMENT`): `ANNOUNCEMENT_CREATED`, `ANNOUNCEMENT_UPDATED` (meta `changes` là tên các trường đổi, **không ghi nội dung bài**), `ANNOUNCEMENT_PUBLISHED`, `ANNOUNCEMENT_REMOVED`; loại bài (target `ANNOUNCEMENT_CATEGORY`): `ANNOUNCEMENT_CATEGORY_CREATED`, `ANNOUNCEMENT_CATEGORY_UPDATED` (meta `changes`, gồm cả `active`). Không gắn nhân viên nên không có trong tab Lịch sử của hồ sơ.
 
 ## 7. Giới hạn đã biết
 
 - **Chưa có thông báo** khi đăng bài (mục 5).
-- **Không có ảnh bìa.** Thêm sau được: cột `cover_file_id`, loại file `ANNOUNCEMENT_COVER`, và một endpoint riêng cấp link tải ảnh sau khi kiểm tra người xem thuộc đối tượng nhận (`/api/files/{id}/download-url` chỉ cho chủ file hoặc `file:read-all`).
+- **Ảnh bỏ dở:** ảnh tải lên rồi không lưu bài, hoặc bị thay bằng ảnh khác, vẫn nằm trên kho. Cùng việc "job dọn file mồ côi" còn treo ở module `file` (README `file` mục 6).
+- **Không cắt / xoay ảnh**, không có thư viện chọn lại ảnh cũ, không có ảnh trong nội dung bài.
 - **Không hẹn giờ đăng**, không theo dõi ai đã đọc, không bình luận, không gửi email.
 - Không giới hạn số bài ghim.
 - Không có liên kết tới chính sách: module `policy` là kho cấu hình, không có trang văn bản để trỏ tới.
@@ -98,4 +133,6 @@ Audit (target `ANNOUNCEMENT`): `ANNOUNCEMENT_CREATED`, `ANNOUNCEMENT_UPDATED` (m
 
 ## 8. Test
 
-`AnnouncementIntegrationTest`: quyền đăng theo phạm vi, kiểm tra đối tượng nhận và độ dài, vòng đời (đăng, gỡ, sửa, khóa đối tượng, xung đột version, event đúng một lần, audit), phạm vi quản lý của HR, ai thấy bài nào, tài khoản không hồ sơ, sắp xếp, tìm kiếm, cỡ trang. Quyền được seed kiểm ở `RolePermissionSeedTest`.
+`AnnouncementCategoryIntegrationTest` (bốn loại có sẵn, ai quản lý, tên duy nhất, màu, `version`, ngừng / dùng lại, audit), `AnnouncementCoverUrlTest` (kho giả lập: chỉ ký link ảnh của bài người xem được xem), `FileServiceTest` (`findActive`, `downloadUrls`).
+
+`AnnouncementIntegrationTest`: loại ngừng dùng, ảnh bìa của chính mình / của người khác, giữ ảnh khi người khác sửa, kho tắt vẫn đọc được bài; quyền đăng theo phạm vi, kiểm tra đối tượng nhận và độ dài, vòng đời (đăng, gỡ, sửa, khóa đối tượng, xung đột version, event đúng một lần, audit), phạm vi quản lý của HR, ai thấy bài nào, tài khoản không hồ sơ, sắp xếp, tìm kiếm, cỡ trang. Quyền được seed kiểm ở `RolePermissionSeedTest`.

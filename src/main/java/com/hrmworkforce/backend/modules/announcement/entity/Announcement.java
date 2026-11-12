@@ -2,7 +2,6 @@ package com.hrmworkforce.backend.modules.announcement.entity;
 
 import com.hrmworkforce.backend.common.entity.BaseEntity;
 import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementAudience;
-import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementCategory;
 import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -28,9 +27,13 @@ public class Announcement extends BaseEntity {
     @Column(name = "content", nullable = false)
     private String content;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "category", nullable = false, length = 20)
-    private AnnouncementCategory category;
+    /** Loại bài (announcement_categories). Loại đã ngừng dùng vẫn giữ nguyên ở bài cũ. */
+    @Column(name = "category_id", nullable = false)
+    private UUID categoryId;
+
+    /** Ảnh bìa (stored_files, loại ANNOUNCEMENT_COVER); null = không có. Kho riêng tư nên không lưu URL. */
+    @Column(name = "cover_file_id")
+    private UUID coverFileId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)

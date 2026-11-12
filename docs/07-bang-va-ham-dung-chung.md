@@ -736,12 +736,23 @@ erDiagram
     offices ||--o{ announcements : "office_id (đối tượng nhận)"
     departments ||--o{ announcements : "department_id (đối tượng nhận)"
     announcements }o..o| users : "published_by (không FK)"
+    announcement_categories ||--o{ announcements : "category_id"
+    stored_files ||--o{ announcements : "cover_file_id (ảnh bìa)"
+
+    announcement_categories {
+        uuid id PK
+        varchar name "duy nhất không phân biệt hoa thường, tối đa 50"
+        varchar color "SLATE BLUE GREEN AMBER ROSE VIOLET"
+        int sort_order
+        boolean active "ngừng dùng thay vì xóa"
+    }
 
     announcements {
         uuid id PK
         varchar title "tối đa 200"
         text content "Markdown thô, tối đa 20000"
-        varchar category "POLICY EVENT HEALTH OTHER"
+        uuid category_id FK
+        uuid cover_file_id FK "ảnh bìa, không bắt buộc"
         varchar status "DRAFT PUBLISHED REMOVED"
         boolean pinned
         varchar audience_type "COMPANY OFFICE DEPARTMENT"
@@ -755,6 +766,8 @@ erDiagram
 
 - Đối tượng nhận nhất quán theo `audience_type` (CHECK trong DB). Phòng ban không thuộc văn phòng nào nên `DEPARTMENT` là người của phòng ở mọi văn phòng.
 - Gỡ bài là đổi `status`, không xóa dòng.
+- Loại bài là bảng riêng (4 loại có sẵn, id cố định `…c001` đến `…c004`): HR toàn công ty và Admin thêm / sửa, **không xóa** loại, chỉ ngừng dùng.
+- Ảnh bìa trỏ tới `stored_files` (kho riêng tư): không lưu URL, backend ký link ngắn hạn khi trả bài cho người được xem.
 - Xem [modules/announcement/README.md](../src/main/java/com/hrmworkforce/backend/modules/announcement/README.md).
 
 ---
