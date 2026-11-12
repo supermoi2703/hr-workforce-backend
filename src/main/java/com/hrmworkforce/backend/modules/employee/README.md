@@ -139,8 +139,8 @@ Các bảng dùng chung khác của 0.3 (`audit_logs`, `user_sessions`, `roles` 
 | `employee_code` | Có | Không ai (DB cấp) | `NV` + tối thiểu 5 số, lấy từ `employee_code_seq` qua hàm `next_employee_code()`. Không đổi kể cả khi nghỉ rồi vào lại. **Seed không tự điền** |
 | `full_name` | Có | HR | |
 | `work_email` | Có | HR | Unique, lưu chữ thường (CHECK). **Nguồn gốc email**: tài khoản của nhân viên lấy và đồng bộ theo cột này (1.4) |
-| `office_id`, `department_id`, `position_id` | Có | HR (tạm sửa trực tiếp ở 1.4; từ 1.9 đổi qua điều chuyển) | Khóa ngoại tới bảng của Quang |
-| `team_id` | Không | HR | Nhân viên có thể không thuộc team nào |
+| `office_id`, `department_id`, `position_id` | Có | Điều chuyển (1.9); hồ sơ `ONBOARDING` HR sửa trực tiếp | Khóa ngoại tới bảng của Quang |
+| `team_id` | Không | Như trên | Nhân viên có thể không thuộc team nào |
 | `level` | Có | HR (thăng level qua A7) | `INTERN`, `FRESHER`, `JUNIOR`, `MIDDLE`, `SENIOR`, `LEAD`, `PRINCIPAL` |
 | `employment_type` | Có | HR | `FULL_TIME` (chính thức), `PROBATION` (thử việc), `INTERN` (thực tập), `CONTRACTOR` (cộng tác viên) |
 | `status` | Có | HR | `ONBOARDING` (đã nhận việc, chưa tới ngày vào), `ACTIVE`, `ON_LEAVE` (nghỉ dài: thai sản, không lương), `TERMINATED` |
@@ -173,7 +173,7 @@ C4 chốt theo đề xuất của Quang: mô hình Phòng ban → Team, văn ph�
 | FK 2 chiều với bảng tổ chức, bảng thông tin nhạy cảm, API hồ sơ, tự sửa thông tin cá nhân, đồng bộ email, `TERMINATED` → khóa tài khoản, audit `EMPLOYEE_*` | 1.4 (xong, mục 7) |
 | Frontend `/employees`, trang "hồ sơ của tôi" | 1.4 (frontend) |
 | Tab "Lịch sử" trong hồ sơ | 1.8 (xong, mục 7) |
-| Đổi văn phòng / phòng / team / chức vụ qua điều chuyển có duyệt và ngày hiệu lực | 1.9 |
+| Đổi văn phòng / phòng / team / chức vụ qua điều chuyển có duyệt và ngày hiệu lực | 1.9 (xong, module `transfer`) |
 | Job tự chuyển `ONBOARDING` → `ACTIVE` khi tới ngày vào; mã hóa thông tin nhạy cảm trong DB | Chưa làm (hướng phát triển) |
 
 ## 6. Thử bằng tay
@@ -236,7 +236,8 @@ Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sq
 | Khác | | `409 INVALID_EMPLOYEE_STATUS_TRANSITION` |
 
 - Người đang là trưởng phòng / trưởng team chuyển `ON_LEAVE` / `TERMINATED`: không chặn, response có `warnings: ["EMPLOYEE_IS_UNIT_HEAD"]` để HR gán trưởng mới.
-- Event (đồng bộ, cùng transaction): `EmployeeStatusChangedEvent` (module user, approval nghe), `EmployeeWorkEmailChangedEvent` (module user đổi email tài khoản; email đã thuộc tài khoản khác → 409, cả lần sửa quay lại).
+- Event (đồng bộ, cùng transaction): `EmployeeStatusChangedEvent` (module user, approval, transfer nghe), `EmployeeWorkEmailChangedEvent` (module user đổi email tài khoản; email đã thuộc tài khoản khác → 409, cả lần sửa quay lại), `EmployeeTransferredEvent` (điều chuyển có hiệu lực; module approval tính lại người duyệt của đơn đang chờ).
+- **Khóa sửa đơn vị trực tiếp (1.9):** `PUT /api/employees/{id}` đổi văn phòng / phòng / team / chức vụ của hồ sơ không còn `ONBOARDING` → `409 EMPLOYEE_UNIT_CHANGE_REQUIRES_TRANSFER`. Các trường khác sửa như cũ. Hồ sơ `ONBOARDING` vẫn sửa trực tiếp để chữa nhập sai trước ngày vào làm.
 
 **Audit** (target `EMPLOYEE`):
 - `EMPLOYEE_CREATED`.
@@ -256,6 +257,8 @@ Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sq
 **Tài khoản không có hồ sơ** (Admin, tài khoản kỹ thuật) vẫn tạo qua `POST /api/users`, nhưng **chỉ người có phạm vi ALL thấy** trong `/api/users`. Tài khoản của nhân viên luôn cấp từ hồ sơ.
 
 **Hợp đồng (1.5):** hồ sơ chuyển `TERMINATED` thì hợp đồng kết thúc tại ngày nghỉ. `employment_type` đổi theo hợp đồng đang chạy qua `EmployeeEmploymentService.applyContractType` (audit `EMPLOYEE_UPDATED`, `reason: CONTRACT`); HR vẫn sửa được ở `PUT /api/employees/{id}`, nhưng hợp đồng tiếp theo sẽ đặt lại. Xem README `contract`.
+
+**Điều chuyển (1.9):** `EmployeeEmploymentService.applyTransfer(employeeId, officeId, departmentId, teamId, positionId)` đổi 4 cột khi điều chuyển có hiệu lực: một bản ghi audit `EMPLOYEE_UPDATED` có `changes` trước / sau và `reason: TRANSFER`, rồi phát `EmployeeTransferredEvent`. Cùng service có `requireValidUnits`, `isUnitHead`. Không kiểm tra quyền (module tin cậy, có thể chạy từ job). Xem README `transfer`.
 
 **Module khác dùng:**
 - `EmployeeQueryService` (mục 0), giữ nguyên.

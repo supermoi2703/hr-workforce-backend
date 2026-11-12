@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,6 +24,14 @@ public interface ApprovalRequestRepository extends JpaRepository<ApprovalRequest
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from ApprovalRequest r where r.id = :id")
     Optional<ApprovalRequest> findByIdForUpdate(@Param("id") UUID id);
+
+    /** Yêu cầu đang chờ nói về nhân viên này (người được đề xuất). */
+    @Query("""
+            select r.id from ApprovalRequest r
+            where r.subjectEmployeeId = :employeeId
+              and r.status = com.hrmworkforce.backend.modules.approval.enums.ApprovalStatus.PENDING
+            """)
+    List<UUID> findPendingIdsBySubject(@Param("employeeId") UUID employeeId);
 
     boolean existsByTypeAndRefIdAndStatus(ApprovalType type, UUID refId, ApprovalStatus status);
 

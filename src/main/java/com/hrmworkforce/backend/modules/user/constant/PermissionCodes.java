@@ -51,6 +51,8 @@ public final class PermissionCodes {
     public static final String EMPLOYEE_MANAGE = "employee:manage";
     // CCCD, mã số thuế, BHXH, ngân hàng, người phụ thuộc (không cấp cho Manager)
     public static final String EMPLOYEE_SENSITIVE = "employee:sensitive";
+    // Đề xuất điều chuyển văn phòng / phòng ban / team / chức vụ (module transfer), trong phạm vi DataScopeService
+    public static final String EMPLOYEE_TRANSFER = "employee:transfer";
 
     // Hợp đồng và lịch sử lương (module contract), trong phạm vi DataScopeService. Của chính mình: /api/contracts/me
     public static final String CONTRACT_READ = "contract:read";

@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.approval.enums.ReassignReason;
 import com.hrmworkforce.backend.modules.approval.service.ApprovalService;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.event.EmployeeStatusChangedEvent;
+import com.hrmworkforce.backend.modules.employee.event.EmployeeTransferredEvent;
 import com.hrmworkforce.backend.modules.organization.event.OrgUnitHeadChangedEvent;
 import com.hrmworkforce.backend.modules.user.event.UserAccessRevokedEvent;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,20 @@ public class ApprovalReassignListener {
         if (reassigned > 0) {
             log.info("Reassigned {} pending approval(s) of former {} head {}", reassigned, event.unitType(),
                     event.previousHeadId());
+        }
+    }
+
+    /**
+     * Điều chuyển có hiệu lực: (1) yêu cầu đang chờ về người này tính lại theo đơn vị mới; (2) yêu cầu đang chờ người này
+     * duyệt theo quy tắc tổ chức giao lại nếu họ không còn là trưởng / quản lý hợp lệ (như thôi làm trưởng đơn vị).
+     */
+    @EventListener
+    public void onEmployeeTransferred(EmployeeTransferredEvent event) {
+        int moved = approvalService.reassignForMovedSubject(event.employeeId(), event.toOfficeId());
+        int former = approvalService.reassignFromFormerHead(event.employeeId());
+        if (moved + former > 0) {
+            log.info("Reassigned {} approval(s) about and {} approval(s) waiting for transferred employee {}", moved,
+                    former, event.employeeId());
         }
     }
 

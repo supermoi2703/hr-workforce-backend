@@ -38,7 +38,8 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
         assertThat(permissionsOf("HR"))
                 .containsExactly("allocation:read", "approval:read-all", "attendance:kiosk", "attendance:punch",
                         "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
-                        "employee:read", "employee:sensitive", "face:manage", "file:read-all", "org:manage",
+                        "employee:read", "employee:sensitive", "employee:transfer", "face:manage", "file:read-all",
+                        "org:manage",
                         "policy:manage", "policy:read", "project:read", "role:read", "skill:manage", "skill:read",
                         "skill:verify", "user:create",
                         "user:lock", "user:read", "user:update");
@@ -51,10 +52,12 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
                 where p.code like 'employee:%' order by 1
                 """, String.class)).containsExactly(
-                "ADMIN:employee:manage", "ADMIN:employee:read", "ADMIN:employee:sensitive",
-                "HR:employee:manage", "HR:employee:read", "HR:employee:sensitive",
+                "ADMIN:employee:manage", "ADMIN:employee:read", "ADMIN:employee:sensitive", "ADMIN:employee:transfer",
+                "HR:employee:manage", "HR:employee:read", "HR:employee:sensitive", "HR:employee:transfer",
                 "HR_COMPANY:employee:manage", "HR_COMPANY:employee:read", "HR_COMPANY:employee:sensitive",
-                "MANAGER:employee:read"); // Manager không xem / sửa thông tin nhạy cảm
+                "HR_COMPANY:employee:transfer",
+                // Manager không xem / sửa thông tin nhạy cảm, nhưng đề xuất điều chuyển cho người trong đội (1.9)
+                "MANAGER:employee:read", "MANAGER:employee:transfer");
     }
 
     @Test
