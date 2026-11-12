@@ -466,7 +466,8 @@ public class ApprovalService {
         auditService.record(audit(action, request).meta("comment", comment));
         eventPublisher.publishEvent(new ApprovalCompletedEvent(request.getId(), request.getType(),
                 request.getRefId(), request.getTitle(), status, request.getRequesterUserId(),
-                watcherRepository.findByRequestId(request.getId()).stream().map(ApprovalWatcher::getUserId).toList()));
+                watcherRepository.findByRequestId(request.getId()).stream().map(ApprovalWatcher::getUserId).toList(),
+                actorUserId, comment));
         log.info("Approval {} ({} {}) {}", request.getId(), request.getType(), request.getRefId(), status);
     }
 
