@@ -190,6 +190,9 @@ trị chính sách đã có hiệu lực từ hôm nay).
 - Menu **Phân bổ** (`/allocations`) hiện cho mọi người (hiện chỉ Admin, HR, Manager). Nội dung theo vai trò:
   nhân viên xem **phân bổ đã duyệt** của mình (chỉ xem); PM thêm đề xuất mình tạo và đề xuất cần mình duyệt; trưởng phòng
   thêm phân bổ của người trong phòng; HR, Admin theo phạm vi. Backend luôn tự kiểm tra quyền.
+  **Đã làm (12/11), khác đề xuất:** trang chỉ xem lịch phân bổ của một người (đã duyệt + đang chờ). PM không xem được
+  người ở dự án khác (đề xuất mình tạo xem ở tab Nhân sự của dự án); trưởng team cũng xem được team mình. Chi tiết: README
+  module project mục 8.6.
 - "Đơn của tôi" (nghỉ phép, điều chuyển) vẫn ở trang **Phê duyệt** (`/approvals`, Cường).
 - PM chỉ xem **ngày nghỉ** (không xem lý do) của thành viên dự án mình, trong thời gian dự án. Cần chốt với Cường cách kiểm
   tra quyền (phạm vi "theo dự án" chưa có trong `DataScopeService`).
