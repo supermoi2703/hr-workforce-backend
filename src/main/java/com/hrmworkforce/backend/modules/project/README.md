@@ -129,6 +129,11 @@ List<AllocationView> allocationsOf(Collection<UUID> employeeIds, LocalDate from,
 int allocatedPercentOn(UUID employeeId, LocalDate day);
 int allocationLimitPercent();                                                       // trần đang áp dụng
 
+// CapacityService (class public): năng lực và tải việc theo tuần trên mọi dự án, không kiểm tra quyền (dashboard 3.6)
+Map<UUID, PersonDays> availability(Collection<EmployeeSummary> employees, LocalDate from, LocalDate to);
+Map<UUID, List<WeekLoad>> weeklyLoad(Collection<EmployeeSummary> employees, Map<UUID, PersonDays> days,
+                                     List<LocalDate> weekStarts);
+
 // AllocationScopeQuery: người đang đăng nhập xem được % của ai (cùng luật lịch /allocations, mục 8.6)
 Optional<Set<UUID>> viewableEmployees();                                            // rỗng = mọi người
 boolean canView(UUID employeeId);

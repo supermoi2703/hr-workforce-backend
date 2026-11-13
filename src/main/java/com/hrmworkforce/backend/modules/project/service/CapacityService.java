@@ -8,6 +8,7 @@ import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.CapacityResponse
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.PersonCapacity;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.SprintPersonCapacity;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WeekCell;
+import com.hrmworkforce.backend.modules.project.dto.WeekLoad;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.entity.Sprint;
@@ -126,6 +127,27 @@ public class CapacityService {
             return new SprintPersonCapacity(ProjectPeople.toPerson(e), capacity, load,
                     d.leaveBetween(sprint.getStartDate(), sprint.getEndDate()).size(), load > capacity);
         }).toList();
+    }
+
+    /**
+     * Năng lực và tải việc theo tuần của nhiều người trên mọi dự án (dashboard 3.6), cùng cách tính lưới năng lực của dự án.
+     * {@code days} lấy từ {@link #availability} và phải phủ các tuần. Tuần đã qua không có tải (việc quá hạn dồn vào tuần
+     * này). Không kiểm tra quyền: module gọi tự lọc người.
+     */
+    public Map<UUID, List<WeekLoad>> weeklyLoad(Collection<EmployeeSummary> employees, Map<UUID, PersonDays> days,
+                                                List<LocalDate> weekStarts) {
+        LocalDate today = LocalDate.now(clock);
+        Map<UUID, List<Task>> open = openByPerson(employees);
+        Map<UUID, List<WeekLoad>> result = new HashMap<>();
+        for (EmployeeSummary employee : employees) {
+            PersonDays personDays = days.get(employee.id());
+            List<Task> tasks = open.getOrDefault(employee.id(), List.of());
+            result.put(employee.id(), weekStarts.stream().map(week -> new WeekLoad(week,
+                    personDays == null ? 0 : personDays.capacity(week, week.plusDays(6)),
+                    tasks.stream().filter(t -> CapacityCalculator.countsInWeek(t.getDueDate(), today, week))
+                            .mapToInt(Task::remaining).sum())).toList());
+        }
+        return result;
     }
 
     public Map<UUID, List<Task>> openByPerson(Collection<EmployeeSummary> employees) {
