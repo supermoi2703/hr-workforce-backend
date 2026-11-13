@@ -38,7 +38,7 @@ Lưu **loại + tham số** (`params` jsonb), không lưu câu đã dịch: fron
 | `ALLOCATION_ENDED` | `AllocationChangedEvent` với percent 0 | người được phân bổ | projectCode, lastDay | `/projects/{code}?tab=members` |
 | `PROJECT_MANAGER_ASSIGNED` / `_REMOVED` | `ProjectManagerChangedEvent` | PM mới / PM cũ | projectCode, effectiveFrom | `/projects/{code}` |
 | `CONTRACT_EXPIRING` | job 08:00 | HR văn phòng (`OrgQueryService.hrOf`) | contractId, employeeId, employeeName, contractNumber, endDate | `/contracts` |
-| `MISSING_CHECKOUT` | job 08:00 | nhân viên còn dòng công chưa kết thúc của hôm qua | workDate | `/timesheets` |
+| `MISSING_CHECKOUT` | job 08:00 | nhân viên còn dòng công chưa kết thúc trong 7 ngày gần nhất (trừ hôm nay) | workDate | `/timesheets` |
 
 Quy tắc đáng nhớ:
 
@@ -104,9 +104,11 @@ Thêm loại mới: thêm vào `NotificationType` (kèm javadoc tham số), thê
 
 - **Nhắc quên check-out (`MISSING_CHECKOUT`):** đã làm. Module không đọc bảng `timesheet_days`; dùng hàm public
   `TimesheetQueryService.missingCheckouts(day)` (đã có, tính cả dòng hôm qua còn `IN_PROGRESS`). Job
-  `MissingCheckoutReminderJob` chạy 08:00 (`app.notification.missing-checkout-cron`), hỏi ngày hôm qua, gửi
-  `MISSING_CHECKOUT` với dedupKey `MISSING_CHECKOUT:<ngày>` nên chạy lại không gửi trùng. Không bù lượt lỡ nếu server
-  ngủ lúc 08:00.
+  `MissingCheckoutReminderJob` chạy 08:00 (`app.notification.missing-checkout-cron`), duyệt N ngày gần nhất tính từ hôm qua lùi
+  về trước (`app.notification.missing-checkout-lookback-days`, mặc định 7, khớp hạn giải trình 7 ngày); với mỗi ngày gọi
+  `missingCheckouts(ngày)` rồi gửi `MISSING_CHECKOUT` (workDate của ngày đó) với dedupKey `MISSING_CHECKOUT:<ngày>`. Vì vậy sáng thứ Hai
+  vẫn nhắc được thứ Sáu; mỗi người chỉ nhận một thông báo cho mỗi ngày thiếu giờ ra dù job chạy nhiều lần; ngày cũ hơn N ngày, hôm nay và
+  tương lai không nhắc. Server ngủ lúc 08:00 thì lượt sau tự bù trong cửa sổ N ngày.
 - **Khai kỹ năng chỉ báo quản lý trực tiếp:** chưa báo HR có `skill:verify`, vì `SkillVerifierScope` chỉ tính chiều
   "tôi xác nhận được cho ai", chưa có chiều ngược.
 - **Luật tự đặt, chờ nhóm chốt:** giờ nhắc 08:00; giữ thông báo đã đọc 90 ngày (`app.notification.read-retention`);
