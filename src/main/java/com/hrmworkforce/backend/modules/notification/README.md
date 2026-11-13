@@ -4,8 +4,8 @@ Người sở hữu: Quang. Đặc tả: `docs/06` C9. Bảng: `notifications` (
 
 Module trả lời câu hỏi **"có gì mới liên quan tới tôi?"**: chuông trên header của frontend. Module **không** gửi email.
 
-> **Trạng thái (12/11):** bảng, API, nghe event của bộ máy duyệt / kỹ năng / dự án, job hợp đồng sắp hết hạn, job dọn,
-> kênh realtime WebSocket (STOMP). **Chưa làm:** nhắc quên check-out (mục 6).
+> **Trạng thái (12/11):** bảng, API, nghe event của bộ máy duyệt / kỹ năng / dự án, job hợp đồng sắp hết hạn, job nhắc quên check-out, job dọn,
+> kênh realtime WebSocket (STOMP).
 
 ## 1. Cấu trúc
 
@@ -17,7 +17,7 @@ notification/
 ├── service/NotificationQueryService  chuông của người đang đăng nhập: xem, đếm, đánh dấu đã đọc
 ├── service/NotificationParams     ghép tham số (nhận null)
 ├── listener/                      Approval-, Skill-, ProjectNotificationListener
-├── job/                           ContractExpiryReminderJob (08:00), NotificationCleanupJob (03:45)
+├── job/                           ContractExpiryReminderJob, MissingCheckoutReminderJob (08:00), NotificationCleanupJob (03:45)
 ├── realtime/                      WebSocketConfig (/ws), StompAuthInterceptor, NotificationPushListener
 ├── event/NotificationsCreatedEvent
 └── controller/NotificationController   /api/notifications
@@ -38,7 +38,7 @@ Lưu **loại + tham số** (`params` jsonb), không lưu câu đã dịch: fron
 | `ALLOCATION_ENDED` | `AllocationChangedEvent` với percent 0 | người được phân bổ | projectCode, lastDay | `/projects/{code}?tab=members` |
 | `PROJECT_MANAGER_ASSIGNED` / `_REMOVED` | `ProjectManagerChangedEvent` | PM mới / PM cũ | projectCode, effectiveFrom | `/projects/{code}` |
 | `CONTRACT_EXPIRING` | job 08:00 | HR văn phòng (`OrgQueryService.hrOf`) | contractId, employeeId, employeeName, contractNumber, endDate | `/contracts` |
-| `MISSING_CHECKOUT` | (chưa làm) | nhân viên | workDate | `/timesheets` |
+| `MISSING_CHECKOUT` | job 08:00 | nhân viên còn dòng công chưa kết thúc của hôm qua | workDate | `/timesheets` |
 
 Quy tắc đáng nhớ:
 
@@ -102,9 +102,11 @@ Thêm loại mới: thêm vào `NotificationType` (kèm javadoc tham số), thê
 
 ## 6. Chưa làm / cần chốt
 
-- **Nhắc quên check-out (`MISSING_CHECKOUT`):** module không được đọc bảng `timesheet_days` của module khác. Cần module
-  timesheet có hàm public kiểu `missingCheckouts(LocalDate day)`. Hàm đó phải tính được cả dòng hôm qua còn lưu
-  `IN_PROGRESS`: dòng được tính lúc chấm công, nên chưa chuyển sang `MISSING_OUT`.
+- **Nhắc quên check-out (`MISSING_CHECKOUT`):** đã làm. Module không đọc bảng `timesheet_days`; dùng hàm public
+  `TimesheetQueryService.missingCheckouts(day)` (đã có, tính cả dòng hôm qua còn `IN_PROGRESS`). Job
+  `MissingCheckoutReminderJob` chạy 08:00 (`app.notification.missing-checkout-cron`), hỏi ngày hôm qua, gửi
+  `MISSING_CHECKOUT` với dedupKey `MISSING_CHECKOUT:<ngày>` nên chạy lại không gửi trùng. Không bù lượt lỡ nếu server
+  ngủ lúc 08:00.
 - **Khai kỹ năng chỉ báo quản lý trực tiếp:** chưa báo HR có `skill:verify`, vì `SkillVerifierScope` chỉ tính chiều
   "tôi xác nhận được cho ai", chưa có chiều ngược.
 - **Luật tự đặt, chờ nhóm chốt:** giờ nhắc 08:00; giữ thông báo đã đọc 90 ngày (`app.notification.read-retention`);
