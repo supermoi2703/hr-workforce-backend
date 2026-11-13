@@ -103,9 +103,11 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.days[2].status").value("MISSING_OUT"))
                 .andExpect(jsonPath("$.data.days[3].status").value("ABSENT"))
                 .andExpect(jsonPath("$.data.days[4].status").value("HOLIDAY"))
+                .andExpect(jsonPath("$.data.days[4].paidUnits").value(0))
+                .andExpect(jsonPath("$.data.days[2].paidUnits").doesNotExist())
                 .andExpect(jsonPath("$.data.days[5].status").value("WORK"))
                 .andExpect(jsonPath("$.data.days[6].status").value("OFF"))
-                .andExpect(jsonPath("$.data.summary.paidUnits").value(4))
+                .andExpect(jsonPath("$.data.summary.paidUnits").value(3))
                 .andExpect(jsonPath("$.data.summary.lateCount").value(1))
                 .andExpect(jsonPath("$.data.summary.absentCount").value(1))
                 .andExpect(jsonPath("$.data.summary.missingOutCount").value(1));

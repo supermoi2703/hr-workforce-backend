@@ -87,13 +87,64 @@ class TimesheetCalculatorTest {
         Result r = TimesheetCalculator.compute(new Input(DAY, TODAY, NINE_TO_SIX, at("09:05:00"), at("09:05:00"), 1, ZONE));
         assertThat(r.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
         assertThat(r.lateMinutes()).isEqualTo(5);
-        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
+        // TS-23, Q2: chờ quyết là null, không phải 0.
+        assertThat(r.paidUnits()).isNull();
     }
 
     @Test
-    void onePunchTodayIsInProgress() {
+    void lanOnePunchAt0802IsMissingOutLateTwoMinutesWithPendingUnits() {
+        // Ví dụ Lan (đặc tả 3.3): vào 8:02, không chấm ra. Khung 8:00.
+        WorkSchedule eight = WorkSchedule.ofStart(DayType.WORKING_DAY, LocalTime.of(8, 0));
+        Result r = TimesheetCalculator.compute(new Input(DAY, TODAY, eight, at("08:02:00"), at("08:02:00"), 1, ZONE));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(r.lateMinutes()).isEqualTo(2);
+        assertThat(r.earlyMinutes()).isZero();
+        assertThat(r.paidUnits()).isNull();
+    }
+
+    @Test
+    void onePunchTodayIsInProgressWithPendingUnits() {
         Result r = TimesheetCalculator.compute(new Input(DAY, DAY, NINE_TO_SIX, at("08:55:00"), at("08:55:00"), 1, ZONE));
         assertThat(r.status()).isEqualTo(TimesheetStatus.IN_PROGRESS);
+        assertThat(r.paidUnits()).isNull();
+    }
+
+    @Test
+    void upcomingDayHasPendingUnits() {
+        Result r = TimesheetCalculator.compute(new Input(DAY, DAY, NINE_TO_SIX, null, null, 0, ZONE));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.UPCOMING);
+        assertThat(r.paidUnits()).isNull();
+    }
+
+    @Test
+    void holidayIsZeroEvenWithPunchesAndStillReportsWorked() {
+        WorkSchedule holiday = WorkSchedule.ofStart(DayType.HOLIDAY, LocalTime.of(8, 30));
+        Result r = TimesheetCalculator.compute(new Input(DAY, TODAY, holiday, at("09:00:00"), at("12:00:00"), 2, ZONE));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.HOLIDAY);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(r.workedMinutes()).isEqualTo(180);
+    }
+
+    @Test
+    void officePunchesTooCloseAreMissingOutButWorkedIsStillComputed() {
+        // TS-62: khung 8:30-17:30 = 9 giờ, ngưỡng 50%. 8:00/8:10 cách nhau 10 phút: MISSING_OUT, chờ quyết.
+        Result r = officeSpan(EIGHT_THIRTY, "08:00:00", "08:10:00", 50);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(r.paidUnits()).isNull();
+        assertThat(r.workedMinutes()).isEqualTo(10);
+        // 11:00/15:00 (worked 180 vì trừ nghỉ trưa) cách nhau 4 giờ < 4,5 giờ: cũng MISSING_OUT.
+        Result mid = officeSpan(EIGHT_THIRTY, "11:00:00", "15:00:00", 50);
+        assertThat(mid.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(mid.workedMinutes()).isEqualTo(180);
+        // Ngưỡng 0 (mặc định cũ) không chặn.
+        assertThat(officeSpan(EIGHT_THIRTY, "08:00:00", "08:10:00", 0).status()).isNotEqualTo(TimesheetStatus.MISSING_OUT);
+    }
+
+    @Test
+    void officePunchesExactlyAtThresholdAreNotMissingOut() {
+        Result r = officeSpan(EIGHT_THIRTY, "08:30:00", "13:00:00", 50);
+        assertThat(r.status()).isNotEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(r.paidUnits()).isNotNull();
     }
 
     @Test
@@ -105,11 +156,11 @@ class TimesheetCalculatorTest {
     }
 
     @Test
-    void holidayIsPaidEvenWithoutPunches() {
+    void holidayIsZeroWithoutPunches() {
         WorkSchedule holiday = WorkSchedule.ofStart(DayType.HOLIDAY, LocalTime.of(8, 30));
         Result r = TimesheetCalculator.compute(new Input(DAY, TODAY, holiday, null, null, 0, ZONE));
         assertThat(r.status()).isEqualTo(TimesheetStatus.HOLIDAY);
-        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ONE);
+        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
     @Test
@@ -212,7 +263,7 @@ class TimesheetCalculatorTest {
     void wfhWithOnePunchIsMissingOut() {
         Result r = remote("09:00:00", "09:00:00", 1, null, LeavePart.FULL_DAY, DAY);
         assertThat(r.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
-        assertThat(r.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
+        assertThat(r.paidUnits()).isNull();
     }
 
     @Test
@@ -385,6 +436,11 @@ class TimesheetCalculatorTest {
     private static Result remote(String in, String out, long count, LeaveDay leave, LeavePart part, LocalDate day) {
         return TimesheetCalculator.compute(new Input(day, TODAY, NINE_TO_SIX, in == null ? null : at(in),
                 out == null ? null : at(out), count, ZONE, leave, part, true, 50));
+    }
+
+    private static Result officeSpan(WorkSchedule schedule, String in, String out, int officeMinSpanPercent) {
+        return TimesheetCalculator.compute(new Input(DAY, TODAY, schedule, at(in), at(out), 2, ZONE, null, null, true, 0,
+                null, officeMinSpanPercent));
     }
 
     private static LeaveDay leave(boolean morning, boolean afternoon, String paidUnits) {

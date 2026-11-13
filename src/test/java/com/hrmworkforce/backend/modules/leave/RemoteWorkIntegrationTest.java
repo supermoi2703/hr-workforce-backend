@@ -148,11 +148,11 @@ class RemoteWorkIntegrationTest extends AbstractIntegrationTest {
         setNow(day, "08:00");
         approve(submit(day, LeavePart.FULL_DAY, RemoteWorkReason.HEALTH));
 
-        // Chỉ một lần chấm: thiếu giờ ra như ngày thường, 0 công.
+        // Chỉ một lần chấm: thiếu giờ ra như ngày thường, công chờ quyết (null, TS-23).
         punch(day, "08:45:00", "WEB");
         TimesheetDayResponse missing = dayOf(day);
         assertThat(missing.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
-        assertThat(missing.paidUnits()).isEqualByComparingTo("0");
+        assertThat(missing.paidUnits()).isNull();
         assertThat(missing.remotePart()).isEqualTo(LeavePart.FULL_DAY);
 
         // Hai lần chấm quá gần nhau vẫn là thiếu giờ ra.
