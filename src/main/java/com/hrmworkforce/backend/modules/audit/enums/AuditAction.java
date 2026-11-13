@@ -93,6 +93,16 @@ public enum AuditAction {
     /** meta "reason": MANUAL (HR hủy, kèm "note"), EMPLOYEE_TERMINATED, ORG_UNIT_UNAVAILABLE. */
     TRANSFER_CANCELLED(ADMINISTRATION, false),
 
+    // ===== Bảng tin nội bộ (target ANNOUNCEMENT). Không gắn nhân viên: bài đăng thuộc công ty =====
+    ANNOUNCEMENT_CREATED(ADMINISTRATION, false),
+    /** meta "changes": tên các trường đã đổi (không ghi nội dung bài). */
+    ANNOUNCEMENT_UPDATED(ADMINISTRATION, false),
+    ANNOUNCEMENT_PUBLISHED(ADMINISTRATION, false),
+    ANNOUNCEMENT_REMOVED(ADMINISTRATION, false),
+    // Loại bài (target ANNOUNCEMENT_CATEGORY). meta "changes": tên các trường đổi, gồm cả "active"
+    ANNOUNCEMENT_CATEGORY_CREATED(ADMINISTRATION, false),
+    ANNOUNCEMENT_CATEGORY_UPDATED(ADMINISTRATION, false),
+
     // ===== Kỹ năng =====
     // Danh mục: target SKILL
     SKILL_CREATED(ADMINISTRATION, false),

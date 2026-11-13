@@ -36,7 +36,8 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
     @Test
     void hrHasTheSeededAccountManagementPermissions() {
         assertThat(permissionsOf("HR"))
-                .containsExactly("allocation:read", "approval:read-all", "attendance:kiosk", "attendance:punch",
+                .containsExactly("allocation:read", "announcement:manage", "announcement:read", "approval:read-all",
+                        "attendance:kiosk", "attendance:punch",
                         "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
                         "employee:read", "employee:sensitive", "employee:transfer", "face:manage", "file:read-all",
                         "org:manage",
@@ -69,6 +70,20 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 """, String.class)).containsExactly(
                 "ADMIN:contract:manage", "ADMIN:contract:read", "HR:contract:manage", "HR:contract:read",
                 "HR_COMPANY:contract:manage", "HR_COMPANY:contract:read");
+    }
+
+    @Test
+    void everyoneReadsAnnouncementsButOnlyHrAndAdminManageThem() {
+        assertThat(jdbcTemplate.queryForList("""
+                select r.code || ':' || p.code from role_permissions rp
+                join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
+                where p.code like 'announcement:%' order by 1
+                """, String.class)).containsExactly(
+                "ADMIN:announcement:manage", "ADMIN:announcement:read",
+                "EMPLOYEE:announcement:read",
+                "HR:announcement:manage", "HR:announcement:read",
+                "HR_COMPANY:announcement:manage", "HR_COMPANY:announcement:read",
+                "MANAGER:announcement:read");
     }
 
     @Test

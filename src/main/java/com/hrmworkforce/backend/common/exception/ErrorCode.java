@@ -214,6 +214,33 @@ public enum ErrorCode {
     TRANSFER_NOT_CANCELLABLE("TRANSFER_NOT_CANCELLABLE", HttpStatus.CONFLICT,
             "Only an approved transfer that has not taken effect can be cancelled; withdraw a pending one in approvals"),
 
+    // ===== Announcement =====
+    ANNOUNCEMENT_NOT_FOUND("ANNOUNCEMENT_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Announcement does not exist or is not visible to you"),
+    ANNOUNCEMENT_AUDIENCE_INVALID("ANNOUNCEMENT_AUDIENCE_INVALID", HttpStatus.BAD_REQUEST,
+            "The audience is invalid: the office or department does not exist, is no longer in use, or does not match "
+                    + "the audience type"),
+    ANNOUNCEMENT_AUDIENCE_FORBIDDEN("ANNOUNCEMENT_AUDIENCE_FORBIDDEN", HttpStatus.FORBIDDEN,
+            "You can only post to your own office"),
+    ANNOUNCEMENT_AUDIENCE_LOCKED("ANNOUNCEMENT_AUDIENCE_LOCKED", HttpStatus.CONFLICT,
+            "The audience of a published announcement cannot be changed"),
+    ANNOUNCEMENT_INVALID_STATE("ANNOUNCEMENT_INVALID_STATE", HttpStatus.CONFLICT,
+            "This action is not allowed in the announcement's current state"),
+    ANNOUNCEMENT_VERSION_CONFLICT("ANNOUNCEMENT_VERSION_CONFLICT", HttpStatus.CONFLICT,
+            "The announcement or category was changed by someone else, reload and try again"),
+    ANNOUNCEMENT_COVER_INVALID("ANNOUNCEMENT_COVER_INVALID", HttpStatus.BAD_REQUEST,
+            "The cover image is not an uploaded announcement cover of yours"),
+    ANNOUNCEMENT_CATEGORY_NOT_FOUND("ANNOUNCEMENT_CATEGORY_NOT_FOUND", HttpStatus.NOT_FOUND,
+            "Announcement category does not exist"),
+    ANNOUNCEMENT_CATEGORY_INVALID("ANNOUNCEMENT_CATEGORY_INVALID", HttpStatus.BAD_REQUEST,
+            "The category does not exist or is no longer in use"),
+    ANNOUNCEMENT_CATEGORY_FORBIDDEN("ANNOUNCEMENT_CATEGORY_FORBIDDEN", HttpStatus.FORBIDDEN,
+            "Only company-wide HR and admins manage announcement categories"),
+    ANNOUNCEMENT_CATEGORY_NAME_EXISTS("ANNOUNCEMENT_CATEGORY_NAME_EXISTS", HttpStatus.CONFLICT,
+            "A category with this name already exists"),
+    ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS("ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS", HttpStatus.CONFLICT,
+            "A category with this English name already exists"),
+
     // ===== Contract =====
     CONTRACT_NOT_FOUND("CONTRACT_NOT_FOUND", HttpStatus.NOT_FOUND, "Contract does not exist"),
     CONTRACT_NUMBER_EXISTS("CONTRACT_NUMBER_EXISTS", HttpStatus.CONFLICT, "Contract number is already in use"),

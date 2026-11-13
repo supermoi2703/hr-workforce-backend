@@ -67,6 +67,11 @@ Permission mới: `file:read-all`, gán cho **ADMIN** và **HR**.
 | `CHECKIN_PHOTO` | `attendance/checkin` | Chỉ backend (`FileService.store`) | `image/webp`, `image/jpeg` | 512 KB | Chấm công kiosk (ảnh đã thu nhỏ khoảng 320px) |
 | `FACE_ENROLLMENT` | `face/enrollment` | Chỉ backend (`FileService.store`) | `image/webp`, `image/jpeg` | 512 KB | Ảnh mẫu khi HR đăng ký khuôn mặt (ảnh vuông quanh mặt) |
 | `LEAVE_ATTACHMENT` | `leave/attachments` | Trình duyệt (presigned URL) | `application/pdf`, `image/jpeg`, `image/png` | 5 MB | Đính kèm đơn từ (giấy khám bệnh...) |
+| `ANNOUNCEMENT_COVER` | `announcement/covers` | Trình duyệt (presigned URL) | `image/webp`, `image/jpeg`, `image/png` | 5 MB | Ảnh bìa bài bảng tin (module `announcement`; frontend nén thành WebP trước khi tải) |
+
+**Hai hàm cho module khác** (không kiểm tra quyền xem: module gọi tự kiểm tra trước, rồi mới truyền file của dữ liệu mà người xem được phép xem):
+- `findActive(fileId, purpose)`: file đã tải xong (`ACTIVE`) và đúng mục đích; dùng để xác nhận trước khi gắn file vào dữ liệu của mình. Chủ file nằm trong kết quả (`ownerUserId`) để module gọi tự kiểm tra người tải lên.
+- `downloadUrls(fileIds)`: ký link xem (có hạn) cho nhiều file một lần, vd ảnh bìa của cả một trang bài. Kho chưa cấu hình hoặc lỗi thì trả tập rỗng và ghi log, **không ném lỗi**: trang của module gọi vẫn mở, chỉ thiếu ảnh.
 
 Giới hạn dung lượng là giới hạn kỹ thuật, chỉnh khi có số liệu thật. **Module mới cần lưu file** thì thêm một giá trị
 vào `FilePurpose` và cập nhật bảng này. Dự kiến sau này có: `CONTRACT_SCAN` (hợp đồng), `AVATAR`.

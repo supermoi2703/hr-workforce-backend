@@ -20,7 +20,11 @@ public enum FilePurpose {
     FACE_ENROLLMENT("face/enrollment", false, Set.of("image/webp", "image/jpeg"), 512 * Sizes.KB),
 
     // Đính kèm của đơn từ (giấy khám bệnh...). Trình duyệt tải lên qua presigned URL.
-    LEAVE_ATTACHMENT("leave/attachments", true, Set.of("application/pdf", "image/jpeg", "image/png"), 5 * Sizes.MB);
+    LEAVE_ATTACHMENT("leave/attachments", true, Set.of("application/pdf", "image/jpeg", "image/png"), 5 * Sizes.MB),
+
+    // Ảnh bìa của bài bảng tin (module announcement). Trình duyệt tải lên; module announcement kiểm tra người đăng
+    // và chỉ ký link xem cho người thuộc đối tượng nhận của bài.
+    ANNOUNCEMENT_COVER("announcement/covers", true, Set.of("image/webp", "image/jpeg", "image/png"), 5 * Sizes.MB);
 
     private static final Map<String, String> EXTENSIONS = Map.of(
             "image/webp", "webp",
