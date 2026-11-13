@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** DTO của API bảng tin (gom một file vì đều nhỏ). */
@@ -86,6 +87,24 @@ public final class AnnouncementDtos {
             String publishedByName,
             Instant updatedAt
     ) {
+    }
+
+    /**
+     * Một khối loại ở trang chủ bảng tin.
+     *
+     * @param total tổng số bài đã đăng của loại này mà người xem được xem (để hiện "Xem tất cả")
+     * @param items tối đa `perCategory` bài, ghim trước rồi mới nhất trước
+     */
+    public record BoardSection(CategoryRef category, long total, List<AnnouncementItem> items) {
+    }
+
+    /**
+     * Trang chủ bảng tin trong một lần gọi.
+     *
+     * @param quickNews bài ghim trước rồi mới nhất, mọi loại (kể cả loại đã ngừng dùng)
+     * @param sections  mỗi loại đang dùng có bài người xem được xem một khối, theo thứ tự hiển thị của loại
+     */
+    public record AnnouncementBoard(List<AnnouncementItem> quickNews, List<BoardSection> sections) {
     }
 
     /** Chi tiết một bài, kèm version để sửa. */

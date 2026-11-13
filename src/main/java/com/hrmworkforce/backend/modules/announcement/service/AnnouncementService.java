@@ -4,8 +4,11 @@ import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.common.security.DataScope;
+import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementBoard;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementDetail;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementItem;
+import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.BoardSection;
+import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CategoryDetail;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CategoryRef;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CreateAnnouncementRequest;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.UpdateAnnouncementRequest;
@@ -44,6 +47,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,6 +67,9 @@ public class AnnouncementService {
 
     /** Mỗi trang tối đa bao nhiêu bài. */
     static final int MAX_PAGE_SIZE = 50;
+    /** Trang chủ bảng tin: số bài tối đa mỗi khối loại và ở "tin nhanh". */
+    static final int MAX_BOARD_PER_CATEGORY = 8;
+    static final int MAX_BOARD_QUICK = 20;
     private static final int EXCERPT_LENGTH = 160;
 
     private static final Sort READ_ORDER = Sort.by(Sort.Order.desc("pinned"), Sort.Order.desc("publishedAt"),
@@ -102,6 +109,40 @@ public class AnnouncementService {
         }
         spec = spec.and(titleContains(q));
         return toItems(repository.findAll(spec, page(pageable, READ_ORDER)));
+    }
+
+    /**
+     * Trang chủ bảng tin trong một lần gọi: "tin nhanh" (ghim trước, mới nhất, mọi loại) và mỗi loại đang dùng một khối.
+     * Số truy vấn bài = 1 + số loại đang dùng (nhỏ); tra tên và ký link ảnh gom một lần cho mọi bài. Loại không có bài
+     * nào người xem được xem thì không có khối. Tham số vượt giới hạn bị cắt, không báo lỗi.
+     */
+    public AnnouncementBoard board(int perCategory, int quick) {
+        int perCategoryLimit = Math.max(1, Math.min(perCategory, MAX_BOARD_PER_CATEGORY));
+        int quickLimit = Math.max(1, Math.min(quick, MAX_BOARD_QUICK));
+        Specification<Announcement> visible = visibleTo(viewer());
+
+        Page<Announcement> quickPage = repository.findAll(visible, PageRequest.of(0, quickLimit, READ_ORDER));
+        Map<CategoryDetail, Page<Announcement>> pages = new LinkedHashMap<>();
+        for (CategoryDetail category : categoryService.listActive()) {
+            Page<Announcement> page = repository.findAll(
+                    visible.and((root, query, cb) -> cb.equal(root.get("categoryId"), category.id())),
+                    PageRequest.of(0, perCategoryLimit, READ_ORDER));
+            if (page.getTotalElements() > 0) {
+                pages.put(category, page);
+            }
+        }
+
+        List<Announcement> all = new ArrayList<>(quickPage.getContent());
+        pages.values().forEach(page -> all.addAll(page.getContent()));
+        Names names = namesOf(all);
+
+        List<BoardSection> sections = pages.entrySet().stream()
+                .map(entry -> new BoardSection(
+                        new CategoryRef(entry.getKey().id(), entry.getKey().name(), entry.getKey().color()),
+                        entry.getValue().getTotalElements(),
+                        entry.getValue().getContent().stream().map(a -> toItem(a, names)).toList()))
+                .toList();
+        return new AnnouncementBoard(quickPage.getContent().stream().map(a -> toItem(a, names)).toList(), sections);
     }
 
     public AnnouncementDetail get(UUID id) {
@@ -408,13 +449,15 @@ public class AnnouncementService {
     /** Một lần tra tên văn phòng, phòng ban và người đăng cho cả trang. */
     private Page<AnnouncementItem> toItems(Page<Announcement> page) {
         Names names = namesOf(page.getContent());
-        List<AnnouncementItem> items = page.getContent().stream()
-                .map(a -> new AnnouncementItem(a.getId(), a.getTitle(), excerpt(a.getContent()), names.category(a),
-                        a.getStatus(), a.isPinned(), a.getAudienceType(), a.getOfficeId(), a.getDepartmentId(),
-                        names.audienceName(a), a.getCoverFileId(), names.coverUrl(a), a.getPublishedAt(),
-                        names.publisher(a), a.getUpdatedAt()))
-                .toList();
+        List<AnnouncementItem> items = page.getContent().stream().map(a -> toItem(a, names)).toList();
         return new PageImpl<>(items, page.getPageable(), page.getTotalElements());
+    }
+
+    private static AnnouncementItem toItem(Announcement a, Names names) {
+        return new AnnouncementItem(a.getId(), a.getTitle(), excerpt(a.getContent()), names.category(a),
+                a.getStatus(), a.isPinned(), a.getAudienceType(), a.getOfficeId(), a.getDepartmentId(),
+                names.audienceName(a), a.getCoverFileId(), names.coverUrl(a), a.getPublishedAt(),
+                names.publisher(a), a.getUpdatedAt());
     }
 
     private AnnouncementDetail toDetail(Announcement a) {

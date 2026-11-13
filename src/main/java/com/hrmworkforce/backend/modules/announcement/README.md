@@ -2,7 +2,7 @@
 
 HR đăng thông báo chung (đổi chính sách, khám sức khỏe, du lịch công ty), nhân viên đọc ở một chỗ có lưu lại, thay cho email và nhóm chat. Đề xuất: [docs/de-xuat/announcement.md](../../../../../../../../docs/de-xuat/announcement.md). Tính năng **ngoài `docs/04`** (mức "nên có").
 
-> **Trạng thái: xong phần đăng, đọc, loại bài tạo được và ảnh bìa.** Migration `V20261112_2__create_announcements.sql`, `V20261112_3__announcement_categories_and_cover.sql`. Giao diện: `/announcements` (đọc), `/announcements/manage` (HR).
+> **Trạng thái: xong phần đăng, đọc, loại bài tạo được, ảnh bìa và trang chủ bảng tin kiểu thẻ.** Giao diện: `/announcements` (trang chủ), `/announcements/all` (danh sách đầy đủ), `/announcements/[id]` (chi tiết). Migration `V20261112_2__create_announcements.sql`, `V20261112_3__announcement_categories_and_cover.sql`. Giao diện: `/announcements` (đọc), `/announcements/manage` (HR).
 > **Chưa làm:** thông báo cho người nhận khi có bài mới, chờ module `notification` (1.7, Quang). Event đã phát sẵn, xem mục 5.
 
 ## 1. Luồng
@@ -54,6 +54,7 @@ HR không nhắm được phòng ban vì phòng ban không thuộc văn phòng n
 | Method | Đường dẫn | Quyền | Ghi chú |
 |---|---|---|---|
 | GET | `/api/announcements?categoryId=&q=&page=&size=` | `announcement:read` | Bài đã đăng thuộc đối tượng nhận của mình |
+| GET | `/api/announcements/board?perCategory=4&quick=8` | `announcement:read` | Trang chủ bảng tin trong một lần gọi (mục 4.3) |
 | GET | `/api/announcements/{id}` | `announcement:read` | Chi tiết, có nội dung đầy đủ |
 | GET | `/api/announcements/manage?status=&q=` | `announcement:manage` | Mọi trạng thái trong phạm vi quản lý |
 | GET | `/api/announcements/manage/{id}` | `announcement:manage` | Cả nháp và bài đã gỡ |
@@ -107,6 +108,16 @@ Loại là bảng `announcement_categories` (không còn cố định trong code
 - **Kho lỗi hoặc chưa cấu hình:** `coverUrl` là `null`, bài vẫn đọc được (chỉ thiếu ảnh). Frontend làm mới dữ liệu sau 8 phút để link không hết hạn.
 - Trong **nội dung** bài vẫn không có ảnh: Markdown chặn thẻ ảnh (ảnh ngoài làm lộ IP người đọc).
 
+### 4.3. Trang chủ bảng tin (`/board`)
+
+Một API cho trang chủ kiểu thẻ, để frontend không phải gọi từng loại: `{ quickNews: [...], sections: [{ category, total, items }] }`.
+- **`quickNews`**: bài đã đăng người xem được xem, ghim trước rồi mới nhất, **mọi loại** (kể cả loại đã ngừng dùng). Tối đa `quick` bài.
+- **`sections`**: mỗi loại **đang dùng** có bài người xem được xem một khối, theo thứ tự hiển thị của loại; loại không có bài thì bỏ. `items` tối đa `perCategory` bài (ghim trước, mới nhất trước), `total` là tổng số bài của loại để hiện "Xem tất cả (N)". Bài của loại đã ngừng dùng chỉ nằm ở `quickNews` và danh sách đầy đủ.
+- `perCategory` tối đa **8**, `quick` tối đa **20**; nhỏ hơn 1 thì lấy 1. Vượt giới hạn thì cắt, **không báo lỗi**.
+- Cùng luật đối tượng nhận như danh sách: người ngoài đối tượng nhận, nháp và bài đã gỡ không xuất hiện, kể cả trong `total`.
+- Số truy vấn bài = 1 + số loại đang dùng (nhỏ). Tra tên văn phòng, phòng ban, người đăng và ký link ảnh bìa **gom một lần** cho mọi bài của phản hồi.
+- Trang chi tiết dùng lại chính phản hồi này cho cột "Tin mới nhất" và "Cùng loại" nên không có API riêng cho hai khối đó.
+
 ## 5. Event và nối thông báo (chưa làm)
 
 `AnnouncementPublishedEvent(announcementId, title, audienceType, officeId, departmentId, publishedBy)` được phát **đúng một lần** khi bài chuyển `DRAFT → PUBLISHED`, đồng bộ trong transaction đăng.
@@ -133,6 +144,6 @@ Audit (target `ANNOUNCEMENT`): `ANNOUNCEMENT_CREATED`, `ANNOUNCEMENT_UPDATED` (m
 
 ## 8. Test
 
-`AnnouncementCategoryIntegrationTest` (bốn loại có sẵn, ai quản lý, tên duy nhất, màu, `version`, ngừng / dùng lại, audit), `AnnouncementCoverUrlTest` (kho giả lập: chỉ ký link ảnh của bài người xem được xem), `FileServiceTest` (`findActive`, `downloadUrls`).
+`AnnouncementBoardIntegrationTest` (khối theo thứ tự loại, loại trống bị bỏ, cắt `perCategory` và `total` đủ, ghim lên đầu, chỉ thấy bài thuộc đối tượng nhận, loại ngừng dùng chỉ ở tin nhanh, giới hạn bị cắt), `AnnouncementCategoryIntegrationTest` (bốn loại có sẵn, ai quản lý, tên duy nhất, màu, `version`, ngừng / dùng lại, audit), `AnnouncementCoverUrlTest` (kho giả lập: chỉ ký link ảnh của bài người xem được xem), `FileServiceTest` (`findActive`, `downloadUrls`).
 
 `AnnouncementIntegrationTest`: loại ngừng dùng, ảnh bìa của chính mình / của người khác, giữ ảnh khi người khác sửa, kho tắt vẫn đọc được bài; quyền đăng theo phạm vi, kiểm tra đối tượng nhận và độ dài, vòng đời (đăng, gỡ, sửa, khóa đối tượng, xung đột version, event đúng một lần, audit), phạm vi quản lý của HR, ai thấy bài nào, tài khoản không hồ sơ, sắp xếp, tìm kiếm, cỡ trang. Quyền được seed kiểm ở `RolePermissionSeedTest`.

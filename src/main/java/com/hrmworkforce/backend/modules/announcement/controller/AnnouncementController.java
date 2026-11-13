@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.announcement.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.response.PageResponse;
+import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementBoard;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementDetail;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.AnnouncementItem;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CreateAnnouncementRequest;
@@ -46,6 +47,15 @@ public class AnnouncementController {
             @RequestParam(required = false) String q,
             @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
         return ApiResponse.ok(PageResponse.from(announcementService.list(categoryId, q, pageable)));
+    }
+
+    @Operation(summary = "Home of the board in one call: quick news plus a block per category in use. "
+            + "perCategory is capped at 8 and quick at 20")
+    @PreAuthorize("hasAuthority('" + PermissionCodes.ANNOUNCEMENT_READ + "')")
+    @GetMapping("/board")
+    public ApiResponse<AnnouncementBoard> board(@RequestParam(defaultValue = "4") int perCategory,
+                                                @RequestParam(defaultValue = "8") int quick) {
+        return ApiResponse.ok(announcementService.board(perCategory, quick));
     }
 
     @Operation(summary = "A published announcement addressed to me; 404 otherwise")
