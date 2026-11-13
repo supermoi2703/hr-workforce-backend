@@ -90,7 +90,9 @@ Loại là bảng riêng (không cố định trong code) để HR tự thêm "�
 chọn từ danh sách cố định (6 màu), không icon, không nhập mã màu tự do (giao diện luôn đồng bộ, đẹp ở chế độ tối).
 - Chỉ **HR toàn công ty và Admin** quản lý loại (loại dùng chung cả công ty); HR văn phòng chỉ chọn loại khi đăng bài.
 - **Không xóa loại, chỉ ngừng dùng**: bài cũ vẫn giữ loại, nhưng bài mới không chọn được.
-- Tên loại duy nhất (không phân biệt hoa thường) và không dịch theo ngôn ngữ giao diện.
+- Tên loại tiếng Việt bắt buộc và duy nhất (không phân biệt hoa thường). Mỗi loại có thêm **tên tiếng Anh tùy chọn**: giao diện
+  tiếng Anh dùng tên đó, chưa có thì dùng tên tiếng Việt. Không dịch tự động (tên do HR nhập; dịch tự động cần dịch vụ ngoài,
+  tốn phí và có thể sai). Tiêu đề và nội dung bài vẫn một ngôn ngữ cho mỗi bài.
 
 ### 3.6. Ảnh bìa
 

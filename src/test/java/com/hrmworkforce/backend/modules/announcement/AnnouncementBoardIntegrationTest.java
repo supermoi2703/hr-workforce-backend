@@ -105,6 +105,10 @@ class AnnouncementBoardIntegrationTest extends AbstractIntegrationTest {
                 .containsExactly("Chính sách", "Sức khỏe");
         assertThat(JsonPath.<List<String>>read(json, "$.data.sections[*].category.color"))
                 .containsExactly("BLUE", "AMBER");
+        // Mỗi khối mang cả tên tiếng Anh để giao diện tiếng Anh dùng
+        assertThat(JsonPath.<List<String>>read(json, "$.data.sections[*].category.nameEn"))
+                .containsExactly("Policy", "Health");
+        assertThat(JsonPath.<List<String>>read(json, "$.data.quickNews[*].category.nameEn")).contains("Policy", "Health");
         assertThat(JsonPath.<List<Integer>>read(json, "$.data.sections[*].total")).containsExactly(2, 1);
     }
 

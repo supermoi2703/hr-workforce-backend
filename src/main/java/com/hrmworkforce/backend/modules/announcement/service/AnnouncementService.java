@@ -138,7 +138,8 @@ public class AnnouncementService {
 
         List<BoardSection> sections = pages.entrySet().stream()
                 .map(entry -> new BoardSection(
-                        new CategoryRef(entry.getKey().id(), entry.getKey().name(), entry.getKey().color()),
+                        new CategoryRef(entry.getKey().id(), entry.getKey().name(), entry.getKey().nameEn(),
+                                entry.getKey().color()),
                         entry.getValue().getTotalElements(),
                         entry.getValue().getContent().stream().map(a -> toItem(a, names)).toList()))
                 .toList();

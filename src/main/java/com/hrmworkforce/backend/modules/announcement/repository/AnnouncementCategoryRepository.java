@@ -16,4 +16,8 @@ public interface AnnouncementCategoryRepository extends JpaRepository<Announceme
     boolean existsByNameIgnoreCase(String name);
 
     boolean existsByNameIgnoreCaseAndIdNot(String name, UUID id);
+
+    boolean existsByNameEnIgnoreCase(String nameEn);
+
+    boolean existsByNameEnIgnoreCaseAndIdNot(String nameEn, UUID id);
 }

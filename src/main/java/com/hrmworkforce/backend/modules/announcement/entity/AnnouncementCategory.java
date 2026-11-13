@@ -20,6 +20,10 @@ public class AnnouncementCategory extends BaseEntity {
     @Column(name = "name", nullable = false, length = 50)
     private String name;
 
+    /** Tên tiếng Anh, không bắt buộc: giao diện tiếng Anh dùng tên này, chưa có thì dùng `name`. */
+    @Column(name = "name_en", length = 50)
+    private String nameEn;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "color", nullable = false, length = 20)
     private CategoryColor color;

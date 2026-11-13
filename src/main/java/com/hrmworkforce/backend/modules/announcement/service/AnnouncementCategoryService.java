@@ -64,7 +64,7 @@ public class AnnouncementCategoryService {
         }
         Map<UUID, CategoryRef> refs = new HashMap<>();
         repository.findAllById(new HashSet<>(ids))
-                .forEach(c -> refs.put(c.getId(), new CategoryRef(c.getId(), c.getName(), c.getColor())));
+                .forEach(c -> refs.put(c.getId(), new CategoryRef(c.getId(), c.getName(), c.getNameEn(), c.getColor())));
         return refs;
     }
 
@@ -91,8 +91,13 @@ public class AnnouncementCategoryService {
         if (repository.existsByNameIgnoreCase(name)) {
             throw new BusinessException(ErrorCode.ANNOUNCEMENT_CATEGORY_NAME_EXISTS);
         }
+        String nameEn = normalizeNameEn(request.nameEn());
+        if (nameEn != null && repository.existsByNameEnIgnoreCase(nameEn)) {
+            throw new BusinessException(ErrorCode.ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS);
+        }
         AnnouncementCategory category = new AnnouncementCategory();
         category.setName(name);
+        category.setNameEn(nameEn);
         category.setColor(request.color());
         category.setSortOrder(request.sortOrder());
         repository.saveAndFlush(category);
@@ -116,11 +121,19 @@ public class AnnouncementCategoryService {
         if (repository.existsByNameIgnoreCaseAndIdNot(name, id)) {
             throw new BusinessException(ErrorCode.ANNOUNCEMENT_CATEGORY_NAME_EXISTS);
         }
+        String nameEn = normalizeNameEn(request.nameEn());
+        if (nameEn != null && repository.existsByNameEnIgnoreCaseAndIdNot(nameEn, id)) {
+            throw new BusinessException(ErrorCode.ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS);
+        }
 
         List<String> changes = new ArrayList<>();
         if (!name.equals(category.getName())) {
             changes.add("name");
             category.setName(name);
+        }
+        if (!Objects.equals(nameEn, category.getNameEn())) {
+            changes.add("nameEn");
+            category.setNameEn(nameEn);
         }
         if (request.color() != category.getColor()) {
             changes.add("color");
@@ -158,6 +171,15 @@ public class AnnouncementCategoryService {
 
     // ===== Hỗ trợ =====
 
+    /** Tên tiếng Anh không bắt buộc: cắt khoảng trắng, rỗng hoặc toàn khoảng trắng coi như không có (null). */
+    private static String normalizeNameEn(String nameEn) {
+        if (nameEn == null) {
+            return null;
+        }
+        String trimmed = nameEn.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     /** Loại dùng chung cả công ty: chỉ phạm vi ALL (HR_COMPANY, Admin), HR văn phòng chỉ chọn loại khi đăng bài. */
     private void requireCompanyWide() {
         boolean companyWide = dataScopeService.scopeOf(PermissionCodes.ANNOUNCEMENT_MANAGE)
@@ -178,6 +200,7 @@ public class AnnouncementCategoryService {
     }
 
     private static CategoryDetail toDetail(AnnouncementCategory c) {
-        return new CategoryDetail(c.getId(), c.getName(), c.getColor(), c.getSortOrder(), c.isActive(), c.getVersion());
+        return new CategoryDetail(c.getId(), c.getName(), c.getNameEn(), c.getColor(), c.getSortOrder(), c.isActive(),
+                c.getVersion());
     }
 }

@@ -741,7 +741,8 @@ erDiagram
 
     announcement_categories {
         uuid id PK
-        varchar name "duy nhất không phân biệt hoa thường, tối đa 50"
+        varchar name "tiếng Việt, duy nhất không phân biệt hoa thường, tối đa 50"
+        varchar name_en "tiếng Anh, không bắt buộc, duy nhất khi có"
         varchar color "SLATE BLUE GREEN AMBER ROSE VIOLET"
         int sort_order
         boolean active "ngừng dùng thay vì xóa"

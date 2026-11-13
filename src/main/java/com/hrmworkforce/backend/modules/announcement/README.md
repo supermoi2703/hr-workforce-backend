@@ -86,7 +86,8 @@ Response danh sách có `excerpt` (đoạn đầu đã bỏ ký hiệu Markdown)
 | `ANNOUNCEMENT_CATEGORY_INVALID` | 400 | Loại không tồn tại hoặc đã ngừng dùng (khi tạo bài, hoặc đổi sang loại đó) |
 | `ANNOUNCEMENT_COVER_INVALID` | 400 | Ảnh bìa không phải file `ANNOUNCEMENT_COVER` đã tải xong của chính người đang lưu |
 | `ANNOUNCEMENT_CATEGORY_FORBIDDEN` | 403 | HR văn phòng, nhân viên tạo / sửa / ngừng loại |
-| `ANNOUNCEMENT_CATEGORY_NAME_EXISTS` | 409 | Trùng tên (không phân biệt hoa thường) |
+| `ANNOUNCEMENT_CATEGORY_NAME_EXISTS` | 409 | Trùng tên tiếng Việt (không phân biệt hoa thường) |
+| `ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS` | 409 | Trùng tên tiếng Anh (không phân biệt hoa thường) |
 | `ANNOUNCEMENT_CATEGORY_NOT_FOUND` | 404 | Không có loại này |
 
 ### 4.1. Loại bài
@@ -95,7 +96,7 @@ Loại là bảng `announcement_categories` (không còn cố định trong code
 
 - **Ai quản lý:** HR toàn công ty (`HR_COMPANY`) và Admin (phạm vi `ALL` của `announcement:manage`), vì loại dùng chung cả công ty. HR văn phòng chỉ **chọn** loại khi đăng bài.
 - **Không xóa loại, chỉ ngừng dùng.** Loại ngừng dùng không chọn được cho bài mới và không đổi sang được; bài đang mang loại đó vẫn hiện đúng và vẫn sửa được (miễn không đổi loại).
-- Tên loại **không dịch** theo ngôn ngữ giao diện: HR nhập tên nào hiện tên đó.
+- **Tên theo ngôn ngữ giao diện:** tên tiếng Việt (`name`) bắt buộc và duy nhất; **tên tiếng Anh** (`nameEn`) không bắt buộc, duy nhất khi có (không phân biệt hoa thường, mã lỗi riêng `ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS`). Rỗng hoặc toàn khoảng trắng coi như không có. API loại và API bài (kể cả `board`) đều trả cả hai tên; frontend chọn theo ngôn ngữ đang dùng (tiếng Anh dùng `nameEn`, chưa có thì lùi về `name`). Không dịch tự động vì tên do HR nhập.
 - Bốn loại có sẵn từ migration (id cố định `…c001` đến `…c004`): Chính sách (xanh dương), Sự kiện (xanh lá), Sức khỏe (vàng cam), Khác (xám).
 
 ### 4.2. Ảnh bìa
@@ -117,6 +118,7 @@ Một API cho trang chủ kiểu thẻ, để frontend không phải gọi từn
 - Cùng luật đối tượng nhận như danh sách: người ngoài đối tượng nhận, nháp và bài đã gỡ không xuất hiện, kể cả trong `total`.
 - Số truy vấn bài = 1 + số loại đang dùng (nhỏ). Tra tên văn phòng, phòng ban, người đăng và ký link ảnh bìa **gom một lần** cho mọi bài của phản hồi.
 - Trang chi tiết dùng lại chính phản hồi này cho cột "Tin mới nhất" và "Cùng loại" nên không có API riêng cho hai khối đó.
+- Frontend gọi với `perCategory=5`: mỗi khối loại ở trang chủ tự trượt qua tối đa 5 bài, **sau mỗi 10 giây**. Người dùng đổi tin bằng cách **kéo chuột / vuốt**, bấm chấm tròn hoặc phím ← →. Tự chuyển tạm dừng khi rê chuột, đang kéo, có focus bằng bàn phím, thẻ trình duyệt bị ẩn; sau khi người dùng tự điều khiển thì **đếm lại 10 giây**; không chạy khi bật "giảm chuyển động". Mặc định của API vẫn là 4.
 
 ## 5. Event và nối thông báo (chưa làm)
 

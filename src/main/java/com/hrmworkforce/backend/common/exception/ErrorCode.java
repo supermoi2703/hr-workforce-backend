@@ -238,6 +238,8 @@ public enum ErrorCode {
             "Only company-wide HR and admins manage announcement categories"),
     ANNOUNCEMENT_CATEGORY_NAME_EXISTS("ANNOUNCEMENT_CATEGORY_NAME_EXISTS", HttpStatus.CONFLICT,
             "A category with this name already exists"),
+    ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS("ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS", HttpStatus.CONFLICT,
+            "A category with this English name already exists"),
 
     // ===== Contract =====
     CONTRACT_NOT_FOUND("CONTRACT_NOT_FOUND", HttpStatus.NOT_FOUND, "Contract does not exist"),

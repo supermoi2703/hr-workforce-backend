@@ -102,6 +102,87 @@ class AnnouncementCategoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theStartingCategoriesHaveEnglishNames() throws Exception {
+        String json = send(get(API), an, null).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString();
+
+        assertThat(JsonPath.<List<String>>read(json, "$.data[*].nameEn"))
+                .containsExactly("Policy", "Event", "Health", "Other");
+    }
+
+    @Test
+    void theEnglishNameIsOptionalAndBlankCountsAsNone() throws Exception {
+        send(post(API), hrCompany, createEn("Đào tạo", "  Training  ", "VIOLET", 50)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.nameEn").value("Training")); // cắt khoảng trắng
+        send(post(API), hrCompany, createEn("Chúc mừng", "   ", "ROSE", 51)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.nameEn").doesNotExist()); // toàn khoảng trắng: không có
+        send(post(API), hrCompany, create("Tuyển dụng", "BLUE", 52)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.nameEn").doesNotExist()); // không gửi: không có
+        // Nhiều loại chưa có tên tiếng Anh cùng tồn tại được (ràng buộc duy nhất chỉ áp khi có tên)
+        send(post(API), hrCompany, create("Khen thưởng", "GREEN", 53)).andExpect(status().isCreated());
+        send(post(API), hrCompany, createEn("Dài", "x".repeat(51), "ROSE", 54)).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theEnglishNameIsUniqueIgnoringCaseWithItsOwnErrorCode() throws Exception {
+        createCategory(hrCompany, "Đào tạo", "VIOLET", 50, "Training");
+
+        send(post(API), hrCompany, createEn("Học tập", "TRAINING", "ROSE", 51)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS"));
+        // Cả tên tiếng Anh của bốn loại có sẵn
+        send(post(API), hrCompany, createEn("Quy định", " policy ", "ROSE", 52)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS"));
+        // Tên tiếng Việt trùng vẫn báo mã cũ
+        send(post(API), hrCompany, createEn("đào TẠO", "Learning", "ROSE", 53)).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_CATEGORY_NAME_EXISTS"));
+    }
+
+    @Test
+    void theEnglishNameCanBeAddedChangedAndRemovedWhileEditing() throws Exception {
+        String created = send(post(API), hrCompany, create("Tuyển dụng", "BLUE", 90)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(JsonPath.read(created, "$.data.id"));
+        long version = JsonPath.parse(created).read("$.data.version", Long.class);
+
+        Map<String, Object> edit = createEn("Tuyển dụng", "Recruitment", "BLUE", 90);
+        edit.put("version", version);
+        send(put(API + "/" + id), hrCompany, edit).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nameEn").value("Recruitment"));
+
+        edit.put("nameEn", "Hiring");
+        edit.put("version", version + 1);
+        send(put(API + "/" + id), hrCompany, edit).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nameEn").value("Hiring"));
+
+        edit.put("nameEn", null);
+        edit.put("version", version + 2);
+        send(put(API + "/" + id), hrCompany, edit).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nameEn").doesNotExist());
+
+        // Đặt lại đúng tên tiếng Anh của chính loại này không bị coi là trùng với chính nó
+        edit.put("nameEn", "Recruitment");
+        edit.put("version", version + 3);
+        send(put(API + "/" + id), hrCompany, edit).andExpect(status().isOk());
+        edit.put("nameEn", "Recruitment");
+        edit.put("name", "Tuyển dụng 2");
+        edit.put("version", version + 4);
+        send(put(API + "/" + id), hrCompany, edit).andExpect(status().isOk());
+
+        // Đổi sang tên tiếng Anh của loại khác thì báo trùng
+        edit.put("nameEn", "Event");
+        edit.put("version", version + 5);
+        send(put(API + "/" + id), hrCompany, edit).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ANNOUNCEMENT_CATEGORY_NAME_EN_EXISTS"));
+
+        // Ghi vào nhật ký: tên các trường đã đổi, có nameEn
+        entityManager.flush();
+        assertThat(jdbcTemplate.queryForList("""
+                select metadata::text from audit_logs
+                where action = 'ANNOUNCEMENT_CATEGORY_UPDATED' and target_id = ?
+                """, String.class, id.toString())).anyMatch(metadata -> metadata.contains("nameEn"));
+    }
+
+    @Test
     void companyWideHrAndAdminManageCategoriesButOfficeHrAndEmployeesDoNot() throws Exception {
         for (User actor : List.of(hrCompany, admin)) {
             String name = "Đào tạo " + actor.getEmail();
@@ -209,8 +290,18 @@ class AnnouncementCategoryIntegrationTest extends AbstractIntegrationTest {
         return body;
     }
 
+    private Map<String, Object> createEn(String name, String nameEn, String color, int sortOrder) {
+        Map<String, Object> body = create(name, color, sortOrder);
+        body.put("nameEn", nameEn);
+        return body;
+    }
+
     private UUID createCategory(User actor, String name, String color, int sortOrder) throws Exception {
-        String json = send(post(API), actor, create(name, color, sortOrder)).andExpect(status().isCreated())
+        return createCategory(actor, name, color, sortOrder, null);
+    }
+
+    private UUID createCategory(User actor, String name, String color, int sortOrder, String nameEn) throws Exception {
+        String json = send(post(API), actor, createEn(name, nameEn, color, sortOrder)).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(JsonPath.read(json, "$.data.id"));
     }

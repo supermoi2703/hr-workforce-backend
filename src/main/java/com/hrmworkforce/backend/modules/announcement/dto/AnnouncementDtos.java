@@ -17,8 +17,12 @@ public final class AnnouncementDtos {
     private AnnouncementDtos() {
     }
 
-    /** Loại bài gọn, kèm trong mỗi bài. */
-    public record CategoryRef(UUID id, String name, CategoryColor color) {
+    /**
+     * Loại bài gọn, kèm trong mỗi bài.
+     *
+     * @param nameEn tên tiếng Anh, null nếu chưa có (giao diện tiếng Anh khi đó dùng `name`)
+     */
+    public record CategoryRef(UUID id, String name, String nameEn, CategoryColor color) {
     }
 
     /**
@@ -131,9 +135,13 @@ public final class AnnouncementDtos {
 
     // ===== Loại bài =====
 
-    /** @param sortOrder số nhỏ hiện trước */
+    /**
+     * @param nameEn    tên tiếng Anh, không bắt buộc (rỗng hoặc toàn khoảng trắng coi như không có)
+     * @param sortOrder số nhỏ hiện trước
+     */
     public record CreateCategoryRequest(
             @NotBlank @Size(max = 50) String name,
+            @Size(max = 50) String nameEn,
             @NotNull CategoryColor color,
             int sortOrder
     ) {
@@ -141,6 +149,7 @@ public final class AnnouncementDtos {
 
     public record UpdateCategoryRequest(
             @NotBlank @Size(max = 50) String name,
+            @Size(max = 50) String nameEn,
             @NotNull CategoryColor color,
             int sortOrder,
             @NotNull Long version
@@ -150,6 +159,7 @@ public final class AnnouncementDtos {
     public record CategoryDetail(
             UUID id,
             String name,
+            String nameEn,
             CategoryColor color,
             int sortOrder,
             boolean active,
