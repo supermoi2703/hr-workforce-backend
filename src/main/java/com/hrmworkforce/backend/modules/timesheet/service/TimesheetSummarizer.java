@@ -25,7 +25,10 @@ public final class TimesheetSummarizer {
         BigDecimal remoteDays = BigDecimal.ZERO;
         int lateCount = 0, lateMinutes = 0, earlyCount = 0, earlyMinutes = 0, absent = 0, missingOut = 0, outside = 0;
         for (TimesheetDayResponse d : days) {
-            paid = paid.add(d.paidUnits());
+            // paidUnits null = ngày chờ HR quyết, chưa có công nên không cộng (Q3).
+            if (d.paidUnits() != null) {
+                paid = paid.add(d.paidUnits());
+            }
             if (d.leavePart() != null) {
                 leaveDays = leaveDays.add(d.leavePart() == LeavePart.FULL_DAY ? BigDecimal.ONE : HALF);
             }
