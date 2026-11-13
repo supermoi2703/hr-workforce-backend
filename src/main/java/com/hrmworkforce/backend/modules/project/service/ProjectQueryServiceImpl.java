@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -28,6 +30,15 @@ public class ProjectQueryServiceImpl implements ProjectQueryService {
     public Optional<ProjectSummary> find(UUID projectId) {
         return projectRepository.findById(Objects.requireNonNull(projectId, "projectId"))
                 .map(ProjectQueryServiceImpl::toSummary);
+    }
+
+    @Override
+    public List<ProjectSummary> findAll(Collection<UUID> projectIds) {
+        Objects.requireNonNull(projectIds, "projectIds");
+        if (projectIds.isEmpty()) {
+            return List.of();
+        }
+        return projectRepository.findAllById(projectIds).stream().map(ProjectQueryServiceImpl::toSummary).toList();
     }
 
     @Override

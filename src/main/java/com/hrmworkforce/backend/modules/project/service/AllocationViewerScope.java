@@ -26,14 +26,14 @@ import java.util.UUID;
  */
 @Component
 @RequiredArgsConstructor
-class AllocationViewerScope {
+class AllocationViewerScope implements AllocationScopeQuery {
 
     private final CurrentUserProvider currentUserProvider;
     private final DataScopeService dataScopeService;
     private final OrgQueryService orgQueryService;
 
-    /** {@code Optional.empty()} = mọi người; ngược lại = tập xem được, gồm chính mình nếu có hồ sơ. */
-    Optional<Set<UUID>> viewableEmployees() {
+    @Override
+    public Optional<Set<UUID>> viewableEmployees() {
         if (currentUserProvider.hasPermission(PermissionCodes.PROJECT_MANAGE)) {
             return Optional.empty();
         }
@@ -56,7 +56,8 @@ class AllocationViewerScope {
         return Optional.of(Set.copyOf(ids));
     }
 
-    boolean canView(UUID employeeId) {
+    @Override
+    public boolean canView(UUID employeeId) {
         return viewableEmployees().map(ids -> ids.contains(employeeId)).orElse(true);
     }
 }

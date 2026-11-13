@@ -46,12 +46,14 @@ public class ProjectMemberService {
     private final EmployeeQueryService employeeQueryService;
     private final OrgQueryService orgQueryService;
     private final CurrentUserProvider currentUserProvider;
+    private final AllocationViewerScope viewerScope;
     private final AuditService auditService;
     private final Clock clock;
 
     /**
-     * Mọi nhân viên xem được tên và vai trò. % phân bổ chỉ hiện cho người có {@code VIEW_ALLOCATION}, chính người đó và
-     * trưởng phòng của người đó (người duyệt phân bổ).
+     * Mọi nhân viên xem được tên và vai trò. % phân bổ chỉ hiện cho người có {@code VIEW_ALLOCATION}, chính người đó,
+     * trưởng phòng của người đó (người duyệt phân bổ) và người xem được lịch phân bổ của người đó
+     * ({@link AllocationViewerScope}: cấp trên, HR văn phòng với người văn phòng mình).
      *
      * @param date null = người chưa rời dự án; có ngày = người có hiệu lực đúng ngày đó
      */
@@ -70,13 +72,15 @@ public class ProjectMemberService {
         boolean seesAll = accessService.can(projectId, ProjectAction.VIEW_ALLOCATION);
         Optional<UUID> me = currentUserProvider.employeeId();
         Set<UUID> headed = me.map(orgQueryService::departmentsHeadedBy).orElse(Set.of());
+        Optional<Set<UUID>> viewable = seesAll ? Optional.empty() : viewerScope.viewableEmployees();
         return rows.stream()
                 .sorted(Comparator.comparing(ProjectMember::getRole)
                         .thenComparing(row -> people.get(row.getEmployeeId()).fullName()))
                 .map(row -> {
                     EmployeeSummary person = people.get(row.getEmployeeId());
                     boolean seesPercent = seesAll || me.filter(row.getEmployeeId()::equals).isPresent()
-                            || headed.contains(person.departmentId());
+                            || headed.contains(person.departmentId())
+                            || viewable.map(ids -> ids.contains(row.getEmployeeId())).orElse(true);
                     return new ProjectMemberResponse(ProjectResponses.person(person), row.getRole(),
                             seesPercent ? row.getAllocationPercent() : null, row.getFromDate(), row.getToDate());
                 })

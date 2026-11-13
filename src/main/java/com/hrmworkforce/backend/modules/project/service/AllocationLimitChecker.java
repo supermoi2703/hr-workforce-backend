@@ -88,7 +88,7 @@ class AllocationLimitChecker {
         rows.stream()
                 .filter(row -> running.containsKey(row.getProjectId()))
                 .forEach(row -> {
-                    LocalDate end = earlierOf(row.getToDate(), running.get(row.getProjectId()).getEndDate());
+                    LocalDate end = AllocationLimit.countedEnd(row.getToDate(), running.get(row.getProjectId()).getEndDate());
                     if (end == null || !end.isBefore(row.getFromDate())) {
                         slices.add(new Slice(row.getProjectId(), row.getFromDate(), end, row.getAllocationPercent(),
                                 false));
@@ -123,13 +123,5 @@ class AllocationLimitChecker {
                             "Employee %s would be allocated %d%% from %s".formatted(employeeCode,
                                     segment.heldPercent() + percent, segment.from()));
                 });
-    }
-
-    /** Ngày sớm hơn; null nghĩa là không có ngày kết thúc. */
-    private static LocalDate earlierOf(LocalDate left, LocalDate right) {
-        if (left == null) {
-            return right;
-        }
-        return right == null || left.isBefore(right) ? left : right;
     }
 }

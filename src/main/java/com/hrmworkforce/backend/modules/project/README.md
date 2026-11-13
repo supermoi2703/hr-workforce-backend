@@ -67,7 +67,7 @@ Ba trục quyền (C5, C14): **permission** quyết định vào được khu d�
 phòng và giám đốc; **vai trò trong dự án** cho PM, thành viên, quan sát. `ProjectAccessService` gộp lại thành tư cách
 (`ProjectActor`), `ProjectPermissionTable` là bảng duy nhất, `ProjectPermissionTableTest` chạy qua mọi ô.
 
-| Hành động | PM | Thành viên | Quan sát | Trưởng phòng chủ quản, giám đốc | HR | Admin (`project:manage`) |
+| Hành động | PM | Thành viên | Quan sát | Trưởng phòng chủ quản, giám đốc | HR toàn công ty | Admin (`project:manage`) |
 |---|---|---|---|---|---|---|
 | Xem thông tin chung, tên và vai trò người tham gia | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Xem % phân bổ của mọi người | ✓ | – | – | ✓ | ✓ | ✓ |
@@ -80,6 +80,12 @@ phòng và giám đốc; **vai trò trong dự án** cho PM, thành viên, quan 
 Mọi nhân viên xem được thông tin chung và người tham gia, gồm cả cờ tính phí. Mô tả dự án là chữ tự
 do, có thể chứa thông tin khách hàng, nên API trả `null` cho người không được xem. Ngoài bảng: một người luôn xem được % của
 chính mình, và **trưởng phòng của một người** xem được % của người đó dù khác phòng chủ quản, vì đó là người duyệt phân bổ.
+Ở danh sách người tham gia, ai xem được lịch phân bổ của một người (`AllocationViewerScope`, mục 8.6: cấp trên trên sơ đồ, HR
+văn phòng với người văn phòng mình) cũng thấy % của người đó.
+
+Cột HR là tư cách `ALLOCATION_READER`: chỉ gán khi `allocation:read` có phạm vi **cả công ty** (`HR_COMPANY`, Admin). HR văn
+phòng không có tư cách này, nên không mở màn năng lực, năng lực sprint, đơn phân bổ, tổng quan dự án (các màn hiện % của cả
+đội, có thể có người văn phòng khác); họ xem % người văn phòng mình qua danh sách người tham gia và lịch `/allocations`.
 
 - **Tạo dự án:** trưởng phòng cho phòng mình, giám đốc cho mọi phòng; HR không tạo. `project:manage` chỉ gán ADMIN để gỡ rối
   (phòng trống trưởng, giám đốc vắng). Frontend hỏi `GET /api/projects/create-scope`.
@@ -109,15 +115,23 @@ chặn.
 Optional<ProjectSummary> find(UUID projectId);
 Optional<UUID> projectManagerOn(UUID projectId, LocalDate day);
 Set<UUID> activeProjectManagersOf(UUID employeeId, LocalDate from, LocalDate to); // người theo dõi đơn nghỉ
+List<ProjectSummary> findAll(Collection<UUID> projectIds);                         // nhiều dự án một lần
 
 // ProjectAccessService
 Optional<ProjectRole> roleOf(UUID projectId, UUID employeeId, LocalDate day);
 boolean can(UUID projectId, ProjectAction action);      // người đang đăng nhập
 void require(UUID projectId, ProjectAction action);     // PROJECT_NOT_FOUND, PROJECT_ACTION_FORBIDDEN
 
-// AllocationQueryService: PM + thành viên của dự án còn chạy, người quan sát không tính
+// AllocationQueryService: PM + thành viên của dự án còn chạy, người quan sát không tính. Tính như trần (mục 8.3):
+// dòng không có ngày kết thúc chỉ tới ngày kết thúc dự kiến của dự án, toDate là ngày cuối được tính
 List<AllocationView> allocationsOf(UUID employeeId, LocalDate from, LocalDate to);
+List<AllocationView> allocationsOf(Collection<UUID> employeeIds, LocalDate from, LocalDate to); // đọc theo lô
 int allocatedPercentOn(UUID employeeId, LocalDate day);
+int allocationLimitPercent();                                                       // trần đang áp dụng
+
+// AllocationScopeQuery: người đang đăng nhập xem được % của ai (cùng luật lịch /allocations, mục 8.6)
+Optional<Set<UUID>> viewableEmployees();                                            // rỗng = mọi người
+boolean canView(UUID employeeId);
 ```
 
 Id là `employees.id`. Module `leave` sẽ gọi `activeProjectManagersOf`, trong khi màn năng lực của `project` đọc `leave`: khi
@@ -308,8 +322,7 @@ ngày đó (`CapacityCalculator.projectShare`). An 50% góp nửa số giờ. L�
 
 - Gán PM vẫn trực tiếp: chưa có bước trưởng phòng của PM đồng ý (PM khác phòng) hay giám đốc duyệt (trưởng phòng tự làm PM).
 - ~~Trang `/allocations`~~ đã làm (frontend, 12/11). Trưởng phòng đưa người vào dự án khác hiện chỉ có API.
-- % phân bổ trong trang dự án (`ALLOCATION_READER`, bảng mục 3) chưa theo phạm vi dữ liệu: HR văn phòng vẫn thấy % ở mọi dự
-  án. Lịch phân bổ và ô chọn người đã theo phạm vi.
+- ~~% phân bổ trong trang dự án chưa theo phạm vi dữ liệu~~ đã làm cùng 3.6 (mục 3).
 - ~~Thông báo (1.7)~~ đã nối (`modules/notification/README.md`): kết thúc phân bổ, đổi PM; phân bổ bắt đầu / đổi mức
   báo qua `APPROVAL_COMPLETED` cho người theo dõi.
-- `AllocationQueryService` (service public) vẫn tính dòng PM tới khi đóng dự án, khác cách tính trần ở 8.3: xem lại khi làm 3.6.
+- ~~`AllocationQueryService` tính dòng PM khác trần~~ đã căn theo 8.3 cùng 3.6 (`AllocationLimit.countedEnd` dùng chung).

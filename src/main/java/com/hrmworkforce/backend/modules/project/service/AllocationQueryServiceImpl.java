@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,29 +26,50 @@ public class AllocationQueryServiceImpl implements AllocationQueryService {
 
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository memberRepository;
+    private final AllocationLimitChecker limitChecker;
 
     @Override
     public List<AllocationView> allocationsOf(UUID employeeId, LocalDate from, LocalDate to) {
         Objects.requireNonNull(employeeId, "employeeId");
+        return allocationsOf(List.of(employeeId), from, to);
+    }
+
+    @Override
+    public List<AllocationView> allocationsOf(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
+        Objects.requireNonNull(employeeIds, "employeeIds");
         Objects.requireNonNull(from, "from");
         Objects.requireNonNull(to, "to");
-        List<ProjectMember> rows = memberRepository.findOverlapping(employeeId, from, to).stream()
-                .filter(row -> row.getAllocationPercent() != null)
-                .toList();
-        Map<UUID, Project> projects = projectRepository
+        if (employeeIds.isEmpty()) {
+            return List.of();
+        }
+        List<ProjectMember> rows = memberRepository.findOverlappingWithPercent(employeeIds, from, to);
+        Map<UUID, Project> running = projectRepository
                 .findAllById(rows.stream().map(ProjectMember::getProjectId).distinct().toList()).stream()
                 .filter(project -> !project.isClosed())
                 .collect(Collectors.toMap(Project::getId, Function.identity()));
-        return rows.stream()
-                .filter(row -> projects.containsKey(row.getProjectId()))
-                .map(row -> new AllocationView(row.getProjectId(), projects.get(row.getProjectId()).getCode(),
-                        row.getEmployeeId(), row.getRole(), row.getAllocationPercent(), row.getFromDate(),
-                        row.getToDate()))
-                .toList();
+        List<AllocationView> result = new ArrayList<>();
+        for (ProjectMember row : rows) {
+            Project project = running.get(row.getProjectId());
+            if (project == null) {
+                continue;
+            }
+            LocalDate end = AllocationLimit.countedEnd(row.getToDate(), project.getEndDate());
+            if (end != null && (end.isBefore(row.getFromDate()) || end.isBefore(from))) {
+                continue;
+            }
+            result.add(new AllocationView(row.getProjectId(), project.getCode(), row.getEmployeeId(), row.getRole(),
+                    row.getAllocationPercent(), row.getFromDate(), end));
+        }
+        return result;
     }
 
     @Override
     public int allocatedPercentOn(UUID employeeId, LocalDate day) {
         return allocationsOf(employeeId, day, day).stream().mapToInt(AllocationView::percent).sum();
+    }
+
+    @Override
+    public int allocationLimitPercent() {
+        return limitChecker.limit();
     }
 }

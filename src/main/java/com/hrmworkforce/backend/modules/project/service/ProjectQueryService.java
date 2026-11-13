@@ -3,6 +3,8 @@ package com.hrmworkforce.backend.modules.project.service;
 import com.hrmworkforce.backend.modules.project.dto.ProjectSummary;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +16,9 @@ import java.util.UUID;
 public interface ProjectQueryService {
 
     Optional<ProjectSummary> find(UUID projectId);
+
+    /** Nhiều dự án một lần (dashboard: cờ tính phí). Id không tồn tại bị bỏ qua. */
+    List<ProjectSummary> findAll(Collection<UUID> projectIds);
 
     /** PM của dự án trong ngày {@code day}. */
     Optional<UUID> projectManagerOn(UUID projectId, LocalDate day);
