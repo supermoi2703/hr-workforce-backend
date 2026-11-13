@@ -62,8 +62,11 @@ public class ResourceExcelExporter {
             for (int i = 0; i < widths.length; i++) {
                 sheet.setColumnWidth(i, widths[i] * 256);
             }
-            workbook.write(out);
-            workbook.dispose();
+            try {
+                workbook.write(out);
+            } finally {
+                workbook.dispose();
+            }
         }
     }
 }

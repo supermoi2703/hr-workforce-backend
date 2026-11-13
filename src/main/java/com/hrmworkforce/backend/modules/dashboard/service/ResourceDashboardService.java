@@ -8,6 +8,7 @@ import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.Bucket;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.DepartmentLoad;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.OverloadedPerson;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.PersonUtilization;
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.ProjectLoad;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.ResourceDashboard;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.ResourceSummary;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.WeekPoint;
@@ -36,6 +37,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
 
@@ -57,6 +60,7 @@ public class ResourceDashboardService {
     static final int DEFAULT_WEEKS = 8;
     static final int MAX_DAYS = 26 * 7;
     private static final int BENCH_SKILLS = 3;
+    static final int TOP_PROJECTS = 8;
 
     private final AllocationScopeQuery allocationScope;
     private final AllocationQueryService allocationQueryService;
@@ -79,7 +83,9 @@ public class ResourceDashboardService {
     }
 
     public ResourceDashboard dashboard(UUID officeId, UUID departmentId, LocalDate from, LocalDate to) {
-        return snapshot(officeId, departmentId, from, to).toDashboard();
+        Snapshot snapshot = snapshot(officeId, departmentId, from, to);
+        List<UUID> bench = snapshot.benchIds();
+        return snapshot.toDashboard(bench.isEmpty() ? Map.of() : skillQueryService.skillsOf(bench));
     }
 
     /** Kết quả tính của khối Nguồn lực; JSON và file Excel dựng từ đây. */
@@ -108,9 +114,12 @@ public class ResourceDashboardService {
         int limit = allocationQueryService.allocationLimitPercent();
         Map<UUID, List<AllocationView>> rows = allocationQueryService.allocationsOf(ids, from, to).stream()
                 .collect(Collectors.groupingBy(AllocationView::employeeId));
-        Set<UUID> billable = projectQueryService.findAll(rows.values().stream().flatMap(List::stream)
+        Map<UUID, ProjectSummary> projects = projectQueryService.findAll(rows.values().stream().flatMap(List::stream)
                         .map(AllocationView::projectId).distinct().toList()).stream()
-                .filter(ProjectSummary::billable).map(ProjectSummary::id).collect(Collectors.toSet());
+                .collect(Collectors.toMap(ProjectSummary::id, Function.identity()));
+        Set<UUID> billable = projects.values().stream().filter(ProjectSummary::billable).map(ProjectSummary::id)
+                .collect(Collectors.toSet());
+        Map<UUID, double[]> projectLoads = new HashMap<>();
         // Năng lực đọc trọn các tuần (lưới tải việc tính theo tuần); kế hoạch chỉ lấy ngày trong [from, to].
         Map<UUID, PersonDays> days = capacityService.availability(people, weeks.getFirst(),
                 weeks.getLast().plusDays(6));
@@ -121,10 +130,18 @@ public class ResourceDashboardService {
         List<Row> result = new ArrayList<>();
         for (EmployeeSummary person : people) {
             PersonDays personDays = days.get(person.id());
+            // Chỉ những ngày người đó còn ở công ty: trước ngày vào / sau ngày nghỉ việc không phải ngày "trống".
             Set<LocalDate> workingDays = personDays == null ? Set.of()
-                    : personDays.minutes().subMap(from, true, to, true).keySet();
-            PersonLoad load = UtilizationCalculator.of(workingDays, rows.getOrDefault(person.id(), List.of()),
-                    billable, weeks, limit);
+                    : personDays.minutes().subMap(from, true, to, true).keySet().stream()
+                            .filter(day -> HrDashboardService.employedOn(person, day))
+                            .collect(Collectors.toSet());
+            List<AllocationView> own = rows.getOrDefault(person.id(), List.of());
+            PersonLoad load = UtilizationCalculator.of(workingDays, own, billable, weeks, limit);
+            UtilizationCalculator.projectShares(workingDays, own).forEach((project, share) -> {
+                double[] total = projectLoads.computeIfAbsent(project, id -> new double[2]);
+                total[0] += 1;
+                total[1] += share;
+            });
             List<WeekLoad> over = OverloadRule.overCapacityWeeks(loads.getOrDefault(person.id(), List.of()));
             Integer actual = logged.map(minutes -> {
                 int capacity = personDays == null ? 0 : personDays.capacity(from, to);
@@ -132,13 +149,23 @@ public class ResourceDashboardService {
             }).orElse(null);
             result.add(new Row(person, load, actual, over));
         }
-        return new Snapshot(from, to, limit, weeks, result, refs, skillQueryService);
+        List<ProjectLoad> topProjects = projectLoads.entrySet().stream()
+                .filter(entry -> projects.containsKey(entry.getKey()))
+                .map(entry -> {
+                    ProjectSummary project = projects.get(entry.getKey());
+                    return new ProjectLoad(project.id(), project.code(), project.name(), project.billable(),
+                            (int) entry.getValue()[0], Math.round(entry.getValue()[1] * 10) / 10.0);
+                })
+                .sorted(Comparator.comparingDouble(ProjectLoad::fte).reversed().thenComparing(ProjectLoad::code))
+                .limit(TOP_PROJECTS)
+                .toList();
+        return new Snapshot(from, to, limit, weeks, result, refs, topProjects);
     }
 
     record Row(EmployeeSummary person, PersonLoad load, Integer actual, List<WeekLoad> overCapacity) {
 
         boolean overloaded() {
-            return OverloadRule.overAllocated(load) || !overCapacity.isEmpty();
+            return OverloadRule.overloaded(load, overCapacity);
         }
     }
 
@@ -151,17 +178,17 @@ public class ResourceDashboardService {
         private final List<LocalDate> weeks;
         private final List<Row> rows;
         private final DashboardPeople.Refs refs;
-        private final SkillQueryService skillQueryService;
+        private final List<ProjectLoad> projects;
 
         Snapshot(LocalDate from, LocalDate to, int limit, List<LocalDate> weeks, List<Row> rows,
-                 DashboardPeople.Refs refs, SkillQueryService skillQueryService) {
+                 DashboardPeople.Refs refs, List<ProjectLoad> projects) {
             this.from = from;
             this.to = to;
             this.limit = limit;
             this.weeks = weeks;
             this.rows = rows;
             this.refs = refs;
-            this.skillQueryService = skillQueryService;
+            this.projects = projects;
         }
 
         public LocalDate from() {
@@ -192,7 +219,12 @@ public class ResourceDashboardService {
             return mean(rows, row -> row.load().plannedPercent());
         }
 
-        ResourceDashboard toDashboard() {
+        /** Người chưa có dự án trong khoảng (để đọc kỹ năng theo lô). */
+        List<UUID> benchIds() {
+            return rows.stream().filter(row -> !row.load().allocated()).map(row -> row.person().id()).toList();
+        }
+
+        ResourceDashboard toDashboard(Map<UUID, List<EmployeeSkillView>> skills) {
             List<Row> bench = rows.stream().filter(row -> !row.load().allocated()).toList();
             List<Row> overloaded = rows.stream().filter(Row::overloaded)
                     .sorted(Comparator.comparingInt((Row row) -> row.load().maxDailyPercent()).reversed()
@@ -205,7 +237,7 @@ public class ResourceDashboardService {
                             row.load().firstOverDay(), row.overCapacity()))
                     .toList();
             return new ResourceDashboard(from, to, limit, summary, weeks, trend(), departments(), distribution(),
-                    benchPeople(bench), overloadedPeople);
+                    benchPeople(bench, skills), overloadedPeople, projects);
         }
 
         private List<WeekPoint> trend() {
@@ -245,12 +277,7 @@ public class ResourceDashboardService {
                     .map(key -> new Bucket(key, counts.getOrDefault(key, 0L).intValue())).toList();
         }
 
-        private List<BenchPerson> benchPeople(Collection<Row> bench) {
-            if (bench.isEmpty()) {
-                return List.of();
-            }
-            Map<UUID, List<EmployeeSkillView>> skills = skillQueryService.skillsOf(
-                    bench.stream().map(row -> row.person().id()).toList());
+        private List<BenchPerson> benchPeople(Collection<Row> bench, Map<UUID, List<EmployeeSkillView>> skills) {
             return bench.stream().map(row -> new BenchPerson(refs.person(row.person()),
                     skills.getOrDefault(row.person().id(), List.of()).stream()
                             .sorted(Comparator.comparing(EmployeeSkillView::confirmed).reversed()

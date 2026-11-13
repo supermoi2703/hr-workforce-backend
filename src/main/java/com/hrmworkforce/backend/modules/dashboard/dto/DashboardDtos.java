@@ -64,10 +64,21 @@ public final class DashboardDtos {
                                    List<WeekLoad> overCapacityWeeks) {
     }
 
+    /**
+     * Một dự án trong khoảng xem: số người có phân bổ và FTE (tổng thời gian quy ra người làm toàn thời gian).
+     *
+     * @param fte tổng theo từng người của (% × ngày làm việc được phủ ÷ ngày làm việc của người đó) ÷ 100, làm tròn 1 số
+     */
+    public record ProjectLoad(UUID projectId, String code, String name, boolean billable, int people, double fte) {
+    }
+
+    /**
+     * @param projects top dự án theo FTE (tối đa 8)
+     */
     public record ResourceDashboard(LocalDate from, LocalDate to, int limitPercent, ResourceSummary summary,
                                     List<LocalDate> weeks, List<WeekPoint> trend, List<DepartmentLoad> departments,
                                     List<Bucket> distribution, List<BenchPerson> bench,
-                                    List<OverloadedPerson> overloaded) {
+                                    List<OverloadedPerson> overloaded, List<ProjectLoad> projects) {
     }
 
     public record PersonUtilization(PersonRef person, int plannedPercent, Integer actualPercent, int billablePercent,
@@ -115,6 +126,18 @@ public final class DashboardDtos {
     }
 
     /**
+     * Một phần của cơ cấu nhân sự (donut).
+     *
+     * @param key   mã nhóm (enum, khoảng thâm niên, id văn phòng hoặc {@code OTHER}); frontend dịch theo key
+     * @param label tên hiển thị khi key là id (văn phòng); null với nhóm cố định
+     */
+    public record Slice(String key, String label, int count) {
+    }
+
+    /**
+     * Khối HR. Cơ cấu ({@code by*}) tính trên người đang làm: loại nhân sự, thâm niên (dưới 1 / 1–3 / 3–5 / từ 5 năm),
+     * cấp bậc (5 nhóm), văn phòng (tối đa 5, còn lại gộp {@code OTHER}).
+     *
      * @param turnoverPercent       số người nghỉ 12 tháng ÷ headcount trung bình (đầu kỳ, hiện tại)
      * @param contracts             null = không có quyền {@code contract:read}
      * @param attendanceRatePercent tỉ lệ đi làm hôm nay; null = chưa có nguồn chấm công
@@ -122,7 +145,9 @@ public final class DashboardDtos {
      */
     public record HrDashboard(int headcount, int onboarding, int hires12Months, int terminations12Months,
                               BigDecimal turnoverPercent, List<MonthPoint> months, List<DepartmentCount> departments,
-                              ContractsExpiring contracts, Integer attendanceRatePercent, List<MonthAmount> payroll) {
+                              ContractsExpiring contracts, Integer attendanceRatePercent, List<MonthAmount> payroll,
+                              List<Slice> byEmploymentType, List<Slice> byTenure, List<Slice> byLevel,
+                              List<Slice> byOffice) {
     }
 
     // ===== Của tôi =====

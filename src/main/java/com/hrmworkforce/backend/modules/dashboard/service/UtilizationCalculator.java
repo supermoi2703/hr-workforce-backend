@@ -5,7 +5,9 @@ import com.hrmworkforce.backend.modules.project.dto.AllocationView;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.NavigableSet;
 import java.util.Set;
 import java.util.TreeSet;
@@ -88,6 +90,26 @@ final class UtilizationCalculator {
         }
         return new PersonLoad(average(total, days.size()), average(billableTotal, days.size()), max, firstOver,
                 allocated, weeks, weeksAllocated);
+    }
+
+    /**
+     * Phần thời gian của một người dành cho từng dự án, quy ra FTE (1,0 = toàn thời gian cả khoảng): với mỗi dự án,
+     * trung bình % các ngày làm việc ÷ 100. Không có ngày làm việc thì rỗng.
+     */
+    static Map<UUID, Double> projectShares(Collection<LocalDate> workingDays, List<AllocationView> rows) {
+        if (workingDays.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, Double> shares = new HashMap<>();
+        for (LocalDate day : workingDays) {
+            for (AllocationView row : rows) {
+                if (covers(row, day)) {
+                    shares.merge(row.projectId(), row.percent() / 100.0, Double::sum);
+                }
+            }
+        }
+        shares.replaceAll((project, total) -> total / workingDays.size());
+        return shares;
     }
 
     /** Nhóm của histogram phân bố utilization. */

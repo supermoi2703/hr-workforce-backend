@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
+import com.hrmworkforce.backend.modules.project.service.CapacityCalculator;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
@@ -83,6 +84,9 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     private UUID chi;
     private UUID khoa;
     private UUID tuan;
+    private UUID dev;
+    private UUID backend;
+    private UUID crm;
 
     private String anToken;
     private String binhToken;
@@ -96,9 +100,9 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         today = LocalDate.now(clock.withZone(OrgConstants.BUSINESS_ZONE));
         hn = org.office("DBHN");
         UUID hcm = org.office("DBHCM");
-        UUID dev = org.department("DBDEV", false);
+        dev = org.department("DBDEV", false);
         UUID sales = org.department("DBSALE", false);
-        UUID backend = org.team("DBBACK", dev);
+        backend = org.team("DBBACK", dev);
         chi = org.employee("Chi", hn, dev, null);
         binh = org.employee("Binh", hn, dev, backend);
         an = org.employee("An", hn, dev, backend);
@@ -119,7 +123,7 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         companyHrToken = tokens.bearer(users.createCompanyHr("company.hr@dash.test"));
         adminToken = tokens.bearer(users.create("admin@dash.test", UserStatus.ACTIVE, RoleCodes.ADMIN));
 
-        UUID crm = project("DBCRM", sales, lan, 50, true);
+        crm = project("DBCRM", sales, lan, 50, true);
         UUID hrm = project("DBHRM", dev, chi, 30, false);
         member(crm, an, 80);
         member(hrm, an, 40);
@@ -177,7 +181,11 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.summary.plannedPercent").value(50))
                 .andExpect(jsonPath("$.data.summary.billablePercent").value(27))
                 .andExpect(jsonPath("$.data.summary.benchCount").value(1))
-                .andExpect(jsonPath("$.data.summary.overloadedCount").value(1));
+                .andExpect(jsonPath("$.data.summary.overloadedCount").value(1))
+                // Top dự án theo FTE: CRM (An 80%) rồi HRM (An 40% + Chi 30%)
+                .andExpect(jsonPath("$.data.projects[*].code", contains("DBCRM", "DBHRM")))
+                .andExpect(jsonPath("$.data.projects[0].billable").value(true))
+                .andExpect(jsonPath("$.data.projects[1].people").value(2));
     }
 
     @Test
@@ -232,6 +240,29 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     // ===== HR =====
 
     @Test
+    void aScheduledLeaverIsStillCountedAndNotYetALeaver() throws Exception {
+        // Vy còn làm, đã có ngày nghỉ việc ngày mai: chưa phải người nghỉ, vẫn tính vào số người
+        UUID vy = org.employee("Vy", hn, dev, backend);
+        setTerminationDate(vy, today.plusDays(1));
+
+        send(get("/api/dashboard/hr"), hrToken)
+                .andExpect(jsonPath("$.data.headcount").value(7))
+                .andExpect(jsonPath("$.data.terminations12Months").value(1));
+    }
+
+    @Test
+    void utilizationCountsOnlyDaysThePersonIsEmployed() throws Exception {
+        // Vy nghỉ việc sau 2 tuần, phân bổ 100% tới lúc đó: kế hoạch 100%, không bị kéo xuống bởi các tuần sau khi nghỉ
+        UUID vy = org.employee("Vy", hn, dev, backend);
+        setTerminationDate(vy, CapacityCalculator.mondayOf(today).plusDays(13));
+        member(crm, vy, 100);
+
+        send(get("/api/dashboard/team"), binhToken)
+                .andExpect(jsonPath("$.data.members[?(@.person.id == '%s')].plannedPercent".formatted(vy), contains(100)))
+                .andExpect(jsonPath("$.data.members[?(@.person.id == '%s')].bench".formatted(vy), contains(false)));
+    }
+
+    @Test
     void officeHrCountsTheirOfficeIncludingPeopleWhoLeft() throws Exception {
         send(get("/api/dashboard/hr"), hrToken)
                 .andExpect(status().isOk())
@@ -242,7 +273,15 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.months[11].terminations").value(1))
                 .andExpect(jsonPath("$.data.departments[*].headcount", contains(3, 3)))
                 .andExpect(jsonPath("$.data.payroll").value(nullValue()))
-                .andExpect(jsonPath("$.data.attendanceRatePercent").value(nullValue()));
+                .andExpect(jsonPath("$.data.attendanceRatePercent").value(nullValue()))
+                // Cơ cấu: 6 người đều vào làm 06/01/2025, cấp MIDDLE, toàn thời gian, cùng văn phòng Hà Nội
+                .andExpect(jsonPath("$.data.byLevel[2].key").value("MIDDLE"))
+                .andExpect(jsonPath("$.data.byLevel[2].count").value(6))
+                .andExpect(jsonPath("$.data.byEmploymentType[0].count").value(6))
+                .andExpect(jsonPath("$.data.byTenure", hasSize(4)))
+                .andExpect(jsonPath("$.data.byOffice", hasSize(1)))
+                .andExpect(jsonPath("$.data.byOffice[0].label").value("Office DBHN"))
+                .andExpect(jsonPath("$.data.byOffice[0].count").value(6));
         send(get("/api/dashboard/hr").param("departmentId", departmentOf(an).toString()), hrToken)
                 .andExpect(jsonPath("$.data.headcount").value(3));
     }
@@ -280,6 +319,13 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
 
     private UUID departmentOf(UUID employeeId) {
         return employeeRepository.findById(employeeId).orElseThrow().getDepartmentId();
+    }
+
+    /** Ngày nghỉ việc đã lên lịch, hồ sơ vẫn ACTIVE. */
+    private void setTerminationDate(UUID employeeId, LocalDate day) {
+        Employee employee = employeeRepository.findById(employeeId).orElseThrow();
+        employee.setTerminationDate(day);
+        employeeRepository.saveAndFlush(employee);
     }
 
     private void terminate(UUID employeeId, LocalDate day) {

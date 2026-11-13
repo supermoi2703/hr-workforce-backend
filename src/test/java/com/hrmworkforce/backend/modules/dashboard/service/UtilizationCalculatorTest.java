@@ -101,6 +101,16 @@ class UtilizationCalculatorTest {
     }
 
     @Test
+    void projectSharesAreAverageTimeOverWorkingDays() {
+        // CRM 50% cả hai tuần, HRM 40% chỉ tuần đầu → CRM 0,5 FTE, HRM 0,2 FTE
+        List<AllocationView> rows = List.of(row(CRM, 50, MON.minusDays(30), null), row(HRM, 40, MON, MON.plusDays(4)));
+
+        assertThat(UtilizationCalculator.projectShares(workingDays(), rows))
+                .containsEntry(CRM, 0.5).containsEntry(HRM, 0.2).hasSize(2);
+        assertThat(UtilizationCalculator.projectShares(List.of(), rows)).isEmpty();
+    }
+
+    @Test
     void bucketsSplitTheDistribution() {
         assertThat(List.of(0, 1, 50, 51, 80, 81, 100, 101).stream().map(UtilizationCalculator::bucket))
                 .containsExactly("0", "1-50", "1-50", "51-80", "51-80", "81-100", "81-100", "over-100");

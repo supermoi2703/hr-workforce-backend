@@ -83,8 +83,8 @@ public class HrDashboardService {
             YearMonth m = month;
             LocalDate end = m.equals(thisMonth) ? today : m.atEndOfMonth();
             months.add(new MonthPoint(m.toString(),
-                    (int) everyone.stream().filter(e -> in(e.hireDate(), m)).count(),
-                    (int) everyone.stream().filter(e -> in(e.terminationDate(), m)).count(),
+                    (int) everyone.stream().filter(e -> happened(e.hireDate(), m, end)).count(),
+                    (int) everyone.stream().filter(e -> happened(e.terminationDate(), m, end)).count(),
                     (int) everyone.stream().filter(e -> employedOn(e, end)).count()));
         }
         int hires = months.stream().mapToInt(MonthPoint::hires).sum();
@@ -108,7 +108,9 @@ public class HrDashboardService {
         List<MonthAmount> payroll = payrollSource.monthlyFund(currentIds, firstMonth, thisMonth).orElse(null);
         return new HrDashboard(current.size(), onboarding, hires, terminations, turnover, months, departments,
                 contracts(everyone, refs, today),
-                timesheetSource.attendanceRatePercent(currentIds, today).orElse(null), payroll);
+                timesheetSource.attendanceRatePercent(currentIds, today).orElse(null), payroll,
+                HeadcountMix.byEmploymentType(current), HeadcountMix.byTenure(current, today),
+                HeadcountMix.byLevel(current), HeadcountMix.byOffice(current, refs.offices()));
     }
 
     /** Null khi không có quyền xem hợp đồng; lọc theo phạm vi {@code contract:read} và bộ lọc của khối. */
@@ -146,7 +148,8 @@ public class HrDashboardService {
                 && (e.terminationDate() == null || !e.terminationDate().isBefore(day));
     }
 
-    private static boolean in(LocalDate date, YearMonth month) {
-        return date != null && YearMonth.from(date).equals(month);
+    /** Ngày nằm trong tháng và không sau {@code end} (tháng này: hôm nay), tức đã xảy ra. */
+    private static boolean happened(LocalDate date, YearMonth month, LocalDate end) {
+        return date != null && YearMonth.from(date).equals(month) && !date.isAfter(end);
     }
 }

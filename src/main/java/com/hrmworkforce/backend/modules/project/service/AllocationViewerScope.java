@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
+import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
@@ -54,6 +55,11 @@ class AllocationViewerScope implements AllocationScopeQuery {
             ids.addAll(orgQueryService.subordinatesOf(self, false));
         });
         return Optional.of(Set.copyOf(ids));
+    }
+
+    /** {@code allocation:read} phạm vi cả công ty (HR_COMPANY, Admin): tư cách ALLOCATION_READER trên mọi dự án. */
+    boolean readsAllocationsCompanyWide() {
+        return dataScopeService.scopeOf(PermissionCodes.ALLOCATION_READ).filter(DataScope.ALL::equals).isPresent();
     }
 
     @Override

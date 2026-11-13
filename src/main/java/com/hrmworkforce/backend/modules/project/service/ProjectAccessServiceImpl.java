@@ -90,7 +90,7 @@ public class ProjectAccessServiceImpl implements ProjectAccessService {
         // Chỉ người xem được % của mọi người (HR toàn công ty): màn năng lực, đơn phân bổ hiện % của cả đội. HR văn phòng
         // xem % người văn phòng mình ở danh sách thành viên (ProjectMemberService) và lịch /allocations.
         if (currentUserProvider.hasPermission(PermissionCodes.ALLOCATION_READ)
-                && viewerScope.viewableEmployees().isEmpty()) {
+                && viewerScope.readsAllocationsCompanyWide()) {
             actors.add(ProjectActor.ALLOCATION_READER);
         }
         currentUserProvider.employeeId().ifPresent(me -> {
