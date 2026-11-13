@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.timesheet.entity;
 
 import com.hrmworkforce.backend.common.entity.BaseEntity;
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
+import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -72,6 +73,23 @@ public class TimesheetDay extends BaseEntity {
 
     @Column(name = "paid_units", nullable = false, precision = 2, scale = 1)
     private BigDecimal paidUnits;
+
+    // Buổi nghỉ đã duyệt của ngày và loại nghỉ (null nếu không có đơn nghỉ).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "leave_part", length = 10)
+    private LeavePart leavePart;
+
+    @Column(name = "leave_type_code", length = 30)
+    private String leaveTypeCode;
+
+    // Buổi WFH đã duyệt của ngày (null nếu không có đơn WFH).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "remote_part", length = 10)
+    private LeavePart remotePart;
+
+    // Có chấm cá nhân mà không có đơn WFH đã duyệt: HR cần rà soát.
+    @Column(name = "outside_office", nullable = false)
+    private boolean outsideOffice;
 
     @Column(name = "computed_at", nullable = false)
     private Instant computedAt;
