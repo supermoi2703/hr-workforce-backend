@@ -5,11 +5,15 @@ import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
+import com.hrmworkforce.backend.modules.timesheet.service.PaidUnitsRule.Rounding;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetCalculator.Input;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetCalculator.Result;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -268,6 +272,109 @@ class TimesheetCalculatorTest {
         Result future = TimesheetCalculator.compute(new Input(TODAY.plusDays(3), TODAY, NINE_TO_SIX, null, null, 0, ZONE,
                 null, LeavePart.FULL_DAY, false, 50));
         assertThat(future.status()).isEqualTo(TimesheetStatus.UPCOMING);
+    }
+
+    // ===== Công theo tỷ lệ giờ (đặc tả mục 3.5, ví dụ 1-10, ca 8:30-17:30, H = 8) =====
+
+    private static final WorkSchedule EIGHT_THIRTY = WorkSchedule.ofStart(DayType.WORKING_DAY, LocalTime.of(8, 30));
+    private static final WorkSchedule EIGHT = WorkSchedule.ofStart(DayType.WORKING_DAY, LocalTime.of(8, 0));
+
+    @ParameterizedTest(name = "{0}-{1} = {2}")
+    @CsvSource({
+            "08:30:00, 17:30:00, 1.0",
+            "09:00:00, 17:30:00, 0.9",
+            "10:00:00, 17:30:00, 0.8",
+            "08:30:00, 15:30:00, 0.8",
+            "08:00:00, 17:00:00, 0.9",
+            "08:30:00, 19:00:00, 1.0",
+            "08:30:01, 17:30:00, 1.0"
+    })
+    void paidUnitsByPresenceRatioExamples1to4and8to10(String in, String out, String expected) {
+        assertThat(compute(EIGHT_THIRTY, in, out).paidUnits()).isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void example4RoundsDownToSevenTenthsInDownMode() {
+        Rounding down = new Rounding(RoundingMode.DOWN, new BigDecimal("0.1"));
+        Result r = TimesheetCalculator.compute(new Input(DAY, TODAY, EIGHT_THIRTY, at("08:30:00"), at("15:30:00"), 2,
+                ZONE, null, null, true, 0, down));
+        assertThat(r.paidUnits()).isEqualByComparingTo("0.7");
+    }
+
+    @Test
+    void halfDayLeaveExamples5To7() {
+        assertThat(withLeave(EIGHT_THIRTY, "09:00:00", "12:00:00", leave(false, true, "0.5")).paidUnits())
+                .isEqualByComparingTo("0.9");
+        assertThat(withLeave(EIGHT_THIRTY, "09:00:00", "12:00:00", leave(false, true, "0")).paidUnits())
+                .isEqualByComparingTo("0.4");
+        assertThat(withLeave(EIGHT_THIRTY, "13:30:00", "17:30:00", leave(true, false, "0.5")).paidUnits())
+                .isEqualByComparingTo("0.9");
+    }
+
+    // Ca biên mục 3.2 (8:00-17:00).
+    @Test
+    void edgeCasesOfSection32() {
+        Result exact = compute(EIGHT, "08:00:00", "17:00:00");
+        assertThat(exact.status()).isEqualTo(TimesheetStatus.WORK);
+        assertThat(exact.paidUnits()).isEqualByComparingTo("1");
+
+        Result late1 = compute(EIGHT, "08:00:01", "17:00:00");
+        assertThat(late1.status()).isEqualTo(TimesheetStatus.LATE);
+        assertThat(late1.lateMinutes()).isEqualTo(1);
+        assertThat(late1.paidUnits()).isEqualByComparingTo("1.0");
+
+        Result late59 = compute(EIGHT, "08:00:59", "17:00:00");
+        assertThat(late59.lateMinutes()).isEqualTo(1);
+        assertThat(late59.paidUnits()).isEqualByComparingTo("1.0");
+
+        Result early1 = compute(EIGHT, "07:59:59", "16:59:59");
+        assertThat(early1.status()).isEqualTo(TimesheetStatus.EARLY);
+        assertThat(early1.earlyMinutes()).isEqualTo(1);
+        assertThat(early1.paidUnits()).isEqualByComparingTo("1.0");
+
+        Result stay = compute(EIGHT, "08:45:00", "18:30:00");
+        assertThat(stay.status()).isEqualTo(TimesheetStatus.LATE);
+        assertThat(stay.lateMinutes()).isEqualTo(45);
+        assertThat(stay.paidUnits()).isEqualByComparingTo("0.9");
+    }
+
+    // Ca 8:30-17:30, vào đúng giờ: thiếu 24 phút 1,0; thiếu 25 và 72 phút 0,9; thiếu 73 phút 0,8.
+    @ParameterizedTest(name = "ra {0} = {1}")
+    @CsvSource({
+            "17:06:00, 1.0",
+            "17:05:00, 0.9",
+            "16:18:00, 0.9",
+            "16:17:00, 0.8"
+    })
+    void shortfallThresholds(String out, String expected) {
+        assertThat(compute(EIGHT_THIRTY, "08:30:00", out).paidUnits()).isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void morningLeaveCheckingInAtOnePmAndOneSecondStillPaysFullDay() {
+        Result r = withLeave(EIGHT_THIRTY, "13:00:01", "17:30:00", leave(true, false, "0.5"));
+        assertThat(r.status()).isEqualTo(TimesheetStatus.LATE);
+        assertThat(r.lateMinutes()).isEqualTo(1);
+        assertThat(r.paidUnits()).isEqualByComparingTo("1.0");
+    }
+
+    @Test
+    void wfhIsNotScaledByPresence() {
+        Result r = remote("09:00:00", "14:00:00", 2, null, LeavePart.FULL_DAY, DAY);
+        assertThat(r.status()).isEqualTo(TimesheetStatus.REMOTE);
+        assertThat(r.paidUnits()).isEqualByComparingTo("1");
+    }
+
+    @Test
+    void paidUnitsRuleSecondsAndRounding() {
+        assertThat(PaidUnitsRule.requiredSeconds(LocalTime.of(8, 30), LocalTime.of(17, 30))).isEqualTo(28800);
+        assertThat(PaidUnitsRule.requiredSeconds(LocalTime.of(13, 0), LocalTime.of(17, 30))).isEqualTo(16200);
+        assertThat(PaidUnitsRule.units(24570, 28800, BigDecimal.ONE, Rounding.DEFAULT)).isEqualByComparingTo("0.9");
+        assertThat(PaidUnitsRule.units(0, 28800, BigDecimal.ONE, Rounding.DEFAULT)).isEqualByComparingTo("0");
+    }
+
+    private static Result withLeave(WorkSchedule schedule, String in, String out, LeaveDay leave) {
+        return TimesheetCalculator.compute(new Input(DAY, TODAY, schedule, at(in), at(out), 2, ZONE, leave));
     }
 
     private static Result withLeave(String in, String out, long count, LeaveDay leave) {

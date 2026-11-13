@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
+import com.hrmworkforce.backend.modules.timesheet.service.PaidUnitsRule.Rounding;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -36,7 +37,18 @@ public final class TimesheetCalculator {
     // punchCount = 0 thì firstIn / lastOut null. leave null = không có đơn nghỉ đã duyệt; remote null = không có WFH.
     public record Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
                         long punchCount, ZoneId zone, LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
-                        int remoteMinSpanPercent) {
+                        int remoteMinSpanPercent, Rounding rounding) {
+
+        public Input {
+            rounding = rounding == null ? Rounding.DEFAULT : rounding;
+        }
+
+        public Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
+                     long punchCount, ZoneId zone, LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
+                     int remoteMinSpanPercent) {
+            this(day, today, schedule, firstIn, lastOut, punchCount, zone, leave, remote, remoteRequiresPunch,
+                    remoteMinSpanPercent, Rounding.DEFAULT);
+        }
 
         public Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
                      long punchCount, ZoneId zone, LeaveDay leave) {
@@ -81,13 +93,14 @@ public final class TimesheetCalculator {
         // Khung phải có mặt: cả ngày, hoặc buổi còn lại khi nghỉ nửa ngày.
         LocalTime start = leave != null && leave.morning() ? WorkSchedule.LUNCH_END : in.schedule().morningStart();
         LocalTime end = leave != null && leave.afternoon() ? WorkSchedule.LUNCH_START : in.schedule().afternoonEnd();
-        BigDecimal workUnits = leave == null ? BigDecimal.ONE : HALF;
+        // Phần công của buổi làm: WFH không áp tỷ lệ giờ (TS-63), ngày văn phòng áp tỷ lệ ở nhánh dưới (TS-59, 60).
+        BigDecimal share = leave == null ? BigDecimal.ONE : HALF;
         BigDecimal leaveUnits = leave == null ? BigDecimal.ZERO : leave.paidUnits();
 
         boolean past = in.day().isBefore(in.today());
         boolean remote = in.remote() != null;
         if (remote && !in.remoteRequiresPunch() && !in.day().isAfter(in.today())) {
-            return new Result(TimesheetStatus.REMOTE, 0, 0, worked, workUnits.add(leaveUnits), start, end);
+            return new Result(TimesheetStatus.REMOTE, 0, 0, worked, share.add(leaveUnits), start, end);
         }
         if (in.punchCount() == 0) {
             return new Result(past ? TimesheetStatus.ABSENT : TimesheetStatus.UPCOMING, 0, 0, 0, leaveUnits, start,
@@ -109,6 +122,7 @@ public final class TimesheetCalculator {
                 : late > 0 ? TimesheetStatus.LATE
                 : early > 0 ? TimesheetStatus.EARLY
                 : TimesheetStatus.WORK;
+        BigDecimal workUnits = remote ? share : PaidUnitsRule.workUnits(in, start, end, share);
         return new Result(status, late, early, worked, workUnits.add(leaveUnits), start, end);
     }
 
