@@ -1,0 +1,103 @@
+package com.hrmworkforce.backend.modules.timesheet.service;
+
+import com.hrmworkforce.backend.common.exception.BusinessException;
+import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDayView;
+import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
+import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetSummary;
+import com.hrmworkforce.backend.modules.timesheet.entity.TimesheetDay;
+import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
+import com.hrmworkforce.backend.modules.timesheet.repository.TimesheetDayRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.UUID;
+
+/*
+ Service public của module timesheet cho module khác (lương, dashboard, worklog, notification, chốt kỳ).
+ Chỉ đọc các dòng đã lưu trong timesheet_days, không tính lại và không ghi: dòng nào chưa được tính thì không có
+ (bảng công chỉ lưu ngày đã tới và chỉ khi khoảng đó từng được mở / có lần chấm / đổi đơn), nên daysOf có thể thiếu ngày;
+ bước chốt kỳ phải tính lại cả tháng trước khi đọc. Không tự lọc phạm vi dữ liệu: module gọi tới đã kiểm tra quyền.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class TimesheetQueryService {
+
+    private static final Set<TimesheetStatus> UNFINISHED = EnumSet.of(TimesheetStatus.MISSING_OUT,
+            TimesheetStatus.IN_PROGRESS);
+
+    private final TimesheetDayRepository repository;
+    private final Clock clock;
+
+    /*
+     Các dòng đã lưu của từng người trong [from, to] (gồm hai đầu). Mọi id đều có key; người không có dòng thì map rỗng.
+     Id rỗng trả Map.of(). Id null, from / to null hoặc from sau to thì báo lỗi tham số.
+     */
+    public Map<UUID, Map<LocalDate, TimesheetDayView>> daysOf(Collection<UUID> employeeIds, LocalDate from,
+                                                              LocalDate to) {
+        checkArguments(employeeIds, from, to);
+        if (employeeIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<UUID> ids = new HashSet<>(employeeIds);
+        Map<UUID, Map<LocalDate, TimesheetDayView>> result = new HashMap<>();
+        ids.forEach(id -> result.put(id, new TreeMap<>()));
+        for (TimesheetDay row : repository.findByEmployeeIdInAndWorkDateBetweenOrderByWorkDate(ids, from, to)) {
+            result.get(row.getEmployeeId()).put(row.getWorkDate(), TimesheetDayView.of(row));
+        }
+        return result;
+    }
+
+    /*
+     Số liệu tổng hợp của từng người trong [from, to], tính từ các dòng đã lưu. Mọi id đều có key (không có dòng thì
+     toàn số 0). Ngày chờ quyết (MISSING_OUT) không cộng vào paidUnits vì dòng đang lưu 0 công.
+     */
+    public Map<UUID, TimesheetSummary> summaryOf(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
+        Map<UUID, Map<LocalDate, TimesheetDayView>> days = daysOf(employeeIds, from, to);
+        Map<UUID, TimesheetSummary> result = new HashMap<>();
+        days.forEach((id, byDay) -> result.put(id,
+                TimesheetSummarizer.summarize(byDay.values().stream().map(TimesheetQueryService::toResponse).toList())));
+        return result;
+    }
+
+    /*
+     Người còn dòng chưa kết thúc của một ngày đã qua: MISSING_OUT chưa quyết và IN_PROGRESS. "Hôm nay" theo múi giờ
+     của Clock ứng dụng (múi giờ nghiệp vụ); hôm nay và tương lai trả rỗng.
+     */
+    public List<UUID> missingCheckouts(LocalDate day) {
+        if (day == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "day is required");
+        }
+        if (!day.isBefore(LocalDate.now(clock))) {
+            return List.of();
+        }
+        return repository.findEmployeeIdsByWorkDateAndStatusIn(day, UNFINISHED);
+    }
+
+    private static void checkArguments(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
+        if (employeeIds == null || from == null || to == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "employeeIds, from and to are required");
+        }
+        if (from.isAfter(to)) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "from must not be after to");
+        }
+    }
+
+    private static TimesheetDayResponse toResponse(TimesheetDayView v) {
+        return new TimesheetDayResponse(v.workDate(), v.dayType(), v.status(), null, v.scheduledStart(),
+                v.scheduledEnd(), v.firstIn(), v.lastOut(), v.lateMinutes(), v.earlyMinutes(), v.workedMinutes(),
+                v.paidUnits(), v.leavePart(), v.leaveTypeCode(), v.remotePart(), v.outsideOffice());
+    }
+}
