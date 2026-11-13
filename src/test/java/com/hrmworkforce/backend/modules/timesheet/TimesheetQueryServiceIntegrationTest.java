@@ -45,8 +45,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId ZONE = BusinessTime.ZONE;
-    private static final String PENDING_NOT_NULL = "paid_units của MISSING_OUT chờ quyết phải là null (Q2) nhưng cột "
-            + "timesheet_days.paid_units là NOT NULL DEFAULT 0 và TimesheetCalculator ghi 0; cần migration + sửa calculator";
     private static final String NO_DECISION = "Chưa có chức năng HR quyết MISSING_OUT: không có trạng thái 'đã quyết' "
             + "(CHECK status của timesheet_days không có) và không có cột quyết định (TS-35, TS-36 chưa làm)";
 
@@ -336,9 +334,15 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @Disabled(PENDING_NOT_NULL)
     void tq26_remoteMissingOutPaidUnitsIsNull() {
-        // Dòng: 14/10, WFH, chỉ chấm 8:00, status MISSING_OUT, paid_units = null. Không insert được null vào cột hiện tại.
+        row(a, oct(14)).status(TimesheetStatus.MISSING_OUT).remote(LeavePart.FULL_DAY).in("08:00:00").pu(null).save();
+
+        TimesheetDayView v = view(a, oct(14));
+        assertThat(v.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(v.paidUnits()).isNull();
+        assertThat(v.remotePart()).isEqualTo(LeavePart.FULL_DAY);
+        TimesheetSummary s = service.summaryOf(List.of(a), oct(14), oct(14)).get(a);
+        assertThat(s.paidUnits()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -406,9 +410,19 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     // ---- MISSING_OUT và quyết định HR
 
     @Test
-    @Disabled(PENDING_NOT_NULL)
     void tq31_missingOutPendingPaidUnitsNull() {
-        // Dòng: 15/10, vào 8:02, MISSING_OUT, muộn 2, paid_units null; summary: thiếu giờ ra 1, ngày công 0.
+        row(a, oct(15)).status(TimesheetStatus.MISSING_OUT).in("08:02:00").late(2).pu(null).save();
+
+        TimesheetDayView v = view(a, oct(15));
+        assertThat(v.status()).isEqualTo(TimesheetStatus.MISSING_OUT);
+        assertThat(v.lateMinutes()).isEqualTo(2);
+        assertThat(v.earlyMinutes()).isZero();
+        assertThat(v.paidUnits()).isNull();
+        TimesheetSummary s = service.summaryOf(List.of(a), oct(15), oct(15)).get(a);
+        assertThat(s.missingOutCount()).isEqualTo(1);
+        assertThat(s.paidUnits()).isEqualByComparingTo("0");
+        assertThat(s.lateCount()).isEqualTo(1);
+        assertThat(s.lateMinutes()).isEqualTo(2);
     }
 
     @Test
@@ -427,7 +441,7 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @Disabled(PENDING_NOT_NULL + "; " + NO_DECISION)
+    @Disabled(NO_DECISION)
     void tq35_pendingAndDecidedDays() {
     }
 
@@ -440,30 +454,30 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void tq36_inProgressYesterdayIsListed() {
-        row(a, nov(12)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu("0").save();
+        row(a, nov(12)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu(null).save();
 
         assertThat(atNov13().missingCheckouts(nov(12))).containsExactly(a);
     }
 
     @Test
     void tq36b_missingOutPastIsListed() {
-        row(a, nov(12)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu("0").save();
+        row(a, nov(12)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu(null).save();
 
         assertThat(atNov13().missingCheckouts(nov(12))).containsExactly(a);
     }
 
     @Test
     void tq37_inProgressTodayNotListed() {
-        row(a, nov(13)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu("0").save();
+        row(a, nov(13)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu(null).save();
 
         assertThat(atNov13().missingCheckouts(nov(13))).isEmpty();
     }
 
     @Test
     void tq37b_todayAndFutureEmptyByOfficeTimezone() {
-        row(a, nov(13)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu("0").save();
-        row(b, nov(14)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu("0").save();
-        row(c, nov(12)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu("0").save();
+        row(a, nov(13)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu(null).save();
+        row(b, nov(14)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu(null).save();
+        row(c, nov(12)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu(null).save();
         // 13/11 00:30 giờ văn phòng = 12/11 17:30 UTC. Theo UTC thì hôm nay là 12/11 (12/11 sẽ bị coi là chưa qua),
         // theo văn phòng hôm nay là 13/11 nên 12/11 đã qua.
         TimesheetQueryService atMidnight = new TimesheetQueryService(repository,
@@ -476,17 +490,23 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void tq38_mixedStatusesList() {
-        row(a, oct(15)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu("0").save();
+        row(a, oct(15)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu(null).save();
         row(b, oct(15)).in("08:00:00").out("17:00:00").save();
         row(c, oct(15)).status(TimesheetStatus.ABSENT).pu("0").save();
-        row(d, oct(15)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu("0").save();
+        row(d, oct(15)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu(null).save();
 
         assertThat(atNov13().missingCheckouts(oct(15))).containsExactlyInAnyOrder(a, d);
     }
 
     @Test
-    @Disabled("Chưa có trạng thái INCIDENT: enum TimesheetStatus và CHECK status của timesheet_days không có (TS-28i, TS-40 chưa làm)")
     void tq39_incidentNotMissingCheckout() {
+        // Công của INCIDENT hoãn (điểm mở 3): chỉ kiểm không vào danh sách thiếu giờ ra, không đếm vắng / thiếu giờ ra.
+        row(a, oct(15)).status(TimesheetStatus.INCIDENT).save();
+
+        assertThat(atNov13().missingCheckouts(oct(15))).isEmpty();
+        TimesheetSummary s = service.summaryOf(List.of(a), oct(15), oct(15)).get(a);
+        assertThat(s.absentCount()).isZero();
+        assertThat(s.missingOutCount()).isZero();
     }
 
     // ---- tổng hợp
@@ -521,13 +541,13 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @Disabled(PENDING_NOT_NULL + "; " + NO_DECISION)
+    @Disabled(NO_DECISION)
     void tq42_hrDecidedDaysAreAdded() {
     }
 
     @Test
     void tq43_missingOutStillCountsLate() {
-        row(a, oct(15)).status(TimesheetStatus.MISSING_OUT).in("08:02:00").late(2).pu("0").save();
+        row(a, oct(15)).status(TimesheetStatus.MISSING_OUT).in("08:02:00").late(2).pu(null).save();
 
         TimesheetSummary s = service.summaryOf(List.of(a), oct(15), oct(15)).get(a);
         assertThat(s.lateCount()).isEqualTo(1);
@@ -630,7 +650,7 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void tq49_callsDoNotWrite() {
         mixedMonth(a);
-        row(b, nov(12)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu("0").save();
+        row(b, nov(12)).status(TimesheetStatus.IN_PROGRESS).in("08:00:00").pu(null).save();
         List<Map<String, Object>> before = snapshot();
 
         service.daysOf(List.of(a, b), oct(1), nov(30));
@@ -700,7 +720,7 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(s.remoteDays()).isEqualByComparingTo("0");
     }
 
-    // Dữ liệu TQ-41: 22 dòng T2-T6 tháng 10 (MISSING_OUT chờ quyết ở đây lưu 0, xem tq31 về null).
+    // Dữ liệu TQ-41: 22 dòng T2-T6 tháng 10 (MISSING_OUT chờ quyết lưu null, Q2).
     private void mixedMonth(UUID employee) {
         List<LocalDate> days = weekdays();
         for (int i = 0; i < 14; i++) {
@@ -714,7 +734,7 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
         row(employee, days.get(19)).status(TimesheetStatus.LEAVE_UNPAID).leave(LeavePart.FULL_DAY, "UNPAID").pu("0")
                 .save();
         row(employee, days.get(20)).status(TimesheetStatus.ABSENT).pu("0").save();
-        row(employee, days.get(21)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu("0").save();
+        row(employee, days.get(21)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu(null).save();
     }
 
     private static List<LocalDate> weekdays() {
@@ -827,7 +847,7 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
                             values (?, ?, null, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())
                             """,
                     employee, day, type.name(), status.name(), LocalTime.of(8, 0), LocalTime.of(17, 0), instant(in),
-                    instant(out), late, early, worked, new BigDecimal(pu), name(leavePart), leaveCode,
+                    instant(out), late, early, worked, pu == null ? null : new BigDecimal(pu), name(leavePart), leaveCode,
                     name(remotePart), outside);
         }
 

@@ -16,8 +16,10 @@ public interface TimesheetDayRepository extends JpaRepository<TimesheetDay, UUID
     List<TimesheetDay> findByEmployeeIdInAndWorkDateBetweenOrderByWorkDate(Collection<UUID> employeeIds,
                                                                           LocalDate from, LocalDate to);
 
-    // Mã nhân viên có dòng của một ngày với trạng thái thuộc danh sách (cho missingCheckouts).
-    @Query("select distinct d.employeeId from TimesheetDay d where d.workDate = :day and d.status in :statuses")
+    // Mã nhân viên có dòng của một ngày với trạng thái thuộc danh sách và công còn null, tức chưa ai quyết (cho
+    // missingCheckouts; Q7). Ngày đã quyết hoặc đã sửa công có công khác null nên tự rơi ra.
+    @Query("select distinct d.employeeId from TimesheetDay d where d.workDate = :day and d.status in :statuses"
+            + " and d.paidUnits is null")
     List<UUID> findEmployeeIdsByWorkDateAndStatusIn(@Param("day") LocalDate day,
                                                     @Param("statuses") Collection<TimesheetStatus> statuses);
 }

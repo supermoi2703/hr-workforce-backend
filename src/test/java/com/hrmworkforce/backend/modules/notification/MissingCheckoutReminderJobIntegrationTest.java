@@ -201,7 +201,7 @@ class MissingCheckoutReminderJobIntegrationTest extends AbstractIntegrationTest 
                 user.getEmployeeId(), day, status, LocalTime.of(8, 0), LocalTime.of(17, 0),
                 Timestamp.from(day.atTime(8, 0).atZone(ZONE).toInstant()),
                 out == null ? null : Timestamp.from(out.atZone(ZONE).toInstant()),
-                new java.math.BigDecimal("MISSING_OUT".equals(status) ? "0" : "1"));
+                "MISSING_OUT".equals(status) || "IN_PROGRESS".equals(status) ? null : new java.math.BigDecimal("1"));
     }
 
     private List<String> types(User user) {
