@@ -61,3 +61,23 @@ Tham số (`policy_settings`): `schedule.start_earliest`, `schedule.start_latest
 - Khóa kỳ (2.6): khi có thì không tính lại các ngày của kỳ đã khóa.
 - **Chưa chốt:** ngày thiếu giờ ra (`MISSING_OUT`) có được tính công khi chưa giải trình không. Tạm tính 0.
 - PM là người theo dõi đơn đăng ký giờ (khi có module dự án).
+
+## 5. TimesheetQueryService (cho module khác)
+
+Class public, chỉ đọc (`@Transactional(readOnly = true)`), không tự lọc phạm vi dữ liệu (module gọi tự kiểm tra quyền).
+Chỉ đọc các dòng **đã lưu** trong `timesheet_days`, không tính lại và không ghi; không dùng `TimesheetService.of/team`
+vì hai hàm đó đọc xong còn ghi lại.
+
+| Hàm | Trả về |
+|---|---|
+| `daysOf(ids, from, to)` | `Map<UUID, Map<LocalDate, TimesheetDayView>>`. Mọi id đều có key (không có dòng thì map rỗng). Id rỗng: `Map.of()` |
+| `summaryOf(ids, from, to)` | `Map<UUID, TimesheetSummary>`, mọi id đều có key (không có dòng thì toàn 0). Nghỉ / WFH nửa ngày = 0,5. Dùng chung `TimesheetSummarizer` với bảng công |
+| `missingCheckouts(day)` | `List<UUID>`: `MISSING_OUT` và `IN_PROGRESS` của ngày **đã qua**; hôm nay hoặc tương lai trả rỗng ("hôm nay" theo `Clock` ứng dụng, múi giờ nghiệp vụ) |
+
+- `from` sau `to` hoặc tham số null: `BusinessException` `VALIDATION_ERROR`, không trả rỗng im lặng.
+- Dòng bảng công chỉ được lưu cho ngày đã tới và chỉ khi khoảng đó từng được tính (mở bảng công, có lần chấm, đổi đơn).
+  Vì vậy `daysOf` có thể thiếu ngày do chưa tính, không có nghĩa là không có dữ liệu. Chốt kỳ (2.6) phải tính lại cả
+  tháng trước khi đọc.
+- Hiện trạng so với đặc tả v2: `paid_units` của `MISSING_OUT` đang lưu 0 (cột `NOT NULL DEFAULT 0`), đặc tả muốn null
+  (chờ quyết); chưa có trạng thái "đã quyết" và `INCIDENT`. Chờ quyết vì vậy không cộng công, nhưng chưa phân biệt được
+  với "đã quyết 0".
