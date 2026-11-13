@@ -71,8 +71,19 @@ public class TimesheetDay extends BaseEntity {
     @Column(name = "worked_minutes", nullable = false)
     private int workedMinutes;
 
-    @Column(name = "paid_units", nullable = false, precision = 2, scale = 1)
+    // null = chờ HR quyết (ngày MISSING_OUT chưa quyết).
+    @Column(name = "paid_units", precision = 2, scale = 1)
     private BigDecimal paidUnits;
+
+    // Nguồn của paid_units: SCAN, EXPLANATION, HR_DECISION, HR_ADJUST, INCIDENT.
+    @Column(name = "paid_units_source", nullable = false, length = 20)
+    private String paidUnitsSource = "SCAN";
+
+    @Column(name = "decision_id")
+    private UUID decisionId;
+
+    @Column(name = "incident_id")
+    private UUID incidentId;
 
     // Buổi nghỉ đã duyệt của ngày và loại nghỉ (null nếu không có đơn nghỉ).
     @Enumerated(EnumType.STRING)

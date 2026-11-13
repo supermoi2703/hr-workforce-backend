@@ -22,5 +22,7 @@ public enum TimesheetStatus {
     OFF,
     // Nghỉ cả ngày có đơn đã duyệt: loại có lương / không lương. Nghỉ nửa ngày thì trạng thái là của buổi còn lại.
     LEAVE_PAID,
-    LEAVE_UNPAID
+    LEAVE_UNPAID,
+    // Ngày nằm trong sự cố chấm công của văn phòng (attendance_incidents): công theo quyết định sự cố, không theo lần chấm.
+    INCIDENT
 }
