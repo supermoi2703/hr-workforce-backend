@@ -85,6 +85,17 @@ final class AllocationLimit {
         return segments.stream().filter(segment -> segment.heldPercent() + percent > limit).findFirst();
     }
 
+    /**
+     * Ngày cuối được tính của một dòng phân bổ: dòng không có ngày kết thúc (thường là dòng PM) chỉ tính tới ngày kết thúc
+     * dự kiến của dự án. Null = không có ngày kết thúc. Dùng chung cho kiểm tra trần và {@code AllocationQueryService}.
+     */
+    static LocalDate countedEnd(LocalDate rowTo, LocalDate projectEnd) {
+        if (rowTo == null) {
+            return projectEnd;
+        }
+        return projectEnd == null || rowTo.isBefore(projectEnd) ? rowTo : projectEnd;
+    }
+
     /** % còn trống ít nhất trong các đoạn. */
     static int minFree(List<Segment> segments, int limit) {
         return segments.stream().mapToInt(segment -> segment.freePercent(limit)).min().orElse(limit);

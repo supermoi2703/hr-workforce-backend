@@ -1,0 +1,376 @@
+package com.hrmworkforce.backend.modules.dashboard;
+
+import com.hrmworkforce.backend.modules.employee.entity.Employee;
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
+import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
+import com.hrmworkforce.backend.modules.organization.OrgTestData;
+import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
+import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
+import com.hrmworkforce.backend.modules.project.service.CapacityCalculator;
+import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
+import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
+import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
+import com.hrmworkforce.backend.modules.user.enums.UserStatus;
+import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import com.hrmworkforce.backend.support.TestEmployeeFactory;
+import com.hrmworkforce.backend.support.TestTokens;
+import com.hrmworkforce.backend.support.TestUserFactory;
+import com.jayway.jsonpath.JsonPath;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.ByteArrayInputStream;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.notNullValue;
+import static org.hamcrest.Matchers.nullValue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Dashboard 3.6, README module dashboard.
+ * <p>
+ * Công ty mẫu: văn phòng Hà Nội có phòng PTPM (trưởng phòng Chi, team Backend: trưởng team Bình, An) và phòng Kinh doanh
+ * (trưởng phòng Minh, Lan). Khoa ở văn phòng HCM, phòng Kinh doanh. Hà là HR văn phòng Hà Nội. Dự án CRM (tính phí, PM
+ * Lan 50%), HRM (không tính phí, PM Chi 30%). An làm CRM 80% và HRM 40%: vượt trần. Bình và Khoa chưa có dự án.
+ */
+@Transactional
+class DashboardIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private OrgTestData org;
+    @Autowired
+    private TestUserFactory users;
+    @Autowired
+    private TestEmployeeFactory employeeFactory;
+    @Autowired
+    private EmployeeRepository employeeRepository;
+    @Autowired
+    private TestTokens tokens;
+    @Autowired
+    private ProjectMemberRepository memberRepository;
+    @Autowired
+    private Clock clock;
+
+    private LocalDate today;
+    private UUID hn;
+    private UUID an;
+    private UUID binh;
+    private UUID chi;
+    private UUID khoa;
+    private UUID tuan;
+    private UUID dev;
+    private UUID backend;
+    private UUID crm;
+
+    private String anToken;
+    private String binhToken;
+    private String chiToken;
+    private String hrToken;
+    private String companyHrToken;
+    private String adminToken;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        today = LocalDate.now(clock.withZone(OrgConstants.BUSINESS_ZONE));
+        hn = org.office("DBHN");
+        UUID hcm = org.office("DBHCM");
+        dev = org.department("DBDEV", false);
+        UUID sales = org.department("DBSALE", false);
+        backend = org.team("DBBACK", dev);
+        chi = org.employee("Chi", hn, dev, null);
+        binh = org.employee("Binh", hn, dev, backend);
+        an = org.employee("An", hn, dev, backend);
+        UUID minh = org.employee("Minh", hn, sales, null);
+        UUID lan = org.employee("Lan", hn, sales, null);
+        UUID ha = org.employee("Ha", hn, sales, null);
+        khoa = org.employee("Khoa", hcm, sales, null);
+        tuan = org.employee("Tuan", hn, sales, null);
+        terminate(tuan, today.minusDays(3));
+        org.head(dev, chi);
+        org.head(sales, minh);
+        org.lead(backend, binh);
+
+        anToken = token("an@dash.test", RoleCodes.EMPLOYEE, an);
+        binhToken = token("binh@dash.test", RoleCodes.MANAGER, binh);
+        chiToken = token("chi@dash.test", RoleCodes.MANAGER, chi);
+        hrToken = token("ha@dash.test", RoleCodes.HR, ha);
+        companyHrToken = tokens.bearer(users.createCompanyHr("company.hr@dash.test"));
+        adminToken = tokens.bearer(users.create("admin@dash.test", UserStatus.ACTIVE, RoleCodes.ADMIN));
+
+        crm = project("DBCRM", sales, lan, 50, true);
+        UUID hrm = project("DBHRM", dev, chi, 30, false);
+        member(crm, an, 80);
+        member(hrm, an, 40);
+    }
+
+    // ===== Khối hiện theo quyền =====
+
+    @Test
+    void blocksFollowTheOrgChartAndDataScope() throws Exception {
+        blocks(anToken).andExpect(jsonPath("$.data.blocks", contains("ME")));
+        blocks(binhToken).andExpect(jsonPath("$.data.blocks", contains("ME", "TEAM", "RESOURCES")));
+        blocks(hrToken).andExpect(jsonPath("$.data.blocks", contains("ME", "HR", "RESOURCES")));
+        blocks(companyHrToken).andExpect(jsonPath("$.data.blocks", contains("ME", "HR", "RESOURCES")));
+        blocks(adminToken).andExpect(jsonPath("$.data.blocks", hasItem("RESOURCES")));
+
+        send(get("/api/dashboard/team"), anToken).andExpect(status().isForbidden());
+        send(get("/api/dashboard/hr"), anToken).andExpect(status().isForbidden());
+        send(get("/api/dashboard/hr"), binhToken).andExpect(status().isForbidden());
+        send(get("/api/dashboard/resources"), anToken).andExpect(status().isForbidden());
+        send(get("/api/dashboard/resources/export"), anToken).andExpect(status().isForbidden());
+    }
+
+    // ===== Nguồn lực =====
+
+    @Test
+    void officeHrSeesResourcesOfTheirOfficeOnly() throws Exception {
+        resources(hrToken)
+                .andExpect(jsonPath("$.data.summary.people").value(6))
+                .andExpect(jsonPath("$.data.bench[*].person.fullName", hasItem("Binh")))
+                .andExpect(jsonPath("$.data.bench[*].person.fullName", not(hasItem("Khoa"))))
+                .andExpect(jsonPath("$.data.summary.actualPercent").value(nullValue()));
+        resources(companyHrToken).andExpect(jsonPath("$.data.bench[*].person.fullName", hasItem("Khoa")));
+        // Trưởng team thấy mình và cấp dưới
+        resources(binhToken)
+                .andExpect(jsonPath("$.data.summary.people").value(2))
+                .andExpect(jsonPath("$.data.bench[*].person.fullName", contains("Binh")));
+    }
+
+    @Test
+    void overAllocationBillableAndChartsAreComputedByRule() throws Exception {
+        resources(chiToken)
+                .andExpect(jsonPath("$.data.limitPercent").value(100))
+                .andExpect(jsonPath("$.data.overloaded[0].person.id").value(an.toString()))
+                .andExpect(jsonPath("$.data.overloaded[0].maxDailyPercent").value(120))
+                .andExpect(jsonPath("$.data.overloaded[0].firstOverDay", notNullValue()))
+                .andExpect(jsonPath("$.data.weeks", hasSize(8)))
+                .andExpect(jsonPath("$.data.trend", hasSize(8)))
+                .andExpect(jsonPath("$.data.departments[0].weeks", hasSize(8)))
+                .andExpect(jsonPath("$.data.distribution[*].key",
+                        contains("0", "1-50", "51-80", "81-100", "over-100")));
+
+        // Phòng PTPM: Chi 30 (HRM), Bình 0, An 120 (80 tính phí) → kế hoạch 50, tính phí 27
+        resources(chiToken, "departmentId", departmentOf(an).toString())
+                .andExpect(jsonPath("$.data.summary.people").value(3))
+                .andExpect(jsonPath("$.data.summary.plannedPercent").value(50))
+                .andExpect(jsonPath("$.data.summary.billablePercent").value(27))
+                .andExpect(jsonPath("$.data.summary.benchCount").value(1))
+                .andExpect(jsonPath("$.data.summary.overloadedCount").value(1))
+                // Top dự án theo FTE: CRM (An 80%) rồi HRM (An 40% + Chi 30%)
+                .andExpect(jsonPath("$.data.projects[*].code", contains("DBCRM", "DBHRM")))
+                .andExpect(jsonPath("$.data.projects[0].billable").value(true))
+                .andExpect(jsonPath("$.data.projects[1].people").value(2));
+    }
+
+    @Test
+    void anInvalidRangeIsRejected() throws Exception {
+        resources(hrToken, "from", today.toString(), "to", today.minusDays(1).toString())
+                .andExpect(status().isBadRequest());
+        resources(hrToken, "from", today.toString(), "to", today.plusDays(400).toString())
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theExcelFileHasOneRowPerPersonInScope() throws Exception {
+        MvcResult started = send(get("/api/dashboard/resources/export"), hrToken)
+                .andExpect(request().asyncStarted()).andReturn();
+        MvcResult result = mockMvc.perform(asyncDispatch(started))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andReturn();
+        assertThat(result.getResponse().getHeader(HttpHeaders.CONTENT_DISPOSITION)).contains("nguon-luc-");
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook(
+                new ByteArrayInputStream(result.getResponse().getContentAsByteArray()))) {
+            Sheet sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getRow(0).getCell(1).getStringCellValue()).isEqualTo("Họ tên");
+            List<String> names = new ArrayList<>();
+            for (Row row : sheet) {
+                if (row.getRowNum() > 0) {
+                    names.add(row.getCell(1).getStringCellValue());
+                }
+            }
+            assertThat(names).hasSize(6).contains("An", "Binh").doesNotContain("Khoa", "Tuan");
+        }
+    }
+
+    // ===== Đội =====
+
+    @Test
+    void aTeamLeadSeesTheirTeam() throws Exception {
+        send(get("/api/dashboard/team"), binhToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.people").value(1))
+                .andExpect(jsonPath("$.data.members[0].person.id").value(an.toString()))
+                .andExpect(jsonPath("$.data.members[0].overAllocated").value(true))
+                .andExpect(jsonPath("$.data.awayThisWeek", hasSize(0)))
+                .andExpect(jsonPath("$.data.lateRatePercent").value(nullValue()));
+        // Trưởng phòng: mọi cấp dưới, kể cả qua trưởng team
+        send(get("/api/dashboard/team"), chiToken)
+                .andExpect(jsonPath("$.data.members[*].person.fullName", containsInAnyOrder("An", "Binh")));
+    }
+
+    // ===== HR =====
+
+    @Test
+    void aScheduledLeaverIsStillCountedAndNotYetALeaver() throws Exception {
+        // Vy còn làm, đã có ngày nghỉ việc ngày mai: chưa phải người nghỉ, vẫn tính vào số người
+        UUID vy = org.employee("Vy", hn, dev, backend);
+        setTerminationDate(vy, today.plusDays(1));
+
+        send(get("/api/dashboard/hr"), hrToken)
+                .andExpect(jsonPath("$.data.headcount").value(7))
+                .andExpect(jsonPath("$.data.terminations12Months").value(1));
+    }
+
+    @Test
+    void utilizationCountsOnlyDaysThePersonIsEmployed() throws Exception {
+        // Vy nghỉ việc sau 2 tuần, phân bổ 100% tới lúc đó: kế hoạch 100%, không bị kéo xuống bởi các tuần sau khi nghỉ
+        UUID vy = org.employee("Vy", hn, dev, backend);
+        setTerminationDate(vy, CapacityCalculator.mondayOf(today).plusDays(13));
+        member(crm, vy, 100);
+
+        send(get("/api/dashboard/team"), binhToken)
+                .andExpect(jsonPath("$.data.members[?(@.person.id == '%s')].plannedPercent".formatted(vy), contains(100)))
+                .andExpect(jsonPath("$.data.members[?(@.person.id == '%s')].bench".formatted(vy), contains(false)));
+    }
+
+    @Test
+    void officeHrCountsTheirOfficeIncludingPeopleWhoLeft() throws Exception {
+        send(get("/api/dashboard/hr"), hrToken)
+                .andExpect(status().isOk())
+                // Hà Nội: Chi, Bình, An, Minh, Lan, Hà; Tuấn đã nghỉ, Khoa ở HCM
+                .andExpect(jsonPath("$.data.headcount").value(6))
+                .andExpect(jsonPath("$.data.terminations12Months").value(1))
+                .andExpect(jsonPath("$.data.months", hasSize(12)))
+                .andExpect(jsonPath("$.data.months[11].terminations").value(1))
+                .andExpect(jsonPath("$.data.departments[*].headcount", contains(3, 3)))
+                .andExpect(jsonPath("$.data.payroll").value(nullValue()))
+                .andExpect(jsonPath("$.data.attendanceRatePercent").value(nullValue()))
+                // Cơ cấu: 6 người đều vào làm 06/01/2025, cấp MIDDLE, toàn thời gian, cùng văn phòng Hà Nội
+                .andExpect(jsonPath("$.data.byLevel[2].key").value("MIDDLE"))
+                .andExpect(jsonPath("$.data.byLevel[2].count").value(6))
+                .andExpect(jsonPath("$.data.byEmploymentType[0].count").value(6))
+                .andExpect(jsonPath("$.data.byTenure", hasSize(4)))
+                .andExpect(jsonPath("$.data.byOffice", hasSize(1)))
+                .andExpect(jsonPath("$.data.byOffice[0].label").value("Office DBHN"))
+                .andExpect(jsonPath("$.data.byOffice[0].count").value(6));
+        send(get("/api/dashboard/hr").param("departmentId", departmentOf(an).toString()), hrToken)
+                .andExpect(jsonPath("$.data.headcount").value(3));
+    }
+
+    // ===== Của tôi =====
+
+    @Test
+    void myBlockListsMyProjectsAndBalance() throws Exception {
+        send(get("/api/dashboard/me"), anToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.allocatedPercent").value(120))
+                .andExpect(jsonPath("$.data.projects[*].code", contains("DBCRM", "DBHRM")))
+                .andExpect(jsonPath("$.data.leave.year").value(today.getYear()))
+                .andExpect(jsonPath("$.data.payslip").value(nullValue()));
+        // Tài khoản không gắn hồ sơ: không có phần cá nhân
+        send(get("/api/dashboard/me"), companyHrToken)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.leave").value(nullValue()))
+                .andExpect(jsonPath("$.data.projects", hasSize(0)));
+    }
+
+    // ===== Hỗ trợ =====
+
+    private ResultActions blocks(String token) throws Exception {
+        return send(get("/api/dashboard/blocks"), token).andExpect(status().isOk());
+    }
+
+    private ResultActions resources(String token, String... params) throws Exception {
+        MockHttpServletRequestBuilder request = get("/api/dashboard/resources");
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        return send(request, token);
+    }
+
+    private UUID departmentOf(UUID employeeId) {
+        return employeeRepository.findById(employeeId).orElseThrow().getDepartmentId();
+    }
+
+    /** Ngày nghỉ việc đã lên lịch, hồ sơ vẫn ACTIVE. */
+    private void setTerminationDate(UUID employeeId, LocalDate day) {
+        Employee employee = employeeRepository.findById(employeeId).orElseThrow();
+        employee.setTerminationDate(day);
+        employeeRepository.saveAndFlush(employee);
+    }
+
+    private void terminate(UUID employeeId, LocalDate day) {
+        Employee employee = employeeRepository.findById(employeeId).orElseThrow();
+        employee.setStatus(EmployeeStatus.TERMINATED);
+        employee.setTerminationDate(day);
+        employeeRepository.saveAndFlush(employee);
+    }
+
+    private UUID project(String code, UUID departmentId, UUID pm, int percent, boolean billable) throws Exception {
+        String body = send(post("/api/projects"), adminToken, """
+                {"code": "%s", "name": "Project %s", "type": "INTERNAL", "billable": %s,
+                 "ownerDepartmentId": "%s", "officeId": "%s", "pmEmployeeId": "%s", "pmAllocationPercent": %d,
+                 "startDate": "%s", "endDate": null}
+                """.formatted(code, code, billable, departmentId, hn, pm, percent, today.minusDays(60)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(JsonPath.read(body, "$.data.id"));
+    }
+
+    /** Phân bổ ghi thẳng (bỏ qua kiểm tra trần), như dữ liệu cũ vượt trần. */
+    private void member(UUID projectId, UUID employeeId, int percent) {
+        ProjectMember row = new ProjectMember();
+        row.setProjectId(projectId);
+        row.setEmployeeId(employeeId);
+        row.setRole(ProjectRole.MEMBER);
+        row.setAllocationPercent(percent);
+        row.setFromDate(today.minusDays(5));
+        memberRepository.saveAndFlush(row);
+    }
+
+    private String token(String email, String role, UUID employeeId) {
+        var user = users.create(email, UserStatus.ACTIVE, role);
+        return tokens.bearer(employeeFactory.link(user, employeeRepository.findById(employeeId).orElseThrow()));
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String token) throws Exception {
+        return send(request, token, null);
+    }
+
+    private ResultActions send(MockHttpServletRequestBuilder request, String token, String json) throws Exception {
+        request.header(HttpHeaders.AUTHORIZATION, token);
+        if (json != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(json);
+        }
+        return mockMvc.perform(request);
+    }
+}

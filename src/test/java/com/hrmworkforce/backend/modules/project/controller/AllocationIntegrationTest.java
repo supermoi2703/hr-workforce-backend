@@ -5,10 +5,12 @@ import com.hrmworkforce.backend.modules.employee.event.EmployeeStatusChangedEven
 import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
+import com.hrmworkforce.backend.modules.project.dto.AllocationView;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.event.AllocationChangedEvent;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
+import com.hrmworkforce.backend.modules.project.service.AllocationQueryService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
@@ -49,6 +51,7 @@ import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -65,6 +68,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @RecordApplicationEvents
 class AllocationIntegrationTest extends AbstractIntegrationTest {
 
+    @Autowired
+    private AllocationQueryService allocationQueryService;
     @Autowired
     private OrgTestData org;
     @Autowired
@@ -406,7 +411,9 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         propose(adminToken, crm, 20, today, null, an).andExpect(status().isCreated());
 
         requests(dungToken, crm).andExpect(status().isForbidden());
-        requests(hrToken, crm).andExpect(status().isOk());
+        // Đơn phân bổ hiện % của cả đội: chỉ người xem được mọi người (HR toàn công ty), HR văn phòng thì không
+        requests(hrToken, crm).andExpect(status().isForbidden());
+        requests(companyHrToken(), crm).andExpect(status().isOk());
     }
 
     @Test
@@ -509,6 +516,48 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         schedule(minhToken, khoa).andExpect(status().isOk());
         schedule(companyHrToken(), khoa).andExpect(status().isOk());
         schedule(adminToken, khoa).andExpect(status().isOk());
+    }
+
+    @Test
+    void officeHrSeesProjectPercentOfTheirOwnOfficeOnly() throws Exception {
+        UUID hcm = org.office("ALHCM");
+        UUID khoa = org.employee("Khoa", hcm, sales, null);
+        member(crm, an, 40, today.minusDays(5), null);
+        member(crm, khoa, 60, today.minusDays(5), null);
+
+        // HR văn phòng Hà Nội: % của An (Hà Nội), không có % của Khoa (HCM); không mở màn năng lực của cả đội
+        send(get("/api/projects/" + crm + "/members"), hrToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(an), contains(40)))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(khoa),
+                        contains(nullValue())));
+        send(get("/api/projects/" + crm + "/capacity"), hrToken, null).andExpect(status().isForbidden());
+        // Trưởng team Binh thấy % của An (cấp dưới), không thấy của Khoa
+        send(get("/api/projects/" + crm + "/members"), binhToken, null)
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(an), contains(40)))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(khoa),
+                        contains(nullValue())));
+        // HR toàn công ty thấy mọi người
+        String companyHr = companyHrToken();
+        send(get("/api/projects/" + crm + "/members"), companyHr, null)
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(khoa), contains(60)));
+        send(get("/api/projects/" + crm + "/capacity"), companyHr, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void theQueryServiceCountsAnOpenPmRowOnlyUntilTheProjectEnds() throws Exception {
+        UUID ending = project("END", ptpm, binh, 40, today.plusDays(30));
+        member(crm, binh, 20, today.minusDays(5), null);
+
+        assertThat(allocationQueryService.allocationsOf(binh, today, today.plusDays(60)))
+                .filteredOn(view -> view.projectId().equals(ending))
+                .extracting(AllocationView::toDate).containsExactly(today.plusDays(30));
+        assertThat(allocationQueryService.allocatedPercentOn(binh, today.plusDays(10))).isEqualTo(60);
+        assertThat(allocationQueryService.allocatedPercentOn(binh, today.plusDays(40))).isEqualTo(20);
+        // Đọc theo lô cho kết quả như từng người
+        assertThat(allocationQueryService.allocationsOf(List.of(binh, an), today, today.plusDays(60)))
+                .containsExactlyInAnyOrderElementsOf(allocationQueryService.allocationsOf(binh, today,
+                        today.plusDays(60)));
     }
 
     // ===== Ô chọn người của trang lịch =====

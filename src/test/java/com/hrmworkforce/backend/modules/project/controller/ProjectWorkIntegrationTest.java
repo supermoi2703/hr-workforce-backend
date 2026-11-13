@@ -197,7 +197,9 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         send(get("/api/projects/" + project + "/board"), dungToken, null).andExpect(status().isForbidden());
         send(get("/api/projects/" + project + "/overview"), dungToken, null).andExpect(status().isForbidden());
 
-        send(get("/api/projects/" + project + "/overview"), hrToken, null)
+        // HR văn phòng không mở tổng quan dự án (có % của cả đội); HR toàn công ty mở được, không thấy nội dung việc
+        send(get("/api/projects/" + project + "/overview"), hrToken, null).andExpect(status().isForbidden());
+        send(get("/api/projects/" + project + "/overview"), companyHrToken(), null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.recentEvents", hasSize(0)));
         send(get("/api/tasks/by-key/" + key), hrToken, null).andExpect(status().isNotFound());
     }
@@ -209,7 +211,8 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         send(get("/api/projects/" + project + "/risks"), anToken, null).andExpect(status().isForbidden());
         send(get("/api/sprints/" + sprint + "/capacity"), anToken, null).andExpect(status().isForbidden());
         send(get("/api/projects/" + project + "/capacity"), lanToken, null).andExpect(status().isOk());
-        send(get("/api/projects/" + project + "/capacity"), hrToken, null).andExpect(status().isOk());
+        send(get("/api/projects/" + project + "/capacity"), hrToken, null).andExpect(status().isForbidden());
+        send(get("/api/projects/" + project + "/capacity"), companyHrToken(), null).andExpect(status().isOk());
         send(get("/api/projects/" + project + "/overview"), anToken, null).andExpect(jsonPath("$.data.risks").value(0));
     }
 
@@ -550,6 +553,11 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
 
     private static int version(ResultActions result) throws Exception {
         return read(result, "$.data.card.version");
+    }
+
+    /** HR trụ sở: HR + HR_COMPANY (phạm vi toàn công ty), không gắn hồ sơ. */
+    private String companyHrToken() {
+        return tokens.bearer(users.createCompanyHr("company.hr@work.test"));
     }
 
     private String token(String email, String role, UUID employeeId) {

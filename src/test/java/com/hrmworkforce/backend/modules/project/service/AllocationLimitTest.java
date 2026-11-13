@@ -114,4 +114,13 @@ class AllocationLimitTest {
 
         assertThat(segments).containsExactly(new Segment(DEC_1, DEC_31, 0, 0));
     }
+
+    @Test
+    void anOpenRowCountsUntilTheProjectEnds() {
+        assertThat(AllocationLimit.countedEnd(null, DEC_31)).isEqualTo(DEC_31);
+        assertThat(AllocationLimit.countedEnd(DEC_1, DEC_31)).isEqualTo(DEC_1);
+        assertThat(AllocationLimit.countedEnd(DEC_31.plusDays(5), DEC_31)).isEqualTo(DEC_31);
+        assertThat(AllocationLimit.countedEnd(DEC_1, null)).isEqualTo(DEC_1);
+        assertThat(AllocationLimit.countedEnd(null, null)).isNull();
+    }
 }

@@ -1,0 +1,117 @@
+# Module `dashboard`: Dashboard và xuất Excel (3.6)
+
+Người làm: Quang. Đặc tả: `docs/04` mục 3.6, `docs/06` C6.
+
+Đây là chỗ gặp nhau của cả hai luồng chính. Module chỉ đọc: số liệu tổng hợp theo đúng phạm vi của người xem, tính bằng
+luật, không dùng AI. Module **không có bảng** và không đọc bảng của module khác, chỉ gọi service public.
+
+## 1. Cấu trúc
+
+```
+dashboard/
+├── controller/DashboardController     /api/dashboard/*
+├── dto/DashboardDtos                  mọi DTO; số null = "chưa có dữ liệu"
+├── service/
+│   ├── MyDashboardService, TeamDashboardService, HrDashboardService, ResourceDashboardService   một service mỗi khối
+│   ├── UtilizationCalculator, OverloadRule   luật thuần, có unit test (mục 3)
+│   ├── DashboardPeople                lấy hồ sơ theo phạm vi + bộ lọc, dựng tên phòng / văn phòng theo lô
+│   └── ResourceExcelExporter          file .xlsx (SXSSF)
+└── spi/                               nguồn chưa có của module khác (mục 4)
+```
+
+## 2. Khối và ai thấy
+
+Trang `/dashboard` mở cho mọi người. Frontend gọi `GET /api/dashboard/blocks` trước, rồi chỉ gọi API của các khối được trả
+về. API của khối không được xem trả `403 FORBIDDEN`.
+
+| Khối | API | Ai thấy | Nội dung |
+|---|---|---|---|
+| `ME` | `GET /me` | Mọi người | Đơn của tôi đang chờ, phép năm còn lại, dự án hôm nay và tổng %, chấm công hôm nay, phiếu lương |
+| `TEAM` | `GET /team` | Người có cấp dưới trên sơ đồ tổ chức (trưởng team, trưởng phòng, giám đốc), role nào cũng được | Đơn chờ tôi duyệt, ai nghỉ / WFH tuần này, kế hoạch 4 tuần của từng người, tỉ lệ đi muộn |
+| `HR` | `GET /hr?officeId=&departmentId=` | `employee:read` phạm vi văn phòng hoặc cả công ty (HR văn phòng, HR toàn công ty, Admin) | Số người, người vào / nghỉ 12 tháng, tỉ lệ nghỉ việc, cơ cấu theo phòng, loại nhân sự, thâm niên, cấp bậc, văn phòng, hợp đồng hết hạn 60 ngày tới (cần thêm `contract:read`), tỉ lệ đi làm hôm nay, quỹ lương |
+| `RESOURCES` | `GET /resources?officeId=&departmentId=&from=&to=` | Người xem được lịch phân bổ của ai đó ngoài mình (`AllocationScopeQuery`, cùng luật với `/allocations`) | Utilization kế hoạch / thực tế, bench, tính phí, quá tải, heatmap phòng × tuần, xu hướng theo tuần, top 8 dự án theo FTE |
+| | `GET /resources/export` | Như trên | File `.xlsx`, một dòng mỗi người, cùng phạm vi và bộ lọc |
+
+Phạm vi xem:
+
+- **Khối Đội:** mọi cấp dưới, không gồm chính mình, chưa nghỉ việc.
+- **Khối HR:** theo phạm vi `employee:read`. HR văn phòng chỉ thấy văn phòng mình, kể cả người đã nghỉ, để đếm biến động.
+  Hợp đồng lọc thêm theo phạm vi `contract:read`.
+- **Khối Nguồn lực:**
+  - **HR văn phòng** chỉ thấy văn phòng mình.
+  - **Trưởng team, trưởng phòng** thấy mình và cấp dưới.
+  - **HR toàn công ty, Admin, giám đốc** thấy cả công ty.
+  - Chỉ tính người `ACTIVE`: người nghỉ dài hạn không bị đếm là bench.
+
+Bộ lọc `officeId` / `departmentId` chỉ thu hẹp trong phạm vi, không mở rộng phạm vi.
+
+## 3. Luật tính
+
+**Utilization theo kế hoạch** (`UtilizationCalculator`):
+
+- **Ngày tính:** ngày làm việc theo lịch văn phòng (`CapacityService.availability`). Nghỉ phép không làm giảm kế hoạch.
+- **% một ngày:** tổng % các dòng phân bổ phủ ngày đó, lấy từ `AllocationQueryService`. Service này tính giống trần:
+  - dự án đã đóng không tính;
+  - dòng PM không có ngày kết thúc chỉ tính tới ngày kết thúc dự kiến của dự án.
+- **Kế hoạch của một khoảng:** trung bình % của các ngày làm việc trong khoảng.
+- **Số tổng hợp** (phòng, đội, cả khối): trung bình cộng của từng người.
+- **Phần tính phí:** phần % nằm ở dự án có cờ `billable`.
+- **Khoảng xem:** mặc định 8 tuần từ thứ Hai tuần này, tối đa 182 ngày.
+
+**Utilization thực tế:** giờ log ÷ năng lực, tức ngày làm việc trừ nghỉ đã duyệt, mỗi ngày 8 giờ. Hiện là `null` vì chưa có
+nguồn (mục 4).
+
+**Bench:** người không có ngày làm việc nào có phân bổ trong khoảng. Khối hiện kèm 3 kỹ năng: kỹ năng đã xác nhận trước,
+rồi tới kỹ năng có mức cao hơn.
+
+**Quá tải** (`OverloadRule`) khi có một trong hai:
+
+1. Tổng % của một ngày làm việc vượt trần (`project.allocation_max_percent`, mặc định 100). Dữ liệu cũ hoặc trần bị hạ có
+   thể làm vượt.
+2. Tải việc của một tuần lớn hơn năng lực tuần đó. Tải việc là phút còn lại của việc đang mở có hạn trong tuần; việc quá
+   hạn dồn vào tuần này. Năng lực tính như lưới năng lực của dự án (`CapacityService.weeklyLoad`).
+
+**HR:**
+
+- **Số người đang làm:** người đã tới ngày vào và chưa qua ngày nghỉ việc (ngày nghỉ việc là ngày làm cuối). Số của mọi
+  tháng đã qua được đếm lại từ ngày vào / ngày nghỉ trên hồ sơ.
+- **Tỉ lệ nghỉ việc 12 tháng:** số người nghỉ ÷ trung bình số người đầu kỳ và hiện tại.
+- **Cơ cấu** (`HeadcountMix`, tính trên người đang làm). Nhóm cố định luôn đủ và theo thứ tự, kể cả nhóm 0 người, để màu
+  trên frontend không đổi theo dữ liệu:
+  - loại nhân sự;
+  - thâm niên theo năm tròn: dưới 1, 1–3, 3–5, từ 5 năm;
+  - cấp bậc 5 nhóm: Intern + Fresher, Junior, Middle, Senior, Lead + Principal;
+  - văn phòng: đông nhất trước, quá 5 thì gộp `OTHER`.
+- **Không có cơ cấu theo loại hợp đồng:** `ContractQueryService.contractOn` chỉ đọc từng người.
+
+**Top dự án** (`UtilizationCalculator.projectShares`):
+- FTE của một người ở một dự án = trung bình % các ngày làm việc trong khoảng ÷ 100. FTE của dự án là tổng FTE của mọi người.
+- Tính từ dữ liệu phân bổ đã đọc, không truy vấn thêm.
+
+## 4. Nguồn chưa có (`spi/`)
+
+| Interface | Cần cho | Chờ |
+|---|---|---|
+| `WorklogSource` | Utilization thực tế | `WorklogQueryService` (module `worklog`, Trường) |
+| `TimesheetSource` | Tỉ lệ đi muộn của đội, tỉ lệ đi làm toàn công ty | Service đọc bảng công cho nhiều người. `TimesheetService.of / team` tính lại và ghi bảng công mỗi lần gọi, nên không dùng được cho 1.000 người |
+| `PayrollSource` | Phiếu lương gần nhất, quỹ lương theo tháng | Module lương (2.7) |
+
+Bản hiện tại là `PendingSources`, mọi hàm trả rỗng, nên API trả `null` và frontend hiện "Chờ dữ liệu". Khi module kia có
+service đọc thì làm như sau:
+
+1. Viết một `@Component` cài đặt interface tương ứng, đặt trong `dashboard/spi`.
+2. Bỏ interface đó khỏi `PendingSources`.
+3. Không phải sửa service của dashboard.
+
+Thẻ "chấm công hôm nay" của chính mình gọi thẳng `TimesheetService.of(me, hôm nay, hôm nay)`: chỉ một người, giống khi mở
+trang bảng công.
+
+## 5. Hiệu năng
+
+Mục tiêu là dưới 2 giây với 1.000 người. Cách làm:
+
+- Mọi dữ liệu đọc **theo lô cho cả tập người**: hồ sơ, phân bổ (`allocationsOf(Collection)`), dự án (`findAll`), lịch văn
+  phòng, nghỉ phép, việc đang mở, kỹ năng của bench. Không có vòng lặp gọi DB từng người.
+- Phần tính trong bộ nhớ chạy trên số người × số ngày (1.000 × 182).
+- File Excel ghi theo luồng (`SXSSFWorkbook`, giữ 200 dòng trong bộ nhớ).
+- Đo trên seed 1.000 người: `scripts/dev/demo-1000-people.sql`.

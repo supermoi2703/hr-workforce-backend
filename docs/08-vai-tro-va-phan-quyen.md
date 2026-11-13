@@ -99,7 +99,7 @@ bảng ở mục 6. Một người có thể có nhiều tư cách và được 
 | `OWNER_HEAD` | Là trưởng phòng của phòng chủ quản dự án |
 | `DIRECTOR` | Là giám đốc |
 | `ADMIN` | Có quyền `project:manage` |
-| `ALLOCATION_READER` | Có quyền `allocation:read` (`HR`, `HR_COMPANY`, `ADMIN`) |
+| `ALLOCATION_READER` | Có quyền `allocation:read` với phạm vi cả công ty (`HR_COMPANY`, `ADMIN`); HR văn phòng không có |
 
 Role chỉ ảnh hưởng tới dự án qua 2 tư cách cuối. Ví dụ `manager@test.com` (Bình) mở dự án MINHLONG thấy nút quản lý vì Bình là PM ở đó,
 không phải vì Bình có role `MANAGER`. Sang dự án Bình không tham gia thì Bình chỉ là người ngoài.
@@ -122,12 +122,13 @@ không phải vì Bình có role `MANAGER`. Sang dự án Bình không tham gia 
 | Log giờ | x | x | | | | | |
 
 Thành viên sửa được việc do mình tạo hoặc đang làm, không sửa được việc của người khác. Người ngoài dự án, gồm cả HR, không mở được việc
-(404). HR xem được số liệu tổng và phân bổ, không xem nội dung việc. Thành viên chỉ thấy % phân bổ của chính mình.
+(404). HR toàn công ty xem được số liệu tổng và phân bổ, không xem nội dung việc. Thành viên chỉ thấy % phân bổ của chính mình.
 
 Trang **Phân bổ nhân sự** (`/allocations`, lịch phân bổ của một người trên mọi dự án) mở cho mọi người: ai cũng xem lịch của
 mình; trưởng team, trưởng phòng xem cấp dưới trên sơ đồ; giám đốc và `project:manage` xem mọi người; `allocation:read` **theo
 phạm vi dữ liệu** (HR văn phòng chỉ văn phòng mình, `HR_COMPANY` và Admin cả công ty). Luật nằm ở `AllocationViewerScope`
-(README module project mục 8.6). Riêng cột "Đọc phân bổ (HR)" ở bảng trên vẫn chưa cắt theo văn phòng (README mục 8.8).
+(README module project mục 8.6). Cột "Đọc phân bổ (HR)" ở bảng trên chỉ là HR toàn công ty. HR văn phòng không mở màn năng
+lực, đơn phân bổ, tổng quan của dự án, nhưng ở danh sách người tham gia vẫn thấy % của người văn phòng mình (cùng luật lịch).
 
 ## 7. Ai tạo dự án
 

@@ -1,0 +1,176 @@
+package com.hrmworkforce.backend.modules.dashboard.dto;
+
+import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
+import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
+import com.hrmworkforce.backend.modules.project.dto.WeekLoad;
+import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * DTO của dashboard 3.6. Quy ước chung: trường số có thể {@code null} nghĩa là "chưa có dữ liệu" (nguồn của module khác
+ * chưa có, xem {@code dashboard/spi}), khác với 0. Phần trăm là số nguyên đã làm tròn.
+ */
+public final class DashboardDtos {
+
+    private DashboardDtos() {
+    }
+
+    public enum Block { ME, TEAM, HR, RESOURCES }
+
+    /** Các khối người đang đăng nhập xem được: trang /dashboard chỉ gọi API của các khối này. */
+    public record BlocksResponse(List<Block> blocks) {
+    }
+
+    public record PersonRef(UUID id, String employeeCode, String fullName, OrgUnitRefResponse department,
+                            OrgUnitRefResponse office) {
+    }
+
+    // ===== Nguồn lực =====
+
+    /**
+     * @param plannedPercent  trung bình % phân bổ mỗi ngày làm việc trong khoảng
+     * @param actualPercent   giờ log ÷ giờ làm được; null = chưa có nguồn giờ log
+     * @param billablePercent phần của plannedPercent nằm ở dự án tính phí
+     */
+    public record ResourceSummary(int people, int plannedPercent, Integer actualPercent, int billablePercent,
+                                  int benchCount, int overloadedCount) {
+    }
+
+    public record WeekPoint(LocalDate weekStart, int plannedPercent, int benchCount) {
+    }
+
+    /** Một hàng của heatmap: {@code weeks} cùng thứ tự với {@code ResourceDashboard.weeks}. */
+    public record DepartmentLoad(OrgUnitRefResponse department, int people, int plannedPercent, Integer actualPercent,
+                                 List<Integer> weeks) {
+    }
+
+    /** key: {@code 0}, {@code 1-50}, {@code 51-80}, {@code 81-100}, {@code over-100}. */
+    public record Bucket(String key, int count) {
+    }
+
+    public record BenchPerson(PersonRef person, List<String> skills) {
+    }
+
+    /**
+     * @param firstOverDay       ngày đầu tiên tổng % vượt trần; null = không vượt trần
+     * @param overCapacityWeeks  tuần có tải việc lớn hơn năng lực
+     */
+    public record OverloadedPerson(PersonRef person, int maxDailyPercent, LocalDate firstOverDay,
+                                   List<WeekLoad> overCapacityWeeks) {
+    }
+
+    /**
+     * Một dự án trong khoảng xem: số người có phân bổ và FTE (tổng thời gian quy ra người làm toàn thời gian).
+     *
+     * @param fte tổng theo từng người của (% × ngày làm việc được phủ ÷ ngày làm việc của người đó) ÷ 100, làm tròn 1 số
+     */
+    public record ProjectLoad(UUID projectId, String code, String name, boolean billable, int people, double fte) {
+    }
+
+    /**
+     * @param projects top dự án theo FTE (tối đa 8)
+     */
+    public record ResourceDashboard(LocalDate from, LocalDate to, int limitPercent, ResourceSummary summary,
+                                    List<LocalDate> weeks, List<WeekPoint> trend, List<DepartmentLoad> departments,
+                                    List<Bucket> distribution, List<BenchPerson> bench,
+                                    List<OverloadedPerson> overloaded, List<ProjectLoad> projects) {
+    }
+
+    public record PersonUtilization(PersonRef person, int plannedPercent, Integer actualPercent, int billablePercent,
+                                    int maxDailyPercent, boolean bench, boolean overAllocated, boolean overCapacity) {
+    }
+
+    // ===== Đội =====
+
+    public enum AwayKind { LEAVE, REMOTE }
+
+    public record AwayDay(LocalDate date, AwayKind kind, LeavePart part) {
+    }
+
+    public record AwayPerson(PersonRef person, List<AwayDay> days) {
+    }
+
+    /**
+     * @param lateRatePercent số lần đi muộn ÷ số ngày công của đội; null = chưa có nguồn chấm công
+     */
+    public record TeamDashboard(int people, long pendingApprovals, LocalDate weekStart, List<AwayPerson> awayThisWeek,
+                                int plannedPercent, List<PersonUtilization> members, Integer lateRatePercent) {
+    }
+
+    // ===== HR =====
+
+    /** {@code month} dạng {@code 2026-11}; headcount tính ở ngày cuối tháng (tháng này: hôm nay). */
+    public record MonthPoint(String month, int hires, int terminations, int headcount) {
+    }
+
+    public record DepartmentCount(OrgUnitRefResponse department, int headcount) {
+    }
+
+    public record ExpiringContract(PersonRef person, String contractNumber, String type, LocalDate endDate) {
+    }
+
+    /** Hợp đồng hết hạn trong 60 ngày tới; {@code weeks}: số hợp đồng theo tuần (thứ Hai). */
+    public record ContractsExpiring(int within30Days, int within60Days, List<ExpiringContract> items,
+                                    List<WeekCount> weeks) {
+    }
+
+    public record WeekCount(LocalDate weekStart, int count) {
+    }
+
+    public record MonthAmount(String month, BigDecimal amount) {
+    }
+
+    /**
+     * Một phần của cơ cấu nhân sự (donut).
+     *
+     * @param key   mã nhóm (enum, khoảng thâm niên, id văn phòng hoặc {@code OTHER}); frontend dịch theo key
+     * @param label tên hiển thị khi key là id (văn phòng); null với nhóm cố định
+     */
+    public record Slice(String key, String label, int count) {
+    }
+
+    /**
+     * Khối HR. Cơ cấu ({@code by*}) tính trên người đang làm: loại nhân sự, thâm niên (dưới 1 / 1–3 / 3–5 / từ 5 năm),
+     * cấp bậc (5 nhóm), văn phòng (tối đa 5, còn lại gộp {@code OTHER}).
+     *
+     * @param turnoverPercent       số người nghỉ 12 tháng ÷ headcount trung bình (đầu kỳ, hiện tại)
+     * @param contracts             null = không có quyền {@code contract:read}
+     * @param attendanceRatePercent tỉ lệ đi làm hôm nay; null = chưa có nguồn chấm công
+     * @param payroll               quỹ lương theo tháng; null = chưa có nguồn lương
+     */
+    public record HrDashboard(int headcount, int onboarding, int hires12Months, int terminations12Months,
+                              BigDecimal turnoverPercent, List<MonthPoint> months, List<DepartmentCount> departments,
+                              ContractsExpiring contracts, Integer attendanceRatePercent, List<MonthAmount> payroll,
+                              List<Slice> byEmploymentType, List<Slice> byTenure, List<Slice> byLevel,
+                              List<Slice> byOffice) {
+    }
+
+    // ===== Của tôi =====
+
+    public record MyProject(UUID projectId, String code, String name, ProjectRole role, int percent) {
+    }
+
+    public record LeaveBalance(int year, BigDecimal annualDays, BigDecimal used, BigDecimal available) {
+    }
+
+    /** status: tên trạng thái bảng công ({@code WORK}, {@code LATE}, {@code IN_PROGRESS}...). */
+    public record TodayAttendance(String status, Instant firstIn, Instant lastOut, int lateMinutes) {
+    }
+
+    public record Payslip(String month, BigDecimal netAmount) {
+    }
+
+    /**
+     * @param leave   null = không có hồ sơ nhân viên
+     * @param today   null = chưa có bảng công hôm nay (không phải ngày làm việc, hoặc chưa đọc được)
+     * @param payslip null = chưa có nguồn lương
+     */
+    public record MyDashboard(long pendingRequests, LeaveBalance leave, List<MyProject> projects, int allocatedPercent,
+                              TodayAttendance today, Payslip payslip) {
+    }
+}
