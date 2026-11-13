@@ -55,7 +55,7 @@ class AnnouncementIntegrationTest extends AbstractIntegrationTest {
     private final UUID danang = UUID.randomUUID();
     private final UUID ptpm = UUID.randomUUID();
     private final UUID sales = UUID.randomUUID();
-    // Bốn loại có sẵn từ migration V20261112_3
+    // Bốn loại có sẵn từ migration V20261115_2
     private static final UUID EVENT = UUID.fromString("00000000-0000-0000-0000-00000000c002");
     private static final UUID HEALTH = UUID.fromString("00000000-0000-0000-0000-00000000c003");
     private static final UUID OTHER = UUID.fromString("00000000-0000-0000-0000-00000000c004");

@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AnnouncementBoardIntegrationTest extends AbstractIntegrationTest {
 
     private static final String BOARD = "/api/announcements/board";
-    // Bốn loại có sẵn từ migration V20261112_3, theo thứ tự hiển thị
+    // Bốn loại có sẵn từ migration V20261115_2, theo thứ tự hiển thị
     private static final UUID POLICY = UUID.fromString("00000000-0000-0000-0000-00000000c001");
     private static final UUID EVENT = UUID.fromString("00000000-0000-0000-0000-00000000c002");
     private static final UUID HEALTH = UUID.fromString("00000000-0000-0000-0000-00000000c003");

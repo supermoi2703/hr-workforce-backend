@@ -4,7 +4,7 @@
 --    Mỗi loại có một tên và một màu nhạt chọn từ danh sách cố định (CHECK). Không xóa loại, chỉ ngừng dùng (active):
 --    bài cũ vẫn giữ loại cũ.
 --  * Ảnh bìa tham chiếu stored_files (module file); kho riêng tư nên không lưu URL, backend ký link khi trả bài.
---  * Migration riêng (không sửa V20261112_2) để DB đã chạy bản trước không lỗi checksum.
+--  * Migration riêng (không sửa V20261115_1) để DB đã chạy bản trước không lỗi checksum.
 
 CREATE TABLE announcement_categories
 (

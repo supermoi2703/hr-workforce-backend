@@ -3,7 +3,7 @@
 --  * Tên loại do HR nhập nên không dịch tự động được. Mỗi loại có thêm một tên tiếng Anh không bắt buộc: giao diện tiếng
 --    Anh dùng tên đó, chưa có thì dùng tên tiếng Việt (name, vẫn bắt buộc và duy nhất).
 --  * Tên tiếng Anh duy nhất khi có (không phân biệt hoa thường); trống (NULL) thì không ràng buộc.
---  * Migration riêng (không sửa V20261112_3) để DB đã chạy bản trước không lỗi checksum.
+--  * Migration riêng (không sửa V20261115_2) để DB đã chạy bản trước không lỗi checksum.
 
 ALTER TABLE announcement_categories
     ADD COLUMN name_en varchar(50),
@@ -12,7 +12,7 @@ ALTER TABLE announcement_categories
 CREATE UNIQUE INDEX uk_announcement_categories_name_en ON announcement_categories (lower(name_en))
     WHERE name_en IS NOT NULL;
 
--- Bốn loại có sẵn (id cố định từ V20261112_3)
+-- Bốn loại có sẵn (id cố định từ V20261115_2)
 UPDATE announcement_categories
 SET name_en = CASE id
                   WHEN '00000000-0000-0000-0000-00000000c001'::uuid THEN 'Policy'

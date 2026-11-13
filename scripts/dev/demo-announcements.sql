@@ -19,7 +19,7 @@ INSERT INTO announcements (id, title, content, category_id, status, pinned, audi
 SELECT v.id,
        v.title,
        v.content,
-       -- Bốn loại có sẵn từ migration V20261112_3 (id cố định)
+       -- Bốn loại có sẵn từ migration V20261115_2 (id cố định)
        CASE v.category
            WHEN 'POLICY' THEN '00000000-0000-0000-0000-00000000c001'::uuid
            WHEN 'EVENT' THEN '00000000-0000-0000-0000-00000000c002'::uuid
