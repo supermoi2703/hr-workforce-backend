@@ -44,7 +44,8 @@ class RolePermissionServiceTest extends AbstractIntegrationTest {
                         PermissionCodes.EMPLOYEE_READ, PermissionCodes.EMPLOYEE_MANAGE,
                         PermissionCodes.EMPLOYEE_SENSITIVE, PermissionCodes.EMPLOYEE_TRANSFER,
                         PermissionCodes.CONTRACT_READ, PermissionCodes.CONTRACT_MANAGE,
-                        PermissionCodes.PROJECT_READ, PermissionCodes.ALLOCATION_READ);
+                        PermissionCodes.PROJECT_READ, PermissionCodes.ALLOCATION_READ,
+                        "payroll:read");
     }
 
     @Test
