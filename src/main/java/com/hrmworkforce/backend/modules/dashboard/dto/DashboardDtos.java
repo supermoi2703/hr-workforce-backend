@@ -96,10 +96,18 @@ public final class DashboardDtos {
     }
 
     /**
-     * @param lateRatePercent số lần đi muộn ÷ số ngày công của đội; null = chưa có nguồn chấm công
+     * Đi muộn của đội từ {@code from} (ngày 1 tháng này) tới hôm nay, cùng kỳ với báo cáo công tháng.
+     *
+     * @param ratePercent số ngày đi muộn ÷ số ngày có đi làm (ngày làm việc có lần chấm vào), cộng cả đội
+     * @param lateCount   số lượt đi muộn (ngày đi muộn của mọi người)
+     * @param latePeople  số người có ít nhất một ngày đi muộn
      */
+    public record TeamLateness(LocalDate from, int ratePercent, int lateCount, int latePeople) {
+    }
+
+    /** @param lateness null = trong tháng chưa ai trong đội có ngày đi làm nào trên bảng công */
     public record TeamDashboard(int people, long pendingApprovals, LocalDate weekStart, List<AwayPerson> awayThisWeek,
-                                int plannedPercent, List<PersonUtilization> members, Integer lateRatePercent) {
+                                int plannedPercent, List<PersonUtilization> members, TeamLateness lateness) {
     }
 
     // ===== HR =====
@@ -135,17 +143,31 @@ public final class DashboardDtos {
     }
 
     /**
+     * Chấm công hôm nay, tính tới {@code asOf}. Người phải làm = hôm nay là ngày làm việc của văn phòng, không nghỉ cả
+     * ngày có đơn đã duyệt, không nghỉ dài hạn; {@code expected = present + remote + notCheckedIn}.
+     *
+     * @param present      đã chấm vào, không phải ngày WFH
+     * @param remote       ngày WFH đã duyệt, đã chấm vào (hoặc được tính WFH dù chưa chấm, khi chính sách không yêu cầu)
+     * @param late         trong số đã chấm vào (có mặt + WFH), số người đi muộn
+     * @param onLeave      không tính vào {@code expected}: nghỉ cả ngày có đơn đã duyệt hoặc đang nghỉ dài hạn
+     * @param notCheckedIn phải làm mà chưa có lần chấm vào nào tới lúc này
+     */
+    public record AttendanceToday(Instant asOf, int expected, int present, int remote, int late, int onLeave,
+                                  int notCheckedIn) {
+    }
+
+    /**
      * Khối HR. Cơ cấu ({@code by*}) tính trên người đang làm: loại nhân sự, thâm niên (dưới 1 / 1–3 / 3–5 / từ 5 năm),
      * cấp bậc (5 nhóm), văn phòng (tối đa 5, còn lại gộp {@code OTHER}).
      *
      * @param turnoverPercent       số người nghỉ 12 tháng ÷ headcount trung bình (đầu kỳ, hiện tại)
      * @param contracts             null = không có quyền {@code contract:read}
-     * @param attendanceRatePercent tỉ lệ đi làm hôm nay; null = chưa có nguồn chấm công
-     * @param payroll               quỹ lương theo tháng; null = chưa có nguồn lương
+     * @param attendanceToday null = hôm nay không ai phải làm (ngày nghỉ của mọi văn phòng trong phạm vi)
+     * @param payroll         quỹ lương theo tháng; null = chưa có nguồn lương
      */
     public record HrDashboard(int headcount, int onboarding, int hires12Months, int terminations12Months,
                               BigDecimal turnoverPercent, List<MonthPoint> months, List<DepartmentCount> departments,
-                              ContractsExpiring contracts, Integer attendanceRatePercent, List<MonthAmount> payroll,
+                              ContractsExpiring contracts, AttendanceToday attendanceToday, List<MonthAmount> payroll,
                               List<Slice> byEmploymentType, List<Slice> byTenure, List<Slice> byLevel,
                               List<Slice> byOffice) {
     }

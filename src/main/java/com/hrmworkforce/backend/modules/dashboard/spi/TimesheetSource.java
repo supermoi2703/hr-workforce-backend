@@ -1,19 +1,23 @@
 package com.hrmworkforce.backend.modules.dashboard.spi;
 
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.AttendanceToday;
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.TeamLateness;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Số liệu chấm công tổng hợp cho nhiều người (3.6). {@code TimesheetService} hiện tính lại và ghi bảng công mỗi lần đọc,
- * không dùng được cho cả đội / công ty: chờ service đọc của module {@code timesheet}. Bản hiện tại: {@link PendingSources}.
+ * Số liệu chấm công tổng hợp cho nhiều người (3.6). Bản cài đặt: {@link TimesheetQuerySource}, đọc bảng công đã lưu qua
+ * {@code TimesheetQueryService} (module {@code timesheet}).
  */
 public interface TimesheetSource {
 
-    /** Số lần đi muộn ÷ số ngày công trong [from, to], %; rỗng = chưa có nguồn. */
-    Optional<Integer> lateRatePercent(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
+    /** Đi muộn của nhóm người trong [from, to]; rỗng = không có ngày đi làm nào. */
+    Optional<TeamLateness> lateness(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
 
-    /** Số người có chấm công (hoặc WFH, nghỉ có đơn) ÷ số người phải đi làm trong ngày, %; rỗng = chưa có nguồn. */
-    Optional<Integer> attendanceRatePercent(Collection<UUID> employeeIds, LocalDate day);
+    /** Chấm công ngày {@code day} (hôm nay) tính tới lúc gọi; rỗng = hôm đó không ai phải làm. */
+    Optional<AttendanceToday> attendanceToday(Collection<EmployeeSummary> people, LocalDate day);
 }

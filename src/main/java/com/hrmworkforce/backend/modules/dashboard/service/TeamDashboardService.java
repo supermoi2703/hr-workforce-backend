@@ -93,7 +93,7 @@ public class TeamDashboardService {
                 .toList();
         long pending = approvalQueryService.inbox(null, PageRequest.of(0, 1)).getTotalElements();
         return new TeamDashboard(team.size(), pending, monday, away, plan.plannedPercent(), members,
-                timesheetSource.lateRatePercent(teamIds, monday.minusWeeks(4), today).orElse(null));
+                timesheetSource.lateness(teamIds, today.withDayOfMonth(1), today).orElse(null));
     }
 
     private Set<UUID> subordinates() {

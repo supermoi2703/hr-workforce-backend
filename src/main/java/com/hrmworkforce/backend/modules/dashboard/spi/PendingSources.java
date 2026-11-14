@@ -17,20 +17,10 @@ import java.util.UUID;
  * thật của interface tương ứng và bỏ interface đó khỏi class này (README module dashboard mục 4).
  */
 @Component
-class PendingSources implements WorklogSource, TimesheetSource, PayrollSource {
+class PendingSources implements WorklogSource, PayrollSource {
 
     @Override
     public Optional<Map<UUID, Integer>> loggedMinutes(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
-        return Optional.empty();
-    }
-
-    @Override
-    public Optional<Integer> lateRatePercent(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
-        return Optional.empty();
-    }
-
-    @Override
-    public Optional<Integer> attendanceRatePercent(Collection<UUID> employeeIds, LocalDate day) {
         return Optional.empty();
     }
 

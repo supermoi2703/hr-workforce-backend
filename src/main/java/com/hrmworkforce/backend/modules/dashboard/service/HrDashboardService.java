@@ -108,7 +108,7 @@ public class HrDashboardService {
         List<MonthAmount> payroll = payrollSource.monthlyFund(currentIds, firstMonth, thisMonth).orElse(null);
         return new HrDashboard(current.size(), onboarding, hires, terminations, turnover, months, departments,
                 contracts(everyone, refs, today),
-                timesheetSource.attendanceRatePercent(currentIds, today).orElse(null), payroll,
+                timesheetSource.attendanceToday(current, today).orElse(null), payroll,
                 HeadcountMix.byEmploymentType(current), HeadcountMix.byTenure(current, today),
                 HeadcountMix.byLevel(current), HeadcountMix.byOffice(current, refs.offices()));
     }
