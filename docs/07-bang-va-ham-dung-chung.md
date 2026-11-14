@@ -492,7 +492,7 @@ erDiagram
 ```
 
 - **Phê duyệt:** mỗi bản ghi gốc chỉ có một yêu cầu đang chờ (index unique theo `(type, ref_id)` với `status = 'PENDING'`). Xem [modules/approval/README.md](../src/main/java/com/hrmworkforce/backend/modules/approval/README.md).
-- **Chính sách:** giá trị có ngày hiệu lực, cho phép ghi đè theo văn phòng. Xem [modules/policy/README.md](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md).
+- **Chính sách:** giá trị có ngày hiệu lực, cho phép ghi đè theo văn phòng. Xem [modules/policy/README.md](../src/main/java/com/hrmworkforce/backend/modules/policy/README.md). Tham số lương là các khóa `payroll.*` (migration `V20261119_2`, không ghi đè theo văn phòng, biểu thuế tách `payroll.tax_bracket_<bậc>_upto/_rate`), `PayrollParamsProvider` dựng `PayrollParams` theo ngày cuối kỳ và báo lỗi nếu thiếu khóa.
 - **Audit:** chỉ ghi thêm, không FK tới `users`, để bản ghi vẫn còn khi tài khoản đổi hoặc bị xóa. Xem [modules/audit/README.md](../src/main/java/com/hrmworkforce/backend/modules/audit/README.md).
 - **Thông báo:** lưu loại + tham số, không lưu câu đã dịch. Module thông báo nghe event của bộ máy duyệt, kỹ năng, dự án; module khác gọi `NotificationService`. Unique một phần `(recipient_user_id, dedup_key)` chống gửi trùng. Xem [modules/notification/README.md](../src/main/java/com/hrmworkforce/backend/modules/notification/README.md).
 - **File:** nội dung nằm trên kho S3 (MinIO / Supabase), bảng chỉ giữ metadata. Module khác lưu `xxx_file_id` trỏ tới `stored_files.id`, không lưu URL. Xem [modules/file/README.md](../src/main/java/com/hrmworkforce/backend/modules/file/README.md).
