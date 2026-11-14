@@ -424,7 +424,10 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         row.setEmployeeId(employeeId);
         row.setRole(ProjectRole.MEMBER);
         row.setAllocationPercent(percent);
-        row.setFromDate(today.minusDays(5));
+        // Bắt đầu từ thứ Hai của tuần hiện tại. Trước đây là today.minusDays(5): vào Chủ nhật đó là thứ Ba nên
+        // tuần đầu thiếu một ngày làm việc và kế hoạch lệch (49 thay vì 50, 90 thay vì 100). Sửa vì kết quả test
+        // phụ thuộc ngày chạy, không phải lỗi của dashboard.
+        row.setFromDate(CapacityCalculator.mondayOf(today));
         memberRepository.saveAndFlush(row);
     }
 
