@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
+import com.hrmworkforce.backend.modules.timesheet.service.PaidUnitsRule.Rounding;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -36,7 +37,25 @@ public final class TimesheetCalculator {
     // punchCount = 0 thì firstIn / lastOut null. leave null = không có đơn nghỉ đã duyệt; remote null = không có WFH.
     public record Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
                         long punchCount, ZoneId zone, LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
-                        int remoteMinSpanPercent) {
+                        int remoteMinSpanPercent, Rounding rounding, int officeMinSpanPercent) {
+
+        public Input {
+            rounding = rounding == null ? Rounding.DEFAULT : rounding;
+        }
+
+        public Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
+                     long punchCount, ZoneId zone, LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
+                     int remoteMinSpanPercent, Rounding rounding) {
+            this(day, today, schedule, firstIn, lastOut, punchCount, zone, leave, remote, remoteRequiresPunch,
+                    remoteMinSpanPercent, rounding, 0);
+        }
+
+        public Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
+                     long punchCount, ZoneId zone, LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
+                     int remoteMinSpanPercent) {
+            this(day, today, schedule, firstIn, lastOut, punchCount, zone, leave, remote, remoteRequiresPunch,
+                    remoteMinSpanPercent, Rounding.DEFAULT);
+        }
 
         public Input(LocalDate day, LocalDate today, WorkSchedule schedule, Instant firstIn, Instant lastOut,
                      long punchCount, ZoneId zone, LeaveDay leave) {
@@ -59,7 +78,7 @@ public final class TimesheetCalculator {
         int worked = in.punchCount() >= 2 ? workedMinutes(in) : 0;
         switch (schedule.dayType()) {
             case HOLIDAY -> {
-                return new Result(TimesheetStatus.HOLIDAY, 0, 0, worked, BigDecimal.ONE, null, null);
+                return new Result(TimesheetStatus.HOLIDAY, 0, 0, worked, BigDecimal.ZERO, null, null);
             }
             case WEEKLY_OFF -> {
                 return new Result(TimesheetStatus.OFF, 0, 0, worked, BigDecimal.ZERO, null, null);
@@ -81,27 +100,30 @@ public final class TimesheetCalculator {
         // Khung phải có mặt: cả ngày, hoặc buổi còn lại khi nghỉ nửa ngày.
         LocalTime start = leave != null && leave.morning() ? WorkSchedule.LUNCH_END : in.schedule().morningStart();
         LocalTime end = leave != null && leave.afternoon() ? WorkSchedule.LUNCH_START : in.schedule().afternoonEnd();
-        BigDecimal workUnits = leave == null ? BigDecimal.ONE : HALF;
+        // Phần công của buổi làm: WFH không áp tỷ lệ giờ (TS-63), ngày văn phòng áp tỷ lệ ở nhánh dưới (TS-59, 60).
+        BigDecimal share = leave == null ? BigDecimal.ONE : HALF;
         BigDecimal leaveUnits = leave == null ? BigDecimal.ZERO : leave.paidUnits();
 
         boolean past = in.day().isBefore(in.today());
         boolean remote = in.remote() != null;
         if (remote && !in.remoteRequiresPunch() && !in.day().isAfter(in.today())) {
-            return new Result(TimesheetStatus.REMOTE, 0, 0, worked, workUnits.add(leaveUnits), start, end);
+            return new Result(TimesheetStatus.REMOTE, 0, 0, worked, share.add(leaveUnits), start, end);
         }
         if (in.punchCount() == 0) {
-            return new Result(past ? TimesheetStatus.ABSENT : TimesheetStatus.UPCOMING, 0, 0, 0, leaveUnits, start,
-                    end);
+            // ABSENT: 0 công (cộng phần nghỉ có lương); UPCOMING: chưa tính, null (TS-15).
+            return new Result(past ? TimesheetStatus.ABSENT : TimesheetStatus.UPCOMING, 0, 0, 0,
+                    past ? leaveUnits : null, start, end);
         }
         int late = minutesRoundedUp(in.day().atTime(start), local(in.firstIn(), in.zone()));
         if (in.punchCount() == 1) {
-            // Thiếu giờ ra: 0 công đến khi giải trình xong (remote-work.md mục 8, áp dụng cả ngày thường).
-            return new Result(past ? TimesheetStatus.MISSING_OUT : TimesheetStatus.IN_PROGRESS, late, 0, 0,
-                    leaveUnits, start, end);
+            // Thiếu giờ ra: công null (chờ HR quyết) cho tới khi quyết (TS-23, Q2; áp dụng cả ngày thường).
+            return new Result(past ? TimesheetStatus.MISSING_OUT : TimesheetStatus.IN_PROGRESS, late, 0, 0, null,
+                    start, end);
         }
-        if (remote && !spansEnough(in, start, end)) {
-            return new Result(past ? TimesheetStatus.MISSING_OUT : TimesheetStatus.IN_PROGRESS, late, 0, 0,
-                    leaveUnits, start, end);
+        // Hai lần chấm quá gần nhau coi như thiếu giờ ra (WFH: TS-63; ngày văn phòng: TS-62). worked vẫn theo TS-21.
+        if (!spansEnough(in, start, end, remote ? in.remoteMinSpanPercent() : in.officeMinSpanPercent())) {
+            return new Result(past ? TimesheetStatus.MISSING_OUT : TimesheetStatus.IN_PROGRESS, late, 0, worked,
+                    null, start, end);
         }
         int early = minutesRoundedUp(local(in.lastOut(), in.zone()), in.day().atTime(end));
         TimesheetStatus status = remote ? TimesheetStatus.REMOTE
@@ -109,13 +131,14 @@ public final class TimesheetCalculator {
                 : late > 0 ? TimesheetStatus.LATE
                 : early > 0 ? TimesheetStatus.EARLY
                 : TimesheetStatus.WORK;
+        BigDecimal workUnits = remote ? share : PaidUnitsRule.workUnits(in, start, end, share);
         return new Result(status, late, early, worked, workUnits.add(leaveUnits), start, end);
     }
 
-    // Hai lần chấm phải cách nhau ít nhất remoteMinSpanPercent của khung giờ phải làm.
-    private static boolean spansEnough(Input in, LocalTime start, LocalTime end) {
+    // Hai lần chấm phải cách nhau ít nhất minSpanPercent của khung giờ phải làm.
+    private static boolean spansEnough(Input in, LocalTime start, LocalTime end, int minSpanPercent) {
         long span = Duration.between(in.firstIn(), in.lastOut()).toSeconds();
-        return span * 100 >= Duration.between(start, end).toSeconds() * in.remoteMinSpanPercent();
+        return span * 100 >= Duration.between(start, end).toSeconds() * minSpanPercent;
     }
 
     // Từ vào tới ra, trừ phần trùng giờ nghỉ trưa.

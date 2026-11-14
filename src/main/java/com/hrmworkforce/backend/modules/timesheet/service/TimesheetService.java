@@ -16,8 +16,6 @@ import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeRef;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeTimesheet;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
-import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetSummary;
-import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
 import com.hrmworkforce.backend.modules.timesheet.service.WorkScheduleService.AppliedSchedule;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
@@ -58,7 +56,6 @@ public class TimesheetService {
     static final int MAX_TEAM_SIZE = 200;
     static final String REMOTE_REQUIRES_PUNCH = "attendance.remote_requires_punch";
     static final String REMOTE_MIN_SPAN_PERCENT = "attendance.remote_min_span_percent";
-    private static final BigDecimal HALF = new BigDecimal("0.5");
 
     private static final String UPSERT = """
             insert into timesheet_days (employee_id, work_date, office_id, day_type, status, scheduled_start, scheduled_end,
@@ -175,7 +172,7 @@ public class TimesheetService {
                     rows.add(upsertRow(employee, response, now));
                 }
             });
-            result.add(new EmployeeTimesheet(EmployeeRef.of(employee), days, summarize(days)));
+            result.add(new EmployeeTimesheet(EmployeeRef.of(employee), days, TimesheetSummarizer.summarize(days)));
         }
         if (!rows.isEmpty()) {
             jdbcTemplate.batchUpdate(UPSERT, rows);
@@ -215,41 +212,6 @@ public class TimesheetService {
 
     private static Timestamp timestamp(Instant instant) {
         return instant == null ? null : Timestamp.from(instant);
-    }
-
-    static TimesheetSummary summarize(List<TimesheetDayResponse> days) {
-        BigDecimal paid = BigDecimal.ZERO;
-        BigDecimal leaveDays = BigDecimal.ZERO;
-        BigDecimal remoteDays = BigDecimal.ZERO;
-        int lateCount = 0, lateMinutes = 0, earlyCount = 0, earlyMinutes = 0, absent = 0, missingOut = 0, outside = 0;
-        for (TimesheetDayResponse d : days) {
-            paid = paid.add(d.paidUnits());
-            if (d.leavePart() != null) {
-                leaveDays = leaveDays.add(d.leavePart() == LeavePart.FULL_DAY ? BigDecimal.ONE : HALF);
-            }
-            if (d.lateMinutes() > 0) {
-                lateCount++;
-                lateMinutes += d.lateMinutes();
-            }
-            if (d.earlyMinutes() > 0) {
-                earlyCount++;
-                earlyMinutes += d.earlyMinutes();
-            }
-            if (d.status() == TimesheetStatus.ABSENT) {
-                absent++;
-            }
-            if (d.status() == TimesheetStatus.MISSING_OUT) {
-                missingOut++;
-            }
-            if (d.status() == TimesheetStatus.REMOTE) {
-                remoteDays = remoteDays.add(d.remotePart() == LeavePart.FULL_DAY ? BigDecimal.ONE : HALF);
-            }
-            if (d.outsideOffice()) {
-                outside++;
-            }
-        }
-        return new TimesheetSummary(paid, lateCount, lateMinutes, earlyCount, earlyMinutes, absent, missingOut,
-                leaveDays, remoteDays, outside);
     }
 
     private static void checkRange(LocalDate from, LocalDate to, int maxDays) {
