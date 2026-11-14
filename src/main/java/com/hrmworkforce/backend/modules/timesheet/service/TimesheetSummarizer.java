@@ -43,7 +43,8 @@ public final class TimesheetSummarizer {
             if (d.status() == TimesheetStatus.ABSENT) {
                 absent++;
             }
-            if (d.status() == TimesheetStatus.MISSING_OUT) {
+            // Chỉ đếm ngày còn chờ quyết: MISSING_OUT đã có quyết định HR (công khác null) không còn là thiếu giờ ra (TQ-35).
+            if (d.status() == TimesheetStatus.MISSING_OUT && d.paidUnits() == null) {
                 missingOut++;
             }
             if (d.status() == TimesheetStatus.REMOTE) {

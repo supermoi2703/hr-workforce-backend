@@ -41,11 +41,11 @@ Trưởng team và Trưởng phòng vì quyền khác nhau (ví dụ tạo dự 
 
 | Role | Phạm vi dữ liệu | Số quyền | Có sẵn và không xoá được | Ý nghĩa |
 |---|---|---:|---|---|
-| `ADMIN` | Toàn công ty | 28 | Có | Quản trị hệ thống, role, audit, gỡ rối dự án |
-| `HR` | Văn phòng của mình | 23 | Có | HR một văn phòng |
-| `HR_COMPANY` | Toàn công ty | 23 | Không | Cùng bộ quyền với `HR`, chỉ rộng hơn về phạm vi |
-| `MANAGER` | Team của mình | 6 | Có | Quản lý trực tiếp |
-| `EMPLOYEE` | Bản thân | 3 | Có | Nhân viên |
+| `ADMIN` | Toàn công ty | 34 | Có | Quản trị hệ thống, role, audit, gỡ rối dự án |
+| `HR` | Văn phòng của mình | 29 | Có | HR một văn phòng |
+| `HR_COMPANY` | Toàn công ty | 29 | Không | Cùng bộ quyền với `HR`, chỉ rộng hơn về phạm vi |
+| `MANAGER` | Team của mình | 8 | Có | Quản lý trực tiếp |
+| `EMPLOYEE` | Bản thân | 4 | Có | Nhân viên |
 
 Admin tạo thêm role qua `POST /api/roles`. Hai role `HR` và `HR_COMPANY` khác nhau đúng ở phạm vi dữ liệu. Người được gán cả hai thì lấy
 phạm vi rộng hơn.
@@ -57,15 +57,21 @@ phạm vi rộng hơn.
 | Quyền | ADMIN | HR | HR_COMPANY | MANAGER | EMPLOYEE |
 |---|---|---|---|---|---|
 | `allocation:read` | x | x | x |  |  |
+| `announcement:manage` | x | x | x |  |  |
+| `announcement:read` | x | x | x | x | x |
 | `approval:read-all` | x | x | x |  |  |
 | `attendance:kiosk` | x | x | x |  |  |
+| `attendance:manage` | x | x | x |  |  |
 | `attendance:punch` | x | x | x | x | x |
 | `attendance:read` | x | x | x | x | x |
 | `audit:read` | x |  |  |  |  |
 | `calendar:manage` | x | x | x |  |  |
+| `contract:manage` | x | x | x |  |  |
+| `contract:read` | x | x | x |  |  |
 | `employee:manage` | x | x | x |  |  |
 | `employee:read` | x | x | x | x |  |
 | `employee:sensitive` | x | x | x |  |  |
+| `employee:transfer` | x | x | x | x |  |
 | `face:manage` | x | x | x |  |  |
 | `file:read-all` | x | x | x |  |  |
 | `org:manage` | x | x | x |  |  |
@@ -84,6 +90,8 @@ phạm vi rộng hơn.
 | `user:lock` | x | x | x |  |  |
 | `user:read` | x | x | x |  |  |
 | `user:update` | x | x | x |  |  |
+
+`attendance:manage` là một mã duy nhất cho quyết ngày thiếu giờ ra (MISSING_OUT), ghi sự cố, HR sửa công và xem hàng chờ; HR chỉ xử lý nhân viên văn phòng mình, `HR_COMPANY` và Admin toàn công ty. Nhân viên tự giải trình công của mình không cần quyền này.
 
 Lưu ý: nhân viên tạo đơn nghỉ, xem phiếu lương của mình không cần quyền trong bảng này vì đó là dữ liệu của chính họ. Quyền trong dự án
 không nằm ở đây mà ở mục 6.

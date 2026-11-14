@@ -7,14 +7,20 @@ import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDayView;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetSummary;
+import com.hrmworkforce.backend.modules.timesheet.dto.MissingOutDecisionDtos.DecisionChoice;
+import com.hrmworkforce.backend.modules.timesheet.dto.MissingOutDecisionDtos.DecisionRequest;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
 import com.hrmworkforce.backend.modules.timesheet.repository.TimesheetDayRepository;
+import com.hrmworkforce.backend.modules.timesheet.service.MissingOutDecisionService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetQueryService;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetService;
+import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.TestApprovalPeople;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,8 +51,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
 
     private static final ZoneId ZONE = BusinessTime.ZONE;
-    private static final String NO_DECISION = "Chưa có chức năng HR quyết MISSING_OUT: không có trạng thái 'đã quyết' "
-            + "(CHECK status của timesheet_days không có) và không có cột quyết định (TS-35, TS-36 chưa làm)";
 
     @Autowired
     private TimesheetQueryService service;
@@ -58,7 +62,13 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     private RolePermissionService rolePermissionService;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private MissingOutDecisionService decisionService;
+    @Autowired
+    private TimesheetService timesheetService;
 
+    private UUID office;
+    private User hr;
     private UUID a;
     private UUID b;
     private UUID c;
@@ -67,11 +77,17 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     @BeforeEach
     void setUp() {
         rolePermissionService.evictAll();
-        UUID office = UUID.randomUUID();
+        office = UUID.randomUUID();
+        hr = people.person("tq.hr@test.com", RoleCodes.HR, office);
         a = people.person("tq.a@test.com", RoleCodes.EMPLOYEE, office).getEmployeeId();
         b = people.person("tq.b@test.com", RoleCodes.EMPLOYEE, office).getEmployeeId();
         c = people.person("tq.c@test.com", RoleCodes.EMPLOYEE, office).getEmployeeId();
         d = people.person("tq.d@test.com", RoleCodes.EMPLOYEE, office).getEmployeeId();
+    }
+
+    @AfterEach
+    void logout() {
+        people.logout();
     }
 
     // ---- ca biên: id rỗng, id không có dòng, khoảng ngày
@@ -426,28 +442,64 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @Disabled(NO_DECISION)
     void tq32_afterHrDecisionFull() {
+        missingOut(a, oct(15));
+        decide(a, oct(15), DecisionChoice.FULL);
+
+        TimesheetDayView v = view(a, oct(15));
+        assertDecided(a, oct(15));
+        assertThat(v.paidUnits()).isEqualByComparingTo("1");
+        assertThat(v.lateMinutes()).isEqualTo(2);
+        assertThat(atNov13().missingCheckouts(oct(15))).doesNotContain(a);
+        assertThat(service.summaryOf(List.of(a), oct(15), oct(15)).get(a).paidUnits()).isEqualByComparingTo("1");
     }
 
     @Test
-    @Disabled(NO_DECISION)
     void tq33_afterHrDecisionHalf() {
+        missingOut(a, oct(15));
+        decide(a, oct(15), DecisionChoice.HALF);
+
+        TimesheetDayView v = view(a, oct(15));
+        assertDecided(a, oct(15));
+        assertThat(v.paidUnits()).isEqualByComparingTo("0.5");
+        assertThat(atNov13().missingCheckouts(oct(15))).doesNotContain(a);
+        assertThat(service.summaryOf(List.of(a), oct(15), oct(15)).get(a).paidUnits()).isEqualByComparingTo("0.5");
     }
 
     @Test
-    @Disabled(NO_DECISION)
     void tq34_afterHrDecisionZero() {
+        missingOut(a, oct(15));
+        decide(a, oct(15), DecisionChoice.ZERO);
+
+        TimesheetDayView v = view(a, oct(15));
+        assertDecided(a, oct(15));
+        assertThat(v.paidUnits()).isNotNull();
+        assertThat(v.paidUnits()).isEqualByComparingTo("0");
+        assertThat(v.lateMinutes()).isEqualTo(2);
+        assertThat(atNov13().missingCheckouts(oct(15))).doesNotContain(a);
+        assertThat(service.summaryOf(List.of(a), oct(15), oct(15)).get(a).paidUnits()).isEqualByComparingTo("0");
     }
 
     @Test
-    @Disabled(NO_DECISION)
     void tq35_pendingAndDecidedDays() {
+        missingOut(a, oct(15));
+        missingOut(a, oct(16));
+        decide(a, oct(16), DecisionChoice.HALF);
+
+        TimesheetSummary s = service.summaryOf(List.of(a), oct(15), oct(16)).get(a);
+        assertThat(view(a, oct(15)).paidUnits()).isNull();
+        assertThat(view(a, oct(16)).paidUnits()).isEqualByComparingTo("0.5");
+        assertThat(s.missingOutCount()).isEqualTo(1);
+        assertThat(s.paidUnits()).isEqualByComparingTo("0.5");
     }
 
     @Test
-    @Disabled(NO_DECISION)
     void tq35b_decidedDayLeavesMissingCheckouts() {
+        missingOut(a, oct(15));
+        missingOut(b, oct(15));
+        decide(b, oct(15), DecisionChoice.FULL);
+
+        assertThat(atNov13().missingCheckouts(oct(15))).containsExactly(a);
     }
 
     // ---- missingCheckouts
@@ -541,8 +593,16 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @Disabled(NO_DECISION)
     void tq42_hrDecidedDaysAreAdded() {
+        missingOut(a, oct(15));
+        missingOut(a, oct(16));
+        decide(a, oct(15), DecisionChoice.FULL);
+        decide(a, oct(16), DecisionChoice.ZERO);
+
+        TimesheetSummary s = service.summaryOf(List.of(a), oct(15), oct(16)).get(a);
+        assertThat(s.paidUnits()).isEqualByComparingTo("1");
+        assertThat(view(a, oct(15)).paidUnits()).isEqualByComparingTo("1");
+        assertThat(view(a, oct(16)).paidUnits()).isEqualByComparingTo("0");
     }
 
     @Test
@@ -693,6 +753,35 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ---- hỗ trợ
+
+    // Ngày MISSING_OUT thật (dựng bằng lần chấm + tính lại): vào 8:32 (giờ mặc định 8:30, muộn 2 phút), không có giờ ra.
+    private void missingOut(UUID employee, LocalDate day) {
+        jdbc.update("""
+                insert into attendance_punches (employee_id, office_id, work_date, punched_at, source)
+                values (?, ?, ?, ?, 'KIOSK')""", employee, office, day,
+                Timestamp.from(day.atTime(LocalTime.of(8, 32)).atZone(ZONE).toInstant()));
+        timesheetService.recompute(employee, day);
+        assertThat(jdbc.queryForMap("select status, paid_units, late_minutes from timesheet_days "
+                + "where employee_id = ? and work_date = ?", employee, day))
+                .containsEntry("status", "MISSING_OUT").containsEntry("paid_units", null)
+                .containsEntry("late_minutes", 2);
+    }
+
+    // HR quyết qua service mới (người quyết là HR cùng văn phòng, khác chủ ngày công).
+    private void decide(UUID employee, LocalDate day, DecisionChoice choice) {
+        people.login(hr);
+        decisionService.decide(new DecisionRequest(employee, day, choice, "HR quyết", null));
+    }
+
+    // Đã quyết: công khác null, nguồn HR_DECISION, có decision_id; status giữ MISSING_OUT (hợp đồng chốt: kèm decision_id).
+    private void assertDecided(UUID employee, LocalDate day) {
+        Map<String, Object> row = jdbc.queryForMap("select status, paid_units, paid_units_source, decision_id "
+                + "from timesheet_days where employee_id = ? and work_date = ?", employee, day);
+        assertThat(row.get("paid_units")).isNotNull();
+        assertThat(row.get("paid_units_source")).isEqualTo("HR_DECISION");
+        assertThat(row.get("decision_id")).isNotNull();
+        assertThat(row.get("status")).isEqualTo("MISSING_OUT");
+    }
 
     private TimesheetDayView view(UUID employee, LocalDate day) {
         return service.daysOf(List.of(employee), day, day).get(employee).get(day);
