@@ -554,6 +554,14 @@ erDiagram
     employees ||--o{ employee_work_schedules : "employee_id"
     shift_change_requests |o--o| employee_work_schedules : "request_id"
     employees ||--o{ timesheet_days : "employee_id"
+    employees ||--o{ attendance_explanations : "employee_id"
+    employees ||--o{ timesheet_day_decisions : "employee_id"
+    employees ||--o{ timesheet_manual_adjustments : "employee_id"
+    employees ||--o{ timesheet_change_log : "employee_id"
+    offices ||--o{ attendance_incidents : "office_id"
+    attendance_explanations |o--o{ timesheet_day_decisions : "explanation_id"
+    timesheet_day_decisions |o--o{ timesheet_days : "decision_id"
+    attendance_incidents |o--o{ timesheet_days : "incident_id"
 
     calendar_special_days {
         uuid id PK
@@ -594,12 +602,78 @@ erDiagram
         int late_minutes
         int early_minutes
         int worked_minutes
-        numeric paid_units "0 / 0.5 / 1"
+        numeric paid_units "0 đến 1 theo tỷ lệ giờ, làm tròn 0.1; null = chờ quyết"
         varchar leave_part "FULL_DAY MORNING AFTERNOON; null = không nghỉ"
         varchar leave_type_code
         timestamptz computed_at
         varchar remote_part "buổi WFH đã duyệt"
         boolean outside_office "chấm cá nhân không có đơn WFH"
+        varchar paid_units_source "SCAN EXPLANATION HR_DECISION HR_ADJUST INCIDENT"
+        uuid decision_id FK "quyết định HR đang áp"
+        uuid incident_id FK "sự cố đang áp"
+    }
+    attendance_explanations {
+        uuid id PK
+        uuid employee_id FK
+        date work_date
+        timestamptz claimed_in "giờ vào khai"
+        timestamptz claimed_out "giờ ra khai"
+        varchar reason
+        uuid attachment_file_id FK
+        varchar status "PENDING APPROVED REJECTED WITHDRAWN"
+        uuid approval_request_id FK "null nếu MISSING_OUT do HR quyết"
+        varchar applied_as
+        boolean is_current
+        uuid superseded_by FK
+    }
+    timesheet_day_decisions {
+        uuid id PK
+        uuid employee_id FK
+        date work_date "UK dòng hiện hành cùng employee_id"
+        varchar choice "FULL HALF ZERO"
+        numeric paid_units "1 / 0.5 / 0"
+        varchar reason
+        boolean no_explanation
+        uuid explanation_id FK
+        boolean is_current
+        uuid superseded_by FK
+    }
+    attendance_incidents {
+        uuid id PK
+        uuid office_id FK
+        timestamptz start_at
+        timestamptz end_at
+        varchar reason
+        varchar status "ACTIVE CANCELLED"
+        boolean is_current
+        uuid superseded_by FK
+    }
+    timesheet_manual_adjustments {
+        uuid id PK
+        uuid employee_id FK
+        date work_date
+        numeric new_paid_units
+        timestamptz new_in
+        timestamptz new_out
+        varchar reason
+        boolean is_current
+        uuid superseded_by FK
+    }
+    timesheet_change_log {
+        uuid id PK
+        uuid employee_id FK
+        date work_date
+        uuid office_id
+        varchar action "EXPLAIN_SUBMIT DECISION_SET MANUAL_ADJUST ..."
+        uuid actor_user_id FK "null = hệ thống"
+        jsonb before_json
+        jsonb after_json
+        varchar time_source_before
+        varchar time_source_after
+        varchar reason
+        varchar ref_type
+        uuid ref_id
+        timestamptz created_at "chỉ thêm, không sửa"
     }
 ```
 
