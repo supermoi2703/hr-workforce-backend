@@ -1,0 +1,94 @@
+# Module `payroll` — Kỳ lương, tính lương, phiếu lương
+
+Việc 2.7, 2.8, 2.9 (`docs/04`) và các việc mở rộng W2..W10 (đề xuất). Chủ sở hữu: Trường.
+Luật: `docs/policies/payroll.md`. Công thức, tham số, ca tính tay, căn cứ pháp luật: [`docs/policies/payroll-formula.md`](../../../../../../../../docs/policies/payroll-formula.md).
+Cổng KPI (làm sau): [`docs/de-xuat/luong-kpi-cong-giao-tiep.md`](../../../../../../../../docs/de-xuat/luong-kpi-cong-giao-tiep.md).
+
+> Trạng thái: tài liệu đặc tả, chưa có code. Số BH và thuế là **số tạm tính**, không thay kế toán.
+
+## 1. Làm gì
+
+| Phần | Nội dung |
+|---|---|
+| Kỳ lương | Một kỳ cho cả công ty, dùng chung kỳ công (tháng dương lịch), 6 trạng thái |
+| Tính lương | Hàm thuần: đầu vào snapshot (công, hợp đồng, tham số, khoản nhập) -> các dòng phiếu. Tính theo lô, chạy lại cho cùng kết quả |
+| Duyệt | Người có `payroll:approve` (khác người gửi) duyệt hoặc trả lại, qua `ApprovalService` |
+| Phát hành, phiếu | Nhân viên chỉ xem phiếu của mình khi kỳ đã phát hành; bấm "Đúng" hoặc "Thắc mắc" |
+| Xuất | Bảng lương Excel theo kỳ (có audit) |
+
+## 2. Trạng thái kỳ lương
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN
+    OPEN --> LOCKED: HR chốt công
+    LOCKED --> CALCULATED: HR bấm tính lương
+    CALCULATED --> CALCULATED: tính lại, nhập khoản, bị trả lại
+    CALCULATED --> APPROVED: duyệt (ApprovalService)
+    APPROVED --> PUBLISHED: HR phát hành
+    PUBLISHED --> CLOSED: hết hạn thắc mắc, không còn thắc mắc chưa xử lý
+    CLOSED --> [*]
+```
+
+- "Chờ duyệt" **không phải trạng thái kỳ**: đơn duyệt do `ApprovalService` giữ, kỳ vẫn `CALCULATED`. Khi đơn đang chờ thì không tính lại, không sửa khoản nhập.
+- `LOCKED` không mở lại. Dữ liệu muộn thành `ADJUST` ở kỳ sau.
+- Thu hồi duyệt (`APPROVED` về `CALCULATED`, chưa phát hành): điểm mở, mặc định cho phép, bắt buộc lý do.
+- Mọi chuyển trạng thái ghi log: ai, lúc nào, từ-sang, lý do.
+
+## 3. Luồng
+
+| Bước | Việc | Ai |
+|---|---|---|
+| Chốt công | Hết `MISSING_OUT` chưa quyết, tính lại cả tháng, kỳ sang `LOCKED` | HR (`payroll:manage`) |
+| Tính | Đọc công đã chốt + hợp đồng + tham số, ghi phiếu mọi người; cảnh báo không chặn | HR |
+| Duyệt | Gửi duyệt; người khác người gửi duyệt hoặc trả lại kèm lý do | `payroll:approve` |
+| Phát hành | Kỳ `PUBLISHED`, nhân viên xem được phiếu, nhận thông báo (khi có W7) | HR |
+| Thắc mắc | 3 ngày làm việc kể từ lúc phát hành (`payroll.complaint_days`). Hết hạn không phản hồi: coi như không thắc mắc | Nhân viên, HR |
+
+Thắc mắc đúng thì HR tạo `ADJUST` ở **kỳ sau** (kỳ đã phát hành không sửa). Có thắc mắc chưa xử lý thì chưa đóng kỳ được.
+
+Ví dụ: phát hành T3 10/11 thì hạn thắc mắc hết T6 13/11; nhân viên thắc mắc 12/11 "thiếu 1 công", HR chấp nhận thì kỳ T11 có `ADJUST` dương.
+
+## 4. Gross và Net
+
+| Thành phần | Nội dung |
+|---|---|
+| A. Lương cố định tháng | Lương cơ bản theo công + phụ cấp (ăn trưa, đi lại/khác) + lương hiệu suất đã nhân hệ số KPI |
+| B. Thu nhập thêm | Thưởng, thưởng vượt KPI (nhập tay), OT |
+| **Gross** | A + B (+ `ADJUST`): trước BH và thuế |
+| **Net** | Gross − BH người lao động − thuế TNCN. Thưởng đã nằm trong Gross và Net |
+
+- Lương đóng BH lấy từ hợp đồng, **không** đổi theo KPI hay theo công.
+- Đối tượng không đóng BH/thuế (thực tập, HĐ dịch vụ): Net = Gross, ghi "không khấu trừ, tự khai".
+- KPI là lương hiệu suất (phần biến đổi x hệ số đạt), **không có khoản phạt tiền** (BLLĐ Điều 127 khoản 2). Chuyên cần là một tiêu chí KPI, không có "trừ 1%/lần muộn". Hệ số trên 100% là thưởng vượt KPI (có trần).
+- Thưởng khác phụ cấp: thưởng nhập theo kỳ, phụ cấp cố định theo hợp đồng.
+
+Ví dụ (lương cơ bản 16.000.000 = lương đóng BH, hiệu suất 4.000.000 x 90%, ăn trưa 1.000.000, thưởng 500.000, 0 người phụ thuộc): Gross 21.100.000; BH 1.680.000; thuế 146.000; Net 19.274.000. Từng bước ở `payroll-formula.md`.
+
+## 5. Quyền
+
+| Mã quyền | Làm được gì | Gán cho |
+|---|---|---|
+| `payroll:read` | Xem bảng lương, phiếu người khác trong phạm vi dữ liệu; xuất Excel | `HR`, `HR_COMPANY` |
+| `payroll:manage` | Mở kỳ, chốt, tính, nhập khoản, gửi duyệt, phát hành, đóng kỳ, xử lý thắc mắc | `HR_COMPANY` (thắc mắc: `HR` trong văn phòng) |
+| `payroll:approve` | Duyệt hoặc trả lại bảng lương | `HR_COMPANY`, khác người gửi |
+| `payroll:config` | Thêm giá trị tham số có ngày hiệu lực | `HR_COMPANY` |
+| (không cần) | Xem phiếu của chính mình | Mọi nhân viên, khi kỳ đã phát hành |
+
+Quản lý không xem lương cả team; admin hệ thống mặc định không có `payroll:read`. Kỳ chưa phát hành: phiếu trả 404. Audit mỗi lần xem phiếu người khác, xuất Excel, đổi trạng thái, đổi tham số; không ghi số tiền vào log.
+
+## 6. Tiếp giáp
+
+| Module | Dùng để | Ghi chú |
+|---|---|---|
+| `TimesheetQueryService` (Trường) | Công hưởng lương `W`, chuyên cần | Chỉ đọc khi kỳ `LOCKED` |
+| `ContractQueryService` (Cường) | Lương cơ bản, phụ cấp, lương đóng BH theo đoạn hiệu lực | Không tự kiểm quyền: lương phải kiểm |
+| `PolicySettings` (Cường) | Tham số có ngày hiệu lực | Cần thêm khóa `payroll.*` |
+| `ApprovalService` (Cường) | Duyệt bảng lương | Cần loại `PAYROLL_APPROVAL` |
+| `MailService` | Gửi phiếu (W7) | Mặc định mail kèm link + tóm tắt |
+| `KpiQueryService` (sau) | Hệ số KPI đã khóa | Xem file đề xuất cổng KPI |
+| `PayrollQueryService` (Trường) | Quỹ lương cho dashboard, chỉ tổng hợp theo đơn vị | Không trả từng người |
+
+## 7. Ngoài phạm vi
+
+Chi trả ngân hàng, hạch toán, kê khai và quyết toán thuế, tính ngược Net ra Gross, thuế 10% HĐ dưới 3 tháng, OT đêm. Bảo mật dữ liệu lương (W10) là yêu cầu phi chức năng, làm sau, bắt buộc trước demo.
