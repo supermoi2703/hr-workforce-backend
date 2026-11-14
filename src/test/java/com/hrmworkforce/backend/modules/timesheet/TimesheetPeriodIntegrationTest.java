@@ -357,17 +357,21 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         YearMonth current = YearMonth.now(ZONE);
         people.login(lan);
         Map<String, Object> before = counters();
-        Object claimedBy = jdbc.queryForList("select closing_started_by from timesheet_periods where period_month = ?",
-                current.atDay(1)).stream().map(r -> r.get("closing_started_by")).findFirst().orElse(null);
+        String claimedBy = claimMarker(current);
 
         assertThatThrownBy(() -> periodService.lock(current.toString())).isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.PERIOD_NOT_ENDED);
 
         // Không đổi gì, kể cả dòng kỳ (dòng OPEN có thể đã có sẵn do test commit thật khác) và dấu claim.
         assertThat(counters()).isEqualTo(before);
-        assertThat(jdbc.queryForList("select closing_started_by from timesheet_periods where period_month = ?",
-                current.atDay(1)).stream().map(r -> r.get("closing_started_by")).findFirst().orElse(null))
-                .isEqualTo(claimedBy).isNull();
+        assertThat(claimMarker(current)).isEqualTo(claimedBy).isIn("no-row", "null");
+    }
+
+    // Dấu claim của kỳ: "no-row" khi chưa có dòng kỳ, "null" khi có dòng nhưng chưa ai claim, ngược lại là id người claim.
+    private String claimMarker(YearMonth month) {
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "select closing_started_by from timesheet_periods where period_month = ?", month.atDay(1));
+        return rows.isEmpty() ? "no-row" : String.valueOf(rows.get(0).get("closing_started_by"));
     }
 
     @Test
