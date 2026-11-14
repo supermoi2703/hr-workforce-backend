@@ -1,11 +1,13 @@
 package com.hrmworkforce.backend.modules.timesheet;
 
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
+import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.TestApprovalPeople;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,8 @@ class TimesheetServiceIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private PlatformTransactionManager transactionManager;
+    @Autowired
+    private PolicySettings policySettings;
 
     private UUID office;
     private UUID an;
@@ -66,6 +70,12 @@ class TimesheetServiceIntegrationTest extends AbstractIntegrationTest {
         an = user.getEmployeeId();
         tuesday = LocalDate.now(ZONE).minusDays(7).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 .plusDays(1);
+    }
+
+    @AfterEach
+    void evictPolicyCache() {
+        // Ca đổi tham số chạy trong giao dịch rollback: bỏ bản cache đã nạp giá trị tạm.
+        policySettings.evict();
     }
 
     @Test
@@ -303,6 +313,119 @@ class TimesheetServiceIntegrationTest extends AbstractIntegrationTest {
             jdbc.update("delete from timesheet_day_decisions where employee_id = ?", an);
             jdbc.update("delete from attendance_punches where employee_id = ?", an);
         }
+    }
+
+    // ===== Tham số làm tròn công và khoảng cách tối thiểu (TS-59, TS-62; thiết kế L2j) =====
+
+    @Test
+    void seededDefaultsRoundHalfUpAndRequireHalfSpan() {
+        // 10:30 tới 17:30: có mặt hữu hiệu 6 giờ / 8 giờ = 0,75, HALF_UP ra 0,8 (ví dụ 4 của mục 3.5).
+        punch(tuesday, "10:30:00");
+        punch(tuesday, "17:30:00");
+        service.recompute(an, tuesday);
+        assertThat((BigDecimal) row(tuesday).get("paid_units")).isEqualByComparingTo("0.8");
+
+        // Hai lần chấm cách 1 giờ (12,5% khung 8 giờ) dưới 50%: MISSING_OUT, chờ quyết (TS-62).
+        LocalDate wednesday = tuesday.plusDays(1);
+        punch(wednesday, "08:30:00");
+        punch(wednesday, "09:30:00");
+        service.recompute(an, wednesday);
+        assertThat(row(wednesday).get("status")).isEqualTo("MISSING_OUT");
+        assertThat(row(wednesday).get("paid_units")).isNull();
+    }
+
+    @Test
+    void officeRoundingModeDownGivesSevenTenths() {
+        officeValue("attendance.paid_units_rounding_mode", "DOWN", LocalDate.of(2000, 1, 1));
+        punch(tuesday, "10:30:00");
+        punch(tuesday, "17:30:00");
+
+        service.recompute(an, tuesday);
+
+        assertThat((BigDecimal) row(tuesday).get("paid_units")).isEqualByComparingTo("0.7");
+    }
+
+    @Test
+    void officeRoundingStepIsRead() {
+        // Bước 0,5: 0,75 làm tròn gần nhất HALF_UP ra 1,0.
+        officeValue("attendance.paid_units_rounding_step", "0.5", LocalDate.of(2000, 1, 1));
+        punch(tuesday, "10:30:00");
+        punch(tuesday, "17:30:00");
+
+        service.recompute(an, tuesday);
+
+        assertThat((BigDecimal) row(tuesday).get("paid_units")).isEqualByComparingTo("1.0");
+    }
+
+    @Test
+    void officeMinSpanLowerThanDefaultLetsShortDayCount() {
+        officeValue("attendance.min_span_percent", "10", LocalDate.of(2000, 1, 1));
+        punch(tuesday, "08:30:00");
+        punch(tuesday, "09:30:00");
+
+        service.recompute(an, tuesday);
+
+        // Một giờ / 8 giờ = 0,125 làm tròn 0,1; không còn là MISSING_OUT.
+        assertThat(row(tuesday).get("status")).isEqualTo("EARLY");
+        assertThat((BigDecimal) row(tuesday).get("paid_units")).isEqualByComparingTo("0.1");
+    }
+
+    @Test
+    void parameterValueTakesEffectOnlyFromItsValidFromDate() {
+        // DOWN chỉ có hiệu lực từ thứ Tư: thứ Ba vẫn HALF_UP (0,8), thứ Tư theo DOWN (0,7).
+        officeValue("attendance.paid_units_rounding_mode", "DOWN", tuesday.plusDays(1));
+        LocalDate wednesday = tuesday.plusDays(1);
+        for (LocalDate day : new LocalDate[]{tuesday, wednesday}) {
+            punch(day, "10:30:00");
+            punch(day, "17:30:00");
+        }
+
+        service.recompute(an, tuesday, wednesday);
+
+        assertThat((BigDecimal) row(tuesday).get("paid_units")).isEqualByComparingTo("0.8");
+        assertThat((BigDecimal) row(wednesday).get("paid_units")).isEqualByComparingTo("0.7");
+    }
+
+    @Test
+    void otherOfficeIsNotAffectedByAnOfficeValue() {
+        UUID other = org.office("O" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        officeValue(other, "attendance.paid_units_rounding_mode", "DOWN", LocalDate.of(2000, 1, 1));
+        punch(tuesday, "10:30:00");
+        punch(tuesday, "17:30:00");
+
+        service.recompute(an, tuesday);
+
+        assertThat((BigDecimal) row(tuesday).get("paid_units")).isEqualByComparingTo("0.8");
+    }
+
+    @Test
+    void missingKeysFallBackToDefaults() {
+        for (String key : new String[]{"attendance.paid_units_rounding_mode", "attendance.paid_units_rounding_step",
+                "attendance.min_span_percent"}) {
+            jdbc.update("delete from policy_values where policy_key = ?", key);
+            jdbc.update("delete from policy_definitions where key = ?", key);
+        }
+        policySettings.evict();
+        punch(tuesday, "10:30:00");
+        punch(tuesday, "17:30:00");
+        LocalDate wednesday = tuesday.plusDays(1);
+        punch(wednesday, "08:30:00");
+        punch(wednesday, "08:40:00");
+
+        service.recompute(an, tuesday, wednesday);
+
+        assertThat((BigDecimal) row(tuesday).get("paid_units")).isEqualByComparingTo("0.8");
+        assertThat(row(wednesday).get("status")).isEqualTo("MISSING_OUT");
+    }
+
+    private void officeValue(String key, String value, LocalDate validFrom) {
+        officeValue(office, key, value, validFrom);
+    }
+
+    private void officeValue(UUID officeId, String key, String value, LocalDate validFrom) {
+        jdbc.update("insert into policy_values (policy_key, office_id, value, valid_from) values (?, ?, ?, ?)",
+                key, officeId, value, validFrom);
+        policySettings.evict();
     }
 
     private Map<String, Object> row(LocalDate day) {

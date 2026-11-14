@@ -17,6 +17,7 @@ import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeRef;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeTimesheet;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
 import com.hrmworkforce.backend.modules.timesheet.enums.PaidUnitsSource;
+import com.hrmworkforce.backend.modules.timesheet.service.PaidUnitsRule.Rounding;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetDayResolver.DayOverride;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetDayResolver.Resolved;
 import com.hrmworkforce.backend.modules.timesheet.service.WorkScheduleService.AppliedSchedule;
@@ -29,6 +30,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -66,6 +68,11 @@ public class TimesheetService {
     static final int LOCK_NAMESPACE = 0x5453;
     static final String REMOTE_REQUIRES_PUNCH = "attendance.remote_requires_punch";
     static final String REMOTE_MIN_SPAN_PERCENT = "attendance.remote_min_span_percent";
+    static final String ROUNDING_MODE = "attendance.paid_units_rounding_mode";
+    static final String ROUNDING_STEP = "attendance.paid_units_rounding_step";
+    static final String OFFICE_MIN_SPAN_PERCENT = "attendance.min_span_percent";
+    // Mặc định khi chưa có khóa / giá trị hiệu lực (TS-59, TS-62).
+    static final int DEFAULT_OFFICE_MIN_SPAN_PERCENT = 50;
 
     private static final String UPSERT = """
             insert into timesheet_days (employee_id, work_date, office_id, day_type, status, scheduled_start, scheduled_end,
@@ -216,7 +223,8 @@ public class TimesheetService {
                 int minSpan = remote == null ? 0
                         : policySettings.getInt(REMOTE_MIN_SPAN_PERCENT, employee.officeId(), day);
                 ComputedDay computed = computeDay(day, today, applied, p, myLeaves.get(day), remote,
-                        requiresPunch, minSpan, zone, myOverrides.getOrDefault(day, Map.of()));
+                        requiresPunch, minSpan, zone, myOverrides.getOrDefault(day, Map.of()),
+                        roundingOf(employee.officeId(), day), officeMinSpanOf(employee.officeId(), day));
                 days.add(computed.response());
                 if (canWrite && !day.isAfter(today)) {
                     rows.add(upsertRow(employee, computed, now));
@@ -230,13 +238,59 @@ public class TimesheetService {
         return result;
     }
 
+    /*
+     Làm tròn công theo tỷ lệ giờ (TS-59): chế độ và bước đọc từ policy_settings theo văn phòng và ngày. Chưa có khóa
+     hoặc giá trị không đọc được thì dùng mặc định (HALF_UP, bước 0,1).
+     */
+    private Rounding roundingOf(UUID officeId, LocalDate day) {
+        RoundingMode mode = policySettings.findRaw(ROUNDING_MODE, officeId, day)
+                .flatMap(TimesheetService::parseMode).orElse(Rounding.DEFAULT.mode());
+        BigDecimal step = policySettings.findRaw(ROUNDING_STEP, officeId, day)
+                .flatMap(TimesheetService::parseStep).orElse(Rounding.DEFAULT.step());
+        return new Rounding(mode, step);
+    }
+
+    // Khoảng cách tối thiểu giữa vào và ra (TS-62), phần trăm khung giờ phải làm.
+    private int officeMinSpanOf(UUID officeId, LocalDate day) {
+        return policySettings.findRaw(OFFICE_MIN_SPAN_PERCENT, officeId, day)
+                .flatMap(TimesheetService::parseInt).orElse(DEFAULT_OFFICE_MIN_SPAN_PERCENT);
+    }
+
+    private static Optional<RoundingMode> parseMode(String raw) {
+        return switch (raw.trim().toUpperCase()) {
+            case "HALF_UP" -> Optional.of(RoundingMode.HALF_UP);
+            case "DOWN" -> Optional.of(RoundingMode.DOWN);
+            case "UP" -> Optional.of(RoundingMode.UP);
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<BigDecimal> parseStep(String raw) {
+        try {
+            BigDecimal step = new BigDecimal(raw.trim());
+            return step.signum() > 0 ? Optional.of(step) : Optional.empty();
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Integer> parseInt(String raw) {
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value >= 0 && value <= 100 ? Optional.of(value) : Optional.empty();
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
     // Kết quả một ngày: dòng trả ra API và nguồn quyết định công (cho các cột nguồn của timesheet_days).
     record ComputedDay(TimesheetDayResponse response, Resolved resolved) {
     }
 
     static ComputedDay computeDay(LocalDate day, LocalDate today, AppliedSchedule applied, DailyPunches p,
                                   LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
-                                  int remoteMinSpanPercent, ZoneId zone, Map<PaidUnitsSource, DayOverride> overrides) {
+                                  int remoteMinSpanPercent, ZoneId zone, Map<PaidUnitsSource, DayOverride> overrides,
+                                  Rounding rounding, int officeMinSpanPercent) {
         WorkSchedule schedule = applied.schedule();
         Instant first = p == null ? null : p.firstIn();
         Instant last = p == null ? null : p.lastOut();
@@ -247,7 +301,7 @@ public class TimesheetService {
         LeavePart remoteApplies = schedule.isWorkingDay() && (applies == null || !applies.fullDay()) ? remote : null;
         boolean outsideOffice = p != null && p.personalCount() > 0 && remoteApplies == null;
         TimesheetCalculator.Input input = new TimesheetCalculator.Input(day, today, schedule, first, last, count, zone,
-                applies, remoteApplies, remoteRequiresPunch, remoteMinSpanPercent);
+                applies, remoteApplies, remoteRequiresPunch, remoteMinSpanPercent, rounding, officeMinSpanPercent);
         // Chọn nguồn công (TS-12, Q9): quét hoặc giải trình / quyết định HR / sửa công / sự cố.
         Resolved resolved = TimesheetDayResolver.resolve(input, TimesheetCalculator.compute(input), overrides);
         TimesheetCalculator.Result r = resolved.result();

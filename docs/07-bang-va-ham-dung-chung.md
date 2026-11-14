@@ -611,6 +611,7 @@ erDiagram
         varchar paid_units_source "SCAN EXPLANATION HR_DECISION HR_ADJUST INCIDENT"
         uuid decision_id FK "quyết định HR đang áp"
         uuid incident_id FK "sự cố đang áp"
+        boolean needs_review "HR xem lại: quyết định thắng đơn nghỉ/WFH duyệt sau"
     }
     attendance_explanations {
         uuid id PK
@@ -679,6 +680,8 @@ erDiagram
 
 - **Giờ bắt đầu mặc định của văn phòng** là tham số `calendar.work_start` (`policy_values`, theo văn phòng, có ngày hiệu lực). Nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ, nên chỉ cần lưu giờ bắt đầu.
 - **Giờ riêng** chỉ lưu bản đã duyệt, theo khoảng hiệu lực; đổi giờ thì đóng dòng cũ, thêm dòng mới.
+- **`timesheet_change_log`** chỉ thêm: ghi qua `TimesheetChangeLogService.append` (cùng giao dịch với thay đổi, bắt buộc lý do với giải trình / quyết định / sửa công / sự cố), đọc qua `history(employeeId, from, to)`; `recompute` không ghi vết.
+- **Nguồn công** của ngày (`paid_units_source`) do `TimesheetDayResolver` chọn; tham số làm tròn công và khoảng cách vào/ra tối thiểu (`attendance.paid_units_rounding_mode`, `attendance.paid_units_rounding_step`, `attendance.min_span_percent`) đọc từ `policy_values` theo văn phòng và ngày hiệu lực.
 - **`timesheet_days`** tính lại mỗi lần đọc và sau mỗi lần chấm (upsert), cho tới khi có khóa kỳ (2.6).
 - Xem [modules/timesheet/README.md](../src/main/java/com/hrmworkforce/backend/modules/timesheet/README.md).
 
