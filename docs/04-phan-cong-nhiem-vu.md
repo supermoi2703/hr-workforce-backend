@@ -118,6 +118,7 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 1.9 | Điều chuyển `TRANSFER` (văn phòng/phòng ban/team/chức vụ) | `cuongvv/feature/transfer` | 29/11 | Duyệt xong mới đổi hồ sơ |
 | 🔗 AI-2 | Đưa `ChatPanel` hỏi đáp chính sách lên header (nếu qua cổng) | `cuongvv/feature/ai-policy-qa` | 29/11 | |
 | 🧪 AI-4\* | Lab hỏi đáp trên dữ liệu, chỉ phạm vi SELF (nếu đủ điều kiện, mục 5.3) | `cuongvv/feature/ai-data-qa` | 22/11 (cổng) | |
+| W5b | Đơn OT có duyệt (đề xuất Cường, sau lương, không gấp) [đề xuất, Trường chốt] | `cuongvv/feature/ot-request` | chưa giao | Thay OT nhập tay của W5a |
 
 #### Trường
 
@@ -126,6 +127,14 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 2.6 | Chốt tháng, HR sửa công có lý do | `truongnd/feature/timesheet-close` | 19/11 | Chốt rồi thì không sửa được |
 | 2.7+2.8 | Cấu hình lương + tính và chạy lương theo lô (1.000 người dưới 30 giây) | `truongnd/feature/payroll` | 27/11 | 3 trường hợp tính tay khớp |
 | 2.9 | Phiếu lương cá nhân | `truongnd/feature/payslip` | 29/11 | Kỳ chưa khóa thì nhân viên không xem được |
+| W2 | Khung lương cấu hình: khóa tham số `payroll.*`, quyền `payroll:*`, kỳ lương [đề xuất, Trường chốt] | `truongnd/feature/payroll-config` | chưa chốt | Tham số có ngày hiệu lực, 4 quyền, migration seed |
+| W3 | Lõi tính lương: công thức Gross/Net, hàm thuần, 3 ca tính tay + ví dụ KPI khớp [đề xuất, Trường chốt] | `truongnd/feature/payroll-core` | chưa chốt | Tài liệu `policies/payroll-formula.md` khớp test |
+| W4a | Cổng KPI `KpiQueryService` + hệ số nhập tay [đề xuất, Trường chốt] | `truongnd/feature/kpi-gateway` | chưa chốt | Lương nhận hệ số đã khóa; chưa khóa thì cảnh báo, không chặn. Cần hỏi Cường về cột lương hiệu suất ở hợp đồng |
+| W5a | OT nhập tay (HR nhập giờ theo loại ngày) [đề xuất, Trường chốt] | `truongnd/feature/payroll-ot-manual` | chưa chốt | OT 150/200/300%, cảnh báo 40 giờ/tháng, 200 giờ/năm |
+| W6 | Kỳ lương, duyệt, phiếu lương, thắc mắc, xuất Excel (vòng đời 6 trạng thái) [đề xuất, Trường chốt] | `truongnd/feature/payroll-period` | 29/11 (phiếu) | Nhân viên xem phiếu khi `PUBLISHED`; thắc mắc 3 ngày làm việc; sai thì `ADJUST` kỳ sau |
+| W7 | Gửi phiếu lương qua mail [đề xuất, Trường chốt] | `truongnd/feature/payslip-mail` | chưa chốt | Mặc định mail kèm link + tóm tắt, không đính số chi tiết |
+| W9 | Người phụ thuộc, vùng lương, HĐ dịch vụ/thực tập (không khấu trừ) [đề xuất, Trường chốt] | `truongnd/feature/payroll-subjects` | chưa chốt | Đọc theo lô; Net = Gross cho đối tượng không khấu trừ |
+| W10 | Bảo mật dữ liệu lương (yêu cầu phi chức năng, làm sau, bắt buộc trước demo) [đề xuất, Trường chốt] | `truongnd/feature/payroll-security` | trước demo | Kiểm quyền ở service lương, audit xem/xuất, không ghi số tiền vào log |
 
 #### Quang
 
@@ -135,6 +144,7 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | 1.7 | Thông báo trong ứng dụng | `quangnn/feature/notification` | 22/11 | Duyệt xong thì người tạo nhận thông báo |
 | 🔗 AI-3 | Nút "Gợi ý" trong form phân bổ (nếu qua cổng) | `quangnn/feature/ai-allocation-suggest` | 29/11 | Không bao giờ tự tạo phân bổ |
 | 3.3+3.5\* | KPI và đánh giá (bản gọn) | `quangnn/feature/performance` | 29/11 | |
+| W4b | Module KPI thật (Quang, **sau dashboard, chưa giao**) [đề xuất, Trường chốt] | `quangnn/feature/kpi` | chưa giao | Thay cài đặt nhập tay của W4a. Xem `de-xuat/luong-kpi-cong-giao-tiep.md` |
 
 ### Sprint 4 · 30/11 – 05/12
 
@@ -194,6 +204,16 @@ Ký hiệu: 🧪 thử nghiệm AI Lab · 🔗 tích hợp AI vào giao diện c
 | H.2 | Môi trường demo HTTPS | Trường | 4 | 03/12 | M5 | Bắt buộc |
 | — | Tích hợp đầu–cuối | Cường | 4 | 04/12 | M5 | Bắt buộc |
 | — | Kịch bản demo tổng | Quang | 4 | 04/12 | M5 | Bắt buộc |
+| W2 | Khung lương cấu hình [đề xuất, Trường chốt] | Trường | 3 | chưa chốt | 2.7+2.8 | Nên có |
+| W3 | Lõi tính lương [đề xuất, Trường chốt] | Trường | 3 | chưa chốt | W2, 1.5, 2.6 | Bắt buộc |
+| W4a | Cổng KPI + nhập tay [đề xuất, Trường chốt] | Trường | 3 | chưa chốt | W3 | Nên có |
+| W4b | Module KPI thật [đề xuất, Trường chốt], **chưa giao** | Quang | sau dashboard | chưa giao | W4a, 3.6 | Có thể cắt |
+| W5a | OT nhập tay [đề xuất, Trường chốt] | Trường | 3 | chưa chốt | W3 | Nên có |
+| W5b | Đơn OT có duyệt [đề xuất, Trường chốt] | Cường (đề xuất) | sau lương | chưa giao | W5a, 1.6 | Có thể cắt |
+| W6 | Kỳ lương, duyệt, phiếu, thắc mắc, Excel [đề xuất, Trường chốt] | Trường | 3 | 29/11 (phiếu) | W3, 1.6 | Bắt buộc |
+| W7 | Gửi phiếu qua mail [đề xuất, Trường chốt] | Trường | 3 | chưa chốt | W6, 1.7 | Có thể cắt |
+| W9 | Người phụ thuộc, vùng lương, HĐ dịch vụ [đề xuất, Trường chốt] | Trường | 3 | chưa chốt | W3, 1.5 | Nên có |
+| W10 | Bảo mật dữ liệu lương [đề xuất, Trường chốt] | Trường | trước demo | trước demo | W6 | Bắt buộc |
 
 **Không làm** trong đồ án này: onboarding/offboarding, quên mật khẩu qua email, tích hợp hệ thống ngoài. Đặc tả dự án, đội, việc, sprint, giờ làm: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md).
 
@@ -436,3 +456,4 @@ cột "Quyết định", cập nhật tài liệu liên quan và ghi vào [Lịc
 | 02/11/2026 | 2.1: phần giờ làm văn phòng và ngày lễ (module `calendar`, bảng `calendar_special_days`) do Trường làm ở #16; dải IP văn phòng vẫn hoãn, giữ cho Quang. Sửa mục 3 và 4.1 cho đúng người làm; bỏ bảng `shifts`, `holidays` (không có ca linh hoạt, ngày lễ nằm ở `calendar_special_days`) | Trường |
 | 06/11/2026 | Chấm công: đăng ký khuôn mặt ngày nhận việc là điều kiện của mọi cách chấm, bỏ cách chấm thay thế; ngày WFH bắt buộc chấm một lần vào và một lần ra, đúng giờ. Thêm `docs/policies/remote-work.md`: chỉ nhân viên chính thức, WFH chủ động có giới hạn, WFH khách quan không giới hạn. Thiếu giờ ra tính 0 công đến khi giải trình xong. Hoãn quy tắc ghi nhật ký 2 lần ngày WFH | Trường |
 | 07/11/2026 | Thống nhất điều phối công việc giữa nhánh `feature/project-tasks-worklog` và `quangnn/feature/project`: hướng tới mức B, thêm 3.11–3.15, không có bảng đội, Quang phụ trách chính. Đặc tả: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md). Thêm kết quả đo khuôn mặt `docs/ai-eval/face/README.md` | Trường |
+| 14/11/2026 | Thêm việc lương W2..W10 (đề xuất, Trường chốt), xem `policies/payroll-formula.md`, `de-xuat/luong-kpi-cong-giao-tiep.md`. W4b chưa giao cho Quang; W5b đề xuất Cường, không gấp | Trường |
