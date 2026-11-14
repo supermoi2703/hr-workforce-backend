@@ -1,0 +1,56 @@
+package com.hrmworkforce.backend.modules.payroll.calc;
+
+import java.math.BigDecimal;
+import java.time.YearMonth;
+import java.util.List;
+
+/*
+ Đầu vào tính lương của một nhân viên trong một kỳ (snapshot, không đọc DB).
+  - segments: mỗi đoạn lương hiệu lực trong tháng; công hưởng lương W = tổng công các đoạn;
+  - kpiFactor null = chưa có hệ số KPI đã khóa (lương hiệu suất = 0, kèm cảnh báo);
+  - adjust có dấu (dương truy lĩnh, âm truy thu);
+  - exemptFromInsuranceAndTax: thực tập, HĐ dịch vụ (không khấu trừ BH, thuế; tự khai).
+ */
+public record PayrollInput(
+        YearMonth period, BigDecimal standardDays, List<Segment> segments, BigDecimal insuranceSalary,
+        int dependents, BigDecimal kpiFactor, BigDecimal performancePotential,
+        BigDecimal otNormalHours, BigDecimal otWeeklyOffHours, BigDecimal otHolidayHours,
+        BigDecimal bonus, BigDecimal adjust, boolean exemptFromInsuranceAndTax) {
+
+    public record Segment(BigDecimal baseSalary, BigDecimal lunchAllowance, BigDecimal otherAllowance,
+                          BigDecimal paidDays) {
+
+        public Segment {
+            baseSalary = zeroIfNull(baseSalary);
+            lunchAllowance = zeroIfNull(lunchAllowance);
+            otherAllowance = zeroIfNull(otherAllowance);
+            paidDays = zeroIfNull(paidDays);
+        }
+    }
+
+    public PayrollInput {
+        if (standardDays == null || standardDays.signum() <= 0) {
+            throw new IllegalArgumentException("Ngày công chuẩn N phải > 0");
+        }
+        if (segments == null || segments.isEmpty()) {
+            throw new IllegalArgumentException("Cần ít nhất một đoạn lương");
+        }
+        segments = List.copyOf(segments);
+        insuranceSalary = zeroIfNull(insuranceSalary);
+        performancePotential = zeroIfNull(performancePotential);
+        otNormalHours = zeroIfNull(otNormalHours);
+        otWeeklyOffHours = zeroIfNull(otWeeklyOffHours);
+        otHolidayHours = zeroIfNull(otHolidayHours);
+        bonus = zeroIfNull(bonus);
+        adjust = zeroIfNull(adjust);
+    }
+
+    // Công hưởng lương W của cả tháng.
+    public BigDecimal paidDays() {
+        return segments.stream().map(Segment::paidDays).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private static BigDecimal zeroIfNull(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
+    }
+}
