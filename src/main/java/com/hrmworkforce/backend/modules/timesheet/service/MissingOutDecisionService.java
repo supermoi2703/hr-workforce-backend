@@ -50,8 +50,9 @@ import java.util.UUID;
  Quyết định thắng đơn nghỉ / WFH duyệt sau: do TimesheetDayResolver (chỉ gắn needs_review), service này không xử lý.
  Quyết hàng loạt: mỗi ngày một giao dịch (dùng chung giao dịch ngoài nếu có), ngày lỗi báo lỗi riêng, ngày khác
  vẫn thành công. Mọi kiểm tra chạy trước khi ghi nên ngày lỗi không để lại dòng nào.
+ Quyết xong thì giải trình đang chờ của ngày đó (đường HR) được đóng thành REJECTED cùng giao dịch (closePendingExplanation).
  Giả định: quyết lại đúng lựa chọn đang hiện hành bị từ chối (400, không tạo dòng thừa); lý do là của từng ngày;
- chưa có khóa kỳ (2.6) nên chưa kiểm kỳ OPEN.
+ kỳ đã LOCKED thì 409 PERIOD_LOCKED (TimesheetPeriodGuard.assertOpen, lấy trước khóa nhân viên).
  */
 @Service
 @RequiredArgsConstructor
@@ -75,6 +76,7 @@ public class MissingOutDecisionService {
 
     private final JdbcTemplate jdbcTemplate;
     private final TimesheetService timesheetService;
+    private final TimesheetPeriodGuard periodGuard;
     private final TimesheetChangeLogService changeLogService;
     private final EmployeeQueryService employeeQueryService;
     private final WorkScheduleService workScheduleService;
@@ -209,6 +211,8 @@ public class MissingOutDecisionService {
         EmployeeSummary employee = employeeQueryService.findById(employeeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Employee not found"));
 
+        // Khóa kỳ trước, khóa nhân viên sau (thứ tự cố định); kỳ đã LOCKED thì 409 PERIOD_LOCKED, không ghi gì.
+        periodGuard.assertOpen(day);
         // Từ đây mọi đọc đều dưới khóa của nhân viên: người đến sau thấy kết quả của người trước.
         timesheetService.lockEmployee(employeeId);
         DayState before = readDay(employeeId, day);
@@ -271,8 +275,30 @@ public class MissingOutDecisionService {
         changeLogService.append(new Entry(employeeId, day, employee.officeId(),
                 current == null ? Action.DECISION_SET : Action.DECISION_CHANGED, actor, snapshot(before),
                 snapshot(after), before.source(), after.source(), reason, REF_TYPE, decisionId));
+        closePendingExplanation(employee, day, actor, request.choice(), reason, after);
         return new DecisionResponse(decisionId, employeeId, day, request.choice(), after.paidUnits(), after.status(),
                 current != null, after.needsReview());
+    }
+
+    /*
+     HR đã quyết ngày này thì giải trình đang chờ ở đường HR (approval_request_id null) không còn gì để duyệt: đóng
+     thành REJECTED (không phải WITHDRAWN: người rút là nhân viên) cùng giao dịch, dưới khóa đang giữ, có vết
+     EXPLAIN_REJECTED kèm lý do tự động. Quyết định vẫn là nguồn công; ngày công không đổi thêm.
+     */
+    private void closePendingExplanation(EmployeeSummary employee, LocalDate day, UUID actor, DecisionChoice choice,
+                                         String reason, DayState after) {
+        List<UUID> pending = jdbcTemplate.query("""
+                select id from attendance_explanations
+                where employee_id = ? and work_date = ? and status = 'PENDING' and approval_request_id is null
+                """, (rs, n) -> rs.getObject("id", UUID.class), employee.id(), day);
+        for (UUID explanationId : pending) {
+            jdbcTemplate.update("update attendance_explanations set status = 'REJECTED', updated_at = now(), "
+                    + "updated_by = ?, version = version + 1 where id = ?", actor, explanationId);
+            changeLogService.append(new Entry(employee.id(), day, employee.officeId(), Action.EXPLAIN_REJECTED, actor,
+                    snapshot(after), snapshot(after), after.source(), after.source(),
+                    "Closed automatically: HR decided " + choice + " for this day. " + reason,
+                    AttendanceExplanationApprovalHandler.REF_TYPE, explanationId));
+        }
     }
 
     private void requirePermission() {

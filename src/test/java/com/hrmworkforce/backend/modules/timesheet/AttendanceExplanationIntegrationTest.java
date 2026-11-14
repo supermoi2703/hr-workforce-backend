@@ -597,6 +597,60 @@ class AttendanceExplanationIntegrationTest extends AbstractIntegrationTest {
         assertThat((BigDecimal) row(an, d1).get("paid_units")).isEqualByComparingTo("0.5");
     }
 
+    // ===== nợ PR 2: HR quyết thì đóng giải trình đang chờ (đường HR, MISSING_OUT) =====
+
+    @Test
+    void hrDecisionClosesThePendingHrRouteExplanationWithATraceForEveryChoice() {
+        DecisionChoice[] choices = {DecisionChoice.FULL, DecisionChoice.HALF, DecisionChoice.ZERO};
+        LocalDate[] days = {d1, d2, d3};
+        for (int i = 0; i < choices.length; i++) {
+            missingOut(an, days[i]);
+            people.login(an);
+            ExplanationResponse r = service.submit(submit(days[i], "08:40", "17:30", "quên chấm ra"));
+            people.login(chi);
+
+            decisionService.decide(new DecisionRequest(an.getEmployeeId(), days[i], choices[i], "xem log", null));
+
+            assertThat(jdbc.queryForObject("select status from attendance_explanations where id = ?", String.class,
+                    r.id())).isEqualTo("REJECTED");
+            assertThat(changeLog.history(an.getEmployeeId(), days[i], days[i])).extracting(TimesheetChangeLog::getAction)
+                    .containsExactly(Action.EXPLAIN_SUBMIT, Action.DECISION_SET, Action.EXPLAIN_REJECTED);
+            TimesheetChangeLog closing = changeLog.history(an.getEmployeeId(), days[i], days[i]).get(2);
+            assertThat(closing.getRefId()).isEqualTo(r.id());
+            assertThat(closing.getActorUserId()).isEqualTo(chi.getId());
+            assertThat(closing.getReason()).contains("HR decided " + choices[i]);
+            assertThat(service.hrQueue()).extracting(ExplanationResponse::id).doesNotContain(r.id());
+        }
+    }
+
+    @Test
+    void decisionWithoutAPendingExplanationWritesNoExtraTrace() {
+        missingOut(an, d1);
+        people.login(chi);
+
+        decisionService.decide(new DecisionRequest(an.getEmployeeId(), d1, DecisionChoice.FULL, "camera", null));
+
+        assertThat(changeLog.history(an.getEmployeeId(), d1, d1)).extracting(TimesheetChangeLog::getAction)
+                .containsExactly(Action.DECISION_SET);
+    }
+
+    @Test
+    void decisionDoesNotTouchAnExplanationOfAnotherDayOrAManagerRouteExplanation() {
+        missingOut(an, d1);
+        absent(an, d2);
+        people.login(an);
+        ExplanationResponse other = service.submit(submit(d2, "08:30", "17:30", "máy lỗi"));
+        ExplanationResponse mine = service.submit(submit(d1, "08:40", "17:30", "quên"));
+        people.login(chi);
+
+        decisionService.decide(new DecisionRequest(an.getEmployeeId(), d1, DecisionChoice.FULL, "camera", null));
+
+        assertThat(jdbc.queryForObject("select status from attendance_explanations where id = ?", String.class,
+                other.id())).isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("select status from attendance_explanations where id = ?", String.class,
+                mine.id())).isEqualTo("REJECTED");
+    }
+
     // ===== đơn của chính mình (KG-09) =====
 
     @Test

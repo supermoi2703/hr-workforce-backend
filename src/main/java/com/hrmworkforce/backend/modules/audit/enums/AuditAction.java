@@ -127,7 +127,10 @@ public enum AuditAction {
     APPROVAL_SUBMITTED(WORKFLOW, false),
     APPROVAL_APPROVED(WORKFLOW, false),
     APPROVAL_REJECTED(WORKFLOW, false),
-    APPROVAL_WITHDRAWN(WORKFLOW, false);
+    APPROVAL_WITHDRAWN(WORKFLOW, false),
+
+    // ===== Kỳ công (target TIMESHEET_PERIOD). meta "month", "employees", "days", "changedDays"; KHÔNG ghi tiền =====
+    TIMESHEET_PERIOD_LOCKED(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;

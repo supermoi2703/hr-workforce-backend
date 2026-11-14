@@ -41,6 +41,7 @@ public class AttendanceExplanationApprovalHandler implements ApprovalHandler {
 
     static final String REF_TYPE = "ATTENDANCE_EXPLANATION";
     static final String APPLIED_RECOMPUTED = "RECOMPUTED";
+    static final String APPLIED_ADJUST_NEXT_PERIOD = "ADJUST_NEXT_PERIOD";
 
     private static final String DAY_STATE = """
             select status, paid_units, paid_units_source, first_in, last_out, late_minutes
@@ -49,6 +50,8 @@ public class AttendanceExplanationApprovalHandler implements ApprovalHandler {
 
     private final AttendanceExplanationRepository repository;
     private final TimesheetService timesheetService;
+    private final TimesheetPeriodGuard periodGuard;
+    private final TimesheetLateChangeService lateChangeService;
     private final TimesheetChangeLogService changeLogService;
     private final EmployeeQueryService employeeQueryService;
     private final JdbcTemplate jdbcTemplate;
@@ -112,6 +115,19 @@ public class AttendanceExplanationApprovalHandler implements ApprovalHandler {
             old.setSupersededBy(e.getId());
         }
         e.setStatus(ExplanationStatus.APPROVED);
+        // Kỳ chứa ngày đã LOCKED (duyệt sau chốt, TS-48): không sửa bảng công, ghi cờ cho lương tạo ADJUST kỳ sau.
+        // Giữ for share dòng kỳ tới hết giao dịch nên kỳ không thể đổi trạng thái giữa chừng.
+        if (periodGuard.isLocked(e.getWorkDate())) {
+            e.setAppliedAs(APPLIED_ADJUST_NEXT_PERIOD);
+            repository.flush();
+            lateChangeService.record(e.getEmployeeId(), e.getWorkDate(),
+                    com.hrmworkforce.backend.modules.timesheet.enums.LateChangeSource.EXPLANATION_APPROVED, REF_TYPE,
+                    e.getId(), lateChangeService.proposedUnits(e.getEmployeeId(), e.getWorkDate(), e.getClaimedIn(),
+                            e.getClaimedOut()), "Explanation approved after the period was locked", actorUserId);
+            log(e, Action.ADJUST_NEXT_PERIOD, actorUserId, before, before,
+                    note == null || note.isBlank() ? "Approved after the period was locked" : note);
+            return;
+        }
         e.setAppliedAs(APPLIED_RECOMPUTED);
         // DayOverrideSource đọc bằng JDBC nên phải đẩy thay đổi xuống DB trước khi tính lại.
         repository.flush();

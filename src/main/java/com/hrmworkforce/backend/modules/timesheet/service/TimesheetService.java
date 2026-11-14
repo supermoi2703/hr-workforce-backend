@@ -54,7 +54,8 @@ import java.util.stream.Collectors;
  tính lại ngày đó; đơn nghỉ / WFH được duyệt hoặc hủy thì TimesheetLeaveListener tính lại các ngày của đơn.
  Nguồn công của ngày (quét / giải trình / quyết định HR / sửa công / sự cố) do TimesheetDayResolver chọn từ dữ liệu
  DayOverrideSource nạp; khóa advisory theo nhân viên giữ mọi lần tính lại của một người nối tiếp nhau.
- Chưa có khóa kỳ (2.6): khi có thì bỏ qua các ngày của kỳ đã khóa (assertPeriodOpen).
+ Khóa kỳ (2.6, TimesheetPeriodGuard chế độ mềm): ngày thuộc kỳ đã LOCKED không bao giờ bị upsert và đường đọc trả
+ dòng đã lưu thay vì tính lại (TS-11, TS-50); hành động người dùng (chế độ nghiêm) đã bị chặn ở nơi gọi.
  */
 @Service
 @RequiredArgsConstructor
@@ -102,6 +103,7 @@ public class TimesheetService {
     private final CurrentUserProvider currentUserProvider;
     private final JdbcTemplate jdbcTemplate;
     private final DayOverrideSource dayOverrideSource;
+    private final TimesheetPeriodGuard periodGuard;
     private final Clock clock;
 
     // Bảng công của một người (mặc định là người đang đăng nhập), trong phạm vi dữ liệu.
@@ -152,18 +154,40 @@ public class TimesheetService {
      sau khi ghi giải trình / quyết định / sự cố / sửa công). Lấy khóa advisory của nhân viên trước khi đọc bất cứ dữ
      liệu nào; khóa giữ tới hết giao dịch. Chỉ ghi timesheet_days, không ghi bảng quyết định, giải trình, sự cố, sửa
      công, vết. Bên gọi phải dùng chung giao dịch (REQUIRED), không REQUIRES_NEW (sẽ tự khóa chết).
+     Đường hệ thống (chế độ mềm): ngày thuộc kỳ LOCKED bị bỏ qua, không ném lỗi.
      */
     @Transactional
     public void recompute(UUID employeeId, LocalDate from, LocalDate to) {
         lockEmployee(employeeId);
-        assertPeriodOpen(employeeId, from, to);
         employeeQueryService.findById(employeeId).ifPresent(employee -> {
             LocalDate today = workScheduleService.today(employee);
             LocalDate last = to.isAfter(today) ? today : to;
-            if (!from.isAfter(last)) {
+            if (!from.isAfter(last) && !allLocked(from, last)) {
                 refresh(List.of(employee), from, last);
             }
         });
+    }
+
+    /*
+     Tính lại một lô nhân viên cho cùng một khoảng (chốt kỳ, bước 4): lấy khóa advisory của cả lô theo id tăng dần
+     (chờ tới khi lấy được) rồi tính một lần cho cả lô. Chỉ ghi timesheet_days. Phải gọi trong giao dịch.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recomputeBatch(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
+        employees.stream().map(EmployeeSummary::id).sorted().forEach(this::lockEmployee);
+        if (!employees.isEmpty() && !allLocked(from, to)) {
+            refresh(employees, from, to);
+        }
+    }
+
+    private boolean allLocked(LocalDate from, LocalDate to) {
+        Set<LocalDate> locked = periodGuard.lockedMonths(from, to);
+        for (LocalDate m = TimesheetPeriodGuard.monthStart(from); !m.isAfter(to); m = m.plusMonths(1)) {
+            if (!locked.contains(m)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Khóa theo nhân viên, chờ tới khi lấy được; tự nhả khi giao dịch kết thúc, cùng giao dịch lấy lại được.
@@ -179,8 +203,51 @@ public class TimesheetService {
                 Boolean.class, LOCK_NAMESPACE, employeeId.toString()));
     }
 
-    // Chưa có khóa kỳ (chốt kỳ 2.6): luôn cho qua. Khi có thì ném lỗi nếu [from, to] chạm kỳ đã LOCKED.
-    private void assertPeriodOpen(UUID employeeId, LocalDate from, LocalDate to) {
+    private static final String STORED_DAYS = """
+            select employee_id, work_date, day_type, status, scheduled_start, scheduled_end, first_in, last_out,
+                   late_minutes, early_minutes, worked_minutes, paid_units, leave_part, leave_type_code, remote_part,
+                   outside_office
+            from timesheet_days where employee_id = any(?) and work_date between ? and ?
+            """;
+
+    // Dòng đã lưu của các ngày thuộc kỳ LOCKED (đường đọc không tính lại kỳ đã khóa).
+    private Map<UUID, Map<LocalDate, TimesheetDayResponse>> storedLockedDays(List<UUID> ids, LocalDate from,
+                                                                            LocalDate to, Set<LocalDate> locked) {
+        Map<UUID, Map<LocalDate, TimesheetDayResponse>> stored = new java.util.HashMap<>();
+        jdbcTemplate.query(con -> {
+            java.sql.PreparedStatement ps = con.prepareStatement(STORED_DAYS);
+            ps.setArray(1, con.createArrayOf("uuid", ids.toArray()));
+            ps.setObject(2, from);
+            ps.setObject(3, to);
+            return ps;
+        }, (RowCallbackHandler) rs -> {
+            LocalDate day = rs.getObject("work_date", LocalDate.class);
+            if (!locked.contains(TimesheetPeriodGuard.monthStart(day))) {
+                return;
+            }
+            java.sql.Time start = rs.getTime("scheduled_start");
+            java.sql.Time end = rs.getTime("scheduled_end");
+            String leavePart = rs.getString("leave_part");
+            String remotePart = rs.getString("remote_part");
+            stored.computeIfAbsent(rs.getObject("employee_id", UUID.class), k -> new java.util.HashMap<>()).put(day,
+                    new TimesheetDayResponse(day, com.hrmworkforce.backend.modules.calendar.enums.DayType
+                            .valueOf(rs.getString("day_type")),
+                            com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus
+                                    .valueOf(rs.getString("status")),
+                            null, start == null ? null : start.toLocalTime(), end == null ? null : end.toLocalTime(),
+                            instant(rs.getObject("first_in", java.time.OffsetDateTime.class)),
+                            instant(rs.getObject("last_out", java.time.OffsetDateTime.class)),
+                            rs.getInt("late_minutes"), rs.getInt("early_minutes"), rs.getInt("worked_minutes"),
+                            rs.getBigDecimal("paid_units"), leavePart == null ? null : LeavePart.valueOf(leavePart),
+                            rs.getString("leave_type_code"),
+                            remotePart == null ? null : LeavePart.valueOf(remotePart),
+                            rs.getBoolean("outside_office")));
+        });
+        return stored;
+    }
+
+    private static Instant instant(java.time.OffsetDateTime value) {
+        return value == null ? null : value.toInstant();
     }
 
     private List<EmployeeTimesheet> refresh(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
@@ -201,6 +268,9 @@ public class TimesheetService {
         Map<UUID, Map<LocalDate, LeavePart>> remotes = leaveQueryService.approvedRemoteDays(ids, from, to);
         Map<UUID, Map<LocalDate, Map<PaidUnitsSource, DayOverride>>> overrides = dayOverrideSource
                 .load(employees, schedules, leaves, from, to);
+        Set<LocalDate> locked = periodGuard.lockedMonths(from, to);
+        Map<UUID, Map<LocalDate, TimesheetDayResponse>> stored = locked.isEmpty() ? Map.of()
+                : storedLockedDays(ids, from, to, locked);
         Instant now = clock.instant();
         List<Object[]> rows = new ArrayList<>();
         List<EmployeeTimesheet> result = new ArrayList<>();
@@ -225,6 +295,17 @@ public class TimesheetService {
                 ComputedDay computed = computeDay(day, today, applied, p, myLeaves.get(day), remote,
                         requiresPunch, minSpan, zone, myOverrides.getOrDefault(day, Map.of()),
                         roundingOf(employee.officeId(), day), officeMinSpanOf(employee.officeId(), day));
+                if (locked.contains(TimesheetPeriodGuard.monthStart(day))) {
+                    // Kỳ đã khóa: trả dòng đã lưu (nếu có), không upsert (TS-11).
+                    TimesheetDayResponse saved = stored.getOrDefault(employee.id(), Map.of()).get(day);
+                    TimesheetDayResponse r = computed.response();
+                    days.add(saved == null ? r : new TimesheetDayResponse(saved.workDate(), saved.dayType(),
+                            saved.status(), r.scheduleSource(), saved.scheduledStart(), saved.scheduledEnd(),
+                            saved.firstIn(), saved.lastOut(), saved.lateMinutes(), saved.earlyMinutes(),
+                            saved.workedMinutes(), saved.paidUnits(), saved.leavePart(), saved.leaveTypeCode(),
+                            saved.remotePart(), saved.outsideOffice()));
+                    return;
+                }
                 days.add(computed.response());
                 if (canWrite && !day.isAfter(today)) {
                     rows.add(upsertRow(employee, computed, now));

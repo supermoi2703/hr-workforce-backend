@@ -19,5 +19,6 @@ public enum AuditTargetType {
     ORG_UNIT,
     PROJECT,
     ALLOCATION,
-    SKILL
+    SKILL,
+    TIMESHEET_PERIOD
 }

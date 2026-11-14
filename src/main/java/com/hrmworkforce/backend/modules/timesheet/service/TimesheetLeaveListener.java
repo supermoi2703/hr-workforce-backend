@@ -11,7 +11,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 /*
  Đơn nghỉ được duyệt hoặc được hủy thì tính lại các ngày đã qua trong khoảng nghỉ, sau khi quyết định đã commit.
- Lỡ lỗi thì lần đọc bảng công sau vẫn tính lại, nên chỉ ghi log.
+ Lỡ lỗi thì lần đọc bảng công sau vẫn tính lại, nên chỉ ghi log. Ngày thuộc kỳ LOCKED không được tính lại mà thành cờ
+ thay đổi muộn (TimesheetLateChangeService).
  */
 @Slf4j
 @Component
@@ -19,12 +20,15 @@ import org.springframework.transaction.event.TransactionalEventListener;
 public class TimesheetLeaveListener {
 
     private final TimesheetService timesheetService;
+    private final TimesheetLateChangeService lateChangeService;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onLeaveDaysChanged(LeaveDaysChangedEvent event) {
         try {
             timesheetService.recompute(event.employeeId(), event.from(), event.to());
+            // Ngày thuộc kỳ đã LOCKED bị recompute bỏ qua: ghi cờ để lương tạo ADJUST kỳ sau (TS-48).
+            lateChangeService.recordLeaveDaysChanged(event.employeeId(), event.from(), event.to());
         } catch (RuntimeException e) {
             log.warn("Could not recompute timesheet of employee {} from {} to {}", event.employeeId(), event.from(),
                     event.to(), e);

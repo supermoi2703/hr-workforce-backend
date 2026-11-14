@@ -52,8 +52,7 @@ import java.util.stream.Collectors;
  ghi vết; từ chối / hủy không đổi công. Quyết định HR (FULL / HALF / ZERO) vẫn thắng giải trình (Q9, TS-61).
  Giả định: ngày hợp lệ để giải trình là ABSENT, MISSING_OUT, LATE, EARLY, LATE_EARLY (đặc tả TS-34 không nói các ngày
  khác nên bị từ chối); ngày đã có quyết định HR hiện hành thì từ chối (409); sau từ chối / hủy được gửi lại nếu còn
- hạn; hạn 7 ngày là hằng số trong code (chưa là tham số cấu hình); chưa có khóa kỳ (2.6) nên chưa kiểm kỳ OPEN, và
- điểm assertPeriodOpen của TimesheetService luôn cho qua. Lý do từ chối ở đường HR nằm trong vết (EXPLAIN_REJECTED),
+ hạn; hạn 7 ngày là hằng số trong code (chưa là tham số cấu hình); gửi mới khi kỳ đã LOCKED thì 409 PERIOD_LOCKED. Lý do từ chối ở đường HR nằm trong vết (EXPLAIN_REJECTED),
  không có cột riêng.
  */
 @Service
@@ -72,6 +71,7 @@ public class AttendanceExplanationService {
     private final TimesheetChangeLogRepository changeLogRepository;
     private final TimesheetChangeLogService changeLogService;
     private final TimesheetService timesheetService;
+    private final TimesheetPeriodGuard periodGuard;
     private final WorkScheduleService workScheduleService;
     private final EmployeeQueryService employeeQueryService;
     private final ApprovalService approvalService;
@@ -117,6 +117,8 @@ public class AttendanceExplanationService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Attachment file is not available");
         }
 
+        // Khóa kỳ trước, khóa nhân viên sau; kỳ đã LOCKED thì 409 PERIOD_LOCKED (G4), HR dùng late-changes.
+        periodGuard.assertOpen(day);
         timesheetService.lockEmployee(employeeId);
         timesheetService.recompute(employeeId, day);
         DaySnapshot before = handler.snapshot(employeeId, day);
