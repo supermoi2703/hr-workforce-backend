@@ -133,6 +133,12 @@ public enum ErrorCode {
             "You already have a schedule request waiting for approval"),
     SHIFT_CHANGE_LIMIT_REACHED("SHIFT_CHANGE_LIMIT_REACHED", HttpStatus.CONFLICT,
             "You have reached the number of schedule changes allowed this month"),
+    EXPLANATION_EXPIRED("EXPLANATION_EXPIRED", HttpStatus.BAD_REQUEST,
+            "The 7-day window to explain this day has passed"),
+    EXPLANATION_DAY_NOT_ELIGIBLE("EXPLANATION_DAY_NOT_ELIGIBLE", HttpStatus.BAD_REQUEST,
+            "This day cannot be explained"),
+    EXPLANATION_PENDING("EXPLANATION_PENDING", HttpStatus.CONFLICT,
+            "This day already has an explanation waiting for a decision"),
 
     // ===== Leave =====
     LEAVE_TYPE_NOT_FOUND("LEAVE_TYPE_NOT_FOUND", HttpStatus.BAD_REQUEST, "Unknown leave type"),

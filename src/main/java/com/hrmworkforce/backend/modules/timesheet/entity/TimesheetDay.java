@@ -85,6 +85,10 @@ public class TimesheetDay extends BaseEntity {
     @Column(name = "incident_id")
     private UUID incidentId;
 
+    // HR cần xem lại: quyết định / sửa công đang thắng đơn nghỉ hoặc WFH duyệt sau, sự cố đã cứu ngày (Q9).
+    @Column(name = "needs_review", nullable = false)
+    private boolean needsReview;
+
     // Buổi nghỉ đã duyệt của ngày và loại nghỉ (null nếu không có đơn nghỉ).
     @Enumerated(EnumType.STRING)
     @Column(name = "leave_part", length = 10)

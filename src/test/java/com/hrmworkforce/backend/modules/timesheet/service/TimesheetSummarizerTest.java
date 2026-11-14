@@ -35,6 +35,16 @@ class TimesheetSummarizerTest {
         assertThat(s.paidUnits()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
+    // TQ-35: chỉ ngày MISSING_OUT còn chờ (công null) mới đếm là thiếu giờ ra; ngày HR đã quyết (công 0,5) thì không.
+    @Test
+    void onlyPendingMissingOutDaysAreCounted() {
+        TimesheetSummary s = TimesheetSummarizer.summarize(List.of(
+                day(TimesheetStatus.MISSING_OUT, null, null, null),
+                day(TimesheetStatus.MISSING_OUT, "0.5", null, null)));
+        assertThat(s.missingOutCount()).isEqualTo(1);
+        assertThat(s.paidUnits()).isEqualByComparingTo("0.5");
+    }
+
     @Test
     void halfDayLeaveAndHalfDayWfhCountAsHalf() {
         TimesheetSummary s = TimesheetSummarizer.summarize(List.of(

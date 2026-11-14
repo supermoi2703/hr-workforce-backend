@@ -37,7 +37,7 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
     void hrHasTheSeededAccountManagementPermissions() {
         assertThat(permissionsOf("HR"))
                 .containsExactly("allocation:read", "announcement:manage", "announcement:read", "approval:read-all",
-                        "attendance:kiosk", "attendance:punch",
+                        "attendance:kiosk", "attendance:manage", "attendance:punch",
                         "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
                         "employee:read", "employee:sensitive", "employee:transfer", "face:manage", "file:read-all",
                         "org:manage",
@@ -84,6 +84,15 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 "HR:announcement:manage", "HR:announcement:read",
                 "HR_COMPANY:announcement:manage", "HR_COMPANY:announcement:read",
                 "MANAGER:announcement:read");
+    }
+
+    @Test
+    void attendanceManageGoesToHrHrCompanyAndAdminOnly() {
+        assertThat(jdbcTemplate.queryForList("""
+                select r.code from role_permissions rp
+                join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
+                where p.code = 'attendance:manage' order by 1
+                """, String.class)).containsExactly("ADMIN", "HR", "HR_COMPANY");
     }
 
     @Test

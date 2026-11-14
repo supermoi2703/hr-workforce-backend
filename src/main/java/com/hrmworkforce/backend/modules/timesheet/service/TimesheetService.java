@@ -16,14 +16,21 @@ import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeRef;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.EmployeeTimesheet;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
+import com.hrmworkforce.backend.modules.timesheet.enums.PaidUnitsSource;
+import com.hrmworkforce.backend.modules.timesheet.service.PaidUnitsRule.Rounding;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetDayResolver.DayOverride;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetDayResolver.Resolved;
 import com.hrmworkforce.backend.modules.timesheet.service.WorkScheduleService.AppliedSchedule;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -32,6 +39,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,7 +52,9 @@ import java.util.stream.Collectors;
  Bảng công theo ngày (việc 2.3). Mỗi lần đọc thì tính lại từ lịch áp dụng + đơn nghỉ / WFH đã duyệt + lần chấm rồi upsert
  timesheet_days cho các ngày đã tới (ngày tương lai chỉ trả về để vẽ lịch). Có lần chấm mới thì TimesheetPunchListener
  tính lại ngày đó; đơn nghỉ / WFH được duyệt hoặc hủy thì TimesheetLeaveListener tính lại các ngày của đơn.
- Chưa có khóa kỳ (2.6): khi có thì bỏ qua các ngày của kỳ đã khóa.
+ Nguồn công của ngày (quét / giải trình / quyết định HR / sửa công / sự cố) do TimesheetDayResolver chọn từ dữ liệu
+ DayOverrideSource nạp; khóa advisory theo nhân viên giữ mọi lần tính lại của một người nối tiếp nhau.
+ Chưa có khóa kỳ (2.6): khi có thì bỏ qua các ngày của kỳ đã khóa (assertPeriodOpen).
  */
 @Service
 @RequiredArgsConstructor
@@ -54,14 +64,22 @@ public class TimesheetService {
     static final int MAX_RANGE_DAYS = 62;
     static final int MAX_TEAM_RANGE_DAYS = 31;
     static final int MAX_TEAM_SIZE = 200;
+    // Hằng thứ nhất của khóa advisory hai số nguyên (số thứ hai là hashtext của id nhân viên): 'TS' = 0x5453.
+    static final int LOCK_NAMESPACE = 0x5453;
     static final String REMOTE_REQUIRES_PUNCH = "attendance.remote_requires_punch";
     static final String REMOTE_MIN_SPAN_PERCENT = "attendance.remote_min_span_percent";
+    static final String ROUNDING_MODE = "attendance.paid_units_rounding_mode";
+    static final String ROUNDING_STEP = "attendance.paid_units_rounding_step";
+    static final String OFFICE_MIN_SPAN_PERCENT = "attendance.min_span_percent";
+    // Mặc định khi chưa có khóa / giá trị hiệu lực (TS-59, TS-62).
+    static final int DEFAULT_OFFICE_MIN_SPAN_PERCENT = 50;
 
     private static final String UPSERT = """
             insert into timesheet_days (employee_id, work_date, office_id, day_type, status, scheduled_start, scheduled_end,
                                         first_in, last_out, late_minutes, early_minutes, worked_minutes, paid_units,
-                                        leave_part, leave_type_code, remote_part, outside_office, computed_at)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        leave_part, leave_type_code, remote_part, outside_office, computed_at,
+                                        paid_units_source, decision_id, incident_id, needs_review)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             on conflict on constraint uk_timesheet_days_employee_day do update
             set office_id = excluded.office_id, day_type = excluded.day_type, status = excluded.status,
                 scheduled_start = excluded.scheduled_start, scheduled_end = excluded.scheduled_end,
@@ -69,7 +87,9 @@ public class TimesheetService {
                 early_minutes = excluded.early_minutes, worked_minutes = excluded.worked_minutes,
                 paid_units = excluded.paid_units, leave_part = excluded.leave_part,
                 leave_type_code = excluded.leave_type_code, remote_part = excluded.remote_part,
-                outside_office = excluded.outside_office, computed_at = excluded.computed_at, updated_at = now(),
+                outside_office = excluded.outside_office, computed_at = excluded.computed_at,
+                paid_units_source = excluded.paid_units_source, decision_id = excluded.decision_id,
+                incident_id = excluded.incident_id, needs_review = excluded.needs_review, updated_at = now(),
                 version = timesheet_days.version + 1
             """;
 
@@ -81,6 +101,7 @@ public class TimesheetService {
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
     private final JdbcTemplate jdbcTemplate;
+    private final DayOverrideSource dayOverrideSource;
     private final Clock clock;
 
     // Bảng công của một người (mặc định là người đang đăng nhập), trong phạm vi dữ liệu.
@@ -126,9 +147,16 @@ public class TimesheetService {
         recompute(employeeId, day, day);
     }
 
-    // Tính lại các ngày đã tới trong [from, to] của một người (sau khi đơn nghỉ được duyệt / hủy).
+    /*
+     Tính lại các ngày đã tới trong [from, to] của một người (sau khi đơn nghỉ được duyệt / hủy, có lần chấm, hoặc
+     sau khi ghi giải trình / quyết định / sự cố / sửa công). Lấy khóa advisory của nhân viên trước khi đọc bất cứ dữ
+     liệu nào; khóa giữ tới hết giao dịch. Chỉ ghi timesheet_days, không ghi bảng quyết định, giải trình, sự cố, sửa
+     công, vết. Bên gọi phải dùng chung giao dịch (REQUIRED), không REQUIRES_NEW (sẽ tự khóa chết).
+     */
     @Transactional
     public void recompute(UUID employeeId, LocalDate from, LocalDate to) {
+        lockEmployee(employeeId);
+        assertPeriodOpen(employeeId, from, to);
         employeeQueryService.findById(employeeId).ifPresent(employee -> {
             LocalDate today = workScheduleService.today(employee);
             LocalDate last = to.isAfter(today) ? today : to;
@@ -138,7 +166,31 @@ public class TimesheetService {
         });
     }
 
+    // Khóa theo nhân viên, chờ tới khi lấy được; tự nhả khi giao dịch kết thúc, cùng giao dịch lấy lại được.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockEmployee(UUID employeeId) {
+        jdbcTemplate.query("select pg_advisory_xact_lock(?, hashtext(?))", (RowCallbackHandler) rs -> {
+        }, LOCK_NAMESPACE, employeeId.toString());
+    }
+
+    // Đường đọc (of, team) không được chờ: bận thì vẫn tính để hiển thị nhưng bỏ upsert của người đó.
+    private boolean tryLockEmployee(UUID employeeId) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("select pg_try_advisory_xact_lock(?, hashtext(?))",
+                Boolean.class, LOCK_NAMESPACE, employeeId.toString()));
+    }
+
+    // Chưa có khóa kỳ (chốt kỳ 2.6): luôn cho qua. Khi có thì ném lỗi nếu [from, to] chạm kỳ đã LOCKED.
+    private void assertPeriodOpen(UUID employeeId, LocalDate from, LocalDate to) {
+    }
+
     private List<EmployeeTimesheet> refresh(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
+        // Khóa trước khi đọc lần chấm, đơn và bảng quyết định.
+        Set<UUID> writable = new HashSet<>();
+        employees.stream().map(EmployeeSummary::id).sorted().forEach(id -> {
+            if (tryLockEmployee(id)) {
+                writable.add(id);
+            }
+        });
         Map<UUID, Map<LocalDate, AppliedSchedule>> schedules = workScheduleService.schedulesOf(employees, from, to);
         List<UUID> ids = employees.stream().map(EmployeeSummary::id).toList();
         Map<UUID, Map<LocalDate, DailyPunches>> punches = attendancePunchService
@@ -147,6 +199,8 @@ public class TimesheetService {
                         Collectors.toMap(DailyPunches::workDate, Function.identity())));
         Map<UUID, Map<LocalDate, LeaveDay>> leaves = leaveQueryService.approvedLeaveDays(ids, from, to);
         Map<UUID, Map<LocalDate, LeavePart>> remotes = leaveQueryService.approvedRemoteDays(ids, from, to);
+        Map<UUID, Map<LocalDate, Map<PaidUnitsSource, DayOverride>>> overrides = dayOverrideSource
+                .load(employees, schedules, leaves, from, to);
         Instant now = clock.instant();
         List<Object[]> rows = new ArrayList<>();
         List<EmployeeTimesheet> result = new ArrayList<>();
@@ -156,6 +210,9 @@ public class TimesheetService {
             Map<LocalDate, DailyPunches> mine = punches.getOrDefault(employee.id(), Map.of());
             Map<LocalDate, LeaveDay> myLeaves = leaves.getOrDefault(employee.id(), Map.of());
             Map<LocalDate, LeavePart> myRemotes = remotes.getOrDefault(employee.id(), Map.of());
+            Map<LocalDate, Map<PaidUnitsSource, DayOverride>> myOverrides = overrides.getOrDefault(employee.id(),
+                    Map.of());
+            boolean canWrite = writable.contains(employee.id());
             List<TimesheetDayResponse> days = new ArrayList<>();
             schedules.get(employee.id()).forEach((day, applied) -> {
                 DailyPunches p = mine.get(day);
@@ -165,11 +222,12 @@ public class TimesheetService {
                         || policySettings.getBoolean(REMOTE_REQUIRES_PUNCH, employee.officeId(), day);
                 int minSpan = remote == null ? 0
                         : policySettings.getInt(REMOTE_MIN_SPAN_PERCENT, employee.officeId(), day);
-                TimesheetDayResponse response = computeDay(day, today, applied, p, myLeaves.get(day), remote,
-                        requiresPunch, minSpan, zone);
-                days.add(response);
-                if (!day.isAfter(today)) {
-                    rows.add(upsertRow(employee, response, now));
+                ComputedDay computed = computeDay(day, today, applied, p, myLeaves.get(day), remote,
+                        requiresPunch, minSpan, zone, myOverrides.getOrDefault(day, Map.of()),
+                        roundingOf(employee.officeId(), day), officeMinSpanOf(employee.officeId(), day));
+                days.add(computed.response());
+                if (canWrite && !day.isAfter(today)) {
+                    rows.add(upsertRow(employee, computed, now));
                 }
             });
             result.add(new EmployeeTimesheet(EmployeeRef.of(employee), days, TimesheetSummarizer.summarize(days)));
@@ -180,9 +238,59 @@ public class TimesheetService {
         return result;
     }
 
-    static TimesheetDayResponse computeDay(LocalDate day, LocalDate today, AppliedSchedule applied, DailyPunches p,
-                                           LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
-                                           int remoteMinSpanPercent, ZoneId zone) {
+    /*
+     Làm tròn công theo tỷ lệ giờ (TS-59): chế độ và bước đọc từ policy_settings theo văn phòng và ngày. Chưa có khóa
+     hoặc giá trị không đọc được thì dùng mặc định (HALF_UP, bước 0,1).
+     */
+    private Rounding roundingOf(UUID officeId, LocalDate day) {
+        RoundingMode mode = policySettings.findRaw(ROUNDING_MODE, officeId, day)
+                .flatMap(TimesheetService::parseMode).orElse(Rounding.DEFAULT.mode());
+        BigDecimal step = policySettings.findRaw(ROUNDING_STEP, officeId, day)
+                .flatMap(TimesheetService::parseStep).orElse(Rounding.DEFAULT.step());
+        return new Rounding(mode, step);
+    }
+
+    // Khoảng cách tối thiểu giữa vào và ra (TS-62), phần trăm khung giờ phải làm.
+    private int officeMinSpanOf(UUID officeId, LocalDate day) {
+        return policySettings.findRaw(OFFICE_MIN_SPAN_PERCENT, officeId, day)
+                .flatMap(TimesheetService::parseInt).orElse(DEFAULT_OFFICE_MIN_SPAN_PERCENT);
+    }
+
+    private static Optional<RoundingMode> parseMode(String raw) {
+        return switch (raw.trim().toUpperCase()) {
+            case "HALF_UP" -> Optional.of(RoundingMode.HALF_UP);
+            case "DOWN" -> Optional.of(RoundingMode.DOWN);
+            case "UP" -> Optional.of(RoundingMode.UP);
+            default -> Optional.empty();
+        };
+    }
+
+    private static Optional<BigDecimal> parseStep(String raw) {
+        try {
+            BigDecimal step = new BigDecimal(raw.trim());
+            return step.signum() > 0 ? Optional.of(step) : Optional.empty();
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<Integer> parseInt(String raw) {
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return value >= 0 && value <= 100 ? Optional.of(value) : Optional.empty();
+        } catch (NumberFormatException e) {
+            return Optional.empty();
+        }
+    }
+
+    // Kết quả một ngày: dòng trả ra API và nguồn quyết định công (cho các cột nguồn của timesheet_days).
+    record ComputedDay(TimesheetDayResponse response, Resolved resolved) {
+    }
+
+    static ComputedDay computeDay(LocalDate day, LocalDate today, AppliedSchedule applied, DailyPunches p,
+                                  LeaveDay leave, LeavePart remote, boolean remoteRequiresPunch,
+                                  int remoteMinSpanPercent, ZoneId zone, Map<PaidUnitsSource, DayOverride> overrides,
+                                  Rounding rounding, int officeMinSpanPercent) {
         WorkSchedule schedule = applied.schedule();
         Instant first = p == null ? null : p.firstIn();
         Instant last = p == null ? null : p.lastOut();
@@ -192,22 +300,28 @@ public class TimesheetService {
         // WFH chỉ có nghĩa vào ngày làm việc không nghỉ cả ngày (ngày lễ có thể được nhập sau khi đơn đã duyệt).
         LeavePart remoteApplies = schedule.isWorkingDay() && (applies == null || !applies.fullDay()) ? remote : null;
         boolean outsideOffice = p != null && p.personalCount() > 0 && remoteApplies == null;
-        TimesheetCalculator.Result r = TimesheetCalculator.compute(new TimesheetCalculator.Input(day, today, schedule,
-                first, last, count, zone, applies, remoteApplies, remoteRequiresPunch, remoteMinSpanPercent));
+        TimesheetCalculator.Input input = new TimesheetCalculator.Input(day, today, schedule, first, last, count, zone,
+                applies, remoteApplies, remoteRequiresPunch, remoteMinSpanPercent, rounding, officeMinSpanPercent);
+        // Chọn nguồn công (TS-12, Q9): quét hoặc giải trình / quyết định HR / sửa công / sự cố.
+        Resolved resolved = TimesheetDayResolver.resolve(input, TimesheetCalculator.compute(input), overrides);
+        TimesheetCalculator.Result r = resolved.result();
         LocalTime start = r.expectedStart() != null ? r.expectedStart() : schedule.morningStart();
         LocalTime end = r.expectedEnd() != null ? r.expectedEnd() : schedule.afternoonEnd();
-        return new TimesheetDayResponse(day, schedule.dayType(), r.status(), applied.source(), start, end, first,
-                count >= 2 ? last : null, r.lateMinutes(), r.earlyMinutes(), r.workedMinutes(), r.paidUnits(),
-                applies == null ? null : applies.part(), applies == null ? null : applies.leaveTypeCode(),
-                remoteApplies, outsideOffice);
+        TimesheetDayResponse response = new TimesheetDayResponse(day, schedule.dayType(), r.status(),
+                applied.source(), start, end, first, count >= 2 ? last : null, r.lateMinutes(), r.earlyMinutes(),
+                r.workedMinutes(), r.paidUnits(), applies == null ? null : applies.part(),
+                applies == null ? null : applies.leaveTypeCode(), remoteApplies, outsideOffice);
+        return new ComputedDay(response, resolved);
     }
 
-    private static Object[] upsertRow(EmployeeSummary employee, TimesheetDayResponse d, Instant now) {
+    private static Object[] upsertRow(EmployeeSummary employee, ComputedDay computed, Instant now) {
+        TimesheetDayResponse d = computed.response();
+        Resolved r = computed.resolved();
         return new Object[]{employee.id(), d.workDate(), employee.officeId(), d.dayType().name(), d.status().name(),
                 d.scheduledStart(), d.scheduledEnd(), timestamp(d.firstIn()), timestamp(d.lastOut()), d.lateMinutes(),
                 d.earlyMinutes(), d.workedMinutes(), d.paidUnits(), d.leavePart() == null ? null : d.leavePart().name(),
                 d.leaveTypeCode(), d.remotePart() == null ? null : d.remotePart().name(), d.outsideOffice(),
-                Timestamp.from(now)};
+                Timestamp.from(now), r.source().name(), r.decisionId(), r.incidentId(), r.needsReview()};
     }
 
     private static Timestamp timestamp(Instant instant) {

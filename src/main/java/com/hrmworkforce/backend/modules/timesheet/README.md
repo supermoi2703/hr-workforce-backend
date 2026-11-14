@@ -50,16 +50,25 @@ Nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ: mọi lịch chỉ
 | POST | `/api/shift-change-requests` `{startTime: "09:00" \| null, reason}` | `attendance:punch` |
 | POST | `/api/shift-change-requests/{id}/withdraw` `{reason?}` (chỉ người gửi, khi đang chờ) | `attendance:punch` |
 | GET | `/api/shift-change-requests/me` | `attendance:punch` |
+| GET | `/api/timesheet-days/pending-decisions?officeId&from&to` (ngày `MISSING_OUT` chưa quyết, tối đa 500, cắt theo phạm vi dữ liệu) | `attendance:manage` |
+| POST | `/api/timesheet-days/decisions` `{employeeId, workDate, choice: FULL\|HALF\|ZERO, reason, currentDecisionId?}` (403 công của chính mình / khác phạm vi, 409 người khác đã quyết, 400 thiếu lý do hoặc ngày không phải `MISSING_OUT`) | `attendance:manage` |
+| POST | `/api/timesheet-days/decisions/batch` `{items: [...]}` (tối đa 100; từng ngày độc lập, kết quả từng ngày có `success`, `errorCode`, `httpStatus`) | `attendance:manage` |
+| POST | `/api/attendance-explanations` `{workDate, claimedIn?, claimedOut?, reason, attachmentFileId?}` (ngày đã qua, trong 7 ngày dương lịch; `MISSING_OUT` đi đường HR, ngày `ABSENT` / `LATE` / `EARLY` / `LATE_EARLY` qua `ApprovalService`; 400 quá hạn / ngày không hợp lệ / thiếu lý do, 409 đã có đơn chờ hoặc HR đã quyết ngày đó) | `attendance:punch` |
+| POST | `/api/attendance-explanations/{id}/cancel?reason` (chỉ người gửi, khi còn chờ) | `attendance:punch` |
+| GET | `/api/attendance-explanations/me` (50 đơn mới nhất, kèm lý do từ chối / ghi chú trong `decisionNote`) | `attendance:punch` |
+| GET | `/api/attendance-explanations/hr-queue` (giải trình `MISSING_OUT` còn chờ, cắt theo phạm vi dữ liệu) | `attendance:manage` |
+| POST | `/api/attendance-explanations/{id}/hr-approve` `{reason}` (giờ khai thành nguồn `EXPLANATION`, tính lại ngày; 403 đơn của chính mình / khác phạm vi, 409 người khác xử lý trước) | `attendance:manage` |
+| POST | `/api/attendance-explanations/{id}/hr-reject` `{reason}` (ngày công không đổi, vẫn chờ quyết ĐỦ / NỬA / 0) | `attendance:manage` |
 
 Tham số (`policy_settings`): `schedule.start_earliest`, `schedule.start_latest`, `schedule.start_step_minutes`,
 `schedule.effective_delay_days`, `schedule.max_changes_per_month`.
 
 ## 4. Chưa làm
 
-- Giải trình (phần còn lại của 2.5): `TimesheetCalculator` chưa xét. Đơn nghỉ và đơn WFH đã xét (module `leave`).
+- Giải trình công (mục 3, `AttendanceExplanationService` + `AttendanceExplanationApprovalHandler`) đã làm: duyệt xong thì `DayOverrideSource` lấy giờ khai làm nguồn `EXPLANATION`. Còn thiếu: hạn 7 ngày chưa là tham số cấu hình (hằng số trong code); chưa kiểm kỳ OPEN và "trước khi HR chốt công" (2.6); loại file đính kèm (`FilePurpose`) cho minh chứng; HR quyết ĐỦ / NỬA / 0 chưa đóng giải trình đang chờ của ngày đó (đơn vẫn PENDING nhưng HR duyệt thì 409); thông báo cho nhân viên khi HR xử lý (đường quản lý đã có qua `ApprovalCompletedEvent`).
 - Ghi nhận sự cố chấm công (`attendance.md` mục 6).
 - Khóa kỳ (2.6): khi có thì không tính lại các ngày của kỳ đã khóa.
-- **Chưa chốt:** ngày thiếu giờ ra (`MISSING_OUT`) có được tính công khi chưa giải trình không. Tạm tính 0.
+- **Đã chốt:** ngày thiếu giờ ra (`MISSING_OUT`) chờ HR quyết ĐỦ / NỬA / 0 (`paid_units` null = chờ); phần HR quyết đã làm ở mục 3. Chốt kỳ phải chặn khi còn ngày chờ (2.6).
 - PM là người theo dõi đơn đăng ký giờ (khi có module dự án).
 
 ## 5. TimesheetQueryService (cho module khác)
