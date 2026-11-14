@@ -562,7 +562,38 @@ erDiagram
     attendance_explanations |o--o{ timesheet_day_decisions : "explanation_id"
     timesheet_day_decisions |o--o{ timesheet_days : "decision_id"
     attendance_incidents |o--o{ timesheet_days : "incident_id"
+    employees ||--o{ timesheet_late_changes : "employee_id"
+    timesheet_periods ||--o{ timesheet_late_changes : "period_id"
+    users |o--o{ timesheet_periods : "locked_by, closing_started_by"
+    users |o--o{ timesheet_late_changes : "created_by"
 
+    timesheet_periods {
+        uuid id PK
+        date period_month UK "ngày 1 của tháng; tạo lười, chưa có dòng = OPEN"
+        date start_date
+        date end_date
+        varchar status "OPEN LOCKED, không có đường LOCKED về OPEN"
+        timestamptz closing_started_at "dấu đang có người chốt (claim), null khi không ai chốt"
+        uuid closing_started_by FK
+        timestamptz locked_at
+        uuid locked_by FK
+        jsonb lock_summary "số nhân viên, số ngày, cảnh báo lúc chốt"
+        bigint version
+    }
+    timesheet_late_changes {
+        uuid id PK
+        uuid employee_id FK
+        date work_date
+        uuid period_id FK "kỳ đã LOCKED"
+        varchar source "EXPLANATION_APPROVED LEAVE_APPROVED WFH_APPROVED INCIDENT HR_REQUEST"
+        varchar ref_type
+        uuid ref_id
+        numeric proposed_paid_units "null = chưa đề xuất số công"
+        varchar reason
+        uuid created_by FK "null = hệ thống"
+        timestamptz created_at
+        date consumed_payroll_period "lương gán khi đã tạo ADJUST"
+    }
     calendar_special_days {
         uuid id PK
         uuid office_id "null = mọi văn phòng"
@@ -684,7 +715,8 @@ erDiagram
 - **Nguồn công** của ngày (`paid_units_source`) do `TimesheetDayResolver` chọn; tham số làm tròn công và khoảng cách vào/ra tối thiểu (`attendance.paid_units_rounding_mode`, `attendance.paid_units_rounding_step`, `attendance.min_span_percent`) đọc từ `policy_values` theo văn phòng và ngày hiệu lực.
 - **HR quyết ngày thiếu giờ ra** (`MissingOutDecisionService`, quyền `attendance:manage`): ghi `timesheet_day_decisions` (đổi quyết định = dòng mới, dòng cũ `is_current = false` và `superseded_by` trỏ dòng mới), rồi `TimesheetService.recompute` cùng giao dịch dưới khóa theo nhân viên; ngày vẫn `MISSING_OUT` nhưng `paid_units` = 1 / 0,5 / 0 kèm `decision_id`. Không có bảng mới. API: `GET /api/timesheet-days/pending-decisions`, `POST /api/timesheet-days/decisions`, `POST /api/timesheet-days/decisions/batch`.
 - **Giải trình công** (`AttendanceExplanationService`, `AttendanceExplanationApprovalHandler`): ghi `attendance_explanations` (không bảng mới). Gửi: ngày của chính mình, đã qua, trong 7 ngày dương lịch (múi giờ văn phòng), có lý do, không gửi chồng đơn chờ; ngày `MISSING_OUT` đi đường HR (`approval_request_id` null, HR `attendance:manage` duyệt / từ chối kèm lý do, không xử lý đơn của chính mình, người sau 409), ngày khác tạo yêu cầu `ApprovalType.ATTENDANCE_EXPLANATION` một bước `DIRECT_MANAGER`. Duyệt: đổi sang APPROVED, `recompute` cùng giao dịch dưới `lockEmployee`, ghi vết `EXPLAIN_APPROVED` (từ chối / hủy: `EXPLAIN_REJECTED` / `EXPLAIN_WITHDRAWN`, không đổi công). Handler đăng ký theo mẫu `ShiftChangeApprovalHandler` (không sửa enum, `ATTENDANCE_EXPLANATION` đã có). API: `POST /api/attendance-explanations`, `POST .../{id}/cancel`, `GET .../me`, `GET .../hr-queue`, `POST .../{id}/hr-approve`, `POST .../{id}/hr-reject`.
-- **`timesheet_days`** tính lại mỗi lần đọc và sau mỗi lần chấm (upsert), cho tới khi có khóa kỳ (2.6).
+- **Kỳ công** (`timesheet_periods`, V20261119_1): một kỳ cho cả công ty theo tháng, trạng thái `OPEN` / `LOCKED`, tạo lười (kỳ chưa có dòng là `OPEN`). Chốt (`TimesheetPeriodService.lock`, quyền `attendance:manage` và phạm vi toàn công ty): claim bằng `closing_started_at`, tính lại cả tháng theo lô, rồi một giao dịch ngắn `for update` kiểm lại `MISSING_OUT` chưa quyết, đặt `LOCKED`, ghi `lock_summary` và audit `TIMESHEET_PERIOD_LOCKED`. Không có thao tác mở lại kỳ. Khóa theo thứ tự: dòng kỳ trước, khóa advisory nhân viên sau. `TimesheetPeriodGuard`: hành động người dùng gặp kỳ `LOCKED` thì 409 `PERIOD_LOCKED`; đường hệ thống bỏ qua ngày đã khóa. Sự kiện nghiệp vụ muộn (đơn nghỉ / WFH, giải trình duyệt sau chốt, HR đề xuất) ghi `timesheet_late_changes` để lương tạo `ADJUST` kỳ sau; không sửa `timesheet_days` của kỳ đã khóa.
+- **`timesheet_days`** tính lại mỗi lần đọc và sau mỗi lần chấm (upsert) cho tới khi kỳ chứa ngày đó `LOCKED`; từ đó đọc trả dòng đã lưu, không upsert.
 - Xem [modules/timesheet/README.md](../src/main/java/com/hrmworkforce/backend/modules/timesheet/README.md).
 
 ### A6. Nghỉ phép: loại nghỉ, đơn nghỉ, sổ phép năm (Trường)
