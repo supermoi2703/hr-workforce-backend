@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.dashboard;
 
+import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
 import com.hrmworkforce.backend.modules.employee.entity.Employee;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
@@ -24,14 +25,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -76,6 +81,10 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     private ProjectMemberRepository memberRepository;
     @Autowired
     private Clock clock;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private OfficeCalendarService calendarService;
 
     private LocalDate today;
     private UUID hn;
@@ -83,6 +92,7 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     private UUID binh;
     private UUID chi;
     private UUID khoa;
+    private UUID minh;
     private UUID tuan;
     private UUID dev;
     private UUID backend;
@@ -106,7 +116,7 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         chi = org.employee("Chi", hn, dev, null);
         binh = org.employee("Binh", hn, dev, backend);
         an = org.employee("An", hn, dev, backend);
-        UUID minh = org.employee("Minh", hn, sales, null);
+        minh = org.employee("Minh", hn, sales, null);
         UUID lan = org.employee("Lan", hn, sales, null);
         UUID ha = org.employee("Ha", hn, sales, null);
         khoa = org.employee("Khoa", hcm, sales, null);
@@ -231,13 +241,52 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.members[0].person.id").value(an.toString()))
                 .andExpect(jsonPath("$.data.members[0].overAllocated").value(true))
                 .andExpect(jsonPath("$.data.awayThisWeek", hasSize(0)))
-                .andExpect(jsonPath("$.data.lateRatePercent").value(nullValue()));
+                .andExpect(jsonPath("$.data.lateness").value(nullValue()));
         // Trưởng phòng: mọi cấp dưới, kể cả qua trưởng team
         send(get("/api/dashboard/team"), chiToken)
                 .andExpect(jsonPath("$.data.members[*].person.fullName", containsInAnyOrder("An", "Binh")));
     }
 
     // ===== HR =====
+
+    @Test
+    void theTeamLatenessCountsLateDaysOverDaysPresentSinceTheFirstOfTheMonth() throws Exception {
+        // Đội của Chi: An muộn, Bình đúng giờ hôm nay; ngày muộn của tháng trước không tính
+        timesheetRow(an, today, "LATE", 10, null);
+        timesheetRow(binh, today, "WORK", 0, null);
+        timesheetRow(an, today.withDayOfMonth(1).minusDays(1), "LATE", 30, null);
+
+        send(get("/api/dashboard/team"), chiToken)
+                .andExpect(jsonPath("$.data.lateness.from").value(today.withDayOfMonth(1).toString()))
+                .andExpect(jsonPath("$.data.lateness.ratePercent").value(50))
+                .andExpect(jsonPath("$.data.lateness.lateCount").value(1))
+                .andExpect(jsonPath("$.data.lateness.latePeople").value(1));
+    }
+
+    @Test
+    void todaysAttendanceSplitsPeopleWhoMustWork() throws Exception {
+        // Hà Nội: An muộn, Bình đúng giờ, Chi WFH; Minh nghỉ dài hạn; Lan, Hà chưa chấm. Khoa (HCM) ngoài phạm vi của Hà
+        timesheetRow(an, today, "LATE", 15, null);
+        timesheetRow(binh, today, "WORK", 0, null);
+        timesheetRow(chi, today, "REMOTE", 0, "FULL_DAY");
+        timesheetRow(khoa, today, "WORK", 0, null);
+        Employee longLeave = employeeRepository.findById(minh).orElseThrow();
+        longLeave.setStatus(EmployeeStatus.ON_LEAVE);
+        employeeRepository.saveAndFlush(longLeave);
+
+        ResultActions result = send(get("/api/dashboard/hr"), hrToken);
+        if (!workingDay()) {
+            result.andExpect(jsonPath("$.data.attendanceToday").value(nullValue()));
+            return;
+        }
+        result.andExpect(jsonPath("$.data.attendanceToday.expected").value(5))
+                .andExpect(jsonPath("$.data.attendanceToday.present").value(2))
+                .andExpect(jsonPath("$.data.attendanceToday.remote").value(1))
+                .andExpect(jsonPath("$.data.attendanceToday.late").value(1))
+                .andExpect(jsonPath("$.data.attendanceToday.onLeave").value(1))
+                .andExpect(jsonPath("$.data.attendanceToday.notCheckedIn").value(2))
+                .andExpect(jsonPath("$.data.attendanceToday.asOf", notNullValue()));
+    }
 
     @Test
     void aScheduledLeaverIsStillCountedAndNotYetALeaver() throws Exception {
@@ -273,7 +322,9 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.months[11].terminations").value(1))
                 .andExpect(jsonPath("$.data.departments[*].headcount", contains(3, 3)))
                 .andExpect(jsonPath("$.data.payroll").value(nullValue()))
-                .andExpect(jsonPath("$.data.attendanceRatePercent").value(nullValue()))
+                // Chưa ai chấm công: 6 người chưa chấm vào ngày làm việc, không có số vào ngày nghỉ
+                .andExpect(jsonPath(workingDay() ? "$.data.attendanceToday.notCheckedIn" : "$.data.attendanceToday")
+                        .value(workingDay() ? 6 : null))
                 // Cơ cấu: 6 người đều vào làm 06/01/2025, cấp MIDDLE, toàn thời gian, cùng văn phòng Hà Nội
                 .andExpect(jsonPath("$.data.byLevel[2].key").value("MIDDLE"))
                 .andExpect(jsonPath("$.data.byLevel[2].count").value(6))
@@ -333,6 +384,26 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         employee.setStatus(EmployeeStatus.TERMINATED);
         employee.setTerminationDate(day);
         employeeRepository.saveAndFlush(employee);
+    }
+
+    /** Hôm nay là ngày làm việc của văn phòng Hà Nội (test dùng đồng hồ thật). */
+    private boolean workingDay() {
+        return calendarService.schedulesOf(hn, today, today).get(today).isWorkingDay();
+    }
+
+    /** Một dòng bảng công đã lưu, ngày làm việc 8:00–17:00, chấm vào lúc 8:00 + số phút muộn. */
+    private void timesheetRow(UUID employeeId, LocalDate day, String status, int lateMinutes, String remotePart) {
+        Instant firstIn = day.atTime(LocalTime.of(8, 0).plusMinutes(lateMinutes))
+                .atZone(OrgConstants.BUSINESS_ZONE).toInstant();
+        jdbc.update("""
+                        insert into timesheet_days (employee_id, work_date, office_id, day_type, status,
+                            scheduled_start, scheduled_end, first_in, last_out, late_minutes, early_minutes,
+                            worked_minutes, paid_units, leave_part, leave_type_code, remote_part, outside_office,
+                            computed_at)
+                        values (?, ?, null, 'WORKING_DAY', ?, ?, ?, ?, null, ?, 0, 0, 0, null, null, ?, false, now())
+                        """,
+                employeeId, day, status, LocalTime.of(8, 0), LocalTime.of(17, 0), Timestamp.from(firstIn),
+                lateMinutes, remotePart);
     }
 
     private UUID project(String code, UUID departmentId, UUID pm, int percent, boolean billable) throws Exception {

@@ -88,16 +88,40 @@ rồi tới kỹ năng có mức cao hơn.
 - FTE của một người ở một dự án = trung bình % các ngày làm việc trong khoảng ÷ 100. FTE của dự án là tổng FTE của mọi người.
 - Tính từ dữ liệu phân bổ đã đọc, không truy vấn thêm.
 
-## 4. Nguồn chưa có (`spi/`)
+## 4. Nguồn của module khác (`spi/`)
+
+**Đã có:** `TimesheetSource`, cài bằng `TimesheetQuerySource`. Bản này đọc dòng bảng công đã lưu qua
+`TimesheetQueryService` (chỉ đọc, không tính lại). Phần đếm nằm trong `TimesheetRates`, có unit test.
+
+- **Đi muộn của đội** (khối Đội, `lateness`): tính **từ ngày 1 tháng này tới hôm nay**, cùng kỳ với báo cáo công tháng
+  (`docs/policies/attendance.md` mục 4).
+  - Tỉ lệ = số ngày đi muộn ÷ số ngày có đi làm, cộng cả đội. Kèm số lượt đi muộn và số người có ít nhất một lần muộn,
+    để biết cả đội hay chỉ một người.
+  - Ngày có đi làm: ngày làm việc có lần chấm vào. Đi muộn: có phút muộn, hoặc trạng thái LATE / LATE_EARLY (muộn từ giây
+    đầu tiên, theo luật chấm công).
+  - Không có ngày đi làm nào: `null`, frontend hiện "Chưa có bảng công".
+- **Chấm công hôm nay** (khối HR, `attendanceToday`): đếm người theo nhóm thay vì một tỉ lệ, để HR biết ngay ai cần xem.
+  - Người phải làm: hôm nay là ngày làm việc theo lịch văn phòng, không nghỉ cả ngày có đơn đã duyệt, không nghỉ dài hạn
+    (`ON_LEAVE`). Hai nhóm nghỉ này đếm riêng (`onLeave`).
+  - Người phải làm chia thành: có mặt (đã chấm vào), WFH (ngày WFH đã duyệt, đã chấm, hoặc bảng công đã cho REMOTE khi
+    chính sách không yêu cầu chấm), chưa chấm công. `late` là số người đi muộn trong những người đã chấm.
+  - Số tính lúc gọi API (`asOf`), frontend ghi "tính tới HH:mm". Không tự làm mới: mở lại trang là có số mới. "Chưa chấm
+    công" lúc đầu giờ gồm cả người chưa tới giờ vào làm, người xem tự hiểu theo giờ ghi kèm.
+  - Không ai phải làm (ngày nghỉ của mọi văn phòng trong phạm vi): `null`.
+- **Dữ liệu đủ không:** mỗi lần chấm đều tính lại bảng công ngày đó (`TimesheetPunchListener`), nên ngày có đi làm luôn
+  có dòng. Ngày không có dòng là ngày không ai chấm, vốn không vào phép đếm.
+- **Chưa làm:** số ngày quên chấm ra chờ xử lý. Đợi có luồng giải trình / HR quyết ngày `MISSING_OUT`; trước đó người
+  quên chấm đã được nhắc qua `MissingCheckoutReminderJob`.
+
+**Chưa có:**
 
 | Interface | Cần cho | Chờ |
 |---|---|---|
 | `WorklogSource` | Utilization thực tế | `WorklogQueryService` (module `worklog`, Trường) |
-| `TimesheetSource` | Tỉ lệ đi muộn của đội, tỉ lệ đi làm toàn công ty | Service đọc bảng công cho nhiều người. `TimesheetService.of / team` tính lại và ghi bảng công mỗi lần gọi, nên không dùng được cho 1.000 người |
 | `PayrollSource` | Phiếu lương gần nhất, quỹ lương theo tháng | Module lương (2.7) |
 
-Bản hiện tại là `PendingSources`, mọi hàm trả rỗng, nên API trả `null` và frontend hiện "Chờ dữ liệu". Khi module kia có
-service đọc thì làm như sau:
+Bản hiện tại của hai nguồn này là `PendingSources`, mọi hàm trả rỗng, nên API trả `null` và frontend hiện "Chờ dữ liệu".
+Khi module kia có service đọc thì làm như sau:
 
 1. Viết một `@Component` cài đặt interface tương ứng, đặt trong `dashboard/spi`.
 2. Bỏ interface đó khỏi `PendingSources`.
