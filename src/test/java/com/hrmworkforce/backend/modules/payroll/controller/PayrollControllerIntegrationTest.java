@@ -266,6 +266,40 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
         assertThat(meta).isNotEmpty().allSatisfy(m -> assertThat(m).doesNotContain(net));
     }
 
+    @Test
+    void pc10_filtersByKeywordAndDepartment() throws Exception {
+        calculated();
+        UUID departmentA = jdbc.queryForObject("select department_id from employees where id = ?", UUID.class,
+                staffA);
+
+        as(hrc, get(BASE + "/2026-10/payslips").param("q", "pcc.a." + tag)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(1))
+                .andExpect(jsonPath("$.data.payslips.content[0].employeeId").value(staffA.toString()))
+                .andExpect(jsonPath("$.data.totals.lines").value(1));
+        String code = jdbc.queryForObject("select employee_code from employees where id = ?", String.class, staffB);
+        as(hrc, get(BASE + "/2026-10/payslips").param("q", code)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(1))
+                .andExpect(jsonPath("$.data.payslips.content[0].employeeId").value(staffB.toString()));
+        as(hrc, get(BASE + "/2026-10/payslips").param("departmentId", departmentA.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.payslips.totalElements").value(1))
+                .andExpect(jsonPath("$.data.payslips.content[0].employeeId").value(staffA.toString()));
+        as(hrc, get(BASE + "/2026-10/payslips").param("q", "no-such-person-" + tag)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(0))
+                .andExpect(jsonPath("$.data.payslips.content.length()").value(0));
+    }
+
+    @Test
+    void pc11_hrKeywordOfAnotherOfficeGivesAnEmptyPage() throws Exception {
+        calculated();
+
+        as(hrA, get(BASE + "/2026-10/payslips").param("q", "pcc.b." + tag)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(0))
+                .andExpect(jsonPath("$.data.payslips.content.length()").value(0))
+                .andExpect(jsonPath("$.data.totals.lines").value(0));
+        as(hrA, get(BASE + "/2026-10/payslips").param("q", "pcc.a." + tag)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(1));
+    }
+
     // ===== hỗ trợ =====
 
     private org.springframework.test.web.servlet.ResultActions as(User user, MockHttpServletRequestBuilder request)
