@@ -379,6 +379,15 @@ public enum ErrorCode {
 
     // ===== Payroll =====
     PAYROLL_PERIOD_NOT_FOUND("PAYROLL_PERIOD_NOT_FOUND", HttpStatus.NOT_FOUND, "Payroll period does not exist"),
+    PAYSLIP_NOT_FOUND("PAYSLIP_NOT_FOUND", HttpStatus.NOT_FOUND, "Payslip does not exist"),
+    PAYROLL_NO_APPROVER("PAYROLL_NO_APPROVER", HttpStatus.CONFLICT,
+            "No other active account can approve the payroll; ask an administrator to grant payroll:approve"),
+    FEEDBACK_EXPIRED("FEEDBACK_EXPIRED", HttpStatus.CONFLICT,
+            "The complaint period of this payslip is over or the payslip is not open for feedback"),
+    FEEDBACK_ALREADY_SENT("FEEDBACK_ALREADY_SENT", HttpStatus.CONFLICT, "You already responded to this payslip"),
+    COMPLAINT_NOT_FOUND("COMPLAINT_NOT_FOUND", HttpStatus.NOT_FOUND, "Complaint does not exist"),
+    COMPLAINT_ALREADY_RESOLVED("COMPLAINT_ALREADY_RESOLVED", HttpStatus.CONFLICT,
+            "This complaint has already been resolved"),
     PAYROLL_PERIOD_EXISTS("PAYROLL_PERIOD_EXISTS", HttpStatus.CONFLICT, "This month already has a payroll period"),
     PAYROLL_INVALID_TRANSITION("PAYROLL_INVALID_TRANSITION", HttpStatus.CONFLICT,
             "The payroll period cannot move to that status from its current one"),

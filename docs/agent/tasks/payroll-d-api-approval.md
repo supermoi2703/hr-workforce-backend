@@ -25,6 +25,14 @@
 - Bảng lương 1.000 người phân trang phía server, không trả hết một lần.
 - Mỗi endpoint kiểm bằng vai trò thiếu quyền, không chỉ trường hợp thành công.
 
+## Quyết định khi làm (Trường chốt 16/11)
+- D1: tính lương chạy đồng bộ, trả 200 kèm số phiếu, cảnh báo, lỗi (không làm 202 kèm tiến trình).
+- D1: bảng lương sắp theo `employee_id` (mã nhân viên ở module employee, không join); `size` kẹp tối đa 100; `officeId` ngoài phạm vi trả 403; phiếu ngoài phạm vi trả 404; HR văn phòng thấy tổng quỹ kỳ là null.
+- D1: lọc phòng ban đọc id qua `EmployeeQueryService.search`; gọn hơn khi có `idsInDepartment` (hỏi Cường, đi cùng việc #4).
+- D2: làm theo phiếu, mỗi lần một dòng (thêm, sửa, xóa, danh sách); chưa làm `PUT` lưu nhiều dòng của M-L3.
+- D3: người duyệt dùng `ApproverRule.SPECIFIC` (mode ANY) với các tài khoản ACTIVE của vai trò `HR_COMPANY`, bỏ người gửi; không còn ai thì 409 `PAYROLL_NO_APPROVER`. Lý do: module approval chưa có luật theo quyền; vai trò tự tạo có `payroll:approve` chưa được giao đơn (muốn có thì hỏi Cường thêm luật theo quyền). Duyệt và trả lại dùng `/api/approvals/{id}/approve|reject`; không chặn gửi duyệt kỳ 0 phiếu; chưa làm `approval-summary`.
+- D4: phản hồi dùng enum có sẵn `CONFIRM`/`DISPUTE` (thiết kế ghi AGREE/QUESTION); kỳ đích ADJUST đã duyệt trả `PAYROLL_PERIOD_LOCKED_FOR_INPUT` (thiết kế ghi TARGET_PERIOD_APPROVED); chỉ `HR_COMPANY` xử lý thắc mắc (HR văn phòng 403); chi tiết thắc mắc không trả số tiền, FE mở phiếu qua API D1 (có audit). Calculator chưa sinh dòng BH phía công ty nên phiếu nhân viên chưa có gì để lọc; khi thêm thì phải chốt cách đánh dấu dòng đó.
+
 ## Nghiệm thu
 `./mvnw -B -Dmaven.repo.local=D:/DevCache/maven-repo -Dtest='com.hrmworkforce.backend.modules.payroll.**,ErdDocumentationTest,*Permission*,*Role*,com.hrmworkforce.backend.modules.approval.**' test` xanh; Docker đã tắt; báo cáo theo mẫu ở `docs/agent/README.md`.
 
