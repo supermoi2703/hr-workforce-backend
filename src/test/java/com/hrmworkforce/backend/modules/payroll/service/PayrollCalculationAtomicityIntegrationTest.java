@@ -81,6 +81,9 @@ class PayrollCalculationAtomicityIntegrationTest extends AbstractIntegrationTest
     void cleanUp() {
         people.logout();
         wipe();
+        // Lớp này commit thật nên tài khoản HR của nó còn lại trong DB dùng chung. Test leo thang người duyệt đếm mọi
+        // tài khoản HR đang hoạt động trên cả công ty, nên phải vô hiệu hóa để không làm sai kết quả của nó.
+        jdbc.update("update users set status = 'DISABLED' where email like 'pa.lan.%@test.com'");
     }
 
     @Test
