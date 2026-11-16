@@ -889,6 +889,147 @@ erDiagram
 - Ảnh bìa trỏ tới `stored_files` (kho riêng tư): không lưu URL, backend ký link ngắn hạn khi trả bài cho người được xem.
 - Xem [modules/announcement/README.md](../src/main/java/com/hrmworkforce/backend/modules/announcement/README.md).
 
+### A10. Kỳ lương, khoản nhập, phiếu lương (Trường, 2.7 + 2.8 + 2.9)
+
+```mermaid
+erDiagram
+    users |o--o{ payroll_periods : "locked_by, calculated_by, submitted_by, approved_by, published_by, closed_by"
+    approval_requests |o--o{ payroll_periods : "approval_request_id"
+    payroll_periods ||--o{ payroll_inputs : "period_id"
+    payroll_periods |o--o{ payroll_inputs : "adjust_source_period_id (kỳ gốc của ADJUST)"
+    employees ||--o{ payroll_inputs : "employee_id"
+    payroll_inputs |o--o| payroll_inputs : "superseded_by"
+    payroll_periods ||--o{ payslips : "period_id"
+    employees ||--o{ payslips : "employee_id"
+    payslips ||--o{ payslip_lines : "payslip_id"
+    payroll_periods ||--o{ payroll_status_log : "period_id"
+    users ||--o{ payroll_status_log : "actor_user_id"
+    payslips ||--o| payslip_feedback : "payslip_id"
+    payroll_inputs |o--o| payslip_feedback : "adjust_input_id"
+    users |o--o{ payslip_feedback : "handled_by"
+
+    payroll_periods {
+        uuid id PK
+        date period_month UK "ngày 1 của tháng; một kỳ cho cả công ty"
+        date start_date
+        date end_date
+        varchar status "OPEN LOCKED CALCULATED APPROVED PUBLISHED CLOSED"
+        timestamptz locked_at "OPEN sang LOCKED khi kỳ công LOCKED"
+        uuid locked_by FK
+        timestamptz calc_run_started_at "dấu đang tính, null khi không ai tính"
+        uuid calc_run_started_by FK
+        timestamptz calculated_at "lần tính gần nhất"
+        uuid calculated_by FK
+        timestamptz submitted_at "lần gửi duyệt gần nhất"
+        uuid submitted_by FK
+        uuid approval_request_id FK "đơn chờ duyệt do ApprovalService giữ, kỳ vẫn CALCULATED"
+        timestamptz approved_at "xóa khi thu hồi duyệt"
+        uuid approved_by FK
+        timestamptz published_at
+        uuid published_by FK
+        date complaint_deadline "hết hạn thắc mắc"
+        timestamptz closed_at
+        uuid closed_by FK
+        jsonb summary "số phiếu, số cảnh báo lần tính gần nhất"
+        bigint version
+    }
+    payroll_inputs {
+        uuid id PK
+        uuid period_id FK
+        uuid employee_id FK
+        varchar code "BONUS KPI_BONUS ADJUST OT_HOURS_NORMAL OT_HOURS_WEEKLY_OFF OT_HOURS_HOLIDAY KPI_COEFFICIENT"
+        numeric amount "VND: thưởng >= 0, ADJUST có dấu khác 0"
+        numeric quantity "giờ OT hoặc hệ số KPI"
+        varchar reason "bắt buộc"
+        uuid adjust_source_period_id FK "chỉ ADJUST: kỳ gốc"
+        boolean is_current "sửa tạo dòng mới, dòng cũ false"
+        uuid superseded_by FK
+        timestamptz deleted_at "xóa mềm"
+        uuid deleted_by FK
+        varchar delete_reason
+        bigint version
+    }
+    payslips {
+        uuid id PK
+        uuid period_id FK
+        uuid employee_id FK "duy nhất cùng period_id"
+        uuid office_id "văn phòng lúc tính"
+        varchar contract_type
+        numeric standard_days "N"
+        numeric paid_days "W"
+        numeric base_salary "snapshot hợp đồng"
+        numeric lunch_allowance
+        numeric other_allowance
+        numeric performance_salary "lương hiệu suất tiềm năng"
+        numeric insurance_salary
+        int dependents
+        numeric kpi_coefficient "hệ số KPI đã dùng"
+        numeric ot_hours_normal
+        numeric ot_hours_weekly_off
+        numeric ot_hours_holiday
+        jsonb salary_segments "các đoạn lương trong tháng"
+        jsonb params "tham số đã resolve theo ngày cuối kỳ"
+        jsonb inputs_snapshot "khoản nhập lúc tính"
+        numeric block_a "khối A"
+        numeric block_b "khối B"
+        numeric adjust_total
+        numeric gross
+        numeric si_employee "BH người lao động"
+        numeric taxable_income "chịu thuế"
+        numeric assessable_income "tính thuế"
+        numeric pit
+        numeric net "có thể âm"
+        boolean non_deductible "thực tập, HĐ dịch vụ: Net = Gross"
+        jsonb warnings
+        varchar ack_status "PENDING CONFIRMED DISPUTED"
+        timestamptz ack_at
+        timestamptz calculated_at
+        bigint version
+    }
+    payslip_lines {
+        uuid id PK
+        uuid payslip_id FK "duy nhất cùng line_code, xóa theo phiếu"
+        varchar line_code "BASIC ALLOWANCE_LUNCH OT_NORMAL SI_EMP PIT ..."
+        varchar line_group "INCOME_A INCOME_B ADJUST DEDUCTION INFO"
+        varchar name
+        numeric base_amount "cơ sở, không làm tròn"
+        numeric rate "tỷ lệ, không làm tròn"
+        numeric amount "đã làm tròn một lần"
+        varchar explanation "chuỗi cách tính"
+        int sort_order
+    }
+    payroll_status_log {
+        uuid id PK
+        uuid period_id FK
+        varchar from_status "null = tạo kỳ"
+        varchar to_status
+        uuid actor_user_id FK
+        varchar reason "bắt buộc khi thu hồi duyệt"
+        timestamptz created_at
+    }
+    payslip_feedback {
+        uuid id PK
+        uuid payslip_id FK "một phản hồi mỗi phiếu"
+        varchar kind "CONFIRM DISPUTE"
+        varchar note "bắt buộc khi DISPUTE"
+        varchar status "OPEN RESOLVED"
+        varchar decision "ACCEPTED REJECTED"
+        varchar decision_reason "bắt buộc khi REJECTED"
+        uuid handled_by FK
+        timestamptz handled_at
+        uuid adjust_input_id FK "ADJUST kỳ sau sinh ra khi ACCEPTED"
+        bigint version
+    }
+```
+
+- `payroll_periods`: kỳ lương của một tháng cho cả công ty, 6 trạng thái. "Chờ duyệt" không phải trạng thái: đơn nằm ở `approval_requests`, kỳ vẫn `CALCULATED`. Chỉ có đường `APPROVED` về `CALCULATED` (thu hồi duyệt), không mở lại kỳ.
+- `payroll_inputs`: khoản HR nhập (thưởng, ADJUST, giờ OT, hệ số KPI) kèm lý do. Sửa tạo dòng mới (`is_current`, `superseded_by`), xóa là xóa mềm. Số người phụ thuộc đọc từ `employee_sensitive_info`, không lưu ở đây.
+- `payslips`: một phiếu mỗi (kỳ, nhân viên) kèm snapshot (N, W, lương, tham số, khoản nhập) và các tổng; tính lại thay toàn bộ phiếu của kỳ.
+- `payslip_lines`: các dòng của phiếu, số tiền làm tròn một lần kèm chuỗi giải thích; xóa theo phiếu.
+- `payroll_status_log`: nhật ký chuyển trạng thái kỳ, chỉ thêm, không có số tiền.
+- `payslip_feedback`: "Đúng" hoặc "Thắc mắc" của nhân viên và kết quả xử lý của HR.
+- Số tiền không ghi vào `audit_logs` (chỉ mã, tháng, nhân viên, lý do). Xem [modules/payroll/README.md](../src/main/java/com/hrmworkforce/backend/modules/payroll/README.md).
+
 ---
 
 ## B. Hàm dùng chung
