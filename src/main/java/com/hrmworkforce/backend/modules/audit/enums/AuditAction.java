@@ -142,7 +142,11 @@ public enum AuditAction {
     PAYROLL_INPUT_UPDATED(WORKFLOW, false),
     PAYROLL_INPUT_DELETED(WORKFLOW, false),
     // Target PAYROLL_PERIOD; meta "month", "payslips", "warnings", "errors". KHÔNG ghi số tiền.
-    PAYROLL_CALCULATED(WORKFLOW, false);
+    PAYROLL_CALCULATED(WORKFLOW, false),
+    // Xem bảng lương một kỳ (target PAYROLL_PERIOD; meta "month", "officeId" là bộ lọc). KHÔNG ghi số tiền.
+    PAYROLL_SHEET_VIEWED(WORKFLOW, false),
+    // Xem phiếu lương của người khác (target PAYROLL_PERIOD; meta "month"; nhân viên được xem là subject). KHÔNG ghi số tiền.
+    PAYSLIP_VIEWED(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;
