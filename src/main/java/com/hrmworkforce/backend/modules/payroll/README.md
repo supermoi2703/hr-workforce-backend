@@ -45,6 +45,14 @@ stateDiagram-v2
 | Phát hành | Kỳ `PUBLISHED`, nhân viên xem được phiếu, nhận thông báo (khi có W7) | HR |
 | Thắc mắc | 3 ngày làm việc kể từ lúc phát hành (`payroll.complaint_days`). Hết hạn không phản hồi: coi như không thắc mắc | Nhân viên, HR |
 
+### Tính theo lô (`PayrollCalculationService.calculate(tháng)`)
+
+- Cần `payroll:manage` và phạm vi toàn công ty. Nhận việc (`beginCalculation`, commit ngay), rồi MỘT giao dịch: đọc theo lô, tính từng người bằng `PayrollCalculator`, xóa phiếu cũ của kỳ, batch insert `payslips` + `payslip_lines`, `completeCalculation` (kỳ `CALCULATED`, `summary` có số phiếu, cảnh báo, lỗi, tổng quỹ). Lỗi giữa chừng: rollback giữ kết quả cũ, rồi nhả claim.
+- Người tính = người có hợp đồng hiệu lực trong tháng. Có công hoặc khoản nhập mà không có hợp đồng: bỏ qua, ghi ở summary. Văn phòng chưa khai vùng lương: người đó không có phiếu, ghi lỗi, cả lô vẫn chạy.
+- `N` theo lịch văn phòng từng người; `W` theo đoạn lương từ `daysOf`; phụ thuộc từ `employee_sensitive_info.tax_dependents`; thực tập và HĐ dịch vụ không khấu trừ.
+- Lương hiệu suất tiềm năng đọc qua `PerformancePaySource` (mặc định trả 0 cho tới khi hợp đồng có cột); hệ số KPI từ khoản nhập `KPI_COEFFICIENT`.
+- Log và audit không có số tiền.
+
 Thắc mắc đúng thì HR tạo `ADJUST` ở **kỳ sau** (kỳ đã phát hành không sửa). Có thắc mắc chưa xử lý thì chưa đóng kỳ được.
 
 Ví dụ: phát hành T3 10/11 thì hạn thắc mắc hết T6 13/11; nhân viên thắc mắc 12/11 "thiếu 1 công", HR chấp nhận thì kỳ T11 có `ADJUST` dương.

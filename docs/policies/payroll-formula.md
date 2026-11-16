@@ -119,6 +119,8 @@ L = 16.000.000 (= lương đóng BH), hiệu suất V = 4.000.000 x c = 90% = 3.
 | PIT | 5% x 2.920.000 | 146.000 |
 | **Net** | 21.100.000 − 1.680.000 − 146.000 | **19.274.000** |
 
+Cài đặt: `PayrollCalculationService` tính theo lô cho cả kỳ, ghi snapshot đầy đủ vào phiếu (xem README module payroll). Giả định: lương đóng BH, loại hợp đồng, phụ cấp ghi trên phiếu lấy theo đoạn lương cuối tháng; thưởng và thưởng vượt KPI gộp một dòng `BONUS`; tham số chỉ có một mức lương tối thiểu vùng nên vùng II-IV vẫn dùng mức đó và có cảnh báo.
+
 ## 8. Căn cứ pháp luật
 
 Chắt lọc để làm tài liệu đồ án. "Nguồn thứ cấp" = lấy từ trang tổng hợp, chưa xác minh bản gốc.

@@ -42,8 +42,8 @@ Trưởng team và Trưởng phòng vì quyền khác nhau (ví dụ tạo dự 
 | Role | Phạm vi dữ liệu | Số quyền | Có sẵn và không xoá được | Ý nghĩa |
 |---|---|---:|---|---|
 | `ADMIN` | Toàn công ty | 34 | Có | Quản trị hệ thống, role, audit, gỡ rối dự án |
-| `HR` | Văn phòng của mình | 29 | Có | HR một văn phòng |
-| `HR_COMPANY` | Toàn công ty | 29 | Không | Cùng bộ quyền với `HR`, chỉ rộng hơn về phạm vi |
+| `HR` | Văn phòng của mình | 30 | Có | HR một văn phòng |
+| `HR_COMPANY` | Toàn công ty | 33 | Không | Bộ quyền của `HR`, rộng hơn về phạm vi, thêm 3 quyền lương (`payroll:manage`, `payroll:approve`, `payroll:config`) |
 | `MANAGER` | Team của mình | 8 | Có | Quản lý trực tiếp |
 | `EMPLOYEE` | Bản thân | 4 | Có | Nhân viên |
 
@@ -75,6 +75,10 @@ phạm vi rộng hơn.
 | `face:manage` | x | x | x |  |  |
 | `file:read-all` | x | x | x |  |  |
 | `org:manage` | x | x | x |  |  |
+| `payroll:approve` |  |  | x |  |  |
+| `payroll:config` |  |  | x |  |  |
+| `payroll:manage` |  |  | x |  |  |
+| `payroll:read` |  | x | x |  |  |
 | `policy:manage` | x | x | x |  |  |
 | `policy:read` | x | x | x |  |  |
 | `project:manage` | x |  |  |  |  |
@@ -92,6 +96,8 @@ phạm vi rộng hơn.
 | `user:update` | x | x | x |  |  |
 
 `attendance:manage` là một mã duy nhất cho quyết ngày thiếu giờ ra (MISSING_OUT), ghi sự cố, HR sửa công và xem hàng chờ; HR chỉ xử lý nhân viên văn phòng mình, `HR_COMPANY` và Admin toàn công ty. Nhân viên tự giải trình công của mình không cần quyền này.
+
+Quyền `payroll:*` (đặc tả lương mục 6): Admin hệ thống **không** có (ngoại lệ so với quy tắc "quyền mới gán ADMIN"; điểm mở 7, vẫn có thể gán qua `role:manage`), nên ADMIN 34 quyền chưa kể 4 quyền lương. `HR` chỉ có `payroll:read` (văn phòng mình); `payroll:manage`, `payroll:approve`, `payroll:config` chỉ `HR_COMPANY`. Quản lý và nhân viên không có quyền lương. Việc HR văn phòng xử lý thắc mắc phiếu lương chưa có quyền riêng, quyết khi viết luồng thắc mắc.
 
 Lưu ý: nhân viên tạo đơn nghỉ, xem phiếu lương của mình không cần quyền trong bảng này vì đó là dữ liệu của chính họ. Quyền trong dự án
 không nằm ở đây mà ở mục 6.

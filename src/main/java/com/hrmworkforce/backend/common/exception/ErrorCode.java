@@ -375,7 +375,22 @@ public enum ErrorCode {
     WORKLOG_TASK_CLOSED("WORKLOG_TASK_CLOSED", HttpStatus.CONFLICT,
             "Time cannot be logged on a cancelled task or one finished more than 7 days ago"),
     TASK_NOT_DELETABLE("TASK_NOT_DELETABLE", HttpStatus.CONFLICT,
-            "Only a new task without subtasks or comments can be deleted; cancel it instead");
+            "Only a new task without subtasks or comments can be deleted; cancel it instead"),
+
+    // ===== Payroll =====
+    PAYROLL_PERIOD_NOT_FOUND("PAYROLL_PERIOD_NOT_FOUND", HttpStatus.NOT_FOUND, "Payroll period does not exist"),
+    PAYROLL_PERIOD_EXISTS("PAYROLL_PERIOD_EXISTS", HttpStatus.CONFLICT, "This month already has a payroll period"),
+    PAYROLL_INVALID_TRANSITION("PAYROLL_INVALID_TRANSITION", HttpStatus.CONFLICT,
+            "The payroll period cannot move to that status from its current one"),
+    PAYROLL_PERIOD_LOCKED_FOR_INPUT("PAYROLL_PERIOD_LOCKED_FOR_INPUT", HttpStatus.CONFLICT,
+            "Payroll inputs cannot be changed: the period is approved or waiting for approval"),
+    PAYROLL_CALC_IN_PROGRESS("PAYROLL_CALC_IN_PROGRESS", HttpStatus.CONFLICT,
+            "Someone is already calculating this payroll period"),
+    PAYROLL_CLOSE_BLOCKED("PAYROLL_CLOSE_BLOCKED", HttpStatus.CONFLICT,
+            "The period cannot be closed before the complaint deadline or while complaints are unresolved"),
+    PAYROLL_INPUT_NOT_FOUND("PAYROLL_INPUT_NOT_FOUND", HttpStatus.NOT_FOUND, "Payroll input does not exist"),
+    PAYROLL_INPUT_EXISTS("PAYROLL_INPUT_EXISTS", HttpStatus.CONFLICT,
+            "This employee already has a current value for this input in the period; edit it instead");
 
     private final String code;
     private final HttpStatus httpStatus;

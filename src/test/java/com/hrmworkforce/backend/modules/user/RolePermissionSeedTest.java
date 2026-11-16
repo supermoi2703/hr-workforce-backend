@@ -30,7 +30,9 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
         List<String> all = jdbcTemplate.queryForList("select code from permissions order by code", String.class);
 
         assertThat(all).isNotEmpty().contains("audit:read");
-        assertThat(permissionsOf("ADMIN")).containsExactlyElementsOf(all);
+        // Ngoại lệ theo đặc tả lương mục 6 (PR-40): Admin mặc định không có quyền payroll:*
+        assertThat(permissionsOf("ADMIN")).containsExactlyElementsOf(
+                all.stream().filter(code -> !code.startsWith("payroll:")).toList());
     }
 
     @Test
@@ -41,7 +43,7 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                         "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
                         "employee:read", "employee:sensitive", "employee:transfer", "face:manage", "file:read-all",
                         "org:manage",
-                        "policy:manage", "policy:read", "project:read", "role:read", "skill:manage", "skill:read",
+                        "payroll:read", "policy:manage", "policy:read", "project:read", "role:read", "skill:manage", "skill:read",
                         "skill:verify", "user:create",
                         "user:lock", "user:read", "user:update");
     }
@@ -93,6 +95,18 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
                 where p.code = 'attendance:manage' order by 1
                 """, String.class)).containsExactly("ADMIN", "HR", "HR_COMPANY");
+    }
+
+    @Test
+    void payrollPermissionsFollowTheSpecMatrix() {
+        assertThat(jdbcTemplate.queryForList("""
+                select r.code || ':' || p.code from role_permissions rp
+                join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
+                where p.code like 'payroll:%' order by 1
+                """, String.class)).containsExactly(
+                "HR:payroll:read",
+                "HR_COMPANY:payroll:approve", "HR_COMPANY:payroll:config", "HR_COMPANY:payroll:manage",
+                "HR_COMPANY:payroll:read");
     }
 
     @Test
