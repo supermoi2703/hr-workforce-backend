@@ -140,3 +140,10 @@ version clashes between parallel branches; keep `V1`–`V7` as they are.
 - No empty `catch (Exception e) {}` blocks that swallow errors silently.
 - No logging of sensitive data (passwords, tokens, salary, national ID) even
   at debug level.
+
+## Handoff between agents (payroll and timesheet cluster)
+
+Current state, working rules and task cards for Claude and Codex live in
+`docs/agent/` (`README.md` for the workflow, `STATE.md` for where things stand,
+`tasks/` for work orders). Read them before starting work on `timesheet` or
+`payroll`. There is no separate Codex file; this `AGENTS.md` is the shared source.
