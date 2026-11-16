@@ -245,6 +245,12 @@ public class PayrollQueryService {
                     .target(AuditTargetType.PAYROLL_PERIOD, month.toString(), month.toString())
                     .subjectEmployee(employeeId).meta("month", month.toString()));
         }
+        return buildDetail(month, p);
+    }
+
+    // Dựng phiếu đầy đủ từ một phiếu đã được phép xem (dùng chung cho phiếu của tôi). Không kiểm quyền: chỉ gọi trong package.
+    PayslipDetail buildDetail(YearMonth month, Payslip p) {
+        UUID employeeId = p.getEmployeeId();
         EmployeeSummary person = employeeQueryService.findById(employeeId).orElse(null);
         List<PayslipLineView> lines = lineRepository.findByPayslipIdOrderBySortOrderAsc(p.getId()).stream()
                 .map(l -> new PayslipLineView(l.getLineCode(), l.getName(), l.getLineGroup().name(),

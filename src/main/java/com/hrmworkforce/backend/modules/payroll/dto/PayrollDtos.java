@@ -1,7 +1,11 @@
 package com.hrmworkforce.backend.modules.payroll.dto;
 
 import com.hrmworkforce.backend.common.response.PageResponse;
+import com.hrmworkforce.backend.modules.payroll.enums.FeedbackDecision;
+import com.hrmworkforce.backend.modules.payroll.enums.FeedbackKind;
+import com.hrmworkforce.backend.modules.payroll.enums.FeedbackStatus;
 import com.hrmworkforce.backend.modules.payroll.enums.PayrollPeriodStatus;
+import com.hrmworkforce.backend.modules.payroll.enums.PayslipAckStatus;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -74,5 +78,32 @@ public final class PayrollDtos {
                                 BigDecimal gross, BigDecimal si, BigDecimal taxableIncome, BigDecimal assessableIncome,
                                 BigDecimal pit, BigDecimal net, boolean nonDeductible, List<String> warnings,
                                 Instant calculatedAt, List<PayslipLineView> lines) {
+    }
+
+    // ===== phiếu của tôi, phản hồi, thắc mắc (D4) =====
+
+    public record MyPeriod(String month, PayrollPeriodStatus status, Instant publishedAt, LocalDate complaintDeadline,
+                           PayslipAckStatus ackStatus) {
+    }
+
+    public record FeedbackView(FeedbackKind kind, String note, FeedbackStatus status, FeedbackDecision decision,
+                               String decisionReason, Instant handledAt) {
+    }
+
+    // canRespond: kỳ PUBLISHED, hôm nay không quá hạn thắc mắc, chưa phản hồi.
+    public record MyPayslip(PayslipDetail payslip, PayrollPeriodStatus periodStatus, LocalDate complaintDeadline,
+                            PayslipAckStatus ackStatus, FeedbackView feedback, boolean canRespond) {
+    }
+
+    public record FeedbackRequest(FeedbackKind kind, String note) {
+    }
+
+    public record ComplaintView(UUID id, String month, UUID employeeId, String employeeCode, String fullName,
+                                String note, Instant createdAt, FeedbackStatus status, FeedbackDecision decision,
+                                String decisionReason, Instant handledAt, UUID adjustInputId) {
+    }
+
+    public record ResolveRequest(FeedbackDecision decision, String reason, BigDecimal adjustAmount,
+                                 String targetMonth) {
     }
 }

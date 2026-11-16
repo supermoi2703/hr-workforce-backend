@@ -123,6 +123,16 @@ public class PayrollController {
         return ApiResponse.ok(queryService.detail(ym));
     }
 
+    @Operation(summary = "Close a PUBLISHED period. 409 PAYROLL_CLOSE_BLOCKED before the complaint deadline or while "
+            + "complaints are open, 409 PAYROLL_INVALID_TRANSITION otherwise")
+    @PostMapping("/{month}/close")
+    @PreAuthorize("hasAuthority('payroll:manage')")
+    public ApiResponse<PeriodDetail> close(@PathVariable String month) {
+        YearMonth ym = PayrollQueryService.parseMonth(month);
+        periodService.close(ym);
+        return ApiResponse.ok(queryService.detail(ym));
+    }
+
     @Operation(summary = "Payroll sheet of a period: server-side paging (size capped at 100, ordered by employee id) "
             + "and totals over the filter. Cut to the caller's data scope; an officeId outside it is 403. "
             + "Viewing is audited without amounts. departmentId and q are resolved through the employee module")
