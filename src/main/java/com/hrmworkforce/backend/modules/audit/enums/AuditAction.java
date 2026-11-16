@@ -146,7 +146,9 @@ public enum AuditAction {
     // Xem bảng lương một kỳ (target PAYROLL_PERIOD; meta "month", "officeId" là bộ lọc). KHÔNG ghi số tiền.
     PAYROLL_SHEET_VIEWED(WORKFLOW, false),
     // Xem phiếu lương của người khác (target PAYROLL_PERIOD; meta "month"; nhân viên được xem là subject). KHÔNG ghi số tiền.
-    PAYSLIP_VIEWED(WORKFLOW, false);
+    PAYSLIP_VIEWED(WORKFLOW, false),
+    // Gửi bảng lương đi duyệt (target PAYROLL_PERIOD; meta "month", "approvalRequestId"). KHÔNG ghi số tiền.
+    PAYROLL_SUBMITTED(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;

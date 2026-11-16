@@ -18,5 +18,7 @@ public enum ApprovalType {
     ALLOCATION,
     TRANSFER,
     // Lương
-    SALARY_ADJUSTMENT
+    SALARY_ADJUSTMENT,
+    // Duyệt bảng lương một kỳ (Trường): ref_id là id kỳ lương, một bước
+    PAYROLL_APPROVAL
 }

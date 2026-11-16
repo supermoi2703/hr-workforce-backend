@@ -21,6 +21,12 @@ public final class PayrollDtos {
     private PayrollDtos() {
     }
 
+    public record SubmitRequest(String note) {
+    }
+
+    public record RevokeRequest(String reason) {
+    }
+
     public record PeriodRow(String month, PayrollPeriodStatus status, long employees, BigDecimal grossTotal,
                             BigDecimal netTotal, Instant publishedAt, LocalDate complaintDeadline) {
     }
