@@ -140,7 +140,9 @@ public enum AuditAction {
     // Target PAYROLL_INPUT; meta "month", "code", "employeeId"; sửa thêm "replaces" (id dòng cũ); xóa mềm thêm "reason".
     PAYROLL_INPUT_CREATED(WORKFLOW, false),
     PAYROLL_INPUT_UPDATED(WORKFLOW, false),
-    PAYROLL_INPUT_DELETED(WORKFLOW, false);
+    PAYROLL_INPUT_DELETED(WORKFLOW, false),
+    // Target PAYROLL_PERIOD; meta "month", "payslips", "warnings", "errors". KHÔNG ghi số tiền.
+    PAYROLL_CALCULATED(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;
