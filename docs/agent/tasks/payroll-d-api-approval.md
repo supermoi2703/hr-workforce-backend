@@ -25,6 +25,12 @@
 - Bảng lương 1.000 người phân trang phía server, không trả hết một lần.
 - Mỗi endpoint kiểm bằng vai trò thiếu quyền, không chỉ trường hợp thành công.
 
+## Quyết định khi làm (Trường chốt 16/11)
+- D1: tính lương chạy đồng bộ, trả 200 kèm số phiếu, cảnh báo, lỗi (không làm 202 kèm tiến trình).
+- D1: bảng lương sắp theo `employee_id` (mã nhân viên ở module employee, không join); `size` kẹp tối đa 100; `officeId` ngoài phạm vi trả 403; phiếu ngoài phạm vi trả 404; HR văn phòng thấy tổng quỹ kỳ là null.
+- D1: lọc phòng ban đọc id qua `EmployeeQueryService.search`; gọn hơn khi có `idsInDepartment` (hỏi Cường, đi cùng việc #4).
+- D2: làm theo phiếu, mỗi lần một dòng (thêm, sửa, xóa, danh sách); chưa làm `PUT` lưu nhiều dòng của M-L3.
+
 ## Nghiệm thu
 `./mvnw -B -Dmaven.repo.local=D:/DevCache/maven-repo -Dtest='com.hrmworkforce.backend.modules.payroll.**,ErdDocumentationTest,*Permission*,*Role*,com.hrmworkforce.backend.modules.approval.**' test` xanh; Docker đã tắt; báo cáo theo mẫu ở `docs/agent/README.md`.
 
