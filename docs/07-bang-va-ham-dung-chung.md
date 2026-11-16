@@ -907,6 +907,8 @@ erDiagram
     payslips ||--o| payslip_feedback : "payslip_id"
     payroll_inputs |o--o| payslip_feedback : "adjust_input_id"
     users |o--o{ payslip_feedback : "handled_by"
+    payroll_periods ||--o{ payslip_mail_logs : "period_id"
+    employees ||--o{ payslip_mail_logs : "employee_id"
 
     payroll_periods {
         uuid id PK
@@ -1020,6 +1022,17 @@ erDiagram
         uuid adjust_input_id FK "ADJUST kỳ sau sinh ra khi ACCEPTED"
         bigint version
     }
+    payslip_mail_logs {
+        uuid id PK
+        uuid period_id FK "duy nhất cùng employee_id"
+        uuid employee_id FK
+        varchar masked_email "đã che, không lưu địa chỉ đầy đủ"
+        varchar status "PENDING SENT FAILED"
+        varchar last_error "mã lỗi ngắn, vd NO_EMAIL"
+        int attempts
+        timestamptz sent_at
+        bigint version
+    }
 ```
 
 - `payroll_periods`: kỳ lương của một tháng cho cả công ty, 6 trạng thái. "Chờ duyệt" không phải trạng thái: đơn nằm ở `approval_requests`, kỳ vẫn `CALCULATED`. Chỉ có đường `APPROVED` về `CALCULATED` (thu hồi duyệt), không mở lại kỳ.
@@ -1028,6 +1041,7 @@ erDiagram
 - `payslip_lines`: các dòng của phiếu, số tiền làm tròn một lần kèm chuỗi giải thích; xóa theo phiếu.
 - `payroll_status_log`: nhật ký chuyển trạng thái kỳ, chỉ thêm, không có số tiền.
 - `payslip_feedback`: "Đúng" hoặc "Thắc mắc" của nhân viên và kết quả xử lý của HR.
+- `payslip_mail_logs`: nhật ký gửi mail thông báo phiếu lương theo từng người (mail chỉ có link, không có số tiền); email lưu dạng đã che.
 - Số tiền không ghi vào `audit_logs` (chỉ mã, tháng, nhân viên, lý do). Xem [modules/payroll/README.md](../src/main/java/com/hrmworkforce/backend/modules/payroll/README.md).
 
 ---

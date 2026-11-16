@@ -14,7 +14,7 @@
 | 3 | FE lương tối thiểu: Kỳ lương, Nhập khoản, Bảng lương, Phiếu của tôi; sau đó Duyệt, Thắc mắc, Cấu hình khoản, Gửi mail | Trường | #1 | `research_notes/thiet-ke-giao-dien-luong.md` (8 màn M-L1..L8) |
 | 4 | Cột lương hiệu suất ở hợp đồng; hàm đọc theo lô cho hợp đồng, người phụ thuộc, nhân viên (thay chỗ payroll đang đọc thẳng bảng) | Hỏi Cường | Không | `PerformancePaySource` đang trả 0 |
 | 5 | Cổng KPI `KpiQueryService` (bản nhập tay) | Trường | #4 | `docs/de-xuat/luong-kpi-cong-giao-tiep.md` |
-| 6 | Gửi phiếu qua mail (thông báo kèm link, không có số tiền) | Trường | #1 | `MailService` |
+| 6 | Gửi phiếu qua mail (thông báo kèm link, không có số tiền) + thông báo trong app `PAYSLIP_PUBLISHED` khi phát hành. **16/11: BE xong (nhánh `truongnd/feature/payroll-mail`), FE màn M-L8 ở PR FE #32**; FE nhãn chuông cần Quang thêm loại vào `NOTIFICATION_TYPES` | Trường | #1 | `docs/agent/tasks/payroll-mail.md` |
 | 7 | HR sửa công có lý do, sự cố cả văn phòng, API xem vết | Trường | Không | `research_notes/kich-ban-chot-ky.md` giai đoạn 3 |
 | 8 | Đơn OT có duyệt | Đề xuất Cường | Sau lương | MVP đang là HR nhập giờ OT |
 | 9 | Bảo mật dữ liệu lương (yêu cầu phi chức năng) | Trường | #3 | Trước demo |
