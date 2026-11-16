@@ -399,7 +399,9 @@ public enum ErrorCode {
             "The period cannot be closed before the complaint deadline or while complaints are unresolved"),
     PAYROLL_INPUT_NOT_FOUND("PAYROLL_INPUT_NOT_FOUND", HttpStatus.NOT_FOUND, "Payroll input does not exist"),
     PAYROLL_INPUT_EXISTS("PAYROLL_INPUT_EXISTS", HttpStatus.CONFLICT,
-            "This employee already has a current value for this input in the period; edit it instead");
+            "This employee already has a current value for this input in the period; edit it instead"),
+    PERIOD_NOT_PUBLISHED("PERIOD_NOT_PUBLISHED", HttpStatus.CONFLICT,
+            "Payslip mail can only be sent once the payroll period is published");
 
     private final String code;
     private final HttpStatus httpStatus;
