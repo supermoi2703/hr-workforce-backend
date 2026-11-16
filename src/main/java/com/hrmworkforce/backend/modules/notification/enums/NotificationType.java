@@ -24,5 +24,7 @@ public enum NotificationType {
     /** Hợp đồng của một nhân viên trong văn phòng sắp hết hạn. params: contractId, employeeId, employeeName, endDate */
     CONTRACT_EXPIRING,
     /** Hôm trước quên chấm giờ ra. params: workDate */
-    MISSING_CHECKOUT
+    MISSING_CHECKOUT,
+    /** Phiếu lương của mình đã được phát hành. params: period (yyyy-MM), complaintDeadline (yyyy-MM-dd) */
+    PAYSLIP_PUBLISHED
 }

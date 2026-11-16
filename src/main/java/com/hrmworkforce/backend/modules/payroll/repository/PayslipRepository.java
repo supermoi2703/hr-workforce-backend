@@ -22,6 +22,10 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
 
     long countByPeriodId(UUID periodId);
 
+    // Chỉ id nhân viên của kỳ, một truy vấn (dùng cho thông báo, không nạp phiếu).
+    @Query("select p.employeeId from Payslip p where p.periodId = :periodId")
+    List<UUID> employeeIdsByPeriodId(UUID periodId);
+
     // Tính lại thay toàn bộ phiếu của kỳ: xóa phiếu kéo theo dòng phiếu (ON DELETE CASCADE).
     @Modifying
     @Query("delete from Payslip p where p.periodId = :periodId")

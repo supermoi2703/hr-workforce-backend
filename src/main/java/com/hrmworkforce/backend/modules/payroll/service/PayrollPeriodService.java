@@ -10,9 +10,12 @@ import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollPeriod;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollStatusLog;
 import com.hrmworkforce.backend.modules.payroll.enums.PayrollPeriodStatus;
+import com.hrmworkforce.backend.modules.notification.enums.NotificationType;
+import com.hrmworkforce.backend.modules.notification.service.NotificationService;
 import com.hrmworkforce.backend.modules.payroll.repository.PayrollPeriodRepository;
 import com.hrmworkforce.backend.modules.payroll.repository.PayrollStatusLogRepository;
 import com.hrmworkforce.backend.modules.payroll.repository.PayslipFeedbackRepository;
+import com.hrmworkforce.backend.modules.payroll.repository.PayslipRepository;
 import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.timesheet.enums.PeriodStatus;
 import com.hrmworkforce.backend.modules.timesheet.repository.TimesheetPeriodRepository;
@@ -85,6 +88,8 @@ public class PayrollPeriodService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
     private final PolicySettings policySettings;
+    private final PayslipRepository payslipRepository;
+    private final NotificationService notificationService;
     private final Clock clock;
 
     // ===== đọc =====
@@ -228,6 +233,9 @@ public class PayrollPeriodService {
         period.setStatus(to);
         period = periodRepository.saveAndFlush(period);
         recordTransition(period, from, to, actor, cleanReason, now);
+        if (to == PUBLISHED) {
+            notifyPublished(period);
+        }
         return period;
     }
 
@@ -410,6 +418,15 @@ public class PayrollPeriodService {
             }
         }
         return day;
+    }
+
+    // Thông báo trong app cho người có phiếu, cùng giao dịch với việc phát hành. Params không có số tiền.
+    private void notifyPublished(PayrollPeriod period) {
+        List<UUID> employeeIds = payslipRepository.employeeIdsByPeriodId(period.getId());
+        notificationService.notifyEmployees(NotificationType.PAYSLIP_PUBLISHED, employeeIds,
+                Map.of("period", YearMonth.from(period.getPeriodMonth()).toString(),
+                        "complaintDeadline", String.valueOf(period.getComplaintDeadline())),
+                "/payslips", "PAYSLIP_PUBLISHED:" + period.getPeriodMonth());
     }
 
     private void recordTransition(PayrollPeriod period, PayrollPeriodStatus from, PayrollPeriodStatus to, UUID actor,
