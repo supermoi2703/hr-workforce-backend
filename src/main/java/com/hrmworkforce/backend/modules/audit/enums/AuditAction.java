@@ -130,7 +130,17 @@ public enum AuditAction {
     APPROVAL_WITHDRAWN(WORKFLOW, false),
 
     // ===== Kỳ công (target TIMESHEET_PERIOD). meta "month", "employees", "days", "changedDays"; KHÔNG ghi tiền =====
-    TIMESHEET_PERIOD_LOCKED(WORKFLOW, false);
+    TIMESHEET_PERIOD_LOCKED(WORKFLOW, false),
+
+    // ===== Lương (target PAYROLL_PERIOD, PAYROLL_INPUT). KHÔNG ghi số tiền, giờ OT hay hệ số: chỉ mã, tháng, lý do =====
+    // meta "month".
+    PAYROLL_PERIOD_OPENED(WORKFLOW, false),
+    // meta "month", "from", "to", "reason" (có khi thu hồi duyệt).
+    PAYROLL_PERIOD_STATUS_CHANGED(WORKFLOW, false),
+    // Target PAYROLL_INPUT; meta "month", "code", "employeeId"; sửa thêm "replaces" (id dòng cũ); xóa mềm thêm "reason".
+    PAYROLL_INPUT_CREATED(WORKFLOW, false),
+    PAYROLL_INPUT_UPDATED(WORKFLOW, false),
+    PAYROLL_INPUT_DELETED(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;
