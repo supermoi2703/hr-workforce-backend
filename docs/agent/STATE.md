@@ -9,7 +9,7 @@
 
 | # | Việc | Ai | Phụ thuộc | Phiếu việc / nguồn |
 |---|---|---|---|---|
-| 1 | API lương D1–D4: kỳ và bảng lương, khoản nhập, duyệt (`PAYROLL_APPROVAL` + handler), phát hành, phiếu của tôi, thắc mắc, đóng kỳ. Hạn phiếu lương 29/11 | Trường | Không | `docs/agent/tasks/payroll-d-api-approval.md` |
+| 1 | API lương D1–D4: kỳ và bảng lương, khoản nhập, duyệt (`PAYROLL_APPROVAL` + handler), phát hành, phiếu của tôi, thắc mắc, đóng kỳ. Hạn phiếu lương 29/11. **16/11: code và test xong trên nhánh `truongnd/feature/payroll-core`, chưa push/PR** (còn gộp `origin/main` và `verify` trước PR) | Trường | Không | `docs/agent/tasks/payroll-d-api-approval.md` (mục "Quyết định khi làm") |
 | 2 | FE công: nhãn "Chờ HR quyết" (công null), nút "Gửi giải trình", trang HR xử lý thiếu check-out, trang "Kỳ công" | Trường | API đã có | `research_notes/kich-ban-chot-ky.md`, README module timesheet |
 | 3 | FE lương tối thiểu: Kỳ lương, Nhập khoản, Bảng lương, Phiếu của tôi; sau đó Duyệt, Thắc mắc, Cấu hình khoản, Gửi mail | Trường | #1 | `research_notes/thiet-ke-giao-dien-luong.md` (8 màn M-L1..L8) |
 | 4 | Cột lương hiệu suất ở hợp đồng; hàm đọc theo lô cho hợp đồng, người phụ thuộc, nhân viên (thay chỗ payroll đang đọc thẳng bảng) | Hỏi Cường | Không | `PerformancePaySource` đang trả 0 |
