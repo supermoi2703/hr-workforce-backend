@@ -39,6 +39,7 @@ Lưu **loại + tham số** (`params` jsonb), không lưu câu đã dịch: fron
 | `PROJECT_MANAGER_ASSIGNED` / `_REMOVED` | `ProjectManagerChangedEvent` | PM mới / PM cũ | projectCode, effectiveFrom | `/projects/{code}` |
 | `CONTRACT_EXPIRING` | job 08:00 | HR văn phòng (`OrgQueryService.hrOf`) | contractId, employeeId, employeeName, contractNumber, endDate | `/contracts` |
 | `MISSING_CHECKOUT` | job 08:00 | nhân viên còn dòng công chưa kết thúc trong 7 ngày gần nhất (trừ hôm nay) | workDate | `/timesheets` |
+| `ANNOUNCEMENT_PUBLISHED` | `AnnouncementPublishedEvent` | người xem được bài, đúng luật của bảng tin: `COMPANY` mọi nhân viên, `OFFICE` cùng văn phòng, `DEPARTMENT` cùng phòng ban; **trừ người đăng** | announcementId, title | `/announcements/{id}` |
 
 Quy tắc đáng nhớ:
 
@@ -58,7 +59,8 @@ Mọi listener: `@TransactionalEventListener(AFTER_COMMIT)` + `@Transactional(RE
 
 - Thông báo chỉ được tạo khi nghiệp vụ **đã commit**; nghiệp vụ quay lại thì không có thông báo.
 - Lỗi khi tạo thông báo **không bao giờ** làm hỏng nghiệp vụ.
-- Không `@Async`: mỗi thông báo một lệnh insert, đủ nhanh; test cũng đơn giản.
+- Không `@Async`, test cũng đơn giản. Không có `dedupKey` thì mọi người nhận ghi bằng **một lô JDBC** (bài toàn công ty,
+  phát hành phiếu lương: khoảng 1.000 dòng); có `dedupKey` thì ghi từng dòng để biết dòng nào bị bỏ vì trùng.
 
 Module khác gọi `NotificationService` **trong transaction của mình** thì thông báo lưu / quay lại cùng nghiệp vụ.
 
@@ -72,6 +74,8 @@ Module khác gọi `NotificationService` **trong transaction của mình** thì 
 - Chỉ nhận Origin trong `app.cors.allowed-origins`. Frontend nối **thẳng** tới backend (biến `NEXT_PUBLIC_WS_URL`),
   vì Vercel không chuyển tiếp WebSocket.
 - Heartbeat 25 giây hai chiều để proxy (Render) không cắt kết nối đang im.
+- Chỉ đẩy (và đếm chưa đọc) cho người **đang có phiên** (`SimpUserRegistry`). Người offline không tốn truy vấn; lần mở
+  chuông sau tải lại qua REST. Bài bảng tin toàn công ty (khoảng 1.000 người nhận) nhờ vậy không đếm 1.000 lần.
 - **Giới hạn:**
   - Broker trong bộ nhớ, đủ cho **một** instance. Chạy nhiều instance thì phải chuyển sang broker relay / Redis.
   - Token chỉ kiểm lúc nối: tài khoản bị khóa vẫn nhận số đếm tới khi rớt kết nối (dữ liệu vẫn qua REST đã kiểm
@@ -116,6 +120,8 @@ Thêm loại mới: thêm vào `NotificationType` (kèm javadoc tham số), thê
 - Thông báo `APPROVAL_PENDING` không tự mất khi người khác đã duyệt (bước ANY) hay đơn bị rút; bấm vào thì trang đơn
   hiện trạng thái thật.
 - Gửi email.
+- **Bảng tin:** admin không có hồ sơ nhân viên không nhận thông báo bài toàn công ty (người nhận lấy theo hồ sơ
+  nhân viên, như luật xem bài).
 
 ## 7. Test
 

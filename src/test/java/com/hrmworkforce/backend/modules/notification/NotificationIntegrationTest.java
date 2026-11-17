@@ -1,5 +1,7 @@
 package com.hrmworkforce.backend.modules.notification;
 
+import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementAudience;
+import com.hrmworkforce.backend.modules.announcement.event.AnnouncementPublishedEvent;
 import com.hrmworkforce.backend.modules.approval.enums.ApprovalStatus;
 import com.hrmworkforce.backend.modules.approval.enums.ApprovalType;
 import com.hrmworkforce.backend.modules.approval.enums.ReassignReason;
@@ -214,6 +216,57 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(types(binh)).containsExactly("PROJECT_MANAGER_REMOVED");
     }
 
+    // ===== Bảng tin =====
+
+    @Test
+    void officeAnnouncementNotifiesTheOfficeButNotThePublisher() {
+        User elsewhere = tx.execute(status -> people.person("ntf.khac@test.com", RoleCodes.EMPLOYEE,
+                UUID.randomUUID()));
+        UUID announcementId = UUID.randomUUID();
+        publish(announcement(announcementId, AnnouncementAudience.OFFICE, office, null, binh.getId()));
+
+        assertThat(types(an)).containsExactly("ANNOUNCEMENT_PUBLISHED");
+        assertThat(types(lan)).containsExactly("ANNOUNCEMENT_PUBLISHED");
+        assertThat(types(binh)).isEmpty(); // người đăng
+        assertThat(types(elsewhere)).isEmpty(); // văn phòng khác
+        Map<String, Object> row = jdbc.queryForMap("select link, params->>'title' title,"
+                + " params->>'announcementId' announcement_id from notifications where recipient_user_id = ?",
+                an.getId());
+        assertThat(row).containsEntry("link", "/announcements/" + announcementId)
+                .containsEntry("title", "Ntf lịch nghỉ Tết")
+                .containsEntry("announcement_id", announcementId.toString());
+    }
+
+    @Test
+    void departmentAnnouncementNotifiesOnlyTheDepartment() {
+        publish(announcement(UUID.randomUUID(), AnnouncementAudience.DEPARTMENT, null, department, UUID.randomUUID()));
+
+        assertThat(types(an)).containsExactly("ANNOUNCEMENT_PUBLISHED");
+        assertThat(types(binh)).containsExactly("ANNOUNCEMENT_PUBLISHED");
+        assertThat(types(lan)).isEmpty(); // cùng văn phòng, không thuộc phòng ban
+    }
+
+    @Test
+    void companyAnnouncementNotifiesEveryActiveAccount() {
+        jdbc.update("update users set status = 'LOCKED' where id = ?", lan.getId());
+        publish(announcement(UUID.randomUUID(), AnnouncementAudience.COMPANY, null, null, UUID.randomUUID()));
+
+        assertThat(types(an)).containsExactly("ANNOUNCEMENT_PUBLISHED");
+        assertThat(types(binh)).containsExactly("ANNOUNCEMENT_PUBLISHED");
+        assertThat(types(lan)).isEmpty(); // tài khoản bị khóa
+    }
+
+    @Test
+    void rolledBackPublishSendsNoAnnouncementNotification() {
+        tx.executeWithoutResult(status -> {
+            events.publishEvent(announcement(UUID.randomUUID(), AnnouncementAudience.OFFICE, office, null,
+                    UUID.randomUUID()));
+            status.setRollbackOnly();
+        });
+
+        assertThat(types(an)).isEmpty();
+    }
+
     // ===== Service =====
 
     @Test
@@ -297,6 +350,11 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         tx.executeWithoutResult(status -> events.publishEvent(event));
     }
 
+    private static AnnouncementPublishedEvent announcement(UUID id, AnnouncementAudience audience, UUID officeId,
+                                                           UUID departmentId, UUID publishedBy) {
+        return new AnnouncementPublishedEvent(id, "Ntf lịch nghỉ Tết", audience, officeId, departmentId, publishedBy);
+    }
+
     private void notify(User user, int count) {
         for (int i = 0; i < count; i++) {
             notificationService.notifyUsers(NotificationType.APPROVAL_PENDING, List.of(user.getId()),
@@ -315,6 +373,9 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void cleanUp() {
+        // Bài toàn công ty báo cả người của test khác: xóa theo tiêu đề của lớp này
+        jdbc.update("delete from notifications where type = 'ANNOUNCEMENT_PUBLISHED'"
+                + " and params->>'title' = 'Ntf lịch nghỉ Tết'");
         jdbc.update("delete from notifications where recipient_user_id in"
                 + " (select id from users where email like 'ntf.%@test.com')");
         // teams.lead_employee_id ↔ employees.team_id trỏ vào nhau: gỡ liên kết trước khi xóa

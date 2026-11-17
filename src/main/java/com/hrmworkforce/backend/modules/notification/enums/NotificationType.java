@@ -26,5 +26,7 @@ public enum NotificationType {
     /** Hôm trước quên chấm giờ ra. params: workDate */
     MISSING_CHECKOUT,
     /** Phiếu lương của mình đã được phát hành. params: period (yyyy-MM), complaintDeadline (yyyy-MM-dd) */
-    PAYSLIP_PUBLISHED
+    PAYSLIP_PUBLISHED,
+    /** Bảng tin có bài mới thuộc đối tượng của mình. params: announcementId, title */
+    ANNOUNCEMENT_PUBLISHED
 }

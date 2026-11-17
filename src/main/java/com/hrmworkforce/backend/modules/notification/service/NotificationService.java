@@ -7,14 +7,17 @@ import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
 import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -26,12 +29,22 @@ import java.util.UUID;
  *
  * <p>Người gọi chỉ truyền loại, tham số và đường dẫn; câu chữ do frontend dịch ({@code Notifications.types.<TYPE>}).
  * Thêm loại mới: thêm vào {@link NotificationType} và câu dịch ở frontend (README module mục 5).
+ *
+ * <p>Không có {@code dedupKey} thì ghi mọi người nhận bằng một lô JDBC (bài bảng tin toàn công ty, phát hành phiếu
+ * lương: khoảng 1.000 dòng); có {@code dedupKey} thì ghi từng dòng để biết dòng nào bị bỏ vì trùng.
  */
 @Service
 @RequiredArgsConstructor
 public class NotificationService {
 
+    private static final String INSERT_SQL = """
+            INSERT INTO notifications (recipient_user_id, type, params, link, created_at)
+            VALUES (?, ?, CAST(? AS jsonb), ?, ?)
+            """;
+    private static final int BATCH_SIZE = 500;
+
     private final NotificationRepository repository;
+    private final JdbcTemplate jdbcTemplate;
     private final UserDirectoryService userDirectory;
     private final ApplicationEventPublisher eventPublisher;
     private final JsonMapper jsonMapper;
@@ -63,15 +76,31 @@ public class NotificationService {
         String json = jsonMapper.writeValueAsString(params == null ? Map.of() : params);
         Instant now = clock.instant();
         Set<UUID> notified = new LinkedHashSet<>();
-        for (UUID recipient : recipients) {
-            if (repository.insertIgnoringDuplicate(recipient, type.name(), json, link, dedupKey, now) > 0) {
-                notified.add(recipient);
+        if (dedupKey == null) {
+            insertBatch(List.copyOf(recipients), type, json, link, now);
+            notified.addAll(recipients);
+        } else {
+            for (UUID recipient : recipients) {
+                if (repository.insertIgnoringDuplicate(recipient, type.name(), json, link, dedupKey, now) > 0) {
+                    notified.add(recipient);
+                }
             }
         }
         if (!notified.isEmpty()) {
             eventPublisher.publishEvent(new NotificationsCreatedEvent(Set.copyOf(notified)));
         }
         return notified.size();
+    }
+
+    private void insertBatch(List<UUID> recipients, NotificationType type, String json, String link, Instant now) {
+        Timestamp createdAt = Timestamp.from(now);
+        jdbcTemplate.batchUpdate(INSERT_SQL, recipients, BATCH_SIZE, (ps, recipient) -> {
+            ps.setObject(1, recipient);
+            ps.setString(2, type.name());
+            ps.setString(3, json);
+            ps.setString(4, link);
+            ps.setTimestamp(5, createdAt);
+        });
     }
 
     /** Gửi cho các nhân viên (employee id): chỉ ai có tài khoản đang hoạt động mới nhận. */
