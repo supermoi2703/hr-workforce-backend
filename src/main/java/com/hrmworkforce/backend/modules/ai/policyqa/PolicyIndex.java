@@ -1,0 +1,202 @@
+package com.hrmworkforce.backend.modules.ai.policyqa;
+
+import com.hrmworkforce.backend.modules.ai.llm.EmbeddingGateway;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Chỉ mục tìm đoạn tài liệu trong bộ nhớ: từ khóa (BM25) và vector (cosine), ghép bằng RRF.
+ * <p>
+ * Chế độ: HYBRID (có embedding), KEYWORD_ONLY (embedding chưa có hoặc lỗi: vẫn trả lời được, thử lập lại sau một
+ * khoảng), NOT_READY (chưa nạp được tài liệu nào).
+ * Vector chỉ nằm trong bộ nhớ và được tính lại mỗi lần khởi động (~150 đoạn, vài lần gọi theo lô), nên đổi mô hình
+ * embedding không để lại vector cũ.
+ */
+@Slf4j
+@Component
+public class PolicyIndex {
+
+    public enum Mode {NOT_READY, KEYWORD_ONLY, HYBRID}
+
+    /** Một đoạn tìm được kèm điểm; cosine là NaN khi không có vector. */
+    public record ScoredChunk(PolicyChunk chunk, double cosine, double keywordCoverage) {
+    }
+
+    /** Kết quả tìm: các đoạn tốt nhất và có đoạn nào đủ liên quan để trả lời hay không. */
+    public record SearchResult(List<ScoredChunk> chunks, boolean relevant, Mode mode) {
+    }
+
+    private static final int RRF_K = 60;
+    /** Phủ từ khóa rất cao thì coi là liên quan dù embedding không đồng ý (bắt đúng thuật ngữ, tên tham số). */
+    private static final double STRONG_COVERAGE = 0.8;
+
+    private final PolicyDocumentLoader loader;
+    private final EmbeddingGateway embeddings;
+    private final PolicyQaProperties properties;
+    private final Clock clock;
+
+    private volatile Snapshot snapshot = new Snapshot(List.of(), null, null, Mode.NOT_READY, null);
+    private volatile Instant lastAttempt = Instant.MIN;
+
+    public PolicyIndex(PolicyDocumentLoader loader, EmbeddingGateway embeddings, PolicyQaProperties properties,
+                       Clock clock) {
+        this.loader = loader;
+        this.embeddings = embeddings;
+        this.properties = properties;
+        this.clock = clock;
+    }
+
+    private record Snapshot(List<PolicyChunk> chunks, KeywordIndex keywords, float[][] vectors, Mode mode,
+                            String embeddingModel) {
+    }
+
+    public synchronized void rebuild() {
+        lastAttempt = clock.instant();
+        List<PolicyChunk> chunks = loader.load();
+        if (chunks.isEmpty()) {
+            snapshot = new Snapshot(List.of(), null, null, Mode.NOT_READY, null);
+            log.warn("No policy documents loaded: the policy assistant has nothing to answer from");
+            return;
+        }
+        KeywordIndex keywords = new KeywordIndex(chunks);
+        float[][] vectors = null;
+        Mode mode = Mode.KEYWORD_ONLY;
+        if (embeddings.available()) {
+            try {
+                List<float[]> raw = embeddings.embed(chunks.stream().map(PolicyChunk::searchableText).toList());
+                vectors = new float[raw.size()][];
+                for (int i = 0; i < raw.size(); i++) {
+                    vectors[i] = normalize(raw.get(i));
+                }
+                mode = Mode.HYBRID;
+            } catch (RuntimeException e) {
+                log.warn("Embedding of the policy documents failed, using keyword search only: {}", e.getMessage());
+            }
+        }
+        snapshot = new Snapshot(List.copyOf(chunks), keywords, vectors, mode,
+                mode == Mode.HYBRID ? embeddings.modelName() : null);
+        log.info("Policy index ready: {} chunks, mode {}", chunks.size(), mode);
+    }
+
+    /** Chưa sẵn sàng hoặc đang ở chế độ dự phòng: thử lập lại chỉ mục, tối đa một lần mỗi khoảng cấu hình. */
+    public void ensureReady() {
+        Snapshot current = snapshot;
+        boolean degraded = current.mode() == Mode.NOT_READY
+                || (current.mode() == Mode.KEYWORD_ONLY && embeddings.available());
+        if (degraded && Duration.between(lastAttempt, clock.instant())
+                .compareTo(Duration.ofSeconds(properties.indexRetryAfterSeconds())) >= 0) {
+            rebuild();
+        }
+    }
+
+    public Mode mode() {
+        return snapshot.mode();
+    }
+
+    public int chunkCount() {
+        return snapshot.chunks().size();
+    }
+
+    public int documentCount() {
+        return (int) snapshot.chunks().stream().map(PolicyChunk::file).distinct().count();
+    }
+
+    public String embeddingModel() {
+        return snapshot.embeddingModel();
+    }
+
+    /**
+     * Tìm các đoạn liên quan nhất tới câu hỏi. Embedding của câu hỏi lỗi thì lần này chỉ dùng từ khóa.
+     */
+    public SearchResult search(String query) {
+        Snapshot current = snapshot;
+        if (current.mode() == Mode.NOT_READY) {
+            return new SearchResult(List.of(), false, Mode.NOT_READY);
+        }
+        List<KeywordIndex.Hit> keywordHits = current.keywords().search(query);
+        float[] queryVector = null;
+        if (current.mode() == Mode.HYBRID) {
+            try {
+                queryVector = normalize(embeddings.embed(List.of(query)).get(0));
+            } catch (RuntimeException e) {
+                log.warn("Embedding of the question failed, using keyword search for this one: {}", e.getMessage());
+            }
+        }
+
+        int total = current.chunks().size();
+        double[] cosines = new double[total];
+        java.util.Arrays.fill(cosines, Double.NaN);
+        List<Integer> vectorOrder = new ArrayList<>();
+        if (queryVector != null) {
+            for (int i = 0; i < total; i++) {
+                cosines[i] = dot(queryVector, current.vectors()[i]);
+                vectorOrder.add(i);
+            }
+            vectorOrder.sort(Comparator.comparingDouble((Integer i) -> cosines[i]).reversed());
+        }
+        Map<Integer, Double> coverage = new HashMap<>();
+        Map<Integer, Double> rrf = new HashMap<>();
+        for (int rank = 0; rank < keywordHits.size(); rank++) {
+            KeywordIndex.Hit hit = keywordHits.get(rank);
+            coverage.put(hit.index(), hit.coverage());
+            rrf.merge(hit.index(), 1.0 / (RRF_K + rank + 1), Double::sum);
+        }
+        for (int rank = 0; rank < vectorOrder.size() && rank < 20; rank++) {
+            rrf.merge(vectorOrder.get(rank), 1.0 / (RRF_K + rank + 1), Double::sum);
+        }
+
+        List<Integer> ranked = new ArrayList<>(rrf.keySet());
+        ranked.sort(Comparator.comparingDouble((Integer i) -> rrf.get(i)).reversed());
+        List<ScoredChunk> top = new ArrayList<>();
+        for (int i = 0; i < ranked.size() && top.size() < properties.topK(); i++) {
+            int index = ranked.get(i);
+            top.add(new ScoredChunk(current.chunks().get(index), cosines[index], coverage.getOrDefault(index, 0.0)));
+        }
+
+        boolean relevant;
+        if (queryVector != null) {
+            double bestCosine = vectorOrder.isEmpty() ? 0 : cosines[vectorOrder.get(0)];
+            double bestCoverage = keywordHits.isEmpty() ? 0 : keywordHits.stream()
+                    .mapToDouble(KeywordIndex.Hit::coverage).max().orElse(0);
+            relevant = bestCosine >= properties.minCosine() || bestCoverage >= STRONG_COVERAGE;
+        } else {
+            relevant = !keywordHits.isEmpty() && keywordHits.stream()
+                    .mapToDouble(KeywordIndex.Hit::coverage).max().orElse(0) >= properties.minKeywordCoverage();
+        }
+        return new SearchResult(top, relevant, queryVector != null ? Mode.HYBRID : Mode.KEYWORD_ONLY);
+    }
+
+    private static float[] normalize(float[] vector) {
+        double sum = 0;
+        for (float v : vector) {
+            sum += (double) v * v;
+        }
+        double norm = Math.sqrt(sum);
+        if (norm == 0) {
+            return vector;
+        }
+        float[] result = new float[vector.length];
+        for (int i = 0; i < vector.length; i++) {
+            result[i] = (float) (vector[i] / norm);
+        }
+        return result;
+    }
+
+    private static double dot(float[] a, float[] b) {
+        double sum = 0;
+        int length = Math.min(a.length, b.length);
+        for (int i = 0; i < length; i++) {
+            sum += (double) a[i] * b[i];
+        }
+        return sum;
+    }
+}

@@ -24,7 +24,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FakeAiConfiguration.class})
 public abstract class AbstractIntegrationTest {
 
     @Autowired
@@ -42,7 +42,7 @@ public abstract class AbstractIntegrationTest {
      */
     @AfterEach
     void clearLoginRateLimits() {
-        rateLimitCleaner.deleteByPattern("ratelimit:login:*", "ratelimit:oauth2-authorize:*");
+        rateLimitCleaner.deleteByPattern("ratelimit:login:*", "ratelimit:oauth2-authorize:*", "ratelimit:ai:*");
     }
 
     @Autowired

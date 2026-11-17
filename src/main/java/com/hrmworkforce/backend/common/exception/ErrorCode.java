@@ -119,6 +119,10 @@ public enum ErrorCode {
     FACE_NOT_ENROLLED("FACE_NOT_ENROLLED", HttpStatus.CONFLICT, "No face is registered for this employee"),
     FACE_NOT_MATCHED("FACE_NOT_MATCHED", HttpStatus.UNPROCESSABLE_CONTENT, "The face does not match"),
 
+    // ===== AI assistant (module ai) =====
+    AI_SERVICE_UNAVAILABLE("AI_SERVICE_UNAVAILABLE", HttpStatus.SERVICE_UNAVAILABLE,
+            "The assistant is not available right now, please try again later"),
+
     // ===== Attendance =====
     PUNCH_CONFIRMATION_NOT_FOUND("PUNCH_CONFIRMATION_NOT_FOUND", HttpStatus.NOT_FOUND,
             "The confirmation has expired, please scan again"),

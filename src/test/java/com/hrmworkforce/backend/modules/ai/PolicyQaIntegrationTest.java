@@ -1,0 +1,271 @@
+package com.hrmworkforce.backend.modules.ai;
+
+import com.hrmworkforce.backend.common.exception.BusinessException;
+import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.ai.policyqa.PolicyParameterWhitelist;
+import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
+import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
+import com.hrmworkforce.backend.modules.user.entity.User;
+import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
+import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import com.hrmworkforce.backend.support.FakeAiConfiguration.FakeChatGateway;
+import com.hrmworkforce.backend.support.FakeAiConfiguration.FakeEmbeddingGateway;
+import com.hrmworkforce.backend.support.TestApprovalPeople;
+import com.hrmworkforce.backend.support.TestEmployeeFactory;
+import com.hrmworkforce.backend.support.TestTokens;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Trợ lý hỏi đáp chính sách (AI-2) với cổng LLM giả: quyền, luồng trả lời, giá trị tham số hiện hành theo văn phòng và
+ * ngày, giới hạn tần suất, lỗi nhà cung cấp, và log không chứa câu hỏi.
+ * Sơ đồ: HR Hà (HR, văn phòng Hà Nội), Admin (không hồ sơ nhân viên), An (nhân viên).
+ */
+@Transactional
+class PolicyQaIntegrationTest extends AbstractIntegrationTest {
+
+    private static final String API = "/api/ai/policy-qa";
+    private static final String WFH_QUESTION =
+            "WFH chủ động tối đa bao nhiêu ngày mỗi tuần mỗi tháng, giới hạn thế nào?";
+    private static final String WEEKLY_KEY = "remote.max_personal_days_per_week";
+
+    private final UUID hanoi = UUID.randomUUID();
+    private final UUID ptpm = UUID.randomUUID();
+
+    @Autowired
+    private TestApprovalPeople people;
+    @Autowired
+    private TestEmployeeFactory employees;
+    @Autowired
+    private TestTokens tokens;
+    @Autowired
+    private RolePermissionService rolePermissionService;
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private JsonMapper jsonMapper;
+    @Autowired
+    private PolicySettings policySettings;
+    @Autowired
+    private FakeChatGateway chat;
+    @Autowired
+    private FakeEmbeddingGateway embeddings;
+    @Autowired
+    private Clock clock;
+
+    private User hr;
+    private User admin;
+    private User an;
+
+    @BeforeEach
+    void setUp() {
+        rolePermissionService.evictAll();
+        policySettings.evict();
+        employees.ensureOrgUnits(hanoi, ptpm, null, null);
+        hr = people.member("qa.hr@test.com", RoleCodes.HR, ptpm, null, hanoi);
+        admin = people.person("qa.admin@test.com", RoleCodes.ADMIN, null);
+        an = people.member("qa.an@test.com", RoleCodes.EMPLOYEE, ptpm, null, hanoi);
+        chat.reset();
+        embeddings.reset();
+    }
+
+    @AfterEach
+    void tearDown() {
+        people.logout();
+        rolePermissionService.evictAll();
+        policySettings.evict(); // cache có thể đã nạp giá trị test chèn, sẽ bị rollback
+        chat.reset();
+        embeddings.reset();
+    }
+
+    @Test
+    void hrAndAdminCanAskButAPlainEmployeeCannotYet() throws Exception {
+        ask(hr, WFH_QUESTION).andExpect(status().isOk());
+        ask(admin, WFH_QUESTION).andExpect(status().isOk());
+        ask(an, WFH_QUESTION).andExpect(status().isForbidden());
+        send(get(API + "/status"), an).andExpect(status().isForbidden());
+        mockMvc.perform(post(API).contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"x\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aQuestionGetsAnAnswerWithTheSourceDocument() throws Exception {
+        ask(hr, WFH_QUESTION)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.answered").value(true))
+                .andExpect(jsonPath("$.data.answer").value("Fake answer"))
+                .andExpect(jsonPath("$.data.sources[0].file").value("remote-work.md"))
+                .andExpect(jsonPath("$.data.sources[0].excerpt").isNotEmpty());
+    }
+
+    @Test
+    void aQuestionOutsideThePolicyIsRefusedAndTheModelIsNotCalled() throws Exception {
+        ask(hr, "xyzzy quantum banana pudding")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.answered").value(false))
+                .andExpect(jsonPath("$.data.sources").isEmpty());
+
+        assertThat(chat.calls()).isZero();
+    }
+
+    @Test
+    void everyAllowedParameterKeyReallyExistsWithAValueInForce() {
+        LocalDate today = LocalDate.now(clock);
+
+        for (String key : PolicyParameterWhitelist.keys()) {
+            assertThat(policySettings.findRaw(key, null, today)).as("khóa %s", key).isPresent();
+        }
+    }
+
+    @Test
+    void theCurrentValueSetByHrReachesTheModelNotTheDefaultInTheDocument() throws Exception {
+        setPolicy(WEEKLY_KEY, null, "3", LocalDate.now(clock));
+
+        ask(hr, WFH_QUESTION).andExpect(status().isOk());
+
+        assertThat(chat.lastUserPrompt()).contains(WEEKLY_KEY + " = 3");
+        assertThat(chat.lastSystemPrompt()).contains("instead of a default number");
+    }
+
+    @Test
+    void aChangeScheduledForLaterIsAnnouncedWithItsDate() throws Exception {
+        LocalDate later = LocalDate.now(clock).plusDays(10);
+        setPolicy(WEEKLY_KEY, null, "2", later);
+
+        ask(hr, WFH_QUESTION).andExpect(status().isOk());
+
+        assertThat(chat.lastUserPrompt()).contains(WEEKLY_KEY + " = 1; upcoming: 2 from " + later);
+    }
+
+    @Test
+    void theValueOfTheCallersOwnOfficeWinsAndAnAdminWithoutProfileGetsTheCompanyValue() throws Exception {
+        setPolicy(WEEKLY_KEY, hanoi, "5", LocalDate.now(clock));
+
+        ask(hr, WFH_QUESTION).andExpect(status().isOk());
+        assertThat(chat.lastUserPrompt()).contains(WEEKLY_KEY + " = 5");
+
+        ask(admin, WFH_QUESTION).andExpect(status().isOk());
+        assertThat(chat.lastUserPrompt()).contains(WEEKLY_KEY + " = 1");
+    }
+
+    @Test
+    void technicalParametersAreNeverPutInThePrompt() throws Exception {
+        // Đoạn chấm công trong tài liệu có nhắc tên tham số chống chấm trùng; giá trị của nó vẫn không được đưa vào
+        ask(hr, "Chấm lại trong vòng bao lâu sau lần trước thì không ghi thêm? Ngưỡng nhận diện khuôn mặt là bao nhiêu?")
+                .andExpect(status().isOk());
+
+        assertThat(chat.calls()).isPositive();
+        String prompt = chat.lastUserPrompt();
+        String currentValues = prompt.substring(prompt.indexOf("<current_values>"), prompt.indexOf("</current_values>"));
+        assertThat(currentValues).doesNotContain("face.", "duplicate_punch_window");
+    }
+
+    @Test
+    void anAnswerShowsTheCurrentValueOfTheParametersOfTheSourcesUsed() throws Exception {
+        setPolicy(WEEKLY_KEY, null, "3", LocalDate.now(clock));
+        chat.respondWith(prompt -> {
+            // Chọn đoạn có nhắc khóa tham số tuần
+            var matcher = java.util.regex.Pattern.compile("\\[(remote-work#\\d+)]\\s*\\([^\\n]*\\)\\n[^\\[]*?`" + WEEKLY_KEY + "`")
+                    .matcher(prompt);
+            String id = matcher.find() ? matcher.group(1) : "none";
+            return "{\"answered\":true,\"answer\":\"Up to 3\",\"sourceIds\":[\"" + id + "\"]}";
+        });
+
+        ask(hr, WFH_QUESTION)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.answered").value(true))
+                .andExpect(jsonPath("$.data.parameters[?(@.key == '" + WEEKLY_KEY + "')].value").value("3"));
+    }
+
+    @Test
+    void askingTooOftenIsLimitedPerUserWith429AndRetryAfter() throws Exception {
+        for (int i = 0; i < 5; i++) {
+            ask(hr, WFH_QUESTION).andExpect(status().isOk());
+        }
+
+        ask(hr, WFH_QUESTION).andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        // Người khác không bị ảnh hưởng bởi giới hạn riêng của HR
+        ask(admin, WFH_QUESTION).andExpect(status().isOk());
+    }
+
+    @Test
+    void aProviderFailureIsA503WithItsOwnCode() throws Exception {
+        chat.failWith(new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE));
+
+        ask(hr, WFH_QUESTION).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("AI_SERVICE_UNAVAILABLE"));
+    }
+
+    @Test
+    void whenTheQuestionEmbeddingFailsTheAnswerStillComesFromKeywords() throws Exception {
+        embeddings.failWith(new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE));
+
+        ask(hr, WFH_QUESTION).andExpect(status().isOk()).andExpect(jsonPath("$.data.answered").value(true));
+    }
+
+    @Test
+    void invalidQuestionsAreRejected() throws Exception {
+        ask(hr, "   ").andExpect(status().isBadRequest());
+        ask(hr, "x".repeat(501)).andExpect(status().isBadRequest());
+        send(post(API), hr, Map.of("question", "ok", "history", java.util.Collections.nCopies(21,
+                Map.of("question", "q", "answer", "a")))).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void theStatusSaysHowDocumentsAreSearched() throws Exception {
+        send(get(API + "/status"), hr)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.enabled").value(true))
+                .andExpect(jsonPath("$.data.mode").value("HYBRID"))
+                .andExpect(jsonPath("$.data.documents").value(8))
+                .andExpect(jsonPath("$.data.chunks").isNumber());
+    }
+
+    // ===== Công cụ =====
+
+    private ResultActions ask(User actor, String question) throws Exception {
+        return send(post(API), actor, Map.of("question", question, "history", List.of()));
+    }
+
+    private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+                               User actor) throws Exception {
+        return send(request, actor, null);
+    }
+
+    private ResultActions send(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request,
+                               User actor, Object body) throws Exception {
+        request.header(HttpHeaders.AUTHORIZATION, tokens.bearer(actor));
+        if (body != null) {
+            request.contentType(MediaType.APPLICATION_JSON).content(jsonMapper.writeValueAsString(body));
+        }
+        return mockMvc.perform(request);
+    }
+
+    /** Chèn giá trị chính sách trực tiếp (không qua API quản trị) rồi xóa cache như khi HR đổi. */
+    private void setPolicy(String key, UUID officeId, String value, LocalDate validFrom) {
+        jdbcTemplate.update("INSERT INTO policy_values (policy_key, office_id, value, valid_from) VALUES (?, ?, ?, ?)",
+                key, officeId, value, validFrom);
+        policySettings.evict();
+    }
+}

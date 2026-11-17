@@ -70,6 +70,9 @@ public final class PermissionCodes {
     // Xem % phân bổ của người tham gia dự án (HR)
     public static final String ALLOCATION_READ = "allocation:read";
 
+    // Trợ lý hỏi đáp chính sách (module ai, AI-2). Lab: ADMIN, HR; qua cổng đánh giá mới gán thêm cho mọi vai trò.
+    public static final String AI_POLICY_QA = "ai:policy-qa";
+
     private PermissionCodes() {
     }
 }

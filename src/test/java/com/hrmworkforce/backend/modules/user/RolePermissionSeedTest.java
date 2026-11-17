@@ -38,7 +38,8 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
     @Test
     void hrHasTheSeededAccountManagementPermissions() {
         assertThat(permissionsOf("HR"))
-                .containsExactly("allocation:read", "announcement:manage", "announcement:read", "approval:read-all",
+                .containsExactly("ai:policy-qa", "allocation:read", "announcement:manage", "announcement:read",
+                        "approval:read-all",
                         "attendance:kiosk", "attendance:manage", "attendance:punch",
                         "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
                         "employee:read", "employee:sensitive", "employee:transfer", "face:manage", "file:read-all",
@@ -94,6 +95,16 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 select r.code from role_permissions rp
                 join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
                 where p.code = 'attendance:manage' order by 1
+                """, String.class)).containsExactly("ADMIN", "HR", "HR_COMPANY");
+    }
+
+    @Test
+    void thePolicyAssistantIsForHrHrCompanyAndAdminWhileItIsStillALab() {
+        // Qua cổng đánh giá (docs/04 mục 5.3) thì một migration mới gán thêm cho MANAGER và EMPLOYEE
+        assertThat(jdbcTemplate.queryForList("""
+                select r.code from role_permissions rp
+                join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
+                where p.code = 'ai:policy-qa' order by 1
                 """, String.class)).containsExactly("ADMIN", "HR", "HR_COMPANY");
     }
 
