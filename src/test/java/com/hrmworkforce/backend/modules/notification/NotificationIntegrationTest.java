@@ -12,6 +12,7 @@ import com.hrmworkforce.backend.modules.notification.enums.NotificationType;
 import com.hrmworkforce.backend.modules.notification.job.NotificationCleanupJob;
 import com.hrmworkforce.backend.modules.notification.service.NotificationParams;
 import com.hrmworkforce.backend.modules.notification.service.NotificationService;
+import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
 import com.hrmworkforce.backend.modules.project.event.AllocationChangedEvent;
 import com.hrmworkforce.backend.modules.project.event.ProjectManagerChangedEvent;
 import com.hrmworkforce.backend.modules.skill.event.EmployeeSkillConfirmedEvent;
@@ -21,6 +22,7 @@ import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.TestApprovalPeople;
 import com.hrmworkforce.backend.support.TestTokens;
+import com.hrmworkforce.backend.support.TestUserFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -57,6 +59,10 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
     private TestApprovalPeople people;
     @Autowired
     private TestTokens tokens;
+    @Autowired
+    private TestUserFactory users;
+    @Autowired
+    private OrgQueryService orgQueryService;
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
@@ -180,6 +186,51 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("select params->>'employeeName' from notifications where recipient_user_id = ?",
                 String.class, binh.getId())).isEqualTo("Test ntf.an@test.com");
         assertThat(types(an)).isEmpty();
+    }
+
+    @Test
+    void declaredSkillWithManagerDoesNotNotifyHr() {
+        User ha = tx.execute(status -> people.person("ntf.ha@test.com", RoleCodes.HR, office));
+        publish(new EmployeeSkillDeclaredEvent(an.getEmployeeId(), UUID.randomUUID(), "JAVA", 3));
+
+        assertThat(types(binh)).containsExactly("SKILL_DECLARED");
+        assertThat(types(ha)).isEmpty();
+    }
+
+    @Test
+    void declaredSkillWithoutManagerNotifiesOfficeHr() {
+        assertThat(orgQueryService.managerOf(lan.getEmployeeId())).isEmpty(); // Lan không có quản lý trên sơ đồ
+        User ha = tx.execute(status -> people.person("ntf.ha@test.com", RoleCodes.HR, office));
+        User companyHr = tx.execute(status -> users.createCompanyHr("ntf.hrc@test.com"));
+
+        publish(new EmployeeSkillDeclaredEvent(lan.getEmployeeId(), UUID.randomUUID(), "SQL", 2));
+
+        assertThat(types(ha)).containsExactly("SKILL_DECLARED");
+        assertThat(jdbc.queryForObject("select link from notifications where recipient_user_id = ?", String.class,
+                ha.getId())).isEqualTo("/skills?tab=pending");
+        assertThat(types(companyHr)).isEmpty(); // văn phòng đã có HR: không đẩy lên HR toàn công ty
+        assertThat(types(binh)).isEmpty();
+    }
+
+    @Test
+    void declaredSkillWithoutManagerOrOfficeHrFallsBackToCompanyHr() {
+        User companyHr = tx.execute(status -> users.createCompanyHr("ntf.hrc@test.com"));
+
+        publish(new EmployeeSkillDeclaredEvent(lan.getEmployeeId(), UUID.randomUUID(), "SQL", 2));
+
+        assertThat(types(companyHr)).containsExactly("SKILL_DECLARED");
+    }
+
+    @Test
+    void officeHrDeclaringOwnSkillIsNotNotified() {
+        User ha = tx.execute(status -> people.person("ntf.ha@test.com", RoleCodes.HR, office));
+        User hien = tx.execute(status -> people.person("ntf.hien@test.com", RoleCodes.HR, office));
+        assertThat(orgQueryService.managerOf(ha.getEmployeeId())).isEmpty();
+
+        publish(new EmployeeSkillDeclaredEvent(ha.getEmployeeId(), UUID.randomUUID(), "EXCEL", 3));
+
+        assertThat(types(ha)).isEmpty();
+        assertThat(types(hien)).containsExactly("SKILL_DECLARED");
     }
 
     @Test

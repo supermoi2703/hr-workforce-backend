@@ -33,7 +33,7 @@ Lưu **loại + tham số** (`params` jsonb), không lưu câu đã dịch: fron
 | `APPROVAL_PENDING` | `ApprovalStepStartedEvent` | người duyệt của bước | requestId, approvalType, title | `/approvals/{id}` |
 | `APPROVAL_REASSIGNED` | `ApprovalReassignedEvent` | người duyệt mới | như trên | như trên |
 | `APPROVAL_COMPLETED` | `ApprovalCompletedEvent` | người tạo + người theo dõi, **trừ người vừa thao tác** | + status, comment | như trên |
-| `SKILL_DECLARED` | `EmployeeSkillDeclaredEvent` | quản lý trực tiếp (`OrgQueryService.managerOf`) | employeeId, employeeName, skillCode, level | `/skills?tab=pending` |
+| `SKILL_DECLARED` | `EmployeeSkillDeclaredEvent` | **một nhóm**, theo chuỗi dự phòng: quản lý trực tiếp (`OrgQueryService.managerOf`); không có quản lý thì HR văn phòng (`hrOf`); văn phòng chưa có HR thì HR toàn công ty (role `HR_COMPANY`). Không gồm người khai. Có quản lý mà tài khoản bị khóa thì không chuyển sang HR | employeeId, employeeName, skillCode, level | `/skills?tab=pending` |
 | `SKILL_CONFIRMED` | `EmployeeSkillConfirmedEvent` | nhân viên (trừ khi tự mình) | skillCode, selfLevel, confirmedLevel, note | `/skills?tab=mine` |
 | `ALLOCATION_ENDED` | `AllocationChangedEvent` với percent 0 | người được phân bổ | projectCode, lastDay | `/projects/{code}?tab=members` |
 | `PROJECT_MANAGER_ASSIGNED` / `_REMOVED` | `ProjectManagerChangedEvent` | PM mới / PM cũ | projectCode, effectiveFrom | `/projects/{code}` |
@@ -113,8 +113,6 @@ Thêm loại mới: thêm vào `NotificationType` (kèm javadoc tham số), thê
   `missingCheckouts(ngày)` rồi gửi `MISSING_CHECKOUT` (workDate của ngày đó) với dedupKey `MISSING_CHECKOUT:<ngày>`. Vì vậy sáng thứ Hai
   vẫn nhắc được thứ Sáu; mỗi người chỉ nhận một thông báo cho mỗi ngày thiếu giờ ra dù job chạy nhiều lần; ngày cũ hơn N ngày, hôm nay và
   tương lai không nhắc. Server ngủ lúc 08:00 thì lượt sau tự bù trong cửa sổ N ngày.
-- **Khai kỹ năng chỉ báo quản lý trực tiếp:** chưa báo HR có `skill:verify`, vì `SkillVerifierScope` chỉ tính chiều
-  "tôi xác nhận được cho ai", chưa có chiều ngược.
 - **Luật tự đặt, chờ nhóm chốt:** giờ nhắc 08:00; giữ thông báo đã đọc 90 ngày (`app.notification.read-retention`);
   hợp đồng sắp hết hạn báo HR văn phòng, mỗi hợp đồng một lần.
 - Thông báo `APPROVAL_PENDING` không tự mất khi người khác đã duyệt (bước ANY) hay đơn bị rút; bấm vào thì trang đơn
