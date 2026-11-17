@@ -32,10 +32,10 @@ Mọi công cụ đều đọc `AGENTS.md` ở gốc repo (Claude đọc qua `CL
 
 ## Chạy test cần Docker (Windows)
 
-Bật Docker Desktop, chờ `docker info` có dòng Server, chạy `./mvnw -B -Dmaven.repo.local=D:/DevCache/maven-repo -Dtest='...' test`. Xong PHẢI tắt Docker (Stop-Process mọi tiến trình `Docker*` và `com.docker*`, làm hai lần) và xác nhận 0 tiến trình. Cache để ở `D:\DevCache`. Nên viết script `.ps1` để làm tự động; log PowerShell `*>` là UTF-16, đọc bằng `tr -d '\000'`.
+Bật Docker Desktop, chờ `docker info` có dòng Server, chạy `./mvnw -B -Dmaven.repo.local=D:/DevCache/maven-repo -Dtest='...' test`. Bật Docker Desktop một lần đầu phiên, cứ để chạy cả phiên (KHÔNG kill tiến trình `Docker*`, bật tắt lại rất chậm). Test xong chỉ dừng container do test tạo: `docker ps -q --filter label=org.testcontainers=true | ForEach-Object { docker stop $_ }`; giữ nguyên container dev (`hr-redis`, MinIO) nếu đang dùng. Cache để ở `D:\DevCache`. Nên viết script `.ps1` để làm tự động; log PowerShell `*>` là UTF-16, đọc bằng `tr -d '\000'`.
 
 Trước khi mở PR: gộp `origin/main` vào nhánh rồi `./mvnw -B -ntp verify`. Test `FileStorageIntegrationTest.uploadWithDifferentSize...` đôi khi chập chờn trên CI (MinIO), chạy lại job là xanh.
 
 ## Mẫu báo cáo của người thực thi
 
-Bước nào xong; danh sách file (đường dẫn đầy đủ); dòng Maven thật (chạy, lỗi, bỏ qua); xác nhận Docker đã tắt; giả định đã chọn; mâu thuẫn đặc tả với code; ca không kịp làm; test đỏ nguyên văn.
+Bước nào xong; danh sách file (đường dẫn đầy đủ); dòng Maven thật (chạy, lỗi, bỏ qua); xác nhận đã dừng container test; giả định đã chọn; mâu thuẫn đặc tả với code; ca không kịp làm; test đỏ nguyên văn.
