@@ -29,6 +29,6 @@ public final class PayrollInputDtos {
     public record InputView(UUID id, String month, UUID employeeId, PayrollInputCode code, BigDecimal amount,
                             BigDecimal quantity, String adjustSourceMonth, String reason, boolean current,
                             UUID supersededBy, Instant createdAt, UUID createdBy, Instant deletedAt, UUID deletedBy,
-                            String deleteReason) {
+                            String deleteReason, String employeeCode, String fullName, String createdByName) {
     }
 }

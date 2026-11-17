@@ -180,6 +180,22 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
         sheet.get("payslips").get("content").forEach(r -> ids.add(r.get("employeeId").asString()));
         assertThat(ids).containsExactlyInAnyOrder(staffA.toString(), staffB.toString());
         assertThat(sheet.get("payslips").get("content").get(0).get("employeeCode").asString()).isNotBlank();
+        // tên hiển thị (chỉ thêm trường): văn phòng đúng theo employeeId, statusLog có tên người thao tác
+        sheet.get("payslips").get("content").forEach(r -> {
+            UUID office = r.get("employeeId").asString().equals(staffA.toString()) ? officeA : officeB;
+            assertThat(r.get("officeName").asString())
+                    .isEqualTo(jdbc.queryForObject("select name from offices where id = ?", String.class, office));
+        });
+        String hrcName = jdbc.queryForObject("select display_name from users where id = ?", String.class, hrc.getId());
+        JsonNode detail = body(as(hrc, get(BASE + "/2026-10")).andExpect(status().isOk())).get("data");
+        detail.get("statusLog").forEach(l -> assertThat(l.get("actorName").asString()).isEqualTo(hrcName));
+        assertThat(detail.get("lockedByName").asString()).isEqualTo(hrcName);
+        assertThat(detail.get("calculatedByName").asString()).isEqualTo(hrcName);
+        assertThat(detail.get("submittedByName").isNull()).isTrue();
+        JsonNode slip = body(as(hrc, get(BASE + "/2026-10/payslips/" + staffA)).andExpect(status().isOk()))
+                .get("data");
+        assertThat(slip.get("officeName").asString())
+                .isEqualTo(jdbc.queryForObject("select name from offices where id = ?", String.class, officeA));
 
         as(hrc, get(BASE).param("year", "2026")).andExpect(jsonPath("$.data[0].employees").value(2))
                 .andExpect(jsonPath("$.data[0].netTotal").isNumber())

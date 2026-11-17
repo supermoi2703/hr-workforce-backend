@@ -6,6 +6,9 @@ import com.hrmworkforce.backend.modules.payroll.dto.PayrollInputDtos.UpdateReque
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollInput;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollPeriod;
 import com.hrmworkforce.backend.modules.payroll.repository.PayrollPeriodRepository;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,8 +18,10 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /*
  Lớp mỏng cho API khoản nhập (D2): đổi yêu cầu dạng chuỗi tháng sang YearMonth, gọi PayrollInputService (nơi kiểm quyền,
@@ -28,6 +33,8 @@ public class PayrollInputViewService {
 
     private final PayrollInputService inputService;
     private final PayrollPeriodRepository periodRepository;
+    private final EmployeeQueryService employeeQueryService;
+    private final UserDirectoryService userDirectoryService;
 
     @Transactional(readOnly = true)
     public List<InputView> list(YearMonth month, UUID employeeId, boolean includeHistory) {
@@ -71,10 +78,25 @@ public class PayrollInputViewService {
         for (PayrollPeriod p : periodRepository.findAllById(periodIds)) {
             months.put(p.getId(), YearMonth.from(p.getPeriodMonth()).toString());
         }
+        Map<UUID, EmployeeSummary> people = new HashMap<>();
+        employeeQueryService.findByIds(inputs.stream().map(PayrollInput::getEmployeeId).collect(Collectors.toSet()))
+                .forEach(e -> people.put(e.id(), e));
+        Map<UUID, String> userNames = userDirectoryService.displayNames(
+                inputs.stream().map(PayrollInput::getCreatedBy).filter(Objects::nonNull).collect(Collectors.toSet()));
         return inputs.stream().map(i -> new InputView(i.getId(), months.get(i.getPeriodId()), i.getEmployeeId(),
                 i.getCode(), i.getAmount(), i.getQuantity(),
                 i.getAdjustSourcePeriodId() == null ? null : months.get(i.getAdjustSourcePeriodId()), i.getReason(),
                 i.isCurrent(), i.getSupersededBy(), i.getCreatedAt(), i.getCreatedBy(), i.getDeletedAt(),
-                i.getDeletedBy(), i.getDeleteReason())).toList();
+                i.getDeletedBy(), i.getDeleteReason(),
+                code(people.get(i.getEmployeeId())), name(people.get(i.getEmployeeId())),
+                i.getCreatedBy() == null ? null : userNames.get(i.getCreatedBy()))).toList();
+    }
+
+    private static String code(EmployeeSummary e) {
+        return e == null ? null : e.employeeCode();
+    }
+
+    private static String name(EmployeeSummary e) {
+        return e == null ? null : e.fullName();
     }
 }
