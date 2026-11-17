@@ -36,16 +36,19 @@ public final class PayrollDtos {
     }
 
     public record StatusLogEntry(PayrollPeriodStatus from, PayrollPeriodStatus to, UUID actorUserId, String reason,
-                                 Instant at) {
+                                 Instant at, String actorName) {
     }
 
+    // Các trường *Name là tên hiển thị của userId tương ứng (null nếu không tra được), thêm sau cùng để FE cũ vẫn chạy.
     // action là gợi ý cho giao diện: LOCK, CALCULATE, SUBMIT, PUBLISH, REVOKE_APPROVAL, CLOSE.
     public record PeriodDetail(String month, PayrollPeriodStatus status, LocalDate startDate, LocalDate endDate,
                                Instant lockedAt, UUID lockedBy, Instant calculatedAt, UUID calculatedBy,
                                Instant submittedAt, UUID submittedBy, UUID approvalRequestId, Instant approvedAt,
                                UUID approvedBy, Instant publishedAt, UUID publishedBy, LocalDate complaintDeadline,
                                Instant closedAt, UUID closedBy, boolean pendingApproval, long employees,
-                               List<StatusLogEntry> statusLog, List<String> nextActions) {
+                               List<StatusLogEntry> statusLog, List<String> nextActions, String lockedByName,
+                               String calculatedByName, String submittedByName, String approvedByName,
+                               String publishedByName, String closedByName) {
     }
 
     public record CalculateResponse(String month, PayrollPeriodStatus status, int payslips, int warnings, int errors,
@@ -56,7 +59,7 @@ public final class PayrollDtos {
     public record PayslipRow(UUID employeeId, String employeeCode, String fullName, UUID officeId,
                              String contractType, BigDecimal w, BigDecimal n, BigDecimal blockA, BigDecimal blockB,
                              BigDecimal adjust, BigDecimal gross, BigDecimal si, BigDecimal pit, BigDecimal net,
-                             boolean nonDeductible, List<String> warnings) {
+                             boolean nonDeductible, List<String> warnings, String officeName) {
     }
 
     public record SheetTotals(long lines, BigDecimal gross, BigDecimal si, BigDecimal pit, BigDecimal net) {
@@ -77,7 +80,7 @@ public final class PayrollDtos {
                                 BigDecimal otHoursHoliday, BigDecimal blockA, BigDecimal blockB, BigDecimal adjust,
                                 BigDecimal gross, BigDecimal si, BigDecimal taxableIncome, BigDecimal assessableIncome,
                                 BigDecimal pit, BigDecimal net, boolean nonDeductible, List<String> warnings,
-                                Instant calculatedAt, List<PayslipLineView> lines) {
+                                Instant calculatedAt, List<PayslipLineView> lines, String officeName) {
     }
 
     // ===== phiếu của tôi, phản hồi, thắc mắc (D4) =====

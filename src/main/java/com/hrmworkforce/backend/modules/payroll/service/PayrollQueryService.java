@@ -12,6 +12,9 @@ import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
+import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
+import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.CalculateResponse;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.PayslipDetail;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.PayslipLineView;
@@ -44,9 +47,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.MAX_PAGE_SIZE;
 
@@ -75,6 +80,8 @@ public class PayrollQueryService {
     private final PayslipRepository payslipRepository;
     private final PayslipLineRepository lineRepository;
     private final EmployeeQueryService employeeQueryService;
+    private final OrgQueryService orgQueryService;
+    private final UserDirectoryService userDirectoryService;
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
@@ -117,16 +124,32 @@ public class PayrollQueryService {
     @Transactional(readOnly = true)
     public PeriodDetail detail(YearMonth month) {
         PayrollPeriod p = periodService.get(month);
-        List<StatusLogEntry> log = periodService.statusLog(month).stream()
+        var entries = periodService.statusLog(month);
+        Set<UUID> userIds = new HashSet<>();
+        for (UUID u : new UUID[]{p.getLockedBy(), p.getCalculatedBy(), p.getSubmittedBy(), p.getApprovedBy(),
+                p.getPublishedBy(), p.getClosedBy()}) {
+            if (u != null) {
+                userIds.add(u);
+            }
+        }
+        entries.forEach(l -> {
+            if (l.getActorUserId() != null) {
+                userIds.add(l.getActorUserId());
+            }
+        });
+        Map<UUID, String> names = userDirectoryService.displayNames(userIds);
+        List<StatusLogEntry> log = entries.stream()
                 .map(l -> new StatusLogEntry(l.getFromStatus(), l.getToStatus(), l.getActorUserId(), l.getReason(),
-                        l.getCreatedAt()))
+                        l.getCreatedAt(), nameOf(names, l.getActorUserId())))
                 .toList();
         boolean pending = periodRepository.hasPendingApproval(p.getId());
         return new PeriodDetail(month.toString(), p.getStatus(), p.getStartDate(), p.getEndDate(), p.getLockedAt(),
                 p.getLockedBy(), p.getCalculatedAt(), p.getCalculatedBy(), p.getSubmittedAt(), p.getSubmittedBy(),
                 p.getApprovalRequestId(), p.getApprovedAt(), p.getApprovedBy(), p.getPublishedAt(),
                 p.getPublishedBy(), p.getComplaintDeadline(), p.getClosedAt(), p.getClosedBy(), pending,
-                payslipRepository.countByPeriodId(p.getId()), log, nextActions(p.getStatus(), pending));
+                payslipRepository.countByPeriodId(p.getId()), log, nextActions(p.getStatus(), pending),
+                nameOf(names, p.getLockedBy()), nameOf(names, p.getCalculatedBy()), nameOf(names, p.getSubmittedBy()),
+                nameOf(names, p.getApprovedBy()), nameOf(names, p.getPublishedBy()), nameOf(names, p.getClosedBy()));
     }
 
     // Gợi ý cho giao diện, không đổi hành vi: mỗi thao tác vẫn bị cổng của service kiểm lại.
@@ -222,7 +245,10 @@ public class PayrollQueryService {
         Map<UUID, EmployeeSummary> people = new HashMap<>();
         employeeQueryService.findByIds(result.getContent().stream().map(Payslip::getEmployeeId).toList())
                 .forEach(e -> people.put(e.id(), e));
-        Page<PayslipRow> rows = result.map(p -> row(p, people.get(p.getEmployeeId())));
+        Map<UUID, OrgUnitRefResponse> offices = orgQueryService.officeRefs(
+                result.getContent().stream().map(Payslip::getOfficeId).filter(Objects::nonNull)
+                        .collect(Collectors.toSet()));
+        Page<PayslipRow> rows = result.map(p -> row(p, people.get(p.getEmployeeId()), officeName(offices, p)));
         return new SheetResponse(PageResponse.from(rows),
                 new SheetTotals(totals.getLines(), totals.getGross(), totals.getSi(), totals.getPit(),
                         totals.getNet()));
@@ -256,22 +282,34 @@ public class PayrollQueryService {
                 .map(l -> new PayslipLineView(l.getLineCode(), l.getName(), l.getLineGroup().name(),
                         l.getBaseAmount(), l.getRate(), l.getAmount(), l.getExplanation()))
                 .toList();
+        String officeName = officeName(orgQueryService.officeRefs(
+                p.getOfficeId() == null ? Set.of() : Set.of(p.getOfficeId())), p);
         return new PayslipDetail(month.toString(), employeeId, person == null ? null : person.employeeCode(),
                 person == null ? null : person.fullName(), p.getOfficeId(), p.getContractType(), p.getStandardDays(),
                 p.getPaidDays(), p.getBaseSalary(), p.getLunchAllowance(), p.getOtherAllowance(),
                 p.getPerformanceSalary(), p.getInsuranceSalary(), p.getDependents(), p.getKpiCoefficient(),
                 p.getOtHoursNormal(), p.getOtHoursWeeklyOff(), p.getOtHoursHoliday(), p.getBlockA(), p.getBlockB(),
                 p.getAdjustTotal(), p.getGross(), p.getSiEmployee(), p.getTaxableIncome(), p.getAssessableIncome(),
-                p.getPit(), p.getNet(), p.isNonDeductible(), warnings(p.getWarnings()), p.getCalculatedAt(), lines);
+                p.getPit(), p.getNet(), p.isNonDeductible(), warnings(p.getWarnings()), p.getCalculatedAt(), lines,
+                officeName);
     }
 
     // ===== nội bộ =====
 
-    private PayslipRow row(Payslip p, EmployeeSummary person) {
+    private PayslipRow row(Payslip p, EmployeeSummary person, String officeName) {
         return new PayslipRow(p.getEmployeeId(), person == null ? null : person.employeeCode(),
                 person == null ? null : person.fullName(), p.getOfficeId(), p.getContractType(), p.getPaidDays(),
                 p.getStandardDays(), p.getBlockA(), p.getBlockB(), p.getAdjustTotal(), p.getGross(),
-                p.getSiEmployee(), p.getPit(), p.getNet(), p.isNonDeductible(), warnings(p.getWarnings()));
+                p.getSiEmployee(), p.getPit(), p.getNet(), p.isNonDeductible(), warnings(p.getWarnings()), officeName);
+    }
+
+    private static String nameOf(Map<UUID, String> names, UUID userId) {
+        return userId == null ? null : names.get(userId);
+    }
+
+    private static String officeName(Map<UUID, OrgUnitRefResponse> offices, Payslip p) {
+        OrgUnitRefResponse ref = p.getOfficeId() == null ? null : offices.get(p.getOfficeId());
+        return ref == null ? null : ref.name();
     }
 
     private List<String> warnings(String json) {
