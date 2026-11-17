@@ -10,7 +10,7 @@ import java.util.List;
  */
 public record PayrollResult(
         List<Line> lines, BigDecimal blockA, BigDecimal blockB, BigDecimal gross, BigDecimal insurance,
-        BigDecimal taxableIncome, BigDecimal taxBase, BigDecimal pit, BigDecimal net, List<String> warnings) {
+        BigDecimal taxableIncome, BigDecimal taxBase, BigDecimal pit, BigDecimal net, List<PayrollWarning> warnings) {
 
     // Dòng khấu trừ (SI_EMP, UI_EMP, PIT) mang số dương, nhận biết loại qua code.
     public record Line(String code, BigDecimal basis, BigDecimal rate, BigDecimal amount, String explanation) {

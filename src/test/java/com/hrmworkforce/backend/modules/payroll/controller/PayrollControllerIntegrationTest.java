@@ -245,10 +245,37 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
 
         as(hrc, get(BASE + "/2026-09/payslips").param("hasWarning", "true")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.payslips.totalElements").value(5))
-                .andExpect(jsonPath("$.data.payslips.content[0].warnings[0]").value("Check this"));
+                .andExpect(jsonPath("$.data.payslips.content[0].warnings[0].code").value("LEGACY"))
+                .andExpect(jsonPath("$.data.payslips.content[0].warnings[0].text").value("Check this"))
+                .andExpect(jsonPath("$.data.payslips.content[0].warnings[0].params").doesNotExist());
         as(hrc, get(BASE + "/2026-09/payslips").param("hasWarning", "false"))
                 .andExpect(jsonPath("$.data.payslips.totalElements").value(5))
                 .andExpect(jsonPath("$.data.payslips.content[0].warnings.length()").value(0));
+    }
+
+    @Test
+    void pc12_warningTypeFiltersByCodeAndLegacy() throws Exception {
+        bulkWarnings(8, i -> switch (i % 4) {
+            case 0 -> "[{\"code\":\"W_GT_N\",\"params\":{\"w\":23,\"n\":22}}]";
+            case 1 -> "[{\"code\":\"KPI_MISSING\",\"params\":null},{\"code\":\"W_GT_N\",\"params\":{\"w\":24,\"n\":22}}]";
+            case 2 -> "[\"Chuoi cu\"]";
+            default -> "[]";
+        });
+
+        as(hrc, get(BASE + "/2026-09/payslips").param("warningType", "W_GT_N")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(4))
+                .andExpect(jsonPath("$.data.totals.lines").value(4))
+                .andExpect(jsonPath("$.data.payslips.content[0].warnings[0].text").doesNotExist());
+        as(hrc, get(BASE + "/2026-09/payslips").param("warningType", "KPI_MISSING"))
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(2));
+        as(hrc, get(BASE + "/2026-09/payslips").param("warningType", "LEGACY"))
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(2))
+                .andExpect(jsonPath("$.data.payslips.content[0].warnings[0].text").value("Chuoi cu"));
+        as(hrc, get(BASE + "/2026-09/payslips").param("warningType", "NET_NEGATIVE"))
+                .andExpect(jsonPath("$.data.payslips.totalElements").value(0));
+        JsonNode w = body(as(hrc, get(BASE + "/2026-09/payslips").param("warningType", "W_GT_N"))).get("data")
+                .get("payslips").get("content").get(0).get("warnings").get(0);
+        assertThat(w.get("params").get("n").asInt()).isEqualTo(22);
     }
 
     @Test
@@ -371,13 +398,17 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
 
     // Mở kỳ 2026-09 rồi chèn thẳng count phiếu (văn phòng A); withWarnings: một nửa số phiếu có cảnh báo.
     private void bulk(int count, boolean withWarnings) throws Exception {
+        bulkWarnings(count, i -> withWarnings && i % 2 == 0 ? "[\"Check this\"]" : "[]");
+    }
+
+    private void bulkWarnings(int count, java.util.function.IntFunction<String> warningsOf) throws Exception {
         as(hrc, post(BASE + "/2026-09/open")).andExpect(status().isCreated());
         UUID periodId = jdbc.queryForObject("select id from payroll_periods where period_month = ?", UUID.class,
                 BULK.atDay(1));
         List<Object[]> rows = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             Employee e = employees.create("pcc.bulk" + i + "." + tag + "@test.com", null, officeA);
-            rows.add(new Object[]{periodId, e.getId(), officeA, withWarnings && i % 2 == 0 ? "[\"Check this\"]" : "[]"});
+            rows.add(new Object[]{periodId, e.getId(), officeA, warningsOf.apply(i)});
         }
         jdbc.batchUpdate("""
                 insert into payslips (period_id, employee_id, office_id, standard_days, paid_days, gross, net, warnings,

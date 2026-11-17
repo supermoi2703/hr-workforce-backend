@@ -257,7 +257,7 @@ class PayrollCalculationServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(num(withKpi, "net")).isEqualByComparingTo("26260000");
         assertThat(line(noKpi, "PERFORMANCE")).isEqualByComparingTo("0");
         assertThat(num(noKpi, "kpi_coefficient")).isNull();
-        assertThat(warnings(noKpi)).anyMatch(w -> w.contains("KPI"));
+        assertThat(warnings(noKpi)).contains("KPI_MISSING");
         assertThat(lineOrNull(noPotential, "PERFORMANCE")).isNull();
         assertThat(warnings(noPotential)).isEmpty();
     }
@@ -617,7 +617,7 @@ class PayrollCalculationServiceIntegrationTest extends AbstractIntegrationTest {
 
     private List<String> warnings(UUID employeeId) {
         return jdbc.queryForList("""
-                select w.value #>> '{}' from payslips p, jsonb_array_elements(p.warnings) w
+                select w.value ->> 'code' from payslips p, jsonb_array_elements(p.warnings) w
                 where p.period_id = ? and p.employee_id = ?
                 """, String.class, periodId, employeeId);
     }

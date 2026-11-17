@@ -28,13 +28,13 @@ public final class PayrollCalculator {
 
     public static PayrollResult calculate(PayrollInput in, PayrollParams p) {
         List<Line> lines = new ArrayList<>();
-        List<String> warnings = new ArrayList<>();
+        List<PayrollWarning> warnings = new ArrayList<>();
         BigDecimal n = in.standardDays();
         BigDecimal w = in.paidDays();
         BigDecimal factor = BigDecimal.ONE;
         if (w.compareTo(n) > 0) {
-            warnings.add("Công hưởng lương W (" + plain(w) + ") lớn hơn công chuẩn N (" + plain(n)
-                    + "), tính theo N");
+            warnings.add(PayrollWarning.of(PayrollWarning.W_GT_N, "w", w.stripTrailingZeros(), "n",
+                    n.stripTrailingZeros()));
             factor = n.divide(w, SCALE, RoundingMode.HALF_UP);
         }
 
@@ -65,7 +65,7 @@ public final class PayrollCalculator {
         BigDecimal perf = BigDecimal.ZERO;
         if (in.performancePotential().signum() > 0) {
             if (in.kpiFactor() == null) {
-                warnings.add("Chưa có hệ số KPI đã khóa, lương hiệu suất tính 0");
+                warnings.add(PayrollWarning.of(PayrollWarning.KPI_MISSING));
             } else {
                 perf = round(in.performancePotential().multiply(in.kpiFactor()), p);
             }
@@ -95,7 +95,8 @@ public final class PayrollCalculator {
                     "OT " + o[3] + ": " + plain(hours) + " giờ x đơn giá giờ x " + plain(k.multiply(HUNDRED)) + "%"));
         }
         if (otHours.compareTo(p.otMonthlyHourCap()) > 0) {
-            warnings.add("OT " + plain(otHours) + " giờ vượt " + plain(p.otMonthlyHourCap()) + " giờ/tháng");
+            warnings.add(PayrollWarning.of(PayrollWarning.OT_MONTH_CAP, "hours", otHours.stripTrailingZeros(), "cap",
+                    p.otMonthlyHourCap().stripTrailingZeros()));
         }
 
         if (in.bonus().signum() != 0) {
@@ -137,9 +138,9 @@ public final class PayrollCalculator {
         }
         BigDecimal net = gross.subtract(si).subtract(pit);
         if (net.signum() < 0) {
-            warnings.add("Thực lĩnh âm");
+            warnings.add(PayrollWarning.of(PayrollWarning.NET_NEGATIVE));
         } else if (net.compareTo(p.regionMinWage()) < 0) {
-            warnings.add("Thực lĩnh nhỏ hơn lương tối thiểu vùng");
+            warnings.add(PayrollWarning.of(PayrollWarning.NET_BELOW_MIN_WAGE));
         }
         return new PayrollResult(lines, blockA, blockB, gross, si, taxable, taxBase, pit, net, warnings);
     }

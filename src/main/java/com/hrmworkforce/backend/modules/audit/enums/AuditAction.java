@@ -152,7 +152,10 @@ public enum AuditAction {
     // HR xử lý thắc mắc phiếu lương (target PAYROLL_PERIOD; meta "month", "complaintId", "decision"). KHÔNG ghi số tiền.
     PAYROLL_COMPLAINT_RESOLVED(WORKFLOW, false),
     // Xếp hàng gửi mail phiếu lương (target PAYROLL_PERIOD; meta "month", "scope" ALL/IDS/RETRY, "queued"). KHÔNG ghi số tiền.
-    PAYROLL_MAIL_QUEUED(WORKFLOW, false);
+    PAYROLL_MAIL_QUEUED(WORKFLOW, false),
+    // Xuất bảng lương ra Excel (target PAYROLL_PERIOD; meta "month", bộ lọc "officeId", "departmentId", "hasWarning",
+    // "warningType", "q", và "rows"). KHÔNG ghi số tiền.
+    PAYROLL_SHEET_EXPORTED(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;
