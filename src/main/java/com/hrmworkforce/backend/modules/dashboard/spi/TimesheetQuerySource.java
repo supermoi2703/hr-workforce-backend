@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.dashboard.spi;
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.AttendanceToday;
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.MissingOutPending;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.TeamLateness;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +43,14 @@ class TimesheetQuerySource implements TimesheetSource {
             return Optional.empty();
         }
         return TimesheetRates.lateness(from, timesheetQueryService.daysOf(employeeIds, from, to));
+    }
+
+    @Override
+    public MissingOutPending missingOutPending(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
+        if (employeeIds.isEmpty()) {
+            return new MissingOutPending(0, 0);
+        }
+        return TimesheetRates.missingOut(YearMonth.from(to), timesheetQueryService.daysOf(employeeIds, from, to));
     }
 
     @Override

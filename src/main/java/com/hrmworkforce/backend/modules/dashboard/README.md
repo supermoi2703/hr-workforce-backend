@@ -110,8 +110,13 @@ rồi tới kỹ năng có mức cao hơn.
   - Không ai phải làm (ngày nghỉ của mọi văn phòng trong phạm vi): `null`.
 - **Dữ liệu đủ không:** mỗi lần chấm đều tính lại bảng công ngày đó (`TimesheetPunchListener`), nên ngày có đi làm luôn
   có dòng. Ngày không có dòng là ngày không ai chấm, vốn không vào phép đếm.
-- **Chưa làm:** số ngày quên chấm ra chờ xử lý. Đợi có luồng giải trình / HR quyết ngày `MISSING_OUT`; trước đó người
-  quên chấm đã được nhắc qua `MissingCheckoutReminderJob`.
+- **Quên chấm ra chờ quyết** (khối HR, `missingOut`): số ngày bảng công `MISSING_OUT` chưa có công, đúng điều kiện hàng
+  chờ của module timesheet (`MissingOutDecisionService.pending`, #40). Những ngày này chặn chốt công.
+  - Khoảng: từ ngày 1 **tháng trước** tới hôm nay, tách `thisMonth` / `previousMonth`, vì trang xử lý
+    `/attendance/missing-out` xem theo tháng và kỳ tháng trước thường chưa chốt vào đầu tháng. Ngày cũ hơn mà vẫn chờ
+    (kỳ đó không chốt được) không được đếm: giới hạn đã biết, rất hiếm.
+  - Chỉ có khi người xem có `attendance:manage`; người tính là người của khối (gồm cả người đã nghỉ, vì ngày của họ vẫn
+    phải quyết) giao với phạm vi của quyền đó. Không có quyền thì `null`.
 
 **Chưa có:**
 
