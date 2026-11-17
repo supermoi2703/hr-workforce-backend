@@ -120,13 +120,11 @@ Một API cho trang chủ kiểu thẻ, để frontend không phải gọi từn
 - Trang chi tiết dùng lại chính phản hồi này cho cột "Tin mới nhất" và "Cùng loại" nên không có API riêng cho hai khối đó.
 - Frontend gọi với `perCategory=5`: mỗi khối loại ở trang chủ tự trượt qua tối đa 5 bài, **sau mỗi 10 giây**. Người dùng đổi tin bằng cách **kéo chuột / vuốt**, bấm chấm tròn hoặc phím ← →. Tự chuyển tạm dừng khi rê chuột, đang kéo, có focus bằng bàn phím, thẻ trình duyệt bị ẩn; sau khi người dùng tự điều khiển thì **đếm lại 10 giây**; không chạy khi bật "giảm chuyển động". Mặc định của API vẫn là 4.
 
-## 5. Event và nối thông báo (chưa làm)
+## 5. Event và nối thông báo
 
 `AnnouncementPublishedEvent(announcementId, title, audienceType, officeId, departmentId, publishedBy)` được phát **đúng một lần** khi bài chuyển `DRAFT → PUBLISHED`, đồng bộ trong transaction đăng.
 
-Khi module `notification` (1.7) xong, thêm một listener ở **phía thông báo**, không sửa module này:
-- Dùng `@TransactionalEventListener(AFTER_COMMIT)` để không gửi cho một bài mà transaction bị hủy.
-- Event đã đủ dữ liệu để chọn người nhận (toàn công ty, một văn phòng, một phòng ban) mà không phải đọc lại bài. Không báo cho chính `publishedBy`.
+**Đã nối** ở module `notification` (`AnnouncementNotificationListener`, AFTER_COMMIT), module này không đổi: người xem được bài (toàn công ty / cùng văn phòng / cùng phòng ban) nhận `ANNOUNCEMENT_PUBLISHED`, trừ người đăng. Chi tiết: README `notification` mục 2.
 
 ## 6. Dữ liệu
 
