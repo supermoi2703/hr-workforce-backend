@@ -34,6 +34,7 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
     /*
      Bảng lương theo kỳ, lọc và phân trang phía DB. Cờ (allOffices, allEmployees, warningMode) thay cho tham số null để
      kiểu tham số luôn rõ; khi cờ tắt thì giá trị đi kèm chỉ là chỗ giữ. warningMode: ALL, ONLY (có cảnh báo), NONE.
+     warningType lọc theo mã cảnh báo (phiếu cũ lưu câu chữ có mã LEGACY).
      Sắp theo employee_id (uuid v7, ổn định); mã nhân viên nằm ở module khác nên không sắp theo đó.
      */
     @Query(value = """
@@ -43,6 +44,8 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
               and (:allEmployees = true or p.employee_id in (:employeeIds))
               and (:warningMode = 'ALL' or (:warningMode = 'ONLY' and p.warnings <> cast('[]' as jsonb))
                    or (:warningMode = 'NONE' and p.warnings = cast('[]' as jsonb)))
+              and (:anyType = true or exists (select 1 from jsonb_array_elements(p.warnings) w
+                   where (case when jsonb_typeof(w) = 'object' then w ->> 'code' else 'LEGACY' end) = :warningType))
             order by p.employee_id
             """, countQuery = """
             select count(*) from payslips p
@@ -51,9 +54,12 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
               and (:allEmployees = true or p.employee_id in (:employeeIds))
               and (:warningMode = 'ALL' or (:warningMode = 'ONLY' and p.warnings <> cast('[]' as jsonb))
                    or (:warningMode = 'NONE' and p.warnings = cast('[]' as jsonb)))
+              and (:anyType = true or exists (select 1 from jsonb_array_elements(p.warnings) w
+                   where (case when jsonb_typeof(w) = 'object' then w ->> 'code' else 'LEGACY' end) = :warningType))
             """, nativeQuery = true)
     Page<Payslip> sheet(UUID periodId, boolean allOffices, UUID officeId, boolean allEmployees,
-                        Collection<UUID> employeeIds, String warningMode, Pageable pageable);
+                        Collection<UUID> employeeIds, String warningMode, boolean anyType, String warningType,
+                        Pageable pageable);
 
     @Query(value = """
             select count(*) as lines, coalesce(sum(p.gross), 0) as gross, coalesce(sum(p.si_employee), 0) as si,
@@ -64,9 +70,48 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
               and (:allEmployees = true or p.employee_id in (:employeeIds))
               and (:warningMode = 'ALL' or (:warningMode = 'ONLY' and p.warnings <> cast('[]' as jsonb))
                    or (:warningMode = 'NONE' and p.warnings = cast('[]' as jsonb)))
+              and (:anyType = true or exists (select 1 from jsonb_array_elements(p.warnings) w
+                   where (case when jsonb_typeof(w) = 'object' then w ->> 'code' else 'LEGACY' end) = :warningType))
             """, nativeQuery = true)
     SheetTotals sheetTotals(UUID periodId, boolean allOffices, UUID officeId, boolean allEmployees,
-                            Collection<UUID> employeeIds, String warningMode);
+                            Collection<UUID> employeeIds, String warningMode, boolean anyType, String warningType);
+
+    // Đếm số phiếu theo mã cảnh báo (phiếu cũ lưu câu chữ tính là LEGACY); một phiếu chỉ đếm một lần cho mỗi mã.
+    @Query(value = """
+            select case when jsonb_typeof(w.value) = 'object' then w.value ->> 'code' else 'LEGACY' end as code,
+                   count(distinct p.id) as cnt
+            from payslips p cross join lateral jsonb_array_elements(p.warnings) as w(value)
+            where p.period_id = :periodId
+              and (:allEmployees = true or p.employee_id in (:employeeIds))
+            group by 1
+            order by 1
+            """, nativeQuery = true)
+    List<WarningCount> warningCounts(UUID periodId, boolean allEmployees, Collection<UUID> employeeIds);
+
+    @Query("select count(p) from Payslip p where p.periodId = :periodId and "
+            + "(:allEmployees = true or p.employeeId in :employeeIds)")
+    long countScoped(UUID periodId, boolean allEmployees, Collection<UUID> employeeIds);
+
+    // Tổng theo văn phòng của cả kỳ (một truy vấn group by, không nạp phiếu).
+    @Query(value = """
+            select p.office_id as office, count(*) as employees, coalesce(sum(p.net), 0) as net
+            from payslips p where p.period_id = :periodId group by p.office_id
+            """, nativeQuery = true)
+    List<OfficeTotals> officeTotals(UUID periodId);
+
+    interface OfficeTotals {
+        UUID getOffice();
+
+        long getEmployees();
+
+        java.math.BigDecimal getNet();
+    }
+
+    interface WarningCount {
+        String getCode();
+
+        long getCnt();
+    }
 
     interface SheetTotals {
         long getLines();

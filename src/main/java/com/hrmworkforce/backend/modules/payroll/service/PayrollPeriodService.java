@@ -388,10 +388,14 @@ public class PayrollPeriodService {
         return clean;
     }
 
-    private void requireTimesheetLocked(YearMonth month) {
-        boolean locked = timesheetPeriodRepository.findByPeriodMonth(month.atDay(1))
+    // Kỳ công của tháng đã LOCKED chưa (không kiểm quyền; dùng cho hộp kiểm tra và cổng chốt).
+    boolean isTimesheetLocked(YearMonth month) {
+        return timesheetPeriodRepository.findByPeriodMonth(month.atDay(1))
                 .map(p -> p.getStatus() == PeriodStatus.LOCKED).orElse(false);
-        if (!locked) {
+    }
+
+    private void requireTimesheetLocked(YearMonth month) {
+        if (!isTimesheetLocked(month)) {
             throw new BusinessException(ErrorCode.PERIOD_NOT_LOCKED,
                     "The timesheet period of %s must be locked before the payroll period".formatted(month));
         }

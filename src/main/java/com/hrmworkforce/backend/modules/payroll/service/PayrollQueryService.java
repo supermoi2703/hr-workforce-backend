@@ -24,6 +24,7 @@ import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.PeriodRow;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.SheetResponse;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.SheetTotals;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.StatusLogEntry;
+import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.WarningView;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollPeriod;
 import com.hrmworkforce.backend.modules.payroll.entity.Payslip;
 import com.hrmworkforce.backend.modules.payroll.enums.PayrollPeriodStatus;
@@ -71,7 +72,8 @@ public class PayrollQueryService {
     static final String APPROVE_PERMISSION = "payroll:approve";
     private static final int DEPARTMENT_PAGE_SIZE = 500;
     private static final UUID NIL = new UUID(0L, 0L);
-    private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {
+    static final String LEGACY_WARNING = "LEGACY";
+    private static final TypeReference<Map<String, Object>> PARAMS_MAP = new TypeReference<>() {
     };
 
     private final PayrollPeriodService periodService;
@@ -206,41 +208,37 @@ public class PayrollQueryService {
 
     // ===== bảng lương =====
 
+    // Bộ lọc bảng lương, dùng chung cho xem trang và xuất Excel.
+    public record SheetFilter(UUID officeId, UUID departmentId, Boolean hasWarning, String warningType, String q) {
+    }
+
+    // Bộ lọc đã quy về tham số truy vấn; empty = không có ai khớp (không cần hỏi DB).
+    record ResolvedFilter(boolean empty, boolean allOffices, UUID officeFilter, boolean allEmployees, Set<UUID> ids,
+                          String warningMode, boolean anyType, String warningType) {
+    }
+
     // Không readOnly: có ghi audit trong cùng giao dịch.
     @Transactional
     public SheetResponse sheet(YearMonth month, int page, int size, UUID officeId, UUID departmentId,
-                               Boolean hasWarning, String q) {
+                               Boolean hasWarning, String warningType, String q) {
         PayrollPeriod period = periodService.get(month);
-        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(READ_PERMISSION);
-        if (officeId != null && visible.isPresent() && !officeId.equals(ownOffice())) {
-            throw new BusinessException(ErrorCode.FORBIDDEN, "The office is outside your data scope");
-        }
+        SheetFilter filter = new SheetFilter(officeId, departmentId, hasWarning, warningType, q);
+        ResolvedFilter f = resolve(filter);
         auditService.record(AuditEvent.of(AuditAction.PAYROLL_SHEET_VIEWED)
                 .target(AuditTargetType.PAYROLL_PERIOD, month.toString(), month.toString())
                 .meta("month", month.toString()).meta("officeId", officeId == null ? null : officeId.toString()));
 
         int cleanSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int cleanPage = Math.max(page, 0);
-        Optional<Set<UUID>> allowed = visible;
-        if (q != null && !q.isBlank()) {
-            allowed = intersect(allowed, employeeQueryService.idsMatching(q.strip()));
-        }
-        if (departmentId != null) {
-            allowed = intersect(allowed, departmentMembers(departmentId));
-        }
-        if (allowed.isPresent() && allowed.get().isEmpty()) {
+        if (f.empty()) {
             return new SheetResponse(new PageResponse<>(List.of(), cleanPage, cleanSize, 0, 0),
                     new SheetTotals(0, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO));
         }
-        boolean allEmployees = allowed.isEmpty();
-        Set<UUID> ids = allEmployees ? Set.of(NIL) : allowed.get();
-        String warningMode = hasWarning == null ? "ALL" : hasWarning ? "ONLY" : "NONE";
-        UUID officeFilter = officeId == null ? NIL : officeId;
-
-        Page<Payslip> result = payslipRepository.sheet(period.getId(), officeId == null, officeFilter, allEmployees,
-                ids, warningMode, PageRequest.of(cleanPage, cleanSize));
-        var totals = payslipRepository.sheetTotals(period.getId(), officeId == null, officeFilter, allEmployees, ids,
-                warningMode);
+        Page<Payslip> result = payslipRepository.sheet(period.getId(), f.allOffices(), f.officeFilter(),
+                f.allEmployees(), f.ids(), f.warningMode(), f.anyType(), f.warningType(),
+                PageRequest.of(cleanPage, cleanSize));
+        var totals = payslipRepository.sheetTotals(period.getId(), f.allOffices(), f.officeFilter(),
+                f.allEmployees(), f.ids(), f.warningMode(), f.anyType(), f.warningType());
 
         Map<UUID, EmployeeSummary> people = new HashMap<>();
         employeeQueryService.findByIds(result.getContent().stream().map(Payslip::getEmployeeId).toList())
@@ -296,6 +294,29 @@ public class PayrollQueryService {
 
     // ===== nội bộ =====
 
+    // Kiểm phạm vi dữ liệu của người gọi rồi quy bộ lọc về tham số truy vấn. officeId ngoài phạm vi thì 403.
+    ResolvedFilter resolve(SheetFilter filter) {
+        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(READ_PERMISSION);
+        UUID officeId = filter.officeId();
+        if (officeId != null && visible.isPresent() && !officeId.equals(ownOffice())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "The office is outside your data scope");
+        }
+        Optional<Set<UUID>> allowed = visible;
+        if (filter.q() != null && !filter.q().isBlank()) {
+            allowed = intersect(allowed, employeeQueryService.idsMatching(filter.q().strip()));
+        }
+        if (filter.departmentId() != null) {
+            allowed = intersect(allowed, departmentMembers(filter.departmentId()));
+        }
+        String type = filter.warningType() == null || filter.warningType().isBlank() ? null
+                : filter.warningType().strip();
+        String warningMode = filter.hasWarning() == null ? "ALL" : filter.hasWarning() ? "ONLY" : "NONE";
+        boolean allEmployees = allowed.isEmpty();
+        boolean empty = allowed.isPresent() && allowed.get().isEmpty();
+        return new ResolvedFilter(empty, officeId == null, officeId == null ? NIL : officeId, allEmployees,
+                allEmployees ? Set.of(NIL) : allowed.get(), warningMode, type == null, type == null ? "" : type);
+    }
+
     private PayslipRow row(Payslip p, EmployeeSummary person, String officeName) {
         return new PayslipRow(p.getEmployeeId(), person == null ? null : person.employeeCode(),
                 person == null ? null : person.fullName(), p.getOfficeId(), p.getContractType(), p.getPaidDays(),
@@ -312,9 +333,23 @@ public class PayrollQueryService {
         return ref == null ? null : ref.name();
     }
 
-    private List<String> warnings(String json) {
+    // Phiếu mới lưu [{code, params}]; phiếu cũ lưu câu chữ thì thành LEGACY kèm câu gốc.
+    List<WarningView> warnings(String json) {
         try {
-            return json == null ? List.of() : jsonMapper.readValue(json, STRING_LIST);
+            if (json == null) {
+                return List.of();
+            }
+            List<WarningView> views = new ArrayList<>();
+            for (JsonNode n : jsonMapper.readTree(json)) {
+                if (n.isString()) {
+                    views.add(new WarningView(LEGACY_WARNING, null, n.asString()));
+                } else if (n.hasNonNull("code")) {
+                    Map<String, Object> params = n.hasNonNull("params")
+                            ? jsonMapper.convertValue(n.get("params"), PARAMS_MAP) : null;
+                    views.add(new WarningView(n.get("code").asString(), params, null));
+                }
+            }
+            return views;
         } catch (RuntimeException e) {
             return List.of();
         }

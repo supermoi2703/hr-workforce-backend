@@ -95,14 +95,23 @@ public class PayrollSubmissionService {
         return period;
     }
 
-    // Hồ sơ nhân viên của các tài khoản HR_COMPANY đang hoạt động, có payroll:approve, trừ người gửi.
-    private List<UUID> approverEmployees(UUID submitterUserId) {
+    // Số người có thể duyệt ngoài người gửi (0 nếu vai trò không còn payroll:approve); chỉ để hộp kiểm tra, không ném lỗi.
+    int otherApproverCount(UUID submitterUserId) {
+        return candidateApprovers(submitterUserId).size();
+    }
+
+    private List<UUID> candidateApprovers(UUID submitterUserId) {
         if (!rolePermissionService.getPermissionCodes(Set.of(APPROVER_ROLE)).contains(APPROVE_PERMISSION)) {
-            throw new BusinessException(ErrorCode.PAYROLL_NO_APPROVER);
+            return List.of();
         }
-        List<UUID> ids = userDirectory.activeAccountsWithRole(APPROVER_ROLE).stream()
+        return userDirectory.activeAccountsWithRole(APPROVER_ROLE).stream()
                 .filter(a -> a.employeeId() != null && !a.userId().equals(submitterUserId))
                 .map(ActiveAccount::employeeId).distinct().toList();
+    }
+
+    // Hồ sơ nhân viên của các tài khoản HR_COMPANY đang hoạt động, có payroll:approve, trừ người gửi.
+    private List<UUID> approverEmployees(UUID submitterUserId) {
+        List<UUID> ids = candidateApprovers(submitterUserId);
         if (ids.isEmpty()) {
             throw new BusinessException(ErrorCode.PAYROLL_NO_APPROVER);
         }

@@ -11,6 +11,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /*
@@ -59,7 +60,43 @@ public final class PayrollDtos {
     public record PayslipRow(UUID employeeId, String employeeCode, String fullName, UUID officeId,
                              String contractType, BigDecimal w, BigDecimal n, BigDecimal blockA, BigDecimal blockB,
                              BigDecimal adjust, BigDecimal gross, BigDecimal si, BigDecimal pit, BigDecimal net,
-                             boolean nonDeductible, List<String> warnings, String officeName) {
+                             boolean nonDeductible, List<WarningView> warnings, String officeName) {
+    }
+
+    /*
+     Cảnh báo phiếu: code ổn định, params là tham số để giao diện dịch. Phiếu cũ lưu câu chữ thì code = LEGACY,
+     params null và text là câu gốc. Phiếu mới có text null.
+     */
+    public record WarningView(String code, Map<String, Object> params, String text) {
+    }
+
+    // Mục của hộp kiểm tra: count là số người (hoặc đơn vị) bị ảnh hưởng, params null nếu không cần.
+    public record CheckItem(String code, long count, Map<String, Object> params) {
+    }
+
+    public record ChecksResponse(String step, List<CheckItem> blockers, List<CheckItem> warnings) {
+    }
+
+    // Trang người duyệt (M-L5). prevTotals null khi kỳ tháng trước không có phiếu; prevNet null khi không có số so sánh.
+    public record ApprovalTotals(long employees, BigDecimal gross, BigDecimal si, BigDecimal pit, BigDecimal net) {
+    }
+
+    public record OfficeSummary(UUID officeId, String officeName, long employees, BigDecimal net,
+                                BigDecimal prevNet) {
+    }
+
+    public record WarningSummary(String code, long count) {
+    }
+
+    // amount null với khoản tính theo giờ hoặc hệ số (OT, KPI_COEFFICIENT).
+    public record InputSummary(String code, long lines, BigDecimal amount) {
+    }
+
+    public record ApprovalSummaryResponse(String month, PayrollPeriodStatus status, ApprovalTotals totals,
+                                          ApprovalTotals prevTotals, List<OfficeSummary> byOffice,
+                                          List<WarningSummary> warnings, List<InputSummary> inputsSummary,
+                                          UUID submittedBy, String submittedByName, Instant submittedAt, String note,
+                                          UUID approvalRequestId, boolean canDecide) {
     }
 
     public record SheetTotals(long lines, BigDecimal gross, BigDecimal si, BigDecimal pit, BigDecimal net) {
@@ -79,7 +116,7 @@ public final class PayrollDtos {
                                 BigDecimal kpiCoefficient, BigDecimal otHoursNormal, BigDecimal otHoursWeeklyOff,
                                 BigDecimal otHoursHoliday, BigDecimal blockA, BigDecimal blockB, BigDecimal adjust,
                                 BigDecimal gross, BigDecimal si, BigDecimal taxableIncome, BigDecimal assessableIncome,
-                                BigDecimal pit, BigDecimal net, boolean nonDeductible, List<String> warnings,
+                                BigDecimal pit, BigDecimal net, boolean nonDeductible, List<WarningView> warnings,
                                 Instant calculatedAt, List<PayslipLineView> lines, String officeName) {
     }
 

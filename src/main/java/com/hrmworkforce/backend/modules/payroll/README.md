@@ -100,3 +100,14 @@ Quản lý không xem lương cả team; admin hệ thống mặc định không
 ## 7. Ngoài phạm vi
 
 Chi trả ngân hàng, hạch toán, kê khai và quyết toán thuế, tính ngược Net ra Gross, thuế 10% HĐ dưới 3 tháng, OT đêm. Bảo mật dữ liệu lương (W10) là yêu cầu phi chức năng, làm sau, bắt buộc trước demo.
+
+## 8. Hoàn thiện lương (phiếu F)
+
+| Endpoint | Quyền | Nội dung |
+|---|---|---|
+| `GET /api/payroll/periods/{m}/payslips?warningType=` | `payroll:read` | Lọc theo mã cảnh báo; `warnings` của phiếu là `[{code, params, text}]` (phiếu cũ lưu câu chữ: `code = LEGACY`, `text` là câu gốc) |
+| `GET /api/payroll/periods/{m}/export.xlsx` | `payroll:read` | Cùng bộ lọc và phạm vi với bảng lương; audit `PAYROLL_SHEET_EXPORTED` (không số tiền); kỳ chưa tính hoặc không có dòng: 409 `PAYROLL_SHEET_EMPTY` |
+| `GET /api/payroll/periods/{m}/checks?step=calculate\|submit\|publish` | `payroll:read` | Hộp kiểm tra chỉ đọc: `{step, blockers[], warnings[]}`, mỗi mục `{code, count, params}` |
+| `GET /api/payroll/periods/{m}/approval-summary` | `payroll:approve` hoặc `payroll:manage` (phạm vi toàn công ty) | Trang người duyệt: tổng, so tháng trước, theo văn phòng, cảnh báo, khoản nhập, `canDecide` |
+
+Mã cảnh báo phiếu: `W_GT_N {w, n}`, `KPI_MISSING`, `OT_MONTH_CAP {hours, cap}`, `NET_NEGATIVE`, `NET_BELOW_MIN_WAGE`, `REGION_FALLBACK {region}`, `TIMESHEET_PENDING {days}`, `PAID_OUTSIDE_CONTRACT`. Calculator ghi mã, giao diện tự dịch.

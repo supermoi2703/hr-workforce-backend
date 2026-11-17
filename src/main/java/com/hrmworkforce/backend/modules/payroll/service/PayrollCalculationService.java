@@ -19,6 +19,7 @@ import com.hrmworkforce.backend.modules.payroll.calc.PayrollCalculator;
 import com.hrmworkforce.backend.modules.payroll.calc.PayrollInput;
 import com.hrmworkforce.backend.modules.payroll.calc.PayrollParams;
 import com.hrmworkforce.backend.modules.payroll.calc.PayrollResult;
+import com.hrmworkforce.backend.modules.payroll.calc.PayrollWarning;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollPeriod;
 import com.hrmworkforce.backend.modules.payroll.enums.PayrollInputCode;
 import com.hrmworkforce.backend.modules.payroll.enums.PayslipLineGroup;
@@ -117,7 +118,7 @@ public class PayrollCalculationService {
     // Phiếu đã tính của một người, chờ ghi.
     private record Row(UUID employeeId, UUID officeId, ContractType contractType, PayrollInput input,
                        PayrollResult result, BigDecimal potential, List<SalaryPeriod> periods,
-                       List<BigDecimal> periodPaid, List<String> warnings,
+                       List<BigDecimal> periodPaid, List<PayrollWarning> warnings,
                        List<com.hrmworkforce.backend.modules.payroll.entity.PayrollInput> inputs) {
     }
 
@@ -271,15 +272,15 @@ public class PayrollCalculationService {
                 dependents, kpi, v, otNormal, otWeekly, otHoliday, bonus, adjust, exempt);
         PayrollResult result = PayrollCalculator.calculate(input, params);
 
-        List<String> warnings = new ArrayList<>(result.warnings());
+        List<PayrollWarning> warnings = new ArrayList<>(result.warnings());
         if (!DEFAULT_REGION.equals(region)) {
-            warnings.add("Office region " + region + ": the shared region minimum wage parameter is used");
+            warnings.add(PayrollWarning.of(PayrollWarning.REGION_FALLBACK, "region", region));
         }
         if (pending > 0) {
-            warnings.add(pending + " timesheet day(s) are still undecided and are not counted");
+            warnings.add(PayrollWarning.of(PayrollWarning.TIMESHEET_PENDING, "days", pending));
         }
         if (outside.signum() > 0) {
-            warnings.add("Paid days outside any contract salary period are not counted");
+            warnings.add(PayrollWarning.of(PayrollWarning.PAID_OUTSIDE_CONTRACT));
         }
         return new Row(id, office, last.contractType(), input, result, v, periods, paid, warnings, inputs);
     }
