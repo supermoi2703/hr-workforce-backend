@@ -10,6 +10,7 @@ import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.ContractsExp
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.DepartmentCount;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.ExpiringContract;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.HrDashboard;
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.MissingOutPending;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.MonthAmount;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.MonthPoint;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.WeekCount;
@@ -49,6 +50,8 @@ public class HrDashboardService {
 
     static final int MONTHS = 12;
     static final int CONTRACT_DAYS = 60;
+    /** Quyền quyết ngày thiếu giờ ra (module timesheet; {@code PermissionCodes} chưa có hằng này). */
+    static final String ATTENDANCE_MANAGE = "attendance:manage";
     private static final int CONTRACT_ITEMS = 10;
 
     private final DataScopeService dataScopeService;
@@ -108,9 +111,24 @@ public class HrDashboardService {
         List<MonthAmount> payroll = payrollSource.monthlyFund(currentIds, firstMonth, thisMonth).orElse(null);
         return new HrDashboard(current.size(), onboarding, hires, terminations, turnover, months, departments,
                 contracts(everyone, refs, today),
-                timesheetSource.attendanceToday(current, today).orElse(null), payroll,
+                timesheetSource.attendanceToday(current, today).orElse(null), missingOut(everyone, today), payroll,
                 HeadcountMix.byEmploymentType(current), HeadcountMix.byTenure(current, today),
                 HeadcountMix.byLevel(current), HeadcountMix.byOffice(current, refs.offices()));
+    }
+
+    /**
+     * Null khi không có quyền {@value #ATTENDANCE_MANAGE} (quyết ngày thiếu giờ ra). Tính cả người đã nghỉ trong khối:
+     * ngày thiếu giờ ra của họ vẫn phải quyết trước khi chốt công.
+     */
+    private MissingOutPending missingOut(List<EmployeeSummary> people, LocalDate today) {
+        if (!currentUserProvider.hasPermission(ATTENDANCE_MANAGE)) {
+            return null;
+        }
+        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(ATTENDANCE_MANAGE);
+        List<UUID> ids = people.stream().map(EmployeeSummary::id)
+                .filter(id -> visible.map(scope -> scope.contains(id)).orElse(true))
+                .toList();
+        return timesheetSource.missingOutPending(ids, today.minusMonths(1).withDayOfMonth(1), today);
     }
 
     /** Null khi không có quyền xem hợp đồng; lọc theo phạm vi {@code contract:read} và bộ lọc của khối. */

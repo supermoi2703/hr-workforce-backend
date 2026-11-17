@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.dashboard.spi;
 
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.AttendanceToday;
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.MissingOutPending;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.TeamLateness;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 
@@ -20,4 +21,10 @@ public interface TimesheetSource {
 
     /** Chấm công ngày {@code day} (hôm nay) tính tới lúc gọi; rỗng = hôm đó không ai phải làm. */
     Optional<AttendanceToday> attendanceToday(Collection<EmployeeSummary> people, LocalDate day);
+
+    /**
+     * Ngày thiếu giờ ra chờ HR quyết của nhóm người trong [from, to], tách tháng của {@code to} / các tháng trước.
+     * Không có ai thì cả hai bằng 0.
+     */
+    MissingOutPending missingOutPending(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
 }

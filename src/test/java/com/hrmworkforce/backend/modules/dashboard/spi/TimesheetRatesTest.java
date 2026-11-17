@@ -1,5 +1,7 @@
 package com.hrmworkforce.backend.modules.dashboard.spi;
 
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.MissingOutPending;
+import java.time.YearMonth;
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.AttendanceToday;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.TeamLateness;
@@ -38,6 +40,28 @@ class TimesheetRatesTest {
 
     private static TimesheetDayView late(LocalDate date, TimesheetStatus status, int minutes) {
         return day(date, DayType.WORKING_DAY, status, IN, minutes, null);
+    }
+
+    private static TimesheetDayView missingOut(LocalDate date, BigDecimal paidUnits) {
+        return new TimesheetDayView(date, DayType.WORKING_DAY, TimesheetStatus.MISSING_OUT, LocalTime.of(8, 0),
+                LocalTime.of(17, 0), IN, null, 0, 0, 0, paidUnits, null, null, null, false);
+    }
+
+    @Test
+    void missingOutCountsUndecidedDaysByMonth() {
+        UUID an = UUID.randomUUID();
+        UUID binh = UUID.randomUUID();
+        var days = Map.of(
+                an, Map.of(
+                        MON, missingOut(MON, null),                                  // tháng này, chờ quyết
+                        FIRST, missingOut(FIRST, new BigDecimal("0.5")),              // đã quyết: bỏ
+                        LocalDate.of(2026, 10, 30), missingOut(LocalDate.of(2026, 10, 30), null)), // tháng trước
+                binh, Map.of(
+                        MON, work(MON),                                              // không thiếu giờ ra
+                        LocalDate.of(2026, 10, 29), missingOut(LocalDate.of(2026, 10, 29), null)));
+
+        assertThat(TimesheetRates.missingOut(YearMonth.of(2026, 11), days)).isEqualTo(new MissingOutPending(1, 2));
+        assertThat(TimesheetRates.missingOut(YearMonth.of(2026, 11), Map.of())).isEqualTo(new MissingOutPending(0, 0));
     }
 
     @Test

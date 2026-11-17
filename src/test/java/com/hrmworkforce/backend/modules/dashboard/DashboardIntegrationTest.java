@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
@@ -312,6 +313,25 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void missingCheckOutsWaitingForHrAreCountedByMonthWithinScope() throws Exception {
+        LocalDate thisMonth = today.withDayOfMonth(1);
+        LocalDate lastMonth = thisMonth.minusMonths(1);
+        missingOutRow(an, thisMonth, null);                    // Hà Nội, tháng này, chờ quyết
+        missingOutRow(binh, lastMonth.plusDays(2), null);      // Hà Nội, tháng trước
+        missingOutRow(tuan, lastMonth.plusDays(3), null);      // đã nghỉ việc vẫn phải quyết trước khi chốt công
+        missingOutRow(minh, thisMonth, new BigDecimal("0.5")); // đã quyết: không tính
+        missingOutRow(chi, lastMonth.minusDays(1), null);      // trước tháng trước: ngoài khoảng
+        missingOutRow(khoa, thisMonth, null);                  // HCM: ngoài phạm vi của HR Hà Nội
+
+        send(get("/api/dashboard/hr"), hrToken)
+                .andExpect(jsonPath("$.data.missingOut.thisMonth").value(1))
+                .andExpect(jsonPath("$.data.missingOut.previousMonth").value(2));
+        send(get("/api/dashboard/hr"), companyHrToken)
+                .andExpect(jsonPath("$.data.missingOut.thisMonth").value(2))
+                .andExpect(jsonPath("$.data.missingOut.previousMonth").value(2));
+    }
+
+    @Test
     void officeHrCountsTheirOfficeIncludingPeopleWhoLeft() throws Exception {
         send(get("/api/dashboard/hr"), hrToken)
                 .andExpect(status().isOk())
@@ -404,6 +424,20 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                         """,
                 employeeId, day, status, LocalTime.of(8, 0), LocalTime.of(17, 0), Timestamp.from(firstIn),
                 lateMinutes, remotePart);
+    }
+
+    /** Ngày thiếu giờ ra; paidUnits null = chờ HR quyết. */
+    private void missingOutRow(UUID employeeId, LocalDate day, BigDecimal paidUnits) {
+        Instant firstIn = day.atTime(LocalTime.of(8, 0)).atZone(OrgConstants.BUSINESS_ZONE).toInstant();
+        jdbc.update("""
+                        insert into timesheet_days (employee_id, work_date, office_id, day_type, status,
+                            scheduled_start, scheduled_end, first_in, last_out, late_minutes, early_minutes,
+                            worked_minutes, paid_units, leave_part, leave_type_code, remote_part, outside_office,
+                            computed_at)
+                        values (?, ?, null, 'WORKING_DAY', 'MISSING_OUT', ?, ?, ?, null, 0, 0, 0, ?, null, null, null,
+                            false, now())
+                        """,
+                employeeId, day, LocalTime.of(8, 0), LocalTime.of(17, 0), Timestamp.from(firstIn), paidUnits);
     }
 
     private UUID project(String code, UUID departmentId, UUID pm, int percent, boolean billable) throws Exception {

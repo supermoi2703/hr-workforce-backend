@@ -157,6 +157,13 @@ public final class DashboardDtos {
     }
 
     /**
+     * Ngày thiếu giờ ra chưa được HR quyết (bảng công {@code MISSING_OUT}, chưa có công), đúng điều kiện hàng chờ của
+     * module timesheet. Chỉ đếm từ ngày 1 tháng trước; tách tháng này / tháng trước vì trang xử lý xem theo tháng.
+     */
+    public record MissingOutPending(int thisMonth, int previousMonth) {
+    }
+
+    /**
      * Khối HR. Cơ cấu ({@code by*}) tính trên người đang làm: loại nhân sự, thâm niên (dưới 1 / 1–3 / 3–5 / từ 5 năm),
      * cấp bậc (5 nhóm), văn phòng (tối đa 5, còn lại gộp {@code OTHER}).
      *
@@ -167,7 +174,8 @@ public final class DashboardDtos {
      */
     public record HrDashboard(int headcount, int onboarding, int hires12Months, int terminations12Months,
                               BigDecimal turnoverPercent, List<MonthPoint> months, List<DepartmentCount> departments,
-                              ContractsExpiring contracts, AttendanceToday attendanceToday, List<MonthAmount> payroll,
+                              ContractsExpiring contracts, AttendanceToday attendanceToday,
+                              MissingOutPending missingOut, List<MonthAmount> payroll,
                               List<Slice> byEmploymentType, List<Slice> byTenure, List<Slice> byLevel,
                               List<Slice> byOffice) {
     }

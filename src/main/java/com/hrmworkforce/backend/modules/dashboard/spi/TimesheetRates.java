@@ -2,12 +2,14 @@ package com.hrmworkforce.backend.modules.dashboard.spi;
 
 import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.AttendanceToday;
+import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.MissingOutPending;
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.TeamLateness;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDayView;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -71,6 +73,25 @@ final class TimesheetRates {
         }
         return new AttendanceToday(asOf, expected.size(), present, remote, late, onLeave,
                 expected.size() - present - remote);
+    }
+
+    /** Đếm ngày {@code MISSING_OUT} chưa có công (chờ HR quyết), chia theo tháng {@code thisMonth} và các tháng trước. */
+    static MissingOutPending missingOut(YearMonth thisMonth, Map<UUID, Map<LocalDate, TimesheetDayView>> days) {
+        int current = 0;
+        int previous = 0;
+        for (Map<LocalDate, TimesheetDayView> byDay : days.values()) {
+            for (TimesheetDayView day : byDay.values()) {
+                if (day.status() != TimesheetStatus.MISSING_OUT || day.paidUnits() != null) {
+                    continue;
+                }
+                if (YearMonth.from(day.workDate()).equals(thisMonth)) {
+                    current++;
+                } else {
+                    previous++;
+                }
+            }
+        }
+        return new MissingOutPending(current, previous);
     }
 
     private static boolean isLate(TimesheetDayView day) {
