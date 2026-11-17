@@ -143,6 +143,18 @@ class PayrollInputControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void pi02b_viewCarriesEmployeeAndCreatorNames() throws Exception {
+        addBonus(staffA, "1000000");
+        String fullName = jdbc.queryForObject("select full_name from employees where id = ?", String.class, staffA);
+        String code = jdbc.queryForObject("select employee_code from employees where id = ?", String.class, staffA);
+        String hrcName = jdbc.queryForObject("select display_name from users where id = ?", String.class, hrc.getId());
+        as(hrc, get(INPUTS)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].fullName").value(fullName))
+                .andExpect(jsonPath("$.data[0].employeeCode").value(code))
+                .andExpect(jsonPath("$.data[0].createdByName").value(hrcName));
+    }
+
+    @Test
     void pi03_bonusCanBeAddedInOpenLockedAndCalculated() throws Exception {
         for (String state : List.of("OPEN", "LOCKED", "CALCULATED")) {
             setStatus(state);
