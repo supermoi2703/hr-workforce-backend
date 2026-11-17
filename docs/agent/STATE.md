@@ -21,6 +21,7 @@
 | 9 | Bảo mật dữ liệu lương (yêu cầu phi chức năng) | Trường | #3 | Trước demo |
 | 10 | Face check-in 2.10.2 phần còn lại | Trường | Không | |
 | — | KPI tự động theo task dự án | Quang, sau dashboard | #5 | Chưa giao |
+| 11 | **17/11: đang lập plan, chưa code.** Gợi ý phân bổ theo workload của task (thầy góp ý thay % phân bổ); kéo theo sửa OT (#8) và KPI (#5) | Trường, chia với Quang sau | Không | `docs/de-xuat/phan-bo-theo-workload.md`, nhánh `truongnd/feature/workload-allocation` |
 
 FE: Next.js 16, shadcn, i18n vi + en bắt buộc (test fail nếu lệch key), menu `/payroll` và `/payslips` đã khai báo; PR FE cần một người duyệt.
 
