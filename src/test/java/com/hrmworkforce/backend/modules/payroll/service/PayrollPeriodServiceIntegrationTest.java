@@ -22,6 +22,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -71,6 +72,9 @@ class PayrollPeriodServiceIntegrationTest extends AbstractIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private JdbcTemplate jdbc;
+    /** Đồng hồ của ứng dụng (giờ Việt Nam): "hôm nay" phải giống service, không theo giờ máy (CI chạy UTC). */
+    @Autowired
+    private Clock clock;
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -193,7 +197,7 @@ class PayrollPeriodServiceIntegrationTest extends AbstractIntegrationTest {
         people.login(lan);
         periodService.publish(MONTH);
         assertInvalidTransition(() -> periodService.transition(MONTH, PayrollPeriodStatus.APPROVED, null));
-        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now().minusDays(1));
+        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now(clock).minusDays(1));
         periodService.close(MONTH);
         for (PayrollPeriodStatus to : PayrollPeriodStatus.values()) {
             assertInvalidTransition(() -> periodService.transition(MONTH, to, "Nothing leaves the closed status"));
@@ -211,7 +215,7 @@ class PayrollPeriodServiceIntegrationTest extends AbstractIntegrationTest {
         periodService.approve(MONTH);
         people.login(lan);
         periodService.publish(MONTH);
-        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now().minusDays(1));
+        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now(clock).minusDays(1));
         PayrollPeriod closed = periodService.close(MONTH);
 
         assertThat(closed.getStatus()).isEqualTo(PayrollPeriodStatus.CLOSED);
@@ -301,7 +305,7 @@ class PayrollPeriodServiceIntegrationTest extends AbstractIntegrationTest {
         assertCloseBlocked();
 
         // Hết hạn nhưng còn một thắc mắc chưa xử lý.
-        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now().minusDays(1));
+        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now(clock).minusDays(1));
         UUID payslipId = payslipFor(an);
         sql("insert into payslip_feedback (payslip_id, kind, note, status) values (?, 'DISPUTE', ?, 'OPEN')",
                 payslipId, "Missing one working day on 20 October");
@@ -327,7 +331,7 @@ class PayrollPeriodServiceIntegrationTest extends AbstractIntegrationTest {
 
         PayrollPeriod published = periodService.publish(MONTH);
 
-        LocalDate expected = LocalDate.now();
+        LocalDate expected = LocalDate.now(clock);
         for (int left = 3; left > 0; ) {
             expected = expected.plusDays(1);
             if (expected.getDayOfWeek().getValue() <= 5) {
@@ -431,7 +435,7 @@ class PayrollPeriodServiceIntegrationTest extends AbstractIntegrationTest {
         people.login(lan);
         periodService.publish(MONTH);
         assertLockedForInput(() -> periodService.assertNotApproved(periodService.get(MONTH)));
-        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now().minusDays(1));
+        sql("update payroll_periods set complaint_deadline = ?", LocalDate.now(clock).minusDays(1));
         periodService.close(MONTH);
         assertLockedForInput(() -> periodService.assertNotApproved(periodService.get(MONTH)));
     }
