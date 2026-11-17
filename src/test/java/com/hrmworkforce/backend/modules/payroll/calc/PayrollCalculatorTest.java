@@ -136,7 +136,7 @@ class PayrollCalculatorTest {
         PayrollResult r = PayrollCalculator.calculate(i, P);
         assertThat(r.line("PERFORMANCE").amount()).isEqualByComparingTo("0");
         assertThat(r.gross()).isEqualByComparingTo("16000000");
-        assertThat(r.warnings()).anyMatch(w -> w.contains("KPI"));
+        assertThat(r.warnings()).anyMatch(w -> w.code().equals("KPI_MISSING") && w.params() == null);
     }
 
     @Test
@@ -194,7 +194,9 @@ class PayrollCalculatorTest {
     @Test
     void paidDaysAboveStandard_warns() {
         PayrollResult r = PayrollCalculator.calculate(one("20000000", "0", "0", "23", 0), P);
-        assertThat(r.warnings()).anyMatch(w -> w.contains("lớn hơn"));
+        assertThat(r.warnings()).anyMatch(w -> w.code().equals("W_GT_N")
+                && new BigDecimal(w.params().get("w").toString()).compareTo(new BigDecimal("23")) == 0
+                && new BigDecimal(w.params().get("n").toString()).compareTo(new BigDecimal("22")) == 0);
         assertThat(r.line("BASIC").amount()).isEqualByComparingTo("20000000");
     }
 
@@ -205,7 +207,9 @@ class PayrollCalculatorTest {
         PayrollResult r = PayrollCalculator.calculate(i, P);
         // đơn giá giờ = 22.000.000 / 176 = 125.000; 41 x 125.000 x 1,5 = 7.687.500
         assertThat(r.line("OT_NORMAL").amount()).isEqualByComparingTo("7687500");
-        assertThat(r.warnings()).anyMatch(w -> w.contains("OT"));
+        assertThat(r.warnings()).anyMatch(w -> w.code().equals("OT_MONTH_CAP")
+                && new BigDecimal(w.params().get("hours").toString()).compareTo(new BigDecimal("41")) == 0
+                && new BigDecimal(w.params().get("cap").toString()).compareTo(new BigDecimal("40")) == 0);
     }
 
     @Test
@@ -214,14 +218,14 @@ class PayrollCalculatorTest {
                 "-30000000", false);
         PayrollResult r = PayrollCalculator.calculate(i, P);
         assertThat(r.net().signum()).isNegative();
-        assertThat(r.warnings()).anyMatch(w -> w.contains("âm"));
+        assertThat(r.warnings()).anyMatch(w -> w.code().equals("NET_NEGATIVE"));
     }
 
     @Test
     void netBelowRegionMinimum_warns() {
         PayrollResult r = PayrollCalculator.calculate(one("5000000", "0", "0", "22", 0), P);
         assertThat(r.net()).isEqualByComparingTo("4442450");
-        assertThat(r.warnings()).anyMatch(w -> w.contains("tối thiểu vùng"));
+        assertThat(r.warnings()).anyMatch(w -> w.code().equals("NET_BELOW_MIN_WAGE"));
     }
 
     @Test
