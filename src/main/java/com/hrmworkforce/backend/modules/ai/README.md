@@ -63,9 +63,10 @@ Khi chia đoạn bỏ: khối `>` ngay sau tiêu đề file (ghi chú cho nhóm)
 | Khóa | Mặc định | Ý nghĩa |
 |---|---|---|
 | `app.ai.llm.api-key` | trống | Khóa Gemini. Đặt bằng biến môi trường `APP_AI_LLM_API_KEY` hoặc `GEMINI_API_KEY`; **không ghi vào file cấu hình**. Trống → tính năng AI trả `FEATURE_DISABLED` |
-| `app.ai.llm.chat-model` | `gemini-2.5-flash` | Mô hình trả lời |
+| `app.ai.llm.chat-model` | `gemini-3.8-flash` | Mô hình trả lời chính (`gemini-2.5-flash` Google không còn cấp cho tài khoản mới) |
+| `app.ai.llm.fallback-chat-models` | trống | Mô hình dự phòng theo thứ tự, ví dụ `APP_AI_LLM_FALLBACK_CHAT_MODELS=a,b`. Mỗi mô hình có hạn mức riêng |
 | `app.ai.llm.embedding-model` | `gemini-embedding-001` | Mô hình vector; đổi thì chỉ mục lập lại lúc khởi động |
-| `app.ai.llm.timeout` | `20s` | Chờ tối đa một lần gọi |
+| `app.ai.llm.timeout` | `12s` | Chờ tối đa một lần gọi. Tổng thời gian chờ một câu hỏi tối đa gấp đôi |
 | `app.ai.llm.max-output-tokens` | `1024` | Giới hạn độ dài câu trả lời |
 | `app.ai.llm.thinking-budget` | `0` | 0 = tắt "suy nghĩ" (nhanh, rẻ); âm = mặc định của mô hình |
 | `app.ai.policy-qa.enabled` | `false` | Bật trợ lý hỏi đáp |
@@ -86,7 +87,10 @@ Bật tính năng trên môi trường chạy: `APP_AI_POLICY_QA_ENABLED=true` v
   sau mỗi 60 giây khi có câu hỏi. `NOT_READY`: chưa nạp được tài liệu. Xem `GET /api/ai/policy-qa/status`.
 - Chỉ mục nằm trong bộ nhớ, tính lại lúc khởi động (~vài chục đến trăm đoạn, vài lần gọi theo lô). Nhiều instance: mỗi
   instance tự lập chỉ mục.
-- Lỗi nhà cung cấp (mạng, hết hạn mức, JSON hỏng) → `503 AI_SERVICE_UNAVAILABLE`; vượt giới hạn → `429` kèm `Retry-After`.
+- Gọi LLM qua `FailoverChatGateway`: 503/hết giờ thì thử lại 1 lần, 429/404/403 thì chuyển ngay sang mô hình dự phòng.
+  **Gói miễn phí Gemini chỉ cho khoảng 20 request/ngày/mô hình** nên cần mô hình dự phòng hoặc bật thanh toán để chạy
+  bộ đánh giá và demo.
+- Hết đường (mọi mô hình lỗi, JSON hỏng) → `503 AI_SERVICE_UNAVAILABLE`; vượt giới hạn → `429` kèm `Retry-After`.
 - Log chỉ ghi chế độ, kết quả, số token, thời gian; **không ghi câu hỏi hay câu trả lời**. Câu hỏi được gửi tới Google Gemini
   (gói miễn phí có thể dùng dữ liệu để cải thiện sản phẩm): giao diện nhắc người dùng không nhập thông tin cá nhân.
 

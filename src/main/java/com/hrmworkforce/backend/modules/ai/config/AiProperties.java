@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.ai.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.List;
 
 /*
  Cấu hình nhà cung cấp LLM dùng chung cho mọi tính năng AI (app.ai.llm.*), docs/04 mục 5.2 quy tắc 5.
@@ -11,18 +12,20 @@ import java.time.Duration;
  @param apiKey          khóa Gemini. Lấy từ biến môi trường APP_AI_LLM_API_KEY hoặc GEMINI_API_KEY, không ghi vào file cấu hình.
                         Trống → không gọi LLM, tính năng AI trả FEATURE_DISABLED (app vẫn chạy)
  @param chatModel       mô hình trả lời
+ @param fallbackChatModels mô hình dự phòng theo thứ tự (APP_AI_LLM_FALLBACK_CHAT_MODELS=a,b). Dùng khi mô hình chính quá tải
+                        hoặc hết hạn mức; mỗi mô hình có hạn mức riêng
  @param embeddingModel  mô hình tính vector. Đổi mô hình thì chỉ mục vector được lập lại lúc khởi động
  @param timeout         thời gian chờ tối đa một lần gọi
  @param maxOutputTokens số token tối đa của một câu trả lời (giới hạn chi phí)
  @param thinkingBudget  ngân sách "suy nghĩ" của Gemini 2.5; 0 = tắt (nhanh hơn, rẻ hơn), null hoặc âm = mặc định của mô hình
 */
 @ConfigurationProperties("app.ai.llm")
-public record AiProperties(String apiKey, String chatModel, String embeddingModel, Duration timeout,
-                           Integer maxOutputTokens, Integer thinkingBudget) {
+public record AiProperties(String apiKey, String chatModel, List<String> fallbackChatModels, String embeddingModel,
+                           Duration timeout, Integer maxOutputTokens, Integer thinkingBudget) {
 
-    public static final String DEFAULT_CHAT_MODEL = "gemini-2.5-flash";
+    public static final String DEFAULT_CHAT_MODEL = "gemini-3.8-flash";
     public static final String DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
-    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(20);
+    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(12);
     public static final int DEFAULT_MAX_OUTPUT_TOKENS = 1024;
 
     public AiProperties {
@@ -30,6 +33,9 @@ public record AiProperties(String apiKey, String chatModel, String embeddingMode
         if (chatModel == null || chatModel.isBlank()) {
             chatModel = DEFAULT_CHAT_MODEL;
         }
+        String primary = chatModel;
+        fallbackChatModels = fallbackChatModels == null ? List.of() : fallbackChatModels.stream()
+                .map(String::trim).filter(name -> !name.isEmpty() && !name.equals(primary)).distinct().toList();
         if (embeddingModel == null || embeddingModel.isBlank()) {
             embeddingModel = DEFAULT_EMBEDDING_MODEL;
         }

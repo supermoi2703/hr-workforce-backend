@@ -2,7 +2,6 @@ package com.hrmworkforce.backend.modules.ai.llm;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
-import com.hrmworkforce.backend.modules.ai.config.AiProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -13,8 +12,9 @@ import org.springframework.ai.chat.prompt.Prompt;
 import java.util.List;
 
 /**
- * Gemini qua Spring AI. Mọi lỗi của nhà cung cấp (mạng, hết hạn mức, từ chối, trả rỗng) đổi thành
- * AI_SERVICE_UNAVAILABLE; chi tiết chỉ ghi log (không ghi nội dung câu hỏi).
+ * Gemini qua Spring AI, một mô hình. Lỗi của nhà cung cấp (mạng, hết hạn mức, từ chối, trả rỗng) đổi thành
+ * {@link LlmFailure}; {@link FailoverChatGateway} quyết định thử lại / chuyển mô hình, hết đường mới thành
+ * AI_SERVICE_UNAVAILABLE. Chi tiết chỉ ghi log (không ghi nội dung câu hỏi).
  */
 @Slf4j
 public class GeminiChatGateway implements ChatGateway {
@@ -22,9 +22,9 @@ public class GeminiChatGateway implements ChatGateway {
     private final ChatModel chatModel;
     private final String modelName;
 
-    public GeminiChatGateway(ChatModel chatModel, AiProperties properties) {
+    public GeminiChatGateway(ChatModel chatModel, String modelName) {
         this.chatModel = chatModel;
-        this.modelName = properties.chatModel();
+        this.modelName = modelName;
     }
 
     @Override
@@ -51,7 +51,7 @@ public class GeminiChatGateway implements ChatGateway {
         } catch (RuntimeException e) {
             // Chỉ ghi loại lỗi và thông điệp của nhà cung cấp, không ghi prompt
             log.warn("Gemini chat call failed (model {}): {}", modelName, describe(e));
-            throw new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE);
+            throw new LlmFailure("Gemini call failed", LlmFailure.looksTransient(e), e);
         }
     }
 

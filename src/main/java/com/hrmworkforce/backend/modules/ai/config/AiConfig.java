@@ -6,6 +6,7 @@ import com.google.genai.types.HttpRetryOptions;
 import com.hrmworkforce.backend.modules.ai.llm.ChatGateway;
 import com.hrmworkforce.backend.modules.ai.llm.DisabledGateways;
 import com.hrmworkforce.backend.modules.ai.llm.EmbeddingGateway;
+import com.hrmworkforce.backend.modules.ai.llm.FailoverChatGateway;
 import com.hrmworkforce.backend.modules.ai.llm.GeminiChatGateway;
 import com.hrmworkforce.backend.modules.ai.llm.GeminiEmbeddingGateway;
 import com.hrmworkforce.backend.modules.ai.policyqa.PolicyQaProperties;
@@ -22,6 +23,9 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Tạo cổng LLM. Không dùng starter của Spring AI: starter đòi khóa API ngay lúc khởi động, làm app và CI không có khóa
  * bị lỗi. Ở đây không có khóa thì dùng bản "tắt" và app chạy bình thường.
@@ -36,6 +40,9 @@ public class AiConfig {
     /** Biến môi trường phụ: ngoài APP_AI_LLM_API_KEY (tên chuẩn của Spring), cho phép dùng tên quen thuộc GEMINI_API_KEY. */
     static final String FALLBACK_KEY_VARIABLE = "GEMINI_API_KEY";
 
+    /** Nghỉ ngắn trước khi thử lại một mô hình đang quá tải. */
+    private static final long RETRY_DELAY_MILLIS = 800;
+
     @Bean
     public ChatGateway chatGateway(AiProperties properties, Environment environment) {
         String apiKey = apiKey(properties, environment);
@@ -43,8 +50,18 @@ public class AiConfig {
             log.info("No LLM API key configured: AI features are disabled");
             return new DisabledGateways.Chat();
         }
+        Client client = client(properties, apiKey);
+        List<ChatGateway> models = new ArrayList<>();
+        models.add(geminiChat(client, properties, properties.chatModel()));
+        properties.fallbackChatModels().forEach(name -> models.add(geminiChat(client, properties, name)));
+        log.info("Chat models in order: {}", models.stream().map(ChatGateway::modelName).toList());
+        // Tổng thời gian chờ tối đa = 2 lần timeout của một lần gọi
+        return new FailoverChatGateway(models, properties.timeout().multipliedBy(2), RETRY_DELAY_MILLIS);
+    }
+
+    private static ChatGateway geminiChat(Client client, AiProperties properties, String modelName) {
         GoogleGenAiChatOptions.Builder options = GoogleGenAiChatOptions.builder()
-                .model(properties.chatModel())
+                .model(modelName)
                 .temperature(0.1)
                 .maxOutputTokens(properties.maxOutputTokens())
                 .responseMimeType("application/json");
@@ -52,11 +69,11 @@ public class AiConfig {
             options.thinkingBudget(properties.thinkingBudget());
         }
         GoogleGenAiChatModel model = GoogleGenAiChatModel.builder()
-                .genAiClient(client(properties, apiKey))
+                .genAiClient(client)
                 .options(options.build())
                 .retryTemplate(noRetry())
                 .build();
-        return new GeminiChatGateway(model, properties);
+        return new GeminiChatGateway(model, modelName);
     }
 
     @Bean
