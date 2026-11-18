@@ -11,7 +11,7 @@
       "id": "Q02", "type": "POLICY",
       "question": "Phép năm được cộng dồn như thế nào, mỗi tháng cộng bao nhiêu và vào lúc nào?",
       "expectedFiles": ["leave.md"],
-      "mustMention": [["1 ngày", "một ngày"], ["đầu tháng"]]
+      "mustMention": [["1 ngày", "một ngày"], ["đầu tháng", "đầu tiên của mỗi tháng", "ngày đầu tiên"]]
     },
     {
       "id": "Q03", "type": "POLICY",

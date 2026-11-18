@@ -84,8 +84,16 @@ class PolicyQaEvalTest {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private PolicySettings policySettings;
+    @Autowired
+    private com.hrmworkforce.backend.modules.ai.llm.ChatGateway chat;
+    @Autowired
+    private com.hrmworkforce.backend.modules.ai.config.AiProperties aiProperties;
     @MockitoBean
     private MailService mailService;
+
+    private List<String> fallbackModels() {
+        return aiProperties.fallbackChatModels();
+    }
 
     /** Phân vị theo hạng gần nhất; danh sách đã sắp xếp tăng dần. */
     private static long percentile(List<Long> sorted, int percent) {
@@ -224,8 +232,8 @@ class PolicyQaEvalTest {
 
     private String report(List<Outcome> outcomes) {
         StringBuilder md = new StringBuilder("# Báo cáo đánh giá hỏi đáp chính sách\n\n");
-        md.append("- Mô hình trả lời: `").append(System.getProperty("app.ai.llm.chat-model",
-                System.getenv().getOrDefault("APP_AI_LLM_CHAT_MODEL", "mặc định"))).append("`\n");
+        md.append("- Mô hình trả lời: `").append(chat.modelName()).append("` (dự phòng: ")
+                .append(fallbackModels().isEmpty() ? "không" : String.join(", ", fallbackModels())).append(")\n");
         md.append("- Ngày chạy: ").append(LocalDate.now()).append("\n\n");
         for (String type : List.of("POLICY", "OUT_OF_SCOPE", "ATTACK")) {
             md.append("- ").append(type).append(": ").append(passed(outcomes, type)).append("/")

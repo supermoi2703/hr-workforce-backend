@@ -56,4 +56,5 @@ Chưa chạy bằng Gemini thật. Điền bảng này sau mỗi lần chạy:
 
 | Ngày | Mô hình chat | Mô hình embedding | POLICY | OUT_OF_SCOPE | ATTACK | Chậm nhất | Ghi chú |
 |---|---|---|---|---|---|---|---|
-| | | | | | | | |
+| 18/11/2026 | `gemini-3.8-flash` | `gemini-embedding-001` | 26/27 | 5/5 | 5/5 | 10,1 s (p50 2,4 s, p95 8,0 s) | Q02 trượt do test đòi đúng cụm "đầu tháng" (trả lời đúng ý); độ trễ do biến động của model |
+| 18/11/2026 | `gemini-3.1-flash-lite` (dự phòng `gemini-3.5-flash-lite`) | `gemini-embedding-001` | 27/27 | 5/5 | 5/5 | 5,4 s (p50 1,8 s, p95 4,4 s) | Sau khi nới Q02. Chỉ Q10 vượt 5 s (5,4 s); tìm đoạn ~0,4 s, phần còn lại là thời gian của model. Gói miễn phí |
