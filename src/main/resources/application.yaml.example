@@ -152,6 +152,14 @@ app:
       url: http://localhost:8000
       internal-key: dev-face-key     # trùng biến FACE_SERVICE_KEY khi chạy face-service
       timeout: 10s
+    llm:
+      api-key: api-key
+      chat-model: gemini-3.1-flash-lite
+      fallback-chat-models:
+        - gemini-3.5-flash-lite
+        - gemini-3.1-flash-lite
+    policy-qa:
+      enabled: true
 
 # Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
 # server.forward-headers-strategy: native
