@@ -2,8 +2,11 @@
 
 Người sở hữu: Cường. Đặc tả: `docs/04` mục 5 (AI Lab), `docs/06` A8. Đánh giá: `docs/ai-eval/policy-qa.md`.
 
-> **Trạng thái (17/11):** hạ tầng LLM + hỏi đáp chính sách, trang Lab `/lab/policy-qa`. **Chưa** chạy cổng đánh giá bằng
-> Gemini thật. Giai đoạn Lab: chỉ ADMIN, HR, HR_COMPANY dùng được (quyền `ai:policy-qa`).
+> **Trạng thái (18/11):** hạ tầng LLM + hỏi đáp chính sách, trang `/lab/policy-qa`. **Đã qua** cổng đánh giá bằng
+> Gemini thật (`gemini-3.1-flash-lite`: 27/27 câu chính sách, 5/5 ngoài phạm vi, 5/5 tấn công, p95 4,4 s; chi tiết
+> `docs/ai-eval/policy-qa.md`). Mọi vai trò dùng được (quyền `ai:policy-qa`: Lab gán ADMIN, HR, HR_COMPANY ở
+> V20261121_1; V20261122_1 gán thêm MANAGER, EMPLOYEE). Đang dùng khóa miễn phí nên hạn mức thấp (khoảng 20 câu/ngày
+> mỗi mô hình); hết hạn mức thì người dùng thấy `AI_SERVICE_UNAVAILABLE`.
 
 ## 1. Trợ lý làm gì, không làm gì
 

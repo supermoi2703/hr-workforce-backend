@@ -99,13 +99,13 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void thePolicyAssistantIsForHrHrCompanyAndAdminWhileItIsStillALab() {
-        // Qua cổng đánh giá (docs/04 mục 5.3) thì một migration mới gán thêm cho MANAGER và EMPLOYEE
+    void thePolicyAssistantIsOpenToEveryRoleAfterPassingTheEvaluation() {
+        // Lab: ADMIN, HR, HR_COMPANY (V20261121_1). Qua cổng đánh giá 18/11: thêm MANAGER, EMPLOYEE (V20261122_1)
         assertThat(jdbcTemplate.queryForList("""
                 select r.code from role_permissions rp
                 join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
                 where p.code = 'ai:policy-qa' order by 1
-                """, String.class)).containsExactly("ADMIN", "HR", "HR_COMPANY");
+                """, String.class)).containsExactly("ADMIN", "EMPLOYEE", "HR", "HR_COMPANY", "MANAGER");
     }
 
     @Test

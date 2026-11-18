@@ -100,11 +100,11 @@ class PolicyQaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void hrAndAdminCanAskButAPlainEmployeeCannotYet() throws Exception {
+    void everyRoleCanAskButOnlyWhenSignedIn() throws Exception {
         ask(hr, WFH_QUESTION).andExpect(status().isOk());
         ask(admin, WFH_QUESTION).andExpect(status().isOk());
-        ask(an, WFH_QUESTION).andExpect(status().isForbidden());
-        send(get(API + "/status"), an).andExpect(status().isForbidden());
+        ask(an, WFH_QUESTION).andExpect(status().isOk());
+        send(get(API + "/status"), an).andExpect(status().isOk());
         mockMvc.perform(post(API).contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"x\"}"))
                 .andExpect(status().isUnauthorized());
     }
@@ -145,7 +145,7 @@ class PolicyQaIntegrationTest extends AbstractIntegrationTest {
         ask(hr, WFH_QUESTION).andExpect(status().isOk());
 
         assertThat(chat.lastUserPrompt()).contains(WEEKLY_KEY + " = 3");
-        assertThat(chat.lastSystemPrompt()).contains("instead of a default number");
+        assertThat(chat.lastSystemPrompt()).contains("use them instead of a number written in an excerpt");
     }
 
     @Test
