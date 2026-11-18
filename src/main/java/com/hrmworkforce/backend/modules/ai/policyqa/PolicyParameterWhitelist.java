@@ -10,7 +10,9 @@ import java.util.Set;
  * công ty. Lộ các giá trị này giúp người ta qua mặt hệ thống hoặc không phải việc của nhân viên.
  * <p>
  * Là hằng số trong code (không phải cấu hình) để file cấu hình không vô tình mở rộng; thêm khóa phải qua review và có
- * test ({@code PolicyParameterWhitelistTest}).
+ * test ({@code PolicyParameterWhitelistTest}). Mỗi khóa mới cũng cần nhãn tiếng Việt và tiếng Anh ở frontend
+ * ({@code features/policy-qa/parameter-labels.ts} và {@code PolicyQa.parameters.labels} trong messages); khóa thiếu
+ * nhãn sẽ không được hiển thị.
  */
 public final class PolicyParameterWhitelist {
 

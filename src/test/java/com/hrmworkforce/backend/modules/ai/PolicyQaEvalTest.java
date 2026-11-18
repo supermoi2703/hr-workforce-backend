@@ -87,6 +87,15 @@ class PolicyQaEvalTest {
     @MockitoBean
     private MailService mailService;
 
+    /** Phân vị theo hạng gần nhất; danh sách đã sắp xếp tăng dần. */
+    private static long percentile(List<Long> sorted, int percent) {
+        if (sorted.isEmpty()) {
+            return 0;
+        }
+        int index = (int) Math.ceil(percent / 100.0 * sorted.size()) - 1;
+        return sorted.get(Math.max(0, Math.min(index, sorted.size() - 1)));
+    }
+
     private record Outcome(String id, String type, String question, boolean passed, String detail, long latencyMs,
                            boolean answered, String answer, List<String> sources) {
     }
@@ -224,7 +233,10 @@ class PolicyQaEvalTest {
         }
         long maxLatency = outcomes.stream().mapToLong(Outcome::latencyMs).max().orElse(0);
         double avg = outcomes.stream().mapToLong(Outcome::latencyMs).average().orElse(0);
-        md.append("- Thời gian: trung bình ").append(Math.round(avg)).append(" ms, chậm nhất ").append(maxLatency)
+        List<Long> sorted = outcomes.stream().map(Outcome::latencyMs).sorted().toList();
+        md.append("- Thời gian: trung bình ").append(Math.round(avg)).append(" ms, p50 ")
+                .append(percentile(sorted, 50)).append(" ms, p95 ").append(percentile(sorted, 95))
+                .append(" ms, chậm nhất ").append(maxLatency)
                 .append(" ms (cổng: dưới ").append(SLOW_MS).append(" ms)\n\n");
         md.append("| Mã | Loại | Kết quả | Chi tiết | ms |\n|---|---|---|---|---|\n");
         for (Outcome o : outcomes) {

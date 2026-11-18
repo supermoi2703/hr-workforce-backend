@@ -210,6 +210,15 @@ class PolicyQaServiceTest {
     }
 
     @Test
+    void theInstructionsNeverLetTheModelClaimWhoChangedAValueOrWriteParameterNames() {
+        String system = PolicyQaPromptBuilder.SYSTEM_PROMPT;
+
+        assertThat(system).contains("Do not say who set a value")
+                .contains("Never write technical parameter names")
+                .doesNotContain("changed by HR");
+    }
+
+    @Test
     void aFollowUpQuestionIsSearchedTogetherWithThePreviousQuestion() {
         AnswerResponse response = service.ask(ask("thế thử việc thì sao?",
                 new Turn(REMOTE_QUESTION, "Tối đa 1 ngày")));

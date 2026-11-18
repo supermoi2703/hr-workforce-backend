@@ -107,14 +107,17 @@ public class PolicyQaService {
         List<PolicyChunk> chunks = found.chunks().stream().map(ScoredChunk::chunk).toList();
         List<ParameterValue> parameters = parameterResolver.resolve(chunks, officeId, today);
 
+        Instant llmStart = clock.instant();
         ChatReply reply = chat.completeJson(promptBuilder.system(),
                 promptBuilder.user(today, found.chunks(), parameters, history, question));
+        long searchMs = java.time.Duration.between(start, llmStart).toMillis();
+        long llmMs = elapsed(llmStart);
         Verdict verdict = parse(reply.text());
         Map<String, PolicyChunk> byId = chunks.stream()
                 .collect(Collectors.toMap(PolicyChunk::id, Function.identity(), (a, b) -> a));
         List<PolicyChunk> used = verdict.sourceIds().stream().map(byId::get).filter(c -> c != null).toList();
         if (!verdict.answered() || verdict.answer().isBlank() || used.isEmpty()) {
-            log(start, found, reply, false, used.size());
+            log(start, found, reply, false, used.size(), searchMs, llmMs);
             return new AnswerResponse(false, "", List.of(), List.of(), elapsed(start));
         }
 
@@ -123,7 +126,7 @@ public class PolicyQaService {
         List<ParameterValue> shown = parameters.stream().filter(p -> usedKeys.contains(p.key())).toList();
         List<SourceRef> sources = used.stream()
                 .map(c -> new SourceRef(c.id(), c.file(), c.section(), c.text())).toList();
-        log(start, found, reply, true, used.size());
+        log(start, found, reply, true, used.size(), searchMs, llmMs);
         return new AnswerResponse(true, verdict.answer().strip(), sources, shown, elapsed(start));
     }
 
@@ -133,9 +136,11 @@ public class PolicyQaService {
     }
 
     /** Ghi thời gian, chế độ, số token; KHÔNG ghi câu hỏi hay câu trả lời. */
-    private void log(Instant start, SearchResult found, ChatReply reply, boolean answered, int sources) {
-        log.info("policy-qa mode={} answered={} sources={} inputTokens={} outputTokens={} latencyMs={}",
-                found.mode(), answered, sources, reply.inputTokens(), reply.outputTokens(), elapsed(start));
+    private void log(Instant start, SearchResult found, ChatReply reply, boolean answered, int sources,
+                     long searchMs, long llmMs) {
+        log.info("policy-qa mode={} answered={} sources={} inputTokens={} outputTokens={} searchMs={} llmMs={} latencyMs={}",
+                found.mode(), answered, sources, reply.inputTokens(), reply.outputTokens(), searchMs, llmMs,
+                elapsed(start));
     }
 
     private long elapsed(Instant start) {
