@@ -113,6 +113,34 @@ public class PolicySettings {
         return policy == null ? Optional.empty() : policy.find(officeId, date).map(CachedValue::raw);
     }
 
+    /**
+     * Lần đổi giá trị gần nhất SAU ngày {@code date} cho văn phòng này (null = toàn công ty): ngày hiệu lực và giá
+     * trị mới (dạng chuỗi). Rỗng nếu khóa không tồn tại hoặc không có thay đổi nào được lên lịch.
+     * Chỉ tính thay đổi làm giá trị thật sự khác (một giá trị riêng của văn phòng đứng trước giá trị toàn công ty
+     * mới thì giá trị toàn công ty mới không làm văn phòng đó đổi).
+     */
+    public Optional<UpcomingValue> nextChange(String key, UUID officeId, LocalDate date) {
+        CachedPolicy policy = snapshot().get(key);
+        return policy == null ? Optional.empty() : upcoming(policy, officeId, date);
+    }
+
+    static Optional<UpcomingValue> upcoming(CachedPolicy policy, UUID officeId, LocalDate date) {
+        Optional<CachedValue> current = policy.find(officeId, date);
+        return policy.values().stream()
+                .map(CachedValue::validFrom)
+                .filter(from -> from.isAfter(date))
+                .distinct()
+                .sorted()
+                .map(from -> policy.find(officeId, from).filter(v -> current.isEmpty() || !v.raw().equals(current.get().raw()))
+                        .map(v -> new UpcomingValue(from, v.raw())))
+                .flatMap(Optional::stream)
+                .findFirst();
+    }
+
+    /** Giá trị sẽ có hiệu lực từ {@code validFrom}. */
+    public record UpcomingValue(LocalDate validFrom, String value) {
+    }
+
     public void evict() {
         cache.set(null);
     }

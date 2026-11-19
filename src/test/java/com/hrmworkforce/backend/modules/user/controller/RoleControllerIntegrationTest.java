@@ -222,7 +222,8 @@ class RoleControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.code").value("EMPLOYEE"))
                 .andExpect(jsonPath("$.data.permissionCodes",
-                        containsInAnyOrder("announcement:read", "attendance:punch", "attendance:read", "project:read")));
+                        containsInAnyOrder("ai:policy-qa", "announcement:read", "attendance:punch", "attendance:read",
+                                "project:read")));
     }
 
     private ResultActions createRole(String code, String permissionsJson) throws Exception {

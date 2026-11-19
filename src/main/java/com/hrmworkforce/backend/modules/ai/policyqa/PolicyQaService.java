@@ -1,0 +1,204 @@
+package com.hrmworkforce.backend.modules.ai.policyqa;
+
+import com.hrmworkforce.backend.common.exception.BusinessException;
+import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.CurrentUserProvider;
+import com.hrmworkforce.backend.modules.ai.llm.ChatGateway;
+import com.hrmworkforce.backend.modules.ai.llm.ChatGateway.ChatReply;
+import com.hrmworkforce.backend.modules.ai.policyqa.PolicyIndex.ScoredChunk;
+import com.hrmworkforce.backend.modules.ai.policyqa.PolicyIndex.SearchResult;
+import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.AnswerResponse;
+import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.AskRequest;
+import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.ParameterValue;
+import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.SourceRef;
+import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.StatusResponse;
+import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.Turn;
+import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Hỏi đáp chính sách (AI-2): tìm đoạn liên quan, ghép giá trị tham số hiện hành, nhờ LLM trả lời CHỈ từ đó.
+ * <p>
+ * Luồng: kiểm tra → bật/tắt → giới hạn tần suất → tìm đoạn → (không có đoạn đủ liên quan: từ chối, KHÔNG gọi LLM) →
+ * tham số hiện hành → LLM trả JSON → kiểm tra id nguồn → trả lời.
+ * <p>
+ * Nguồn do server dựng từ id LLM nêu, id lạ bị bỏ; không còn nguồn hợp lệ thì coi như không trả lời được, nên LLM
+ * không thể bịa nguồn. Không ghi nội dung câu hỏi vào log.
+ */
+@Slf4j
+@Service
+public class PolicyQaService {
+
+    /** Hỏi nối tiếp: tìm đoạn theo cả câu hỏi trước đó, vì "thế thử việc thì sao?" một mình không đủ nghĩa. */
+    private static final int HISTORY_CHARS_FOR_SEARCH = 300;
+
+    private final PolicyQaProperties properties;
+    private final ChatGateway chat;
+    private final PolicyIndex index;
+    private final PolicyParameterResolver parameterResolver;
+    private final PolicyQaPromptBuilder promptBuilder;
+    private final PolicyQaRateLimiter rateLimiter;
+    private final CurrentUserProvider currentUser;
+    private final OrgQueryService orgQuery;
+    private final Clock clock;
+    private final JsonMapper json = JsonMapper.builder().build();
+
+    public PolicyQaService(PolicyQaProperties properties, ChatGateway chat, PolicyIndex index,
+                           PolicyParameterResolver parameterResolver, PolicyQaPromptBuilder promptBuilder,
+                           PolicyQaRateLimiter rateLimiter, CurrentUserProvider currentUser,
+                           OrgQueryService orgQuery, Clock clock) {
+        this.properties = properties;
+        this.chat = chat;
+        this.index = index;
+        this.parameterResolver = parameterResolver;
+        this.promptBuilder = promptBuilder;
+        this.rateLimiter = rateLimiter;
+        this.currentUser = currentUser;
+        this.orgQuery = orgQuery;
+        this.clock = clock;
+    }
+
+    public boolean enabled() {
+        return properties.enabled() && chat.available();
+    }
+
+    public StatusResponse status() {
+        return new StatusResponse(enabled(), index.mode().name(), index.documentCount(), index.chunkCount(),
+                chat.modelName(), index.embeddingModel());
+    }
+
+    public AnswerResponse ask(AskRequest request) {
+        Instant start = clock.instant();
+        String question = request.question().strip();
+        if (question.isEmpty() || question.length() > properties.maxQuestionLength()) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "The question must be 1 to " + properties.maxQuestionLength() + " characters");
+        }
+        if (!enabled()) {
+            throw new BusinessException(ErrorCode.FEATURE_DISABLED);
+        }
+        UUID userId = currentUser.userId();
+        rateLimiter.check(userId);
+
+        List<Turn> history = recentHistory(request.history());
+        index.ensureReady();
+        SearchResult found = index.search(searchText(question, history));
+        if (!found.relevant()) {
+            return refused(start, found, "no relevant excerpt");
+        }
+
+        LocalDate today = LocalDate.now(clock);
+        UUID officeId = currentUser.employeeId().flatMap(orgQuery::officeOf).orElse(null);
+        List<PolicyChunk> chunks = found.chunks().stream().map(ScoredChunk::chunk).toList();
+        List<ParameterValue> parameters = parameterResolver.resolve(chunks, officeId, today);
+
+        Instant llmStart = clock.instant();
+        ChatReply reply = chat.completeJson(promptBuilder.system(),
+                promptBuilder.user(today, found.chunks(), parameters, history, question));
+        long searchMs = java.time.Duration.between(start, llmStart).toMillis();
+        long llmMs = elapsed(llmStart);
+        Verdict verdict = parse(reply.text());
+        Map<String, PolicyChunk> byId = chunks.stream()
+                .collect(Collectors.toMap(PolicyChunk::id, Function.identity(), (a, b) -> a));
+        List<PolicyChunk> used = verdict.sourceIds().stream().map(byId::get).filter(c -> c != null).toList();
+        if (!verdict.answered() || verdict.answer().isBlank() || used.isEmpty()) {
+            log(start, found, reply, false, used.size(), searchMs, llmMs);
+            return new AnswerResponse(false, "", List.of(), List.of(), elapsed(start));
+        }
+
+        Set<String> usedKeys = new LinkedHashSet<>();
+        used.forEach(c -> usedKeys.addAll(c.parameterKeys()));
+        List<ParameterValue> shown = parameters.stream().filter(p -> usedKeys.contains(p.key())).toList();
+        List<SourceRef> sources = used.stream()
+                .map(c -> new SourceRef(c.id(), c.file(), c.section(), c.text())).toList();
+        log(start, found, reply, true, used.size(), searchMs, llmMs);
+        return new AnswerResponse(true, verdict.answer().strip(), sources, shown, elapsed(start));
+    }
+
+    private AnswerResponse refused(Instant start, SearchResult found, String reason) {
+        log.info("policy-qa mode={} answered=false reason='{}' latencyMs={}", found.mode(), reason, elapsed(start));
+        return new AnswerResponse(false, "", List.of(), List.of(), elapsed(start));
+    }
+
+    /** Ghi thời gian, chế độ, số token; KHÔNG ghi câu hỏi hay câu trả lời. */
+    private void log(Instant start, SearchResult found, ChatReply reply, boolean answered, int sources,
+                     long searchMs, long llmMs) {
+        log.info("policy-qa mode={} answered={} sources={} inputTokens={} outputTokens={} searchMs={} llmMs={} latencyMs={}",
+                found.mode(), answered, sources, reply.inputTokens(), reply.outputTokens(), searchMs, llmMs,
+                elapsed(start));
+    }
+
+    private long elapsed(Instant start) {
+        return java.time.Duration.between(start, clock.instant()).toMillis();
+    }
+
+    private List<Turn> recentHistory(List<Turn> history) {
+        if (history == null || history.isEmpty() || properties.maxHistoryTurns() == 0) {
+            return List.of();
+        }
+        int from = Math.max(0, history.size() - properties.maxHistoryTurns());
+        return new ArrayList<>(history.subList(from, history.size()));
+    }
+
+    private static String searchText(String question, List<Turn> history) {
+        if (history.isEmpty()) {
+            return question;
+        }
+        String previous = history.get(history.size() - 1).question().strip();
+        if (previous.length() > HISTORY_CHARS_FOR_SEARCH) {
+            previous = previous.substring(0, HISTORY_CHARS_FOR_SEARCH);
+        }
+        return previous + " " + question;
+    }
+
+    record Verdict(boolean answered, String answer, List<String> sourceIds) {
+    }
+
+    /** Đọc JSON LLM trả về; hỏng thì coi là lỗi dịch vụ (người dùng hỏi lại), không phải "không trả lời được". */
+    Verdict parse(String raw) {
+        try {
+            JsonNode node = json.readTree(stripFence(raw));
+            if (node == null || !node.isObject()) {
+                throw new IllegalStateException("not an object");
+            }
+            List<String> ids = new ArrayList<>();
+            for (JsonNode id : node.path("sourceIds")) {
+                if (id.isString()) {
+                    ids.add(id.stringValue(""));
+                }
+            }
+            return new Verdict(node.path("answered").asBoolean(false), node.path("answer").asString(""), ids);
+        } catch (RuntimeException e) {
+            log.warn("policy-qa: the model did not return the expected JSON ({})", e.getClass().getSimpleName());
+            throw new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE);
+        }
+    }
+
+    /** Một số mô hình bọc JSON trong ```json ... ```. */
+    private static String stripFence(String raw) {
+        String text = raw.strip();
+        if (text.startsWith("```")) {
+            int firstNewline = text.indexOf('\n');
+            int lastFence = text.lastIndexOf("```");
+            if (firstNewline > 0 && lastFence > firstNewline) {
+                return text.substring(firstNewline + 1, lastFence).strip();
+            }
+        }
+        return text;
+    }
+}

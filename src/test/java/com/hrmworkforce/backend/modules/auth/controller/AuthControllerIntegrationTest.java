@@ -66,7 +66,8 @@ class AuthControllerIntegrationTest extends AbstractIntegrationTest {
         callMe(tokenFor(employee))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roles", contains("EMPLOYEE")))
-                .andExpect(jsonPath("$.data.permissions", contains("announcement:read", "attendance:punch", "attendance:read", "project:read")));
+                .andExpect(jsonPath("$.data.permissions", contains("ai:policy-qa", "announcement:read", "attendance:punch", "attendance:read",
+                        "project:read")));
     }
 
     @Test

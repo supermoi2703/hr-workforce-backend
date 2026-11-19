@@ -33,6 +33,7 @@
 		<lombok-mapstruct-binding.version>0.2.0</lombok-mapstruct-binding.version>
 		<awssdk.version>2.41.34</awssdk.version>
 		<poi.version>5.4.1</poi.version>
+		<spring-ai.version>2.0.2</spring-ai.version>
 	</properties>
 	<dependencyManagement>
 		<dependencies>
@@ -41,6 +42,14 @@
 				<groupId>software.amazon.awssdk</groupId>
 				<artifactId>bom</artifactId>
 				<version>${awssdk.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- Spring AI 2.x (AI-2): chỉ dùng thư viện model, KHÔNG dùng starter để app vẫn chạy khi không có khóa API -->
+			<dependency>
+				<groupId>org.springframework.ai</groupId>
+				<artifactId>spring-ai-bom</artifactId>
+				<version>${spring-ai.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
 			</dependency>
@@ -110,6 +119,15 @@
 			<groupId>org.apache.poi</groupId>
 			<artifactId>poi-ooxml</artifactId>
 			<version>${poi.version}</version>
+		</dependency>
+		<!-- Hỏi đáp chính sách (AI-2): Gemini qua Spring AI. Không dùng starter: bean do modules/ai/config/AiConfig tự tạo khi có khóa -->
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-google-genai</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.ai</groupId>
+			<artifactId>spring-ai-google-genai-embedding</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.mapstruct</groupId>
@@ -187,6 +205,19 @@
 	</dependencies>
 
 	<build>
+		<resources>
+			<resource>
+				<directory>src/main/resources</directory>
+			</resource>
+			<!-- Tài liệu chính sách cho trợ lý hỏi đáp (AI-2): đóng gói vào classpath policies/ để chạy ở mọi môi trường -->
+			<resource>
+				<directory>docs/policies</directory>
+				<targetPath>policies</targetPath>
+				<includes>
+					<include>*.md</include>
+				</includes>
+			</resource>
+		</resources>
 		<plugins>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>

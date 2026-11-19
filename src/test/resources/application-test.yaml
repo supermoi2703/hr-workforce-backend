@@ -69,6 +69,12 @@ app:
   # Mặc định tắt: test chung không cần kho file. FileStorageIntegrationTest tự bật và trỏ vào container MinIO.
   storage:
     enabled: false
+  ai:
+    # Trợ lý hỏi đáp chính sách bật trong test nhưng dùng cổng LLM giả (support/FakeAiConfiguration), không gọi mạng.
+    # Embedding giả là túi từ băm nên độ giống thấp hơn embedding thật: hạ ngưỡng để test tìm đoạn được.
+    policy-qa:
+      enabled: true
+      min-cosine: 0.15
 
 logging:
   level:

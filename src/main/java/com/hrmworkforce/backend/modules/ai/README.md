@@ -1,0 +1,115 @@
+# Module `ai`: hạ tầng LLM dùng chung và Hỏi đáp chính sách (AI-2)
+
+Người sở hữu: Cường. Đặc tả: `docs/04` mục 5 (AI Lab), `docs/06` A8. Đánh giá: `docs/ai-eval/policy-qa.md`.
+
+> **Trạng thái (18/11):** hạ tầng LLM + hỏi đáp chính sách, trang `/lab/policy-qa`. **Đã qua** cổng đánh giá bằng
+> Gemini thật (`gemini-3.1-flash-lite`: 27/27 câu chính sách, 5/5 ngoài phạm vi, 5/5 tấn công, p95 4,4 s; chi tiết
+> `docs/ai-eval/policy-qa.md`). Mọi vai trò dùng được (quyền `ai:policy-qa`: Lab gán ADMIN, HR, HR_COMPANY ở
+> V20261121_1; V20261122_1 gán thêm MANAGER, EMPLOYEE). Đang dùng khóa miễn phí nên hạn mức thấp (khoảng 20 câu/ngày
+> mỗi mô hình); hết hạn mức thì người dùng thấy `AI_SERVICE_UNAVAILABLE`.
+
+## 1. Trợ lý làm gì, không làm gì
+
+Nhân viên hỏi về quy định công ty bằng tiếng Việt hoặc tiếng Anh. Hệ thống tìm các đoạn liên quan trong
+`docs/policies/*.md`, nhờ LLM trả lời **chỉ từ các đoạn đó** và cho thấy nguồn. Câu ngoài chính sách → "chưa quy định".
+
+Không làm: trả lời từ kiến thức chung, đọc dữ liệu của người cụ thể (đó là AI-4), ghi dữ liệu nghiệp vụ, lưu lịch sử
+hội thoại (client giữ, gửi lại vài lượt gần nhất).
+
+## 2. Luồng một câu hỏi
+
+```
+POST /api/ai/policy-qa {question, history}
+  → kiểm tra độ dài → bật/tắt (FEATURE_DISABLED) → giới hạn tần suất (429)
+  → tìm đoạn: BM25 từ khóa + vector (cosine), ghép bằng RRF
+  → không đoạn nào đủ liên quan → từ chối, KHÔNG gọi LLM
+  → tham số chính sách hiện hành của đoạn tìm được (PolicySettings, theo văn phòng người hỏi)
+  → LLM trả JSON {answered, answer, sourceIds}
+  → server kiểm sourceIds (id lạ bị bỏ; không còn nguồn hợp lệ = không trả lời) và dựng danh sách nguồn
+```
+
+- **Giá trị hiện hành thắng số mặc định trong tài liệu.** Tài liệu chỉ ghi mặc định, HR có thể đã đổi. Đoạn nào nhắc
+  khóa tham số dạng `` `leave.annual_days` `` thì `PolicyParameterResolver` đọc giá trị đang có hiệu lực qua
+  `PolicySettings.findRaw` (theo văn phòng người hỏi, ngày hôm nay) và thay đổi đã lên lịch qua
+  `PolicySettings.nextChange` ("từ ngày X là Y"). Khóa chưa có trong DB (`attendance.photo_retention_days`,
+  `leave.carry_over_max_days`, `leave.carry_over_expiry`, `payroll.standard_days_mode`) thì dùng số trong tài liệu.
+- **Danh sách trắng** (`PolicyParameterWhitelist`): chỉ quy định mà nhân viên được biết (phép, WFH, giờ làm, ngưỡng duyệt,
+  tham số lương theo luật). Không bao giờ có `face.*`, cửa sổ chống chấm trùng, tham số chốt công, KPI... Là hằng số
+  trong code, có test; thêm khóa phải qua review.
+- **Chống bịa nguồn:** LLM chỉ trả id đoạn, server tự dựng nguồn từ id hợp lệ.
+- **Chống chèn lệnh:** câu hỏi, lịch sử, tài liệu đều là dữ liệu đặt trong thẻ; LLM không có dữ liệu nhạy cảm nào để
+  lộ vì hệ thống chỉ đưa các đoạn đã chọn và giá trị trong danh sách trắng.
+
+## 3. Cấu trúc
+
+```
+ai/
+├── config/AiProperties        app.ai.llm.*: khóa, mô hình chat/embedding, timeout, token tối đa
+├── config/AiConfig            tạo cổng Gemini; KHÔNG dùng starter nên không có khóa thì app vẫn chạy
+├── llm/ChatGateway, EmbeddingGateway   giao diện LLM (AI-3, AI-4 dùng lại; test thay bằng bản giả)
+├── llm/Gemini*Gateway, DisabledGateways
+├── controller/PolicyQaController       /api/ai/policy-qa, /api/ai/policy-qa/status
+└── policyqa/
+    ├── PolicyDocumentLoader   đọc classpath policies/*.md, bỏ khối ghi chú và mục chưa chốt, cắt đoạn theo tiêu đề
+    ├── PolicyIndex, KeywordIndex, TextNormalizer   tìm đoạn (bỏ dấu tiếng Việt), chế độ dự phòng
+    ├── PolicyParameterResolver, PolicyParameterWhitelist
+    ├── PolicyQaPromptBuilder, PolicyQaService, PolicyQaRateLimiter, PolicyQaStartup
+    └── dto/PolicyQaDtos
+```
+
+Tài liệu được copy từ `docs/policies/*.md` vào classpath `policies/` lúc build (`pom.xml`), nên chạy ở mọi môi trường.
+Khi chia đoạn bỏ: khối `>` ngay sau tiêu đề file (ghi chú cho nhóm) và các mục "Điểm chờ chốt" / "Cần đối chiếu".
+**Người viết `docs/policies`:** giữ hai quy ước này nếu muốn nội dung còn được trợ lý trích.
+
+## 4. Cấu hình
+
+| Khóa | Mặc định | Ý nghĩa |
+|---|---|---|
+| `app.ai.llm.api-key` | trống | Khóa Gemini. Đặt bằng biến môi trường `APP_AI_LLM_API_KEY` hoặc `GEMINI_API_KEY`; **không ghi vào file cấu hình**. Trống → tính năng AI trả `FEATURE_DISABLED` |
+| `app.ai.llm.chat-model` | `gemini-3.8-flash` | Mô hình trả lời chính (`gemini-2.5-flash` Google không còn cấp cho tài khoản mới) |
+| `app.ai.llm.fallback-chat-models` | trống | Mô hình dự phòng theo thứ tự, ví dụ `APP_AI_LLM_FALLBACK_CHAT_MODELS=a,b`. Mỗi mô hình có hạn mức riêng |
+| `app.ai.llm.embedding-model` | `gemini-embedding-001` | Mô hình vector; đổi thì chỉ mục lập lại lúc khởi động |
+| `app.ai.llm.timeout` | `12s` | Chờ tối đa một lần gọi. Tổng thời gian chờ một câu hỏi tối đa gấp đôi |
+| `app.ai.llm.max-output-tokens` | `1024` | Giới hạn độ dài câu trả lời |
+| `app.ai.llm.thinking-budget` | `0` | 0 = tắt "suy nghĩ" (nhanh, rẻ); âm = mặc định của mô hình |
+| `app.ai.policy-qa.enabled` | `false` | Bật trợ lý hỏi đáp |
+| `app.ai.policy-qa.top-k` | `5` | Số đoạn đưa cho LLM |
+| `app.ai.policy-qa.min-cosine` | `0.55` | Ngưỡng "đủ liên quan" (có embedding); chỉnh ở cổng đánh giá |
+| `app.ai.policy-qa.min-keyword-coverage` | `0.5` | Ngưỡng khi chỉ có từ khóa |
+| `app.ai.policy-qa.max-question-length` | `500` | Độ dài câu hỏi |
+| `app.ai.policy-qa.max-history-turns` | `3` | Số lượt hỏi đáp trước được nhớ |
+| `app.ai.policy-qa.rate-per-user-per-minute` | `5` | Câu hỏi mỗi người mỗi phút |
+| `app.ai.policy-qa.rate-per-minute-total` | `10` | Câu hỏi mỗi phút của cả hệ thống (đặt dưới hạn mức nhà cung cấp) |
+
+Bật tính năng trên môi trường chạy: `APP_AI_POLICY_QA_ENABLED=true` và `GEMINI_API_KEY=...`. Không đụng
+`application.yaml` / `application-cloud.yaml`.
+
+## 5. Chế độ tìm đoạn và độ bền
+
+- `HYBRID`: có embedding. `KEYWORD_ONLY`: embedding lỗi hoặc chưa có, vẫn trả lời bằng từ khóa và tự thử lập lại chỉ mục
+  sau mỗi 60 giây khi có câu hỏi. `NOT_READY`: chưa nạp được tài liệu. Xem `GET /api/ai/policy-qa/status`.
+- Chỉ mục nằm trong bộ nhớ, tính lại lúc khởi động (~vài chục đến trăm đoạn, vài lần gọi theo lô). Nhiều instance: mỗi
+  instance tự lập chỉ mục.
+- Gọi LLM qua `FailoverChatGateway`: 503/hết giờ thì thử lại 1 lần, 429/404/403 thì chuyển ngay sang mô hình dự phòng.
+  **Gói miễn phí Gemini chỉ cho khoảng 20 request/ngày/mô hình** nên cần mô hình dự phòng hoặc bật thanh toán để chạy
+  bộ đánh giá và demo.
+- Hết đường (mọi mô hình lỗi, JSON hỏng) → `503 AI_SERVICE_UNAVAILABLE`; vượt giới hạn → `429` kèm `Retry-After`.
+- Log chỉ ghi chế độ, kết quả, số token, thời gian; **không ghi câu hỏi hay câu trả lời**. Câu hỏi được gửi tới Google Gemini
+  (gói miễn phí có thể dùng dữ liệu để cải thiện sản phẩm): giao diện nhắc người dùng không nhập thông tin cá nhân.
+
+## 6. Dùng lại cho AI-3, AI-4
+
+Chỉ phụ thuộc `ChatGateway` / `EmbeddingGateway` (không biết nhà cung cấp), tự thêm cờ `app.ai.<tính năng>.enabled`,
+giới hạn tần suất và lỗi `AI_SERVICE_UNAVAILABLE`. Đổi nhà cung cấp: thêm cặp `XxxChatGateway` / `XxxEmbeddingGateway`
+và chọn trong `AiConfig`.
+
+## 7. Test
+
+| Lớp | Nội dung |
+|---|---|
+| `PolicyDocumentLoaderTest`, `PolicyIndexTest`, `PolicyParameterWhitelistTest`, `PolicyQaServiceTest` | Cắt đoạn trên tài liệu thật, tìm đoạn và chế độ dự phòng, danh sách trắng, nguồn không bịa được, JSON hỏng, tắt tính năng, lịch sử |
+| `PolicyUpcomingValueTest` | `PolicySettings.nextChange` |
+| `PolicyQaIntegrationTest` | Quyền, luồng trả lời, giá trị hiện hành theo văn phòng và ngày, giới hạn tần suất, lỗi nhà cung cấp |
+| `PolicyQaEvalTest` | **Chạy tay** với Gemini thật (cần `GEMINI_API_KEY`), CI bỏ qua |
+
+Test CI dùng cổng giả (`support/FakeAiConfiguration`), không gọi LLM thật.
