@@ -65,6 +65,9 @@ public enum AuditAction {
     ALLOCATION_APPLIED(WORKFLOW, false),
     /** Kết thúc sớm phân bổ, không qua duyệt; meta "employeeId", "lastDay". */
     ALLOCATION_ENDED(WORKFLOW, false),
+    /** Danh mục nhóm công việc (target WORK_CATEGORY); meta "before" / "after", gồm cả "active". */
+    WORK_CATEGORY_CREATED(ADMINISTRATION, false),
+    WORK_CATEGORY_UPDATED(ADMINISTRATION, false),
 
     // ===== Hồ sơ nhân viên (target EMPLOYEE) =====
     EMPLOYEE_CREATED(ADMINISTRATION, false),

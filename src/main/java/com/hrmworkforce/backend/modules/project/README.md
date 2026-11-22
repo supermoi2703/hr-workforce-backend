@@ -188,6 +188,7 @@ với entity `Task` và API `/api/tasks`.
 | `TaskService`, `TaskActivityService`, `TaskEventRecorder` | Việc, chuyển trạng thái, bình luận, liên kết, lịch sử |
 | `SprintService` | Sprint, backlog, công tắc `sprint_enabled` |
 | `CapacityCalculator`, `CapacityService` | Công thức thuần, có unit test, và phần đọc lịch, đơn nghỉ. Năng lực sprint chỉ tính phần % phân bổ cho dự án (mục 8.7) |
+| `WorkCategoryService`, `TaskSchedule` | Danh mục nhóm công việc; khoảng ngày hiệu lực của việc (mục 7.1) |
 | `ProjectInsightService`, `AssigneeSuggestionService` | Tổng quan, rủi ro, metric, gợi ý giao lại |
 | `MyWorkService` | Việc của tôi trên mọi dự án |
 | `TaskQueryService` | Service public cho module `worklog` |
@@ -199,6 +200,39 @@ với entity `Task` và API `/api/tasks`.
 - Chỉ xoá được việc mới tạo; việc khác dùng `CANCELLED` để giữ lịch sử cho metric.
 - Đóng dự án: hết việc đang mở, sprint đang chạy tự đóng.
 - Dữ liệu mẫu: `scripts/dev/demo-work-items.sql`, chạy sau `demo-projects.sql`. Tài khoản giám đốc, trưởng phòng để thử tạo dự án: `scripts/dev/demo-project-accounts.sql`.
+
+### 7.1. Nhóm công việc, ngày bắt đầu, mức kỹ năng (workload bước 1)
+
+Bước đầu của việc chuyển phân bổ sang workload theo task. Đề xuất đã chốt:
+`docs/de-xuat/goi-y-nhan-su-theo-task.md` (mục 8, 9). Migration
+`V20261123_1__create_work_categories.sql`. Bước này **chưa đổi** cách tính tải, % hay trần 100% (bước 2 + 3).
+
+- **Nhóm công việc** (`work_categories`): mẫu việc dùng chung cả công ty, khác `TaskType` (STORY/TASK/BUG). 10 nhóm ban đầu
+  theo 3 giai đoạn (phân tích & thiết kế, lập trình, kiểm thử & vận hành), mỗi nhóm có giờ mặc định cho "một đơn vị việc
+  điển hình" (một API, một màn hình...). Giờ là giả định, PM luôn sửa được.
+- **Kỹ năng của nhóm** (`work_category_skills`, kèm mức tối thiểu) không seed trong migration vì danh mục kỹ năng do công ty
+  tự lập; dữ liệu mẫu ở `scripts/dev/demo-work-categories.sql` theo công nghệ chính Java + React. Dự án khác công nghệ thì PM
+  đổi kỹ năng trên việc.
+- **Server không tự điền** giờ, kỹ năng theo nhóm: giao diện điền sẵn khi chọn nhóm, PM sửa. Đổi nhóm không đổi việc đã tạo.
+- **Không có độ khó**: số giờ đã cho biết độ lớn, mức kỹ năng tối thiểu đã cho biết cần người giỏi tới đâu.
+- **Ngày bắt đầu** (`planned_start_date`) phải không sau hạn (`TASK_INVALID_DATES`). Đổi ngày ghi sự kiện `START_CHANGED`.
+- **Ngày hiệu lực** (`TaskSchedule`, thẻ việc trả `scheduledStart`, `scheduledEnd`): ngày nào việc có thì dùng; ngày nào trống
+  mà việc trong sprint thì lấy ngày của sprint; không có sprint thì "chưa lên lịch". Tính khi đọc, không ghi vào việc, nên
+  sprint đổi ngày thì việc tự theo. Nếu một đầu lấy từ sprint làm khoảng bị ngược (hạn trước khi sprint bắt đầu) thì co về
+  một ngày.
+- **Mức kỹ năng** (`work_item_skills.min_level`, 1–5, null = chỉ cần có kỹ năng). API nhận `skills: [{skillId, minLevel}]`;
+  trường cũ `skillIds` vẫn nhận để client cũ chạy (giữ mức đã lưu của kỹ năng còn lại). Response có cả `skillIds` và `skills`.
+- **Nhóm đã ngừng dùng**: không chọn được cho việc mới (`WORK_CATEGORY_INACTIVE`), việc đang có nhóm đó vẫn sửa được.
+
+| Method | Path | Quyền | Ghi chú |
+|---|---|---|---|
+| GET | `/api/work-categories?includeInactive=` | Đã đăng nhập | Sắp theo `sort_order` (đã theo giai đoạn), kèm kỹ năng và mức |
+| GET | `/api/work-categories/{id}` | Đã đăng nhập | |
+| POST | `/api/work-categories` | `work-category:manage` (ADMIN) | Mã viết HOA, trùng thì 409 |
+| PUT | `/api/work-categories/{id}` | `work-category:manage` | Thay toàn bộ, kể cả danh sách kỹ năng |
+| POST | `/api/work-categories/{id}/deactivate`, `/activate` | `work-category:manage` | Audit `WORK_CATEGORY_CREATED`, `WORK_CATEGORY_UPDATED` |
+
+Chưa làm: trang quản lý nhóm công việc cho Admin (sau M5).
 
 ---
 

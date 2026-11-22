@@ -304,7 +304,9 @@ erDiagram
 - Module khác đọc qua `ProjectQueryService`, `ProjectAccessService`, `AllocationQueryService`.
 - Chi tiết: [modules/project/README.md](../src/main/java/com/hrmworkforce/backend/modules/project/README.md).
 
-**Việc, sprint, giờ làm** (`V20261107_1`). Đặc tả: [`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md).
+**Việc, sprint, giờ làm** (`V20261107_1`; ngày bắt đầu, nhóm công việc, mức kỹ năng: `V20261123_1`). Đặc tả:
+[`de-xuat/dieu-phoi-cong-viec.md`](de-xuat/dieu-phoi-cong-viec.md), workload:
+[`de-xuat/goi-y-nhan-su-theo-task.md`](de-xuat/goi-y-nhan-su-theo-task.md).
 
 ```mermaid
 erDiagram
@@ -316,6 +318,8 @@ erDiagram
     work_items ||--o{ work_item_comments : "work_item_id"
     work_items ||--o{ work_item_history : "work_item_id"
     work_items ||--o{ worklogs : "work_item_id"
+    work_categories |o--o{ work_items : "work_category_id"
+    work_categories ||--o{ work_category_skills : "work_category_id"
     sprints {
         uuid id PK
         uuid project_id FK
@@ -333,7 +337,9 @@ erDiagram
         varchar status
         uuid assignee_employee_id FK
         uuid sprint_id FK
-        date due_date
+        uuid work_category_id FK "nhóm công việc, null = không chọn"
+        date planned_start_date "null: lấy ngày bắt đầu sprint khi đọc"
+        date due_date "null: lấy ngày kết thúc sprint khi đọc"
         int estimate_minutes
         int remaining_minutes
         int logged_minutes
@@ -345,6 +351,21 @@ erDiagram
     work_item_skills {
         uuid work_item_id FK
         uuid skill_id FK
+        int min_level "1-5, null = chỉ cần có kỹ năng"
+    }
+    work_categories {
+        uuid id PK
+        varchar code UK "API, SCREEN, BUG_FIX..."
+        varchar name
+        varchar phase "ANALYSIS_DESIGN DEVELOPMENT TESTING_OPERATIONS"
+        int default_minutes "giờ gợi ý khi tạo việc"
+        int sort_order
+        boolean active
+    }
+    work_category_skills {
+        uuid work_category_id FK
+        uuid skill_id FK
+        int min_level "1-5"
     }
     work_item_comments {
         uuid work_item_id FK

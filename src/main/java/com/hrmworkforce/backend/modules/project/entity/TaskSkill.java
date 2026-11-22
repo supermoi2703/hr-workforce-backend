@@ -20,4 +20,8 @@ public class TaskSkill extends BaseEntity {
 
     @Column(name = "skill_id", nullable = false, updatable = false)
     private UUID skillId;
+
+    // Mức tối thiểu 1–5; null = chỉ cần có kỹ năng (việc tạo trước khi có mức)
+    @Column(name = "min_level")
+    private Integer minLevel;
 }

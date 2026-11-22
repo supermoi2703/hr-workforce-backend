@@ -7,6 +7,8 @@ import com.hrmworkforce.backend.modules.project.enums.TaskEventKind;
 import com.hrmworkforce.backend.modules.project.enums.TaskPriority;
 import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
 import com.hrmworkforce.backend.modules.project.enums.TaskType;
+import com.hrmworkforce.backend.modules.project.enums.WorkPhase;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -55,8 +57,16 @@ public final class ProjectDtos {
             LocalDate dueDate,
             @Min(0) @Max(100000) Integer estimateMinutes,
             @Min(0) @Max(100000) Integer remainingMinutes,
+            // Cách cũ: chỉ danh sách kỹ năng, không có mức. Giữ để client cũ chạy; có `skills` thì bỏ qua trường này.
             List<UUID> skillIds,
-            Long version) {
+            Long version,
+            LocalDate startDate,
+            UUID workCategoryId,
+            @Size(max = 20) List<@Valid @NotNull TaskSkillInput> skills) {
+    }
+
+    /** Kỹ năng của việc kèm mức tối thiểu 1–5; null = chỉ cần có kỹ năng. */
+    public record TaskSkillInput(@NotNull UUID skillId, @Min(1) @Max(5) Integer minLevel) {
     }
 
     public record TransitionRequest(@NotNull TaskStatus to, @NotNull Long version) {
@@ -81,7 +91,8 @@ public final class ProjectDtos {
     public record TaskCard(UUID id, String key, String title, TaskType type, TaskStatus status, TaskPriority priority,
                            Person assignee, LocalDate dueDate, Integer estimateMinutes, Integer remainingMinutes,
                            int loggedMinutes, UUID sprintId, UUID parentId, boolean blocked, boolean overdue,
-                           boolean common, Long version) {
+                           boolean common, Long version, LocalDate startDate, UUID workCategoryId,
+                           LocalDate scheduledStart, LocalDate scheduledEnd) {
     }
 
     public record TaskCan(boolean edit, boolean transition, boolean cancel, boolean delete, boolean assign,
@@ -94,10 +105,40 @@ public final class ProjectDtos {
     public record SkillRef(UUID id) {
     }
 
+    public record TaskSkillRef(UUID id, Integer minLevel) {
+    }
+
+    public record WorkCategoryRef(UUID id, String code, String name) {
+    }
+
     public record TaskResponse(TaskCard card, UUID projectId, String projectCode, String description, Person reporter,
                                boolean common, Instant startedAt, Instant completedAt, Instant createdAt,
                                LinkedTask parent, List<LinkedTask> children, List<LinkedTask> blocks,
-                               List<LinkedTask> blockedBy, List<UUID> skillIds, TaskCan can) {
+                               List<LinkedTask> blockedBy, List<UUID> skillIds, TaskCan can,
+                               List<TaskSkillRef> skills, WorkCategoryRef workCategory) {
+    }
+
+    // ===== Nhóm công việc
+
+    public record WorkCategorySkillInput(@NotNull UUID skillId, @NotNull @Min(1) @Max(5) Integer minLevel) {
+    }
+
+    public record WorkCategoryRequest(
+            @NotBlank @Pattern(regexp = "^[A-Za-z0-9][A-Za-z0-9_-]{1,39}$") String code,
+            @NotBlank @Size(max = 100) String name,
+            @Size(max = 500) String description,
+            @NotNull WorkPhase phase,
+            @NotNull @Min(1) @Max(100000) Integer defaultMinutes,
+            @Min(0) @Max(1000) Integer sortOrder,
+            @Size(max = 20) List<@Valid @NotNull WorkCategorySkillInput> skills) {
+    }
+
+    public record WorkCategorySkillRef(UUID skillId, int minLevel) {
+    }
+
+    public record WorkCategoryResponse(UUID id, String code, String name, String description, WorkPhase phase,
+                                       int defaultMinutes, int sortOrder, boolean active,
+                                       List<WorkCategorySkillRef> skills) {
     }
 
     public record CommentResponse(UUID id, Person author, String body, Instant createdAt) {

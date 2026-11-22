@@ -67,6 +67,8 @@ public final class PermissionCodes {
     public static final String PROJECT_READ = "project:read";
     // Gỡ rối: thao tác trên mọi dự án khi không có trưởng phòng, giám đốc (chỉ ADMIN)
     public static final String PROJECT_MANAGE = "project:manage";
+    // Sửa danh mục nhóm công việc dùng khi tạo việc (chỉ ADMIN)
+    public static final String WORK_CATEGORY_MANAGE = "work-category:manage";
     // Xem % phân bổ của người tham gia dự án (HR)
     public static final String ALLOCATION_READ = "allocation:read";
 

@@ -10,6 +10,8 @@ import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MoveSprintReques
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskCard;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskResponse;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskSkillInput;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskSkillRef;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TransitionRequest;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.Sprint;
@@ -40,9 +42,12 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -66,6 +71,7 @@ public class TaskService {
     private final SprintRepository sprintRepository;
     private final TaskCommentRepository commentRepository;
     private final SkillQueryService skillQueryService;
+    private final WorkCategoryService workCategoryService;
     private final ProjectWorkAccess access;
     private final TaskEventRecorder events;
     private final TaskViews views;
@@ -113,6 +119,8 @@ public class TaskService {
         validateAssignee(projectId, common ? null : request.assigneeId());
         validateParent(projectId, null, request.parentId());
         validateSprint(project, request.sprintId());
+        validateDates(request.startDate(), request.dueDate());
+        workCategoryService.requireUsable(request.workCategoryId(), null);
         int number = projectRepository.nextTaskNumber(projectId);
         Task task = new Task();
         task.setProjectId(projectId);
@@ -128,10 +136,12 @@ public class TaskService {
         task.setParentId(request.parentId());
         task.setSprintId(request.sprintId());
         task.setDueDate(request.dueDate());
+        task.setPlannedStartDate(request.startDate());
+        task.setWorkCategoryId(request.workCategoryId());
         task.setEstimateMinutes(request.estimateMinutes());
         task.setRemainingMinutes(request.remainingMinutes() != null ? request.remainingMinutes() : request.estimateMinutes());
         taskRepository.saveAndFlush(task);
-        replaceSkills(task, request.skillIds());
+        replaceSkills(task, skillInputs(request, Map.of()));
         events.record(task, TaskEventKind.CREATED, null, task.getStatus().name());
         if (task.getAssigneeEmployeeId() != null) {
             events.record(task, TaskEventKind.ASSIGNEE_CHANGED, null, task.getAssigneeEmployeeId().toString());
@@ -147,6 +157,8 @@ public class TaskService {
         ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
         validateAssignee(project.getId(), request.assigneeId());
         validateParent(project.getId(), task.getId(), request.parentId());
+        validateDates(request.startDate(), request.dueDate());
+        workCategoryService.requireUsable(request.workCategoryId(), task.getWorkCategoryId());
 
         if (!task.getTitle().equals(request.title().trim())) {
             events.record(task, TaskEventKind.TITLE_CHANGED, clip(task.getTitle()), clip(request.title().trim()));
@@ -157,6 +169,11 @@ public class TaskService {
             events.record(task, TaskEventKind.DUE_CHANGED, text(task.getDueDate()), text(request.dueDate()));
             task.setDueDate(request.dueDate());
         }
+        if (!Objects.equals(task.getPlannedStartDate(), request.startDate())) {
+            events.record(task, TaskEventKind.START_CHANGED, text(task.getPlannedStartDate()), text(request.startDate()));
+            task.setPlannedStartDate(request.startDate());
+        }
+        task.setWorkCategoryId(request.workCategoryId());
         if (!Objects.equals(task.getEstimateMinutes(), request.estimateMinutes())) {
             events.record(task, TaskEventKind.ESTIMATE_CHANGED, text(task.getEstimateMinutes()), text(request.estimateMinutes()));
             if (request.remainingMinutes() == null) {
@@ -176,8 +193,10 @@ public class TaskService {
         task.setType(request.type() == null ? task.getType() : request.type());
         task.setDescription(request.description());
         task.setParentId(request.parentId());
-        if (request.skillIds() != null) {
-            replaceSkills(task, request.skillIds());
+        if (request.skills() != null || request.skillIds() != null) {
+            Map<UUID, Integer> currentLevels = new HashMap<>();
+            skillRepository.findByTaskId(task.getId()).forEach(row -> currentLevels.put(row.getSkillId(), row.getMinLevel()));
+            replaceSkills(task, skillInputs(request, currentLevels));
         }
         taskRepository.flush();
         return response(project, task);
@@ -319,19 +338,39 @@ public class TaskService {
         }
     }
 
-    private void replaceSkills(Task task, List<UUID> skillIds) {
+    private static void validateDates(LocalDate start, LocalDate due) {
+        if (start != null && due != null && start.isAfter(due)) {
+            throw new BusinessException(ErrorCode.TASK_INVALID_DATES);
+        }
+    }
+
+    /*
+     Kỹ năng và mức tối thiểu từ yêu cầu. Có `skills` thì dùng `skills`. Client cũ chỉ gửi `skillIds`: giữ mức đã lưu của
+     kỹ năng vẫn còn, kỹ năng mới thì không có mức. Không gửi gì: danh sách rỗng.
+     */
+    private static Map<UUID, Integer> skillInputs(TaskRequest request, Map<UUID, Integer> currentLevels) {
+        Map<UUID, Integer> levels = new LinkedHashMap<>();
+        if (request.skills() != null) {
+            for (TaskSkillInput input : request.skills()) {
+                levels.putIfAbsent(input.skillId(), input.minLevel());
+            }
+        } else if (request.skillIds() != null) {
+            request.skillIds().forEach(id -> levels.putIfAbsent(id, currentLevels.get(id)));
+        }
+        return levels;
+    }
+
+    private void replaceSkills(Task task, Map<UUID, Integer> levels) {
         skillRepository.deleteByTaskId(task.getId());
         skillRepository.flush();
-        if (skillIds == null) {
-            return;
-        }
-        for (UUID skillId : new HashSet<>(skillIds)) {
-            if (!skillQueryService.skillExists(skillId)) {
+        for (Map.Entry<UUID, Integer> entry : levels.entrySet()) {
+            if (!skillQueryService.skillExists(entry.getKey())) {
                 throw new BusinessException(ErrorCode.SKILL_NOT_FOUND);
             }
             TaskSkill row = new TaskSkill();
             row.setTaskId(task.getId());
-            row.setSkillId(skillId);
+            row.setSkillId(entry.getKey());
+            row.setMinLevel(entry.getValue());
             skillRepository.save(row);
         }
         skillRepository.flush();
@@ -350,13 +389,18 @@ public class TaskService {
         List<LinkedTask> children = taskRepository.findByParentId(task.getId()).stream()
                 .sorted(Comparator.comparing(Task::getNumber)).map(t -> linked(null, t)).toList();
         Task parent = task.getParentId() == null ? null : related.get(task.getParentId());
+        List<TaskSkill> skills = skillRepository.findByTaskId(task.getId()).stream()
+                .sorted(Comparator.comparing(TaskSkill::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
         return new TaskResponse(views.card(task), project.getId(), project.getCode(), task.getDescription(),
                 people.of(task.getReporterEmployeeId()), task.isCommon(), task.getStartedAt(), task.getCompletedAt(),
                 task.getCreatedAt(), parent == null ? null : linked(null, parent), children,
                 new ArrayList<>(blocks.stream().map(l -> linked(l.getId(), related.get(l.getBlockedTaskId()))).toList()),
                 new ArrayList<>(blockedBy.stream().map(l -> linked(l.getId(), related.get(l.getBlockerTaskId()))).toList()),
-                skillRepository.findByTaskId(task.getId()).stream().map(TaskSkill::getSkillId).toList(),
-                access.taskCan(project, task));
+                skills.stream().map(TaskSkill::getSkillId).toList(),
+                access.taskCan(project, task),
+                skills.stream().map(row -> new TaskSkillRef(row.getSkillId(), row.getMinLevel())).toList(),
+                workCategoryService.ref(task.getWorkCategoryId()));
     }
 
     private static LinkedTask linked(UUID linkId, Task t) {
