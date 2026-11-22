@@ -52,6 +52,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -153,8 +154,8 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         hrToken = token("ha@alloc.test", RoleCodes.HR, ha);
         adminToken = tokens.bearer(users.create("admin@alloc.test", UserStatus.ACTIVE, RoleCodes.ADMIN));
 
-        crm = project("CRM", sales, lan, 50, null);
-        hrm = project("HRM", ptpm, chi, 30, null);
+        crm = project("CRM", sales, lan, null);
+        hrm = project("HRM", ptpm, chi, null);
     }
 
     // ===== Ai duyệt =====
@@ -162,7 +163,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void pmProposesAndTheDepartmentHeadApproves() throws Exception {
         LocalDate from = today.plusDays(7);
-        ResultActions created = propose(lanToken, crm, 50, from, null, an)
+        ResultActions created = propose(lanToken, crm, from, null, an)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data[0].status").value("PENDING"))
                 .andExpect(jsonPath("$.data[0].employee.id").value(an.toString()))
@@ -189,7 +190,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(rows(crm, an)).singleElement().satisfies(row -> {
             assertThat(row.getRole()).isEqualTo(ProjectRole.MEMBER);
-            assertThat(row.getAllocationPercent()).isEqualTo(50);
+            assertThat(row.getAllocationPercent()).isNull(); // không còn % (workload bước 3)
             assertThat(row.getFromDate()).isEqualTo(from);
             assertThat(row.getToDate()).isNull();
         });
@@ -197,12 +198,12 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         assertThat(count("select count(*) from audit_logs where action = 'ALLOCATION_APPLIED' and target_label = 'CRM'"))
                 .isEqualTo(1);
         assertThat(events.stream(AllocationChangedEvent.class)).singleElement()
-                .satisfies(event -> assertThat(event.percent()).isEqualTo(50));
+                .satisfies(event -> assertThat(event.ended()).isFalse());
     }
 
     @Test
     void departmentHeadOffersOwnStaffAndThePmApproves() throws Exception {
-        String approval = read(propose(chiToken, crm, 40, today.plusDays(3), null, an).andExpect(status().isCreated()),
+        String approval = read(propose(chiToken, crm, today.plusDays(3), null, an).andExpect(status().isCreated()),
                 "$.data[0].approvalRequestId");
 
         detail(chiToken, approval)
@@ -210,21 +211,21 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
                         .value("REQUESTER_PRE_APPROVED"));
         approve(lanToken, approval).andExpect(jsonPath("$.data.status").value("APPROVED"));
 
-        assertThat(rows(crm, an)).extracting(ProjectMember::getAllocationPercent).containsExactly(40);
+        assertThat(rows(crm, an)).extracting(ProjectMember::getRole).containsExactly(ProjectRole.MEMBER);
     }
 
     @Test
     void pmWhoIsAlsoTheDepartmentHeadPassesStraightThrough() throws Exception {
-        propose(chiToken, hrm, 50, today, null, an)
+        propose(chiToken, hrm, today, null, an)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data[0].status").value("APPROVED"));
 
-        assertThat(rows(hrm, an)).extracting(ProjectMember::getAllocationPercent).containsExactly(50);
+        assertThat(rows(hrm, an)).extracting(ProjectMember::getRole).containsExactly(ProjectRole.MEMBER);
     }
 
     @Test
     void departmentHeadAllocatingHerselfNeedsTheDirectorAndThePm() throws Exception {
-        String approval = read(propose(chiToken, crm, 20, today.plusDays(1), null, chi)
+        String approval = read(propose(chiToken, crm, today.plusDays(1), null, chi)
                 .andExpect(status().isCreated()), "$.data[0].approvalRequestId");
 
         // Không tự duyệt phía nhân sự: giám đốc Thành giữ ghế đó, Chi không được ghi đồng ý sẵn
@@ -235,14 +236,14 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         approve(thanhToken, approval).andExpect(jsonPath("$.data.status").value("PENDING"));
         approve(lanToken, approval).andExpect(jsonPath("$.data.status").value("APPROVED"));
 
-        assertThat(rows(crm, chi)).extracting(ProjectMember::getAllocationPercent).containsExactly(20);
+        assertThat(rows(crm, chi)).extracting(ProjectMember::getRole).containsExactly(ProjectRole.MEMBER);
     }
 
     @Test
     void rejectedAndWithdrawnRequestsChangeNothing() throws Exception {
-        String rejected = read(propose(lanToken, crm, 50, today.plusDays(1), null, an), "$.data[0].approvalRequestId");
+        String rejected = read(propose(lanToken, crm, today.plusDays(1), null, an), "$.data[0].approvalRequestId");
         reject(chiToken, rejected).andExpect(jsonPath("$.data.status").value("REJECTED"));
-        String withdrawn = read(propose(lanToken, crm, 50, today.plusDays(1), null, an),
+        String withdrawn = read(propose(lanToken, crm, today.plusDays(1), null, an),
                 "$.data[0].approvalRequestId");
         send(post("/api/approvals/" + withdrawn + "/withdraw"), lanToken, "{}")
                 .andExpect(jsonPath("$.data.status").value("WITHDRAWN"));
@@ -252,56 +253,51 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         requests(lanToken, crm, "PENDING").andExpect(jsonPath("$.data", hasSize(0)));
     }
 
-    // ===== Trần 100% =====
+    // ===== Không còn trần % (workload bước 3) =====
 
     @Test
-    void goingOverOneHundredPercentIsBlockedCountingPendingRequests() throws Exception {
+    void thereIsNoPercentLimitAndTheApprovalShowsTheLoad() throws Exception {
         member(hrm, an, 60, today.minusDays(10), null);
+        LocalDate monday = nextMonday();
+        task(chiToken, hrm, an, 1200, monday, monday.plusDays(4));
 
-        propose(lanToken, crm, 50, today.plusDays(1), null, an)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ALLOCATION_OVER_LIMIT"))
-                .andExpect(jsonPath("$.message", containsString("110%")));
-        propose(lanToken, crm, 40, today.plusDays(1), null, an).andExpect(status().isCreated());
-
-        // 60 đã duyệt + 40 đang chờ: dự án thứ ba không xin thêm được, kể cả 5%
-        UUID third = project("ERP", sales, dung, 50, null);
-        propose(dungToken, third, 5, today.plusDays(1), null, an)
-                .andExpect(jsonPath("$.code").value("ALLOCATION_OVER_LIMIT"));
-        // Hết đề xuất đang chờ thì chỗ được trả lại
-        send(post("/api/approvals/" + read(requests(lanToken, crm), "$.data[0].approvalRequestId") + "/withdraw"),
-                lanToken, "{}").andExpect(status().isOk());
-        propose(dungToken, third, 40, today.plusDays(1), null, an).andExpect(status().isCreated());
+        String approval = read(propose(lanToken, crm, today.plusDays(1), null, an)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data[0].percent").value(nullValue())), "$.data[0].approvalRequestId");
+        // Người duyệt không còn số %: phần tóm tắt ghi tải của An lúc gửi
+        detail(chiToken, approval)
+                .andExpect(jsonPath("$.data.request.title", startsWith("Đưa An vào dự án CRM")))
+                .andExpect(jsonPath("$.data.request.summary", containsString("Ghi chú: Cần người")))
+                .andExpect(jsonPath("$.data.request.summary",
+                        containsString("Tải của An lúc gửi đề xuất: tuần nặng nhất")));
+        // Dự án thứ ba cũng không bị chặn: tải kiểm khi giao task, không kiểm khi vào dự án
+        UUID third = project("ERP", sales, dung, null);
+        propose(dungToken, third, today.plusDays(1), null, an).andExpect(status().isCreated());
     }
 
     @Test
-    void approvalChecksTheLimitAgainOnApprovedAllocations() throws Exception {
-        String approval = read(propose(lanToken, crm, 50, today.plusDays(1), null, an),
-                "$.data[0].approvalRequestId");
-        // Dữ liệu nhập ngoài luồng đề xuất (vd seed) làm An đã đủ 60% ở HRM
-        member(hrm, an, 60, today, null);
+    void anOldRequestWithAPercentIsStillApproved() throws Exception {
+        String approval = read(propose(lanToken, crm, today.plusDays(1), null, an), "$.data[0].approvalRequestId");
+        // Đơn gửi trước workload bước 3 có %; An đã "đủ 100%" ở HRM theo cách cũ
+        entityManager.flush();
+        jdbcTemplate.update("update allocation_requests set percent = 50 where employee_id = ?", an);
+        entityManager.clear();
+        member(hrm, an, 100, today, null);
 
-        approve(chiToken, approval)
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ALLOCATION_OVER_LIMIT"));
-        assertThat(rows(crm, an)).isEmpty();
+        approve(chiToken, approval).andExpect(jsonPath("$.data.status").value("APPROVED"));
+        assertThat(rows(crm, an)).extracting(ProjectMember::getAllocationPercent).containsExactly((Integer) null);
     }
 
     @Test
-    void assigningThePmCountsTowardsTheLimit() throws Exception {
-        member(crm, dung, 80, today.minusDays(5), null);
+    void thePmTakesNoPercent() throws Exception {
+        member(crm, dung, 100, today.minusDays(5), null);
 
-        send(post("/api/projects"), adminToken, projectJson("PMX", ptpm, dung, 30, null))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("ALLOCATION_OVER_LIMIT"));
-        send(put("/api/projects/" + hrm + "/pm"), chiToken, "{\"employeeId\": \"%s\", \"allocationPercent\": 30}"
-                .formatted(dung)).andExpect(jsonPath("$.code").value("ALLOCATION_OVER_LIMIT"));
-        send(put("/api/projects/" + hrm + "/pm"), chiToken, "{\"employeeId\": \"%s\", \"allocationPercent\": 20}"
-                .formatted(dung)).andExpect(status().isOk());
-        // Đổi % của PM hiện tại cũng tính trần: Lan đang 50% ở CRM, thêm 30% ở HRM
-        member(hrm, lan, 30, today, null);
-        send(put("/api/projects/" + crm + "/pm"), minhToken, "{\"employeeId\": \"%s\", \"allocationPercent\": 80}"
-                .formatted(lan)).andExpect(jsonPath("$.code").value("ALLOCATION_OVER_LIMIT"));
+        send(post("/api/projects"), adminToken, projectJson("PMX", ptpm, dung, null)).andExpect(status().isCreated());
+        send(put("/api/projects/" + hrm + "/pm"), chiToken, "{\"employeeId\": \"%s\"}".formatted(dung))
+                .andExpect(status().isOk());
+        assertThat(rows(hrm, dung)).extracting(ProjectMember::getRole, ProjectMember::getAllocationPercent)
+                .containsExactly(tuple(ProjectRole.PM, null));
+        // Client cũ còn gửi %: bỏ qua, chọn lại đúng PM hiện tại thì không có gì đổi
         send(put("/api/projects/" + crm + "/pm"), minhToken, "{\"employeeId\": \"%s\", \"allocationPercent\": 70}"
                 .formatted(lan)).andExpect(status().isOk());
     }
@@ -309,17 +305,18 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     // ===== Đổi theo giai đoạn, kết thúc sớm =====
 
     @Test
-    void aRequestSetsThePercentForItsPeriodAndKeepsTheRest() throws Exception {
+    void aRequestSetsThePeriodAndKeepsTheRest() throws Exception {
         member(crm, an, 50, today.minusDays(30), null);
 
-        String approval = read(propose(lanToken, crm, 100, today.plusDays(10), today.plusDays(20), an),
+        String approval = read(propose(lanToken, crm, today.plusDays(10), today.plusDays(20), an),
                 "$.data[0].approvalRequestId");
         approve(chiToken, approval).andExpect(jsonPath("$.data.status").value("APPROVED"));
 
+        // Phần trước, phần sau giữ dòng cũ (kể cả % cũ); khoảng mới là dòng không có %
         assertThat(rows(crm, an)).extracting(ProjectMember::getFromDate, ProjectMember::getToDate,
                 ProjectMember::getAllocationPercent).containsExactly(
                 tuple(today.minusDays(30), today.plusDays(9), 50),
-                tuple(today.plusDays(10), today.plusDays(20), 100),
+                tuple(today.plusDays(10), today.plusDays(20), null),
                 tuple(today.plusDays(21), null, 50));
         // Danh sách người tham gia hiện mọi giai đoạn chưa kết thúc
         send(get("/api/projects/" + crm + "/members"), lanToken, null)
@@ -331,7 +328,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
         send(post("/api/projects/" + crm + "/observers"), lanToken, "{\"employeeId\": \"%s\"}".formatted(dung))
                 .andExpect(status().isCreated());
 
-        String approval = read(propose(lanToken, crm, 30, today.plusDays(5), null, dung),
+        String approval = read(propose(lanToken, crm, today.plusDays(5), null, dung),
                 "$.data[0].approvalRequestId");
         approve(minhToken, approval).andExpect(jsonPath("$.data.status").value("APPROVED"));
 
@@ -342,7 +339,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void endingEarlyNeedsNoApprovalAndDropsLaterRequests() throws Exception {
         member(crm, an, 50, today.minusDays(30), null);
-        String later = read(propose(lanToken, crm, 80, today.plusDays(30), null, an),
+        String later = read(propose(lanToken, crm, today.plusDays(30), null, an),
                 "$.data[0].approvalRequestId");
 
         send(post("/api/projects/" + crm + "/members/" + an + "/end"), lanToken,
@@ -366,7 +363,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void changingThePmWithdrawsPendingRequests() throws Exception {
-        String approval = read(propose(chiToken, crm, 40, today.plusDays(1), null, an),
+        String approval = read(propose(chiToken, crm, today.plusDays(1), null, an),
                 "$.data[0].approvalRequestId");
 
         send(put("/api/projects/" + crm + "/pm"), minhToken, "{\"employeeId\": \"%s\", \"allocationPercent\": 20}"
@@ -379,7 +376,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void closingTheProjectWithdrawsPendingRequestsAndEndsLaterAllocations() throws Exception {
         member(crm, dung, 50, today.minusDays(5), today.plusDays(60));
-        String approval = read(propose(lanToken, crm, 40, today.plusDays(1), null, an),
+        String approval = read(propose(lanToken, crm, today.plusDays(1), null, an),
                 "$.data[0].approvalRequestId");
 
         send(post("/api/projects/" + crm + "/close"), minhToken, null).andExpect(status().isOk());
@@ -390,7 +387,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void leavingTheCompanyWithdrawsRequestsAboutThePerson() throws Exception {
-        String approval = read(propose(lanToken, crm, 40, today.plusDays(1), null, an),
+        String approval = read(propose(lanToken, crm, today.plusDays(1), null, an),
                 "$.data[0].approvalRequestId");
 
         org.status(an, EmployeeStatus.TERMINATED);
@@ -403,12 +400,12 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void onlyProjectManagersAndTheHeadOfThePersonCanPropose() throws Exception {
-        propose(anToken, crm, 20, today, null, an).andExpect(status().isForbidden());
-        propose(binhToken, crm, 20, today, null, an).andExpect(status().isForbidden());
-        propose(hrToken, crm, 20, today, null, an).andExpect(status().isForbidden());
-        propose(minhToken, hrm, 20, today, null, an).andExpect(status().isForbidden());
-        propose(minhToken, hrm, 20, today, null, dung).andExpect(status().isCreated());
-        propose(adminToken, crm, 20, today, null, an).andExpect(status().isCreated());
+        propose(anToken, crm, today, null, an).andExpect(status().isForbidden());
+        propose(binhToken, crm, today, null, an).andExpect(status().isForbidden());
+        propose(hrToken, crm, today, null, an).andExpect(status().isForbidden());
+        propose(minhToken, hrm, today, null, an).andExpect(status().isForbidden());
+        propose(minhToken, hrm, today, null, dung).andExpect(status().isCreated());
+        propose(adminToken, crm, today, null, an).andExpect(status().isCreated());
 
         requests(dungToken, crm).andExpect(status().isForbidden());
         // Đơn phân bổ hiện % của cả đội: chỉ người xem được mọi người (HR toàn công ty), HR văn phòng thì không
@@ -418,39 +415,35 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void invalidRequestsAreRejected() throws Exception {
-        UUID ending = project("FIX", sales, lan, 10, today.plusDays(60));
+        UUID ending = project("FIX", sales, lan, today.plusDays(60));
 
-        propose(lanToken, crm, 50, today.minusDays(1), null, an)
+        propose(lanToken, crm, today.minusDays(1), null, an)
                 .andExpect(jsonPath("$.code").value("ALLOCATION_DATES_INVALID"));
-        propose(lanToken, ending, 50, today, null, an)
+        propose(lanToken, ending, today, null, an)
                 .andExpect(jsonPath("$.code").value("ALLOCATION_DATES_INVALID"));
-        propose(lanToken, ending, 50, today, today.plusDays(61), an)
+        propose(lanToken, ending, today, today.plusDays(61), an)
                 .andExpect(jsonPath("$.code").value("ALLOCATION_DATES_INVALID"));
-        propose(lanToken, crm, 33, today, null, an)
-                .andExpect(jsonPath("$.code").value("PROJECT_ALLOCATION_PERCENT_INVALID"));
-        propose(lanToken, crm, 20, today, null, lan)
+        propose(lanToken, crm, today, null, lan)
                 .andExpect(jsonPath("$.code").value("ALLOCATION_EMPLOYEE_IS_PM"));
         send(post("/api/projects/" + crm + "/allocation-requests"), lanToken,
                 "{\"employeeIds\": [], \"percent\": 20, \"fromDate\": \"%s\"}".formatted(today))
                 .andExpect(status().isBadRequest());
 
-        propose(lanToken, ending, 50, today, today.plusDays(60), an).andExpect(status().isCreated());
-        propose(lanToken, ending, 10, today.plusDays(30), today.plusDays(40), an)
+        propose(lanToken, ending, today, today.plusDays(60), an).andExpect(status().isCreated());
+        propose(lanToken, ending, today.plusDays(30), today.plusDays(40), an)
                 .andExpect(jsonPath("$.code").value("ALLOCATION_REQUEST_PENDING"));
 
         org.status(dung, EmployeeStatus.ON_LEAVE);
-        propose(lanToken, crm, 20, today, null, dung)
+        propose(lanToken, crm, today, null, dung)
                 .andExpect(jsonPath("$.code").value("PROJECT_EMPLOYEE_NOT_ACTIVE"));
     }
 
     @Test
-    void aWholeBatchFailsWhenOnePersonIsOverTheLimit() throws Exception {
-        member(hrm, an, 90, today, null);
-
-        propose(lanToken, crm, 20, today, null, dung, an)
-                .andExpect(jsonPath("$.code").value("ALLOCATION_OVER_LIMIT"));
+    void aWholeBatchFailsWhenOnePersonIsInvalid() throws Exception {
+        propose(lanToken, crm, today, null, dung, lan)
+                .andExpect(jsonPath("$.code").value("ALLOCATION_EMPLOYEE_IS_PM"));
         requests(lanToken, crm).andExpect(jsonPath("$.data", hasSize(0)));
-        propose(lanToken, crm, 10, today, null, dung, an)
+        propose(lanToken, crm, today, null, dung, an)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data", hasSize(2)));
     }
@@ -458,22 +451,24 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     // ===== Còn trống, lịch phân bổ =====
 
     @Test
-    void availabilityAndCandidatesShowWhatIsLeft() throws Exception {
-        member(hrm, an, 60, today, today.plusDays(9));
-        UUID erp = project("ERP", sales, dung, 50, null);
-        propose(dungToken, erp, 20, today.plusDays(20), null, an)
-                .andExpect(jsonPath("$.data[0].status").value("PENDING"));
+    void availabilityAndCandidatesShowTheLoadFromTasks() throws Exception {
+        member(hrm, an, 60, today.minusDays(10), null);
+        LocalDate monday = nextMonday();
+        // 96 giờ trong hai tuần: 48 giờ/tuần trên 40, vượt 100%
+        task(chiToken, hrm, an, 96 * 60, monday, monday.plusDays(11));
 
         send(get("/api/projects/" + crm + "/allocation-availability")
-                .param("employeeId", an.toString()).param("from", today.toString())
-                .param("to", today.plusDays(30).toString()), lanToken, null)
+                .param("employeeId", an.toString()).param("from", monday.toString())
+                .param("to", monday.plusDays(13).toString()), lanToken, null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.freePercent").value(40))
-                .andExpect(jsonPath("$.data.segments[*].heldPercent").value(contains(60, 0, 20)));
+                .andExpect(jsonPath("$.data.load.zone").value(not("GREEN")))
+                .andExpect(jsonPath("$.data.load.peakWeek.loadMinutes").value(48 * 60))
+                .andExpect(jsonPath("$.data.load.weeks", hasSize(2)));
         send(get("/api/projects/" + crm + "/member-candidates").param("sourceTeamId", teamOf(an).toString())
-                .param("from", today.toString()), lanToken, null)
-                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].freePercent".formatted(an),
-                        contains(40)));
+                .param("from", monday.toString()).param("to", monday.plusDays(13).toString()), lanToken, null)
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].load.peakWeek.loadMinutes".formatted(an),
+                        contains(48 * 60)))
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].load.weeks[*]".formatted(an), hasSize(0)));
         send(get("/api/projects/" + crm + "/allocation-availability").param("employeeId", an.toString()), dungToken,
                 null).andExpect(status().isForbidden());
     }
@@ -481,7 +476,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void scheduleOfAPersonIsForThemTheirManagersAndHr() throws Exception {
         member(crm, an, 30, today.minusDays(3), null);
-        propose(chiToken, hrm, 20, today.plusDays(5), null, an).andExpect(status().isCreated());
+        propose(chiToken, hrm, today.plusDays(5), null, an).andExpect(status().isCreated());
 
         for (String token : List.of(anToken, binhToken, chiToken, thanhToken, hrToken, adminToken)) {
             schedule(token, an).andExpect(status().isOk());
@@ -495,7 +490,7 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aPendingRequestInTheScheduleLinksToItsApproval() throws Exception {
-        String approval = read(propose(lanToken, crm, 40, today.plusDays(7), null, an)
+        String approval = read(propose(lanToken, crm, today.plusDays(7), null, an)
                 .andExpect(status().isCreated()), "$.data[0].approvalRequestId");
 
         schedule(anToken, an)
@@ -519,45 +514,60 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void officeHrSeesProjectPercentOfTheirOwnOfficeOnly() throws Exception {
+    void officeHrSeesProjectLoadOfTheirOwnOfficeOnly() throws Exception {
         UUID hcm = org.office("ALHCM");
         UUID khoa = org.employee("Khoa", hcm, sales, null);
         member(crm, an, 40, today.minusDays(5), null);
         member(crm, khoa, 60, today.minusDays(5), null);
+        LocalDate monday = nextMonday();
+        // 16 giờ ở CRM trong 4 tuần tới: trung bình 4 giờ/tuần
+        task(lanToken, crm, an, 960, monday, monday.plusDays(4));
 
-        // HR văn phòng Hà Nội: % của An (Hà Nội), không có % của Khoa (HCM); không mở màn năng lực của cả đội
+        // HR văn phòng Hà Nội: tải của An (Hà Nội), không có của Khoa (HCM); không mở màn năng lực của cả đội
         send(get("/api/projects/" + crm + "/members"), hrToken, null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(an), contains(40)))
-                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(khoa),
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].projectMinutesPerWeek".formatted(an),
+                        contains(240)))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].zone".formatted(an), contains("GREEN")))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].projectMinutesPerWeek".formatted(khoa),
                         contains(nullValue())));
         send(get("/api/projects/" + crm + "/capacity"), hrToken, null).andExpect(status().isForbidden());
-        // Trưởng team Binh thấy % của An (cấp dưới), không thấy của Khoa
+        // Trưởng team Binh thấy tải của An (cấp dưới), không thấy của Khoa
         send(get("/api/projects/" + crm + "/members"), binhToken, null)
-                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(an), contains(40)))
-                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(khoa),
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].projectMinutesPerWeek".formatted(an),
+                        contains(240)))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].projectMinutesPerWeek".formatted(khoa),
                         contains(nullValue())));
         // HR toàn công ty thấy mọi người
         String companyHr = companyHrToken();
         send(get("/api/projects/" + crm + "/members"), companyHr, null)
-                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].allocationPercent".formatted(khoa), contains(60)));
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].projectMinutesPerWeek".formatted(khoa),
+                        contains(0)));
         send(get("/api/projects/" + crm + "/capacity"), companyHr, null).andExpect(status().isOk());
     }
 
     @Test
-    void theQueryServiceCountsAnOpenPmRowOnlyUntilTheProjectEnds() throws Exception {
-        UUID ending = project("END", ptpm, binh, 40, today.plusDays(30));
+    void theQueryServiceComputesPercentFromTasksAndStopsAtTheProjectEnd() throws Exception {
+        UUID ending = project("END", ptpm, binh, today.plusDays(30));
         member(crm, binh, 20, today.minusDays(5), null);
+        LocalDate monday = nextMonday();
+        task(binhToken, ending, binh, 2400, monday, monday.plusDays(4));
 
-        assertThat(allocationQueryService.allocationsOf(binh, today, today.plusDays(60)))
-                .filteredOn(view -> view.projectId().equals(ending))
-                .extracting(AllocationView::toDate).containsExactly(today.plusDays(30));
-        assertThat(allocationQueryService.allocatedPercentOn(binh, today.plusDays(10))).isEqualTo(60);
-        assertThat(allocationQueryService.allocatedPercentOn(binh, today.plusDays(40))).isEqualTo(20);
+        List<AllocationView> views = allocationQueryService.allocationsOf(binh, today, today.plusDays(60));
+        // Dòng PM không có ngày kết thúc chỉ tới ngày kết thúc dự kiến của dự án
+        assertThat(views).filteredOn(view -> view.projectId().equals(ending))
+                .extracting(AllocationView::toDate)
+                .contains(today.plusDays(30))
+                .allMatch(day -> !day.isAfter(today.plusDays(30)));
+        // % tính ra: 40 giờ ở END trong tuần đó (100%), CRM không có việc (0%) nhưng vẫn có dòng
+        assertThat(allocationQueryService.allocatedPercentOn(binh, monday.plusDays(2))).isEqualTo(100);
+        assertThat(views).filteredOn(view -> view.projectId().equals(crm)).isNotEmpty()
+                .allMatch(view -> view.percent() == 0);
+        assertThat(allocationQueryService.allocatedPercentOn(binh, today.plusDays(45))).isZero();
         // Đọc theo lô cho kết quả như từng người
         assertThat(allocationQueryService.allocationsOf(List.of(binh, an), today, today.plusDays(60)))
-                .containsExactlyInAnyOrderElementsOf(allocationQueryService.allocationsOf(binh, today,
-                        today.plusDays(60)));
+                .filteredOn(view -> view.employeeId().equals(binh))
+                .containsExactlyInAnyOrderElementsOf(views);
     }
 
     // ===== Ô chọn người của trang lịch =====
@@ -605,28 +615,43 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     // ===== Hỗ trợ =====
 
-    private UUID project(String code, UUID departmentId, UUID pm, int percent, LocalDate end) throws Exception {
-        String body = send(post("/api/projects"), adminToken, projectJson(code, departmentId, pm, percent, end))
+    private UUID project(String code, UUID departmentId, UUID pm, LocalDate end) throws Exception {
+        String body = send(post("/api/projects"), adminToken, projectJson(code, departmentId, pm, end))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(JsonPath.read(body, "$.data.id"));
     }
 
-    private String projectJson(String code, UUID departmentId, UUID pm, int percent, LocalDate end) {
+    /** Không có % của PM (workload bước 3). */
+    private String projectJson(String code, UUID departmentId, UUID pm, LocalDate end) {
         return """
                 {"code": "%s", "name": "Project %s", "type": "INTERNAL", "billable": false,
-                 "ownerDepartmentId": "%s", "officeId": "%s", "pmEmployeeId": "%s", "pmAllocationPercent": %d,
+                 "ownerDepartmentId": "%s", "officeId": "%s", "pmEmployeeId": "%s",
                  "startDate": "%s", "endDate": %s}
-                """.formatted(code, code, departmentId, hn, pm, percent, today.minusDays(60),
+                """.formatted(code, code, departmentId, hn, pm, today.minusDays(60),
                 end == null ? "null" : "\"" + end + "\"");
     }
 
-    private ResultActions propose(String token, UUID projectId, int percent, LocalDate from, LocalDate to,
+    /** Đưa người vào dự án: không có % (workload bước 3). */
+    private ResultActions propose(String token, UUID projectId, LocalDate from, LocalDate to,
                                   UUID... employees) throws Exception {
         String ids = Arrays.stream(employees).map(id -> "\"" + id + "\"").collect(Collectors.joining(", "));
         return send(post("/api/projects/" + projectId + "/allocation-requests"), token, """
-                {"employeeIds": [%s], "percent": %d, "fromDate": "%s", "toDate": %s, "note": "Cần người"}
-                """.formatted(ids, percent, from, to == null ? "null" : "\"" + to + "\""));
+                {"employeeIds": [%s], "fromDate": "%s", "toDate": %s, "note": "Cần người"}
+                """.formatted(ids, from, to == null ? "null" : "\"" + to + "\""));
+    }
+
+    /** Việc giao cho {@code assignee}, tạo bằng API như PM làm. */
+    private void task(String token, UUID projectId, UUID assignee, int minutes, LocalDate start, LocalDate due)
+            throws Exception {
+        send(post("/api/projects/" + projectId + "/tasks"), token, """
+                {"title": "Việc", "assigneeId": "%s", "estimateMinutes": %d, "startDate": "%s", "dueDate": "%s"}
+                """.formatted(assignee, minutes, start, due)).andExpect(status().isCreated());
+    }
+
+    /** Thứ Hai của tuần sau: hai tuần làm việc đủ, không phụ thuộc hôm chạy test. */
+    private LocalDate nextMonday() {
+        return today.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.MONDAY));
     }
 
     private ResultActions requests(String token, UUID projectId) throws Exception {

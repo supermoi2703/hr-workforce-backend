@@ -246,11 +246,11 @@ class NotificationIntegrationTest extends AbstractIntegrationTest {
     @Test
     void endedAllocationNotifiesThePersonButStartedOneDoesNot() {
         publish(new AllocationChangedEvent(UUID.randomUUID(), "DEMO", an.getEmployeeId(), LocalDate.of(2026, 12, 1),
-                LocalDate.of(2026, 12, 31), 50));
+                LocalDate.of(2026, 12, 31), false));
         assertThat(types(an)).isEmpty(); // đã có APPROVAL_COMPLETED từ bộ máy duyệt
 
         publish(new AllocationChangedEvent(UUID.randomUUID(), "DEMO", an.getEmployeeId(), LocalDate.of(2026, 12, 16),
-                null, 0));
+                null, true));
         assertThat(types(an)).containsExactly("ALLOCATION_ENDED");
         assertThat(jdbc.queryForMap("select link, params->>'lastDay' last_day from notifications"
                 + " where recipient_user_id = ?", an.getId()))

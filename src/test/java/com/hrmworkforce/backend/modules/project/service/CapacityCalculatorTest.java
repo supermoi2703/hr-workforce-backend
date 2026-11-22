@@ -1,7 +1,6 @@
 package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
-import com.hrmworkforce.backend.modules.project.enums.CapacityFlag;
 import com.hrmworkforce.backend.modules.project.enums.RiskCode;
 import com.hrmworkforce.backend.modules.project.service.CapacityCalculator.PersonDays;
 import org.junit.jupiter.api.Test;
@@ -50,18 +49,6 @@ class CapacityCalculatorTest {
     }
 
     @Test
-    void projectShareCountsOnlyTheAllocatedPercentOfEachDay() {
-        LocalDate thursday = MON.plusDays(3);
-        PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(thursday, full(thursday)));
-
-        // 50% tới thứ Tư, 100% từ thứ Năm; thứ Năm nghỉ cả ngày
-        int share = CapacityCalculator.projectShare(days, MON, FRI, day -> day.isBefore(thursday) ? 50 : 100);
-
-        assertThat(share).isEqualTo(3 * 240 + 480);
-        assertThat(CapacityCalculator.projectShare(days, MON, FRI, day -> 0)).isZero();
-    }
-
-    @Test
     void holidayAndFullDayLeaveAreRemoved() {
         Set<LocalDate> working = weekdays();
         working.remove(MON.plusDays(1));
@@ -83,20 +70,6 @@ class CapacityCalculatorTest {
         LocalDate saturday = MON.plusDays(5);
         PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(saturday, full(saturday)));
         assertThat(days.leaveBetween(MON, saturday)).isEmpty();
-    }
-
-    @Test
-    void overdueTaskCountsInCurrentWeek() {
-        assertThat(CapacityCalculator.countsInWeek(MON.minusDays(10), MON.plusDays(1), MON)).isTrue();
-        assertThat(CapacityCalculator.countsInWeek(MON.plusDays(8), MON, MON)).isFalse();
-        assertThat(CapacityCalculator.countsInWeek(null, MON, MON)).isFalse();
-    }
-
-    @Test
-    void flagsFollowTheThresholds() {
-        assertThat(CapacityCalculator.flags(1920, 2160, 1)).containsExactly(CapacityFlag.OVERLOADED, CapacityFlag.ON_LEAVE);
-        assertThat(CapacityCalculator.flags(2400, 100, 0)).containsExactly(CapacityFlag.IDLE);
-        assertThat(CapacityCalculator.flags(2400, 1000, 0)).isEmpty();
     }
 
     @Test

@@ -20,6 +20,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,7 +64,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <p>
  * Công ty mẫu: văn phòng Hà Nội có phòng PTPM (trưởng phòng Chi, team Backend: trưởng team Bình, An) và phòng Kinh doanh
  * (trưởng phòng Minh, Lan). Khoa ở văn phòng HCM, phòng Kinh doanh. Hà là HR văn phòng Hà Nội. Dự án CRM (tính phí, PM
- * Lan 50%), HRM (không tính phí, PM Chi 30%). An làm CRM 80% và HRM 40%: vượt trần. Bình và Khoa chưa có dự án.
+ * Lan), HRM (không tính phí, PM Chi). Tải tính từ task (workload bước 3), 4 tuần từ thứ Hai tới: An 32 giờ/tuần ở CRM và
+ * 20 giờ/tuần ở HRM (52/40 = 130%: đỏ), Chi 12 giờ/tuần ở HRM (30%). Bình và Khoa chưa có việc.
  */
 @Transactional
 class DashboardIntegrationTest extends AbstractIntegrationTest {
@@ -86,8 +88,15 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private OfficeCalendarService calendarService;
+    @Autowired
+    private EntityManager entityManager;
+
+    /** Số tuần của kịch bản tải. */
+    private static final int PLAN_WEEKS = 4;
 
     private LocalDate today;
+    /** Thứ Hai tuần sau: việc mẫu bắt đầu từ đây, đủ tuần làm việc bất kể hôm chạy test. */
+    private LocalDate monday;
     private UUID hn;
     private UUID an;
     private UUID binh;
@@ -134,10 +143,15 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         companyHrToken = tokens.bearer(users.createCompanyHr("company.hr@dash.test"));
         adminToken = tokens.bearer(users.create("admin@dash.test", UserStatus.ACTIVE, RoleCodes.ADMIN));
 
-        crm = project("DBCRM", sales, lan, 50, true);
-        UUID hrm = project("DBHRM", dev, chi, 30, false);
-        member(crm, an, 80);
-        member(hrm, an, 40);
+        crm = project("DBCRM", sales, lan, true);
+        UUID hrm = project("DBHRM", dev, chi, false);
+        member(crm, an);
+        member(hrm, an);
+        monday = CapacityCalculator.mondayOf(today).plusWeeks(1);
+        LocalDate lastFriday = monday.plusWeeks(PLAN_WEEKS - 1).plusDays(4);
+        task(crm, an, 32 * PLAN_WEEKS, monday, lastFriday);
+        task(hrm, an, 20 * PLAN_WEEKS, monday, lastFriday);
+        task(hrm, chi, 12 * PLAN_WEEKS, monday, lastFriday);
     }
 
     // ===== Khối hiện theo quyền =====
@@ -174,29 +188,49 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void overAllocationBillableAndChartsAreComputedByRule() throws Exception {
-        resources(chiToken)
+    void loadZonesBillableAndChartsAreComputedFromTasks() throws Exception {
+        String from = monday.toString();
+        String to = monday.plusWeeks(PLAN_WEEKS).minusDays(1).toString();
+        resources(chiToken, "from", from, "to", to)
                 .andExpect(jsonPath("$.data.limitPercent").value(100))
                 .andExpect(jsonPath("$.data.overloaded[0].person.id").value(an.toString()))
-                .andExpect(jsonPath("$.data.overloaded[0].maxDailyPercent").value(120))
-                .andExpect(jsonPath("$.data.overloaded[0].firstOverDay", notNullValue()))
-                .andExpect(jsonPath("$.data.weeks", hasSize(8)))
-                .andExpect(jsonPath("$.data.trend", hasSize(8)))
-                .andExpect(jsonPath("$.data.departments[0].weeks", hasSize(8)))
+                .andExpect(jsonPath("$.data.overloaded[0].maxDailyPercent").value(130))
+                .andExpect(jsonPath("$.data.overloaded[0].firstOverDay").value(from))
+                // 12 giờ vượt mỗi tuần; đủ 4 tuần trong một tháng thì thêm lý do tháng vượt 40 giờ
+                .andExpect(jsonPath("$.data.overloaded[0].reasons", hasItem("WEEK_OVER_CAPACITY")))
+                .andExpect(jsonPath("$.data.overloaded[0].overWeeks", hasSize(PLAN_WEEKS)))
+                .andExpect(jsonPath("$.data.weeks", hasSize(PLAN_WEEKS)))
+                .andExpect(jsonPath("$.data.trend", hasSize(PLAN_WEEKS)))
+                .andExpect(jsonPath("$.data.departments[0].weeks", hasSize(PLAN_WEEKS)))
                 .andExpect(jsonPath("$.data.distribution[*].key",
                         contains("0", "1-50", "51-80", "81-100", "over-100")));
 
-        // Phòng PTPM: Chi 30 (HRM), Bình 0, An 120 (80 tính phí) → kế hoạch 50, tính phí 27
-        resources(chiToken, "departmentId", departmentOf(an).toString())
+        // Phòng PTPM: Chi 30 (HRM), Bình 0, An 130 (80 tính phí) → kế hoạch 53, tính phí 27
+        resources(chiToken, "from", from, "to", to, "departmentId", departmentOf(an).toString())
                 .andExpect(jsonPath("$.data.summary.people").value(3))
-                .andExpect(jsonPath("$.data.summary.plannedPercent").value(50))
+                .andExpect(jsonPath("$.data.summary.plannedPercent").value(53))
                 .andExpect(jsonPath("$.data.summary.billablePercent").value(27))
                 .andExpect(jsonPath("$.data.summary.benchCount").value(1))
                 .andExpect(jsonPath("$.data.summary.overloadedCount").value(1))
-                // Top dự án theo FTE: CRM (An 80%) rồi HRM (An 40% + Chi 30%)
+                .andExpect(jsonPath("$.data.summary.needsAgreementCount").value(0))
+                // Top dự án theo FTE: CRM (An 0,8) rồi HRM (An 0,5 + Chi 0,3)
                 .andExpect(jsonPath("$.data.projects[*].code", contains("DBCRM", "DBHRM")))
                 .andExpect(jsonPath("$.data.projects[0].billable").value(true))
                 .andExpect(jsonPath("$.data.projects[1].people").value(2));
+    }
+
+    @Test
+    void yellowNeedsAgreementAndIsNotCountedAsOverloaded() throws Exception {
+        // An bớt việc HRM còn 10 giờ/tuần: 42/40 = 105%, vàng (cần thỏa thuận), không tính quá tải
+        entityManager.flush();
+        jdbc.update("update work_items set estimate_minutes = ?, remaining_minutes = ? where assignee_employee_id = ?"
+                + " and project_id <> ?", 10 * PLAN_WEEKS * 60, 10 * PLAN_WEEKS * 60, an, crm);
+        entityManager.clear();
+        resources(chiToken, "from", monday.toString(), "to", monday.plusWeeks(PLAN_WEEKS).minusDays(1).toString(),
+                "departmentId", departmentOf(an).toString())
+                .andExpect(jsonPath("$.data.summary.overloadedCount").value(0))
+                .andExpect(jsonPath("$.data.summary.needsAgreementCount").value(1))
+                .andExpect(jsonPath("$.data.overloaded", hasSize(0)));
     }
 
     @Test
@@ -240,7 +274,7 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.people").value(1))
                 .andExpect(jsonPath("$.data.members[0].person.id").value(an.toString()))
-                .andExpect(jsonPath("$.data.members[0].overAllocated").value(true))
+                .andExpect(jsonPath("$.data.members[0].zone").value("RED"))
                 .andExpect(jsonPath("$.data.awayThisWeek", hasSize(0)))
                 .andExpect(jsonPath("$.data.lateness").value(nullValue()));
         // Trưởng phòng: mọi cấp dưới, kể cả qua trưởng team
@@ -302,10 +336,13 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void utilizationCountsOnlyDaysThePersonIsEmployed() throws Exception {
-        // Vy nghỉ việc sau 2 tuần, phân bổ 100% tới lúc đó: kế hoạch 100%, không bị kéo xuống bởi các tuần sau khi nghỉ
+        // Vy nghỉ việc sau 2 tuần, có đủ 80 giờ việc cho 2 tuần đó: kế hoạch 100%, không bị kéo xuống bởi các tuần sau
+        // khi nghỉ
         UUID vy = org.employee("Vy", hn, dev, backend);
-        setTerminationDate(vy, CapacityCalculator.mondayOf(today).plusDays(13));
-        member(crm, vy, 100);
+        LocalDate thisMonday = CapacityCalculator.mondayOf(today);
+        setTerminationDate(vy, thisMonday.plusDays(13));
+        member(crm, vy);
+        task(crm, vy, 80, today, thisMonday.plusDays(11));
 
         send(get("/api/dashboard/team"), binhToken)
                 .andExpect(jsonPath("$.data.members[?(@.person.id == '%s')].plannedPercent".formatted(vy), contains(100)))
@@ -363,8 +400,9 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     void myBlockListsMyProjectsAndBalance() throws Exception {
         send(get("/api/dashboard/me"), anToken)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.allocatedPercent").value(120))
-                .andExpect(jsonPath("$.data.projects[*].code", contains("DBCRM", "DBHRM")))
+                // Việc của An bắt đầu từ tuần sau: tuần này 0%, hai dự án đang tham gia vẫn được liệt kê
+                .andExpect(jsonPath("$.data.allocatedPercent").value(0))
+                .andExpect(jsonPath("$.data.projects[*].code", containsInAnyOrder("DBCRM", "DBHRM")))
                 .andExpect(jsonPath("$.data.leave.year").value(today.getYear()))
                 .andExpect(jsonPath("$.data.payslip").value(nullValue()));
         // Tài khoản không gắn hồ sơ: không có phần cá nhân
@@ -440,29 +478,35 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 employeeId, day, LocalTime.of(8, 0), LocalTime.of(17, 0), Timestamp.from(firstIn), paidUnits);
     }
 
-    private UUID project(String code, UUID departmentId, UUID pm, int percent, boolean billable) throws Exception {
+    private UUID project(String code, UUID departmentId, UUID pm, boolean billable) throws Exception {
         String body = send(post("/api/projects"), adminToken, """
                 {"code": "%s", "name": "Project %s", "type": "INTERNAL", "billable": %s,
-                 "ownerDepartmentId": "%s", "officeId": "%s", "pmEmployeeId": "%s", "pmAllocationPercent": %d,
+                 "ownerDepartmentId": "%s", "officeId": "%s", "pmEmployeeId": "%s",
                  "startDate": "%s", "endDate": null}
-                """.formatted(code, code, billable, departmentId, hn, pm, percent, today.minusDays(60)))
+                """.formatted(code, code, billable, departmentId, hn, pm, today.minusDays(60)))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(JsonPath.read(body, "$.data.id"));
     }
 
-    /** Phân bổ ghi thẳng (bỏ qua kiểm tra trần), như dữ liệu cũ vượt trần. */
-    private void member(UUID projectId, UUID employeeId, int percent) {
+    /** Thành viên ghi thẳng (luồng thật là đề xuất có duyệt); không có % (workload bước 3). */
+    private void member(UUID projectId, UUID employeeId) {
         ProjectMember row = new ProjectMember();
         row.setProjectId(projectId);
         row.setEmployeeId(employeeId);
         row.setRole(ProjectRole.MEMBER);
-        row.setAllocationPercent(percent);
         // Bắt đầu từ thứ Hai của tuần hiện tại. Trước đây là today.minusDays(5): vào Chủ nhật đó là thứ Ba nên
         // tuần đầu thiếu một ngày làm việc và kế hoạch lệch (49 thay vì 50, 90 thay vì 100). Sửa vì kết quả test
         // phụ thuộc ngày chạy, không phải lỗi của dashboard.
         row.setFromDate(CapacityCalculator.mondayOf(today));
         memberRepository.saveAndFlush(row);
+    }
+
+    /** Việc {@code hours} giờ giao cho {@code assignee}, Admin tạo bằng API. */
+    private void task(UUID projectId, UUID assignee, int hours, LocalDate start, LocalDate due) throws Exception {
+        send(post("/api/projects/" + projectId + "/tasks"), adminToken, """
+                {"title": "Việc", "assigneeId": "%s", "estimateMinutes": %d, "startDate": "%s", "dueDate": "%s"}
+                """.formatted(assignee, hours * 60, start, due)).andExpect(status().isCreated());
     }
 
     private String token(String email, String role, UUID employeeId) {

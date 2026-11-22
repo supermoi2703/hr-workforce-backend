@@ -209,9 +209,6 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PROJECT_CODE_EXISTS"));
         send(post("/api/projects"), chiToken, createJson("1BAD", ptpm, lan, 50))
                 .andExpect(status().isBadRequest());
-        send(post("/api/projects"), chiToken, createJson("PCT", ptpm, lan, 33))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("PROJECT_ALLOCATION_PERCENT_INVALID"));
         send(post("/api/projects"), chiToken, createJson("NOPE", ptpm, UUID.randomUUID(), 50))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("PROJECT_EMPLOYEE_INVALID"));
@@ -316,8 +313,9 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
         send(put("/api/projects/" + project), lanToken,
                 updateJson("HRM", today.minusDays(30), today.plusDays(90), version(project)))
                 .andExpect(status().isOk());
-        assertThat(allocationQueryService.allocationsOf(an, today, today).getFirst().toDate())
-                .isEqualTo(today.plusDays(60));
+        assertThat(allocationQueryService.allocationsOf(an, today, today.plusDays(120)))
+                .extracting(AllocationView::toDate).allMatch(day -> !day.isAfter(today.plusDays(60)))
+                .contains(today.plusDays(60));
     }
 
     @Test
@@ -345,7 +343,9 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
         assertThat(projectQueryService.projectManagerOn(project, today.minusDays(1))).contains(lan);
         assertThat(projectAccessService.roleOf(project, lan, today)).isEmpty();
         assertThat(projectAccessService.roleOf(project, lan, today.minusDays(1))).contains(ProjectRole.PM);
-        assertThat(allocationQueryService.allocatedPercentOn(dung, today)).isEqualTo(30);
+        // Không còn % của PM (workload bước 3): tải của PM cũng tính từ task
+        assertThat(memberRepository.findAllByProjectId(project)).filteredOn(row -> row.getEmployeeId().equals(dung))
+                .extracting(ProjectMember::getAllocationPercent).containsExactly((Integer) null);
 
         // PM cũ mất quyền ngay
         send(put("/api/projects/" + project), lanToken, updateJson("X", today.minusDays(30), null, version(project)))
@@ -366,13 +366,14 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void samePersonOnlyChangesThePercent() throws Exception {
+    void samePersonChangesNothing() throws Exception {
         UUID project = createProject("HRM", ptpm, lan);
 
+        // Client cũ còn gửi %: bỏ qua; chọn lại đúng PM hiện tại thì không có gì đổi
         send(put("/api/projects/" + project + "/pm"), chiToken, pmJson(lan, 80)).andExpect(status().isOk());
 
         assertThat(memberRepository.findAllByProjectId(project)).singleElement()
-                .satisfies(row -> assertThat(row.getAllocationPercent()).isEqualTo(80));
+                .satisfies(row -> assertThat(row.getAllocationPercent()).isNull());
     }
 
     @Test
@@ -439,26 +440,29 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void percentIsHiddenFromOutsidersButNotFromThePersonTheirHeadPmHeadsOrHr() throws Exception {
+    void loadIsHiddenFromOutsidersButNotFromThePersonTheirHeadPmHeadsOrHr() throws Exception {
         UUID project = createProject("HRM", sales, lan); // phòng chủ quản: Kinh doanh, trưởng phòng Minh
         member(project, an, 50, today.minusDays(5), null); // An thuộc PTPM, trưởng phòng Chi
 
-        // Người ngoài: thấy tên, không thấy %
+        // Người ngoài: thấy tên, không thấy tải
         members(project, dungToken)
                 .andExpect(jsonPath("$.data[*].employee.fullName", contains("Lan", "An")))
-                .andExpect(jsonPath("$.data[0].allocationPercent").value(nullValue()))
-                .andExpect(jsonPath("$.data[1].allocationPercent").value(nullValue()));
+                .andExpect(jsonPath("$.data[0].projectMinutesPerWeek").value(nullValue()))
+                .andExpect(jsonPath("$.data[1].projectMinutesPerWeek").value(nullValue()))
+                .andExpect(jsonPath("$.data[1].zone").value(nullValue()));
 
         for (String token : List.of(lanToken, minhToken, thanhToken, hrToken, adminToken)) {
-            members(project, token).andExpect(jsonPath("$.data[1].allocationPercent").value(50));
+            members(project, token)
+                    .andExpect(jsonPath("$.data[1].projectMinutesPerWeek").value(0))
+                    .andExpect(jsonPath("$.data[1].zone").value("GREEN"));
         }
-        // An thấy % của mình; Chi là trưởng phòng của An (người duyệt phân bổ) dù phòng khác phòng chủ quản
+        // An thấy tải của mình; Chi là trưởng phòng của An (người duyệt phân bổ) dù phòng khác phòng chủ quản
         members(project, anToken)
-                .andExpect(jsonPath("$.data[1].allocationPercent").value(50))
-                .andExpect(jsonPath("$.data[0].allocationPercent").value(nullValue()));
+                .andExpect(jsonPath("$.data[1].projectMinutesPerWeek").value(0))
+                .andExpect(jsonPath("$.data[0].projectMinutesPerWeek").value(nullValue()));
         members(project, chiToken)
-                .andExpect(jsonPath("$.data[1].allocationPercent").value(50))
-                .andExpect(jsonPath("$.data[0].allocationPercent").value(nullValue()));
+                .andExpect(jsonPath("$.data[1].projectMinutesPerWeek").value(0))
+                .andExpect(jsonPath("$.data[0].projectMinutesPerWeek").value(nullValue()));
     }
 
     @Test
@@ -496,7 +500,7 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
         observer(project, lanToken, dung)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data[1].role").value("OBSERVER"))
-                .andExpect(jsonPath("$.data[1].allocationPercent").value(nullValue()));
+                .andExpect(jsonPath("$.data[1].projectMinutesPerWeek").value(nullValue()));
         observer(project, lanToken, dung)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PROJECT_EMPLOYEE_ALREADY_IN_PROJECT"));
@@ -587,12 +591,14 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
 
         List<AllocationView> allocations = allocationQueryService.allocationsOf(an, today, today);
 
+        // % tính từ task (workload bước 3): chưa có việc thì 0%, nhưng dự án đang tham gia vẫn có dòng
         assertThat(allocations).singleElement().satisfies(view -> {
             assertThat(view.projectCode()).isEqualTo("HRM");
-            assertThat(view.percent()).isEqualTo(50);
+            assertThat(view.percent()).isZero();
             assertThat(view.role()).isEqualTo(ProjectRole.MEMBER);
         });
-        assertThat(allocationQueryService.allocatedPercentOn(lan, today)).isEqualTo(50);
+        assertThat(allocationQueryService.allocationsOf(lan, today, today)).extracting(AllocationView::role)
+                .containsExactly(ProjectRole.PM);
     }
 
     @Test
