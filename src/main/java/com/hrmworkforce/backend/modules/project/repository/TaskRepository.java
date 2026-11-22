@@ -44,6 +44,18 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
             """)
     List<Task> openAssignedTo(@Param("ids") Collection<UUID> employeeIds);
 
+    /**
+     * Như {@link #openAssignedTo} nhưng bỏ việc đã chia việc con: việc con mang phần việc, cộng cả cha thì tính hai lần
+     * (tính tải theo task, README mục 7.2).
+     */
+    @Query("""
+            select t from Task t, Project p
+            where t.projectId = p.id and p.status = 'ACTIVE'
+              and t.assigneeEmployeeId in :ids and t.status in ('TODO', 'IN_PROGRESS', 'IN_REVIEW')
+              and not exists (select c.id from Task c where c.parentId = t.id)
+            """)
+    List<Task> openLoadAssignedTo(@Param("ids") Collection<UUID> employeeIds);
+
     @Query("""
             select count(t) as count, t.projectId as projectId from Task t
             where t.projectId in :ids group by t.projectId

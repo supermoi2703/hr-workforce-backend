@@ -54,6 +54,12 @@ public class CapacityService {
     private final Clock clock;
 
     public Map<UUID, PersonDays> availability(Collection<EmployeeSummary> employees, LocalDate from, LocalDate to) {
+        return availability(employees, from, to, CapacityCalculator.DAY_MINUTES);
+    }
+
+    /** Như trên với số phút làm task của một ngày đủ (tính tải theo task, README mục 7.2). */
+    public Map<UUID, PersonDays> availability(Collection<EmployeeSummary> employees, LocalDate from, LocalDate to,
+                                              int dayMinutes) {
         if (employees.isEmpty()) {
             return Map.of();
         }
@@ -68,7 +74,8 @@ public class CapacityService {
                             .map(Map.Entry::getKey).collect(Collectors.toSet()));
             // Nghỉ dài hạn không có đơn nghỉ từng ngày nên năng lực bằng 0 theo trạng thái hồ sơ.
             Set<LocalDate> days = ProjectPeople.isAvailable(employee) ? working : Set.of();
-            result.put(employee.id(), CapacityCalculator.personDays(days, leave.getOrDefault(employee.id(), Map.of())));
+            result.put(employee.id(), CapacityCalculator.personDays(days, leave.getOrDefault(employee.id(), Map.of()),
+                    dayMinutes, Map.of()));
         }
         return result;
     }
