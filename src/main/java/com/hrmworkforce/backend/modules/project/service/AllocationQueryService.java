@@ -1,31 +1,40 @@
 package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.modules.project.dto.AllocationView;
+import com.hrmworkforce.backend.modules.project.service.WorkloadService.PersonWorkload;
 
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * Service public về phân bổ đã có hiệu lực, cho 3.4 (kiểm tra 100%), dashboard 3.6, AI-3. Gồm PM và thành viên của dự án
- * còn chạy; người quan sát không tính. Đề xuất đang chờ duyệt không tính.
+ * Service public về "% thời gian của từng người cho từng dự án", cho dashboard 3.6. Từ workload bước 3 (README mục 7.2)
+ * % không còn nhập tay mà <b>tính ra</b>: mỗi (người, dự án, tuần) một dòng, % = giờ task của dự án đó rải vào tuần ÷ năng
+ * lực tuần của người đó. Dự án người đó đang tham gia (PM, thành viên) luôn có dòng, kể cả 0%; người quan sát không tính.
  * <p>
- * Tính giống trần phân bổ (README mục 8.3): dự án đã đóng không tính; dòng không có ngày kết thúc (thường là dòng PM) chỉ
- * tính tới ngày kết thúc dự kiến của dự án, nên {@link AllocationView#toDate()} là ngày cuối được tính, không phải ngày
- * kết thúc ghi trên dòng. Không lọc theo người đang đăng nhập: module gọi tự áp phạm vi xem ({@link AllocationScopeQuery}).
+ * Dự án đã đóng không tính; dòng không có ngày kết thúc chỉ tính tới ngày kết thúc dự kiến của dự án. Không lọc theo người
+ * đang đăng nhập: module gọi tự áp phạm vi xem ({@link AllocationScopeQuery}).
  */
 public interface AllocationQueryService {
 
-    /** Các khoảng phân bổ giao với [from, to], sắp theo ngày bắt đầu. */
+    /** Các dòng theo tuần giao với [from, to], cắt theo [from, to]. */
     List<AllocationView> allocationsOf(UUID employeeId, LocalDate from, LocalDate to);
 
-    /** Như {@link #allocationsOf(UUID, LocalDate, LocalDate)} cho nhiều người, đọc một lần; sắp theo người rồi ngày. */
+    /** Như {@link #allocationsOf(UUID, LocalDate, LocalDate)} cho nhiều người, đọc một lần. */
     List<AllocationView> allocationsOf(Collection<UUID> employeeIds, LocalDate from, LocalDate to);
 
-    /** Tổng % phân bổ trong ngày {@code day}. */
+    /**
+     * Như trên với tải đã tính sẵn ({@link WorkloadService#workload}), khi module gọi cần cả vùng tải: không tính hai lần.
+     */
+    List<AllocationView> allocationsOf(Map<UUID, PersonWorkload> workloads, LocalDate from, LocalDate to);
+
+    /** Tổng % trong tuần chứa ngày {@code day}. */
     int allocatedPercentOn(UUID employeeId, LocalDate day);
 
-    /** Trần tổng % của một người trong một ngày đang áp dụng (khóa chính sách {@code project.allocation_max_percent}). */
+    /**
+     * Mốc "đủ việc" của % tính ra: luôn 100 (tải bằng năng lực). Ngưỡng vàng / đỏ xem {@link WorkloadService#thresholds()}.
+     */
     int allocationLimitPercent();
 }

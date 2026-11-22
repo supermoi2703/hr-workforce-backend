@@ -17,6 +17,7 @@ import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
+import com.hrmworkforce.backend.modules.project.service.WorkloadService.PersonWorkload;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +49,11 @@ public class ProjectMemberService {
     private final CurrentUserProvider currentUserProvider;
     private final AllocationViewerScope viewerScope;
     private final AuditService auditService;
+    private final WorkloadService workloadService;
     private final Clock clock;
+
+    /** Tải của thành viên tính trên 4 tuần tới. */
+    private static final int LOAD_WEEKS = 4;
 
     /**
      * Mọi nhân viên xem được tên và vai trò. % phân bổ chỉ hiện cho người có {@code VIEW_ALLOCATION}, chính người đó,
@@ -73,16 +78,24 @@ public class ProjectMemberService {
         Optional<UUID> me = currentUserProvider.employeeId();
         Set<UUID> headed = me.map(orgQueryService::departmentsHeadedBy).orElse(Set.of());
         Optional<Set<UUID>> viewable = seesAll ? Optional.empty() : viewerScope.viewableEmployees();
+        Predicate<ProjectMember> seesLoad = row -> row.getRole() != ProjectRole.OBSERVER
+                && (seesAll || me.filter(row.getEmployeeId()::equals).isPresent()
+                || headed.contains(people.get(row.getEmployeeId()).departmentId())
+                || viewable.map(ids -> ids.contains(row.getEmployeeId())).orElse(true));
+        // Tải 4 tuần tới tính từ task (README mục 7.2), chỉ cho người được xem; đọc một lần cho cả danh sách.
+        LocalDate loadEnd = today.plusDays(LOAD_WEEKS * 7L - 1);
+        Map<UUID, PersonWorkload> loads = workloadService.workload(rows.stream().filter(seesLoad)
+                .map(row -> people.get(row.getEmployeeId())).distinct().toList(), today, loadEnd);
         return rows.stream()
                 .sorted(Comparator.comparing(ProjectMember::getRole)
                         .thenComparing(row -> people.get(row.getEmployeeId()).fullName()))
                 .map(row -> {
                     EmployeeSummary person = people.get(row.getEmployeeId());
-                    boolean seesPercent = seesAll || me.filter(row.getEmployeeId()::equals).isPresent()
-                            || headed.contains(person.departmentId())
-                            || viewable.map(ids -> ids.contains(row.getEmployeeId())).orElse(true);
+                    PersonWorkload load = seesLoad.test(row) ? loads.get(row.getEmployeeId()) : null;
                     return new ProjectMemberResponse(ProjectResponses.person(person), row.getRole(),
-                            seesPercent ? row.getAllocationPercent() : null, row.getFromDate(), row.getToDate());
+                            load == null ? null
+                                    : Math.round(load.projectMinutes(projectId, today, loadEnd) / (float) LOAD_WEEKS),
+                            load == null ? null : load.assessment().zone(), row.getFromDate(), row.getToDate());
                 })
                 .toList();
     }

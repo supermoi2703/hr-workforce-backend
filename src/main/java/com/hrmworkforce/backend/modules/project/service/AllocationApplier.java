@@ -42,15 +42,16 @@ class AllocationApplier {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository memberRepository;
     private final AllocationRequestRepository requestRepository;
-    private final AllocationLimitChecker limitChecker;
+    private final AllocationLock allocationLock;
     private final EmployeeQueryService employeeQueryService;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     /**
-     * Đề xuất được duyệt: kiểm tra lại (dự án còn chạy, khoảng ngày còn nằm trong dự án, người chưa nghỉ việc, chưa làm PM,
-     * trần 100% trên phân bổ đã duyệt) rồi đặt phân bổ trong khoảng đó bằng đúng % đã xin.
+     * Đề xuất được duyệt: kiểm tra lại (dự án còn chạy, khoảng ngày còn nằm trong dự án, người chưa nghỉ việc, chưa làm PM)
+     * rồi đặt người đó vào dự án trong khoảng đó. Không còn trần %: tải tính từ task (README mục 7.2). Đơn cũ có % vẫn
+     * duyệt được, phần % bỏ qua.
      */
     void approve(UUID requestId) {
         AllocationRequest request = pending(requestId);
@@ -63,25 +64,21 @@ class AllocationApplier {
             throw new BusinessException(ErrorCode.ALLOCATION_NO_LONGER_VALID);
         }
         requireNotPm(project.getId(), employee.id(), request.getFromDate(), request.getToDate());
-        limitChecker.lock(employee.id());
-        limitChecker.require(employee.id(), employee.employeeCode(), project.getId(), request.getFromDate(),
-                request.getToDate(), request.getPercent(), false, today());
+        allocationLock.lock(employee.id());
 
         replaceRows(project.getId(), employee.id(), request);
         request.setStatus(AllocationRequestStatus.APPROVED);
         request.setDecidedAt(clock.instant());
         requestRepository.saveAndFlush(request);
 
-        log.info("Allocation request {} applied: project {}, {}%", request.getId(), project.getCode(),
-                request.getPercent());
+        log.info("Allocation request {} applied: project {}", request.getId(), project.getCode());
         auditService.record(ProjectService.event(AuditAction.ALLOCATION_APPLIED, project)
                 .meta("employeeId", employee.id().toString())
-                .meta("percent", request.getPercent())
                 .meta("from", request.getFromDate().toString())
                 .meta("to", request.getToDate() == null ? null : request.getToDate().toString())
                 .meta("requestId", request.getId().toString()));
         eventPublisher.publishEvent(new AllocationChangedEvent(project.getId(), project.getCode(), employee.id(),
-                request.getFromDate(), request.getToDate(), request.getPercent()));
+                request.getFromDate(), request.getToDate(), false));
     }
 
     /** Bị từ chối hoặc rút: chỉ đổi trạng thái, phân bổ không đổi. */
@@ -93,8 +90,8 @@ class AllocationApplier {
     }
 
     /**
-     * Phân bổ của người đó ở dự án trong [from, to] thành đúng một dòng MEMBER với % mới; ngoài khoảng giữ nguyên. Dòng
-     * giao với khoảng bị cắt: phần trước giữ lại, phần sau thành dòng mới với vai trò và % cũ. Người quan sát trở thành
+     * Phân bổ của người đó ở dự án trong [from, to] thành đúng một dòng MEMBER (không có %); ngoài khoảng giữ nguyên. Dòng
+     * giao với khoảng bị cắt: phần trước giữ lại, phần sau thành dòng mới với vai trò cũ (và % cũ nếu là dữ liệu cũ). Người quan sát trở thành
      * thành viên trong khoảng đó, như khi đổi PM.
      */
     private void replaceRows(UUID projectId, UUID employeeId, AllocationRequest request) {
@@ -123,7 +120,7 @@ class AllocationApplier {
         row.setProjectId(projectId);
         row.setEmployeeId(employeeId);
         row.setRole(ProjectRole.MEMBER);
-        row.setAllocationPercent(request.getPercent());
+        row.setAllocationPercent(null);
         row.setFromDate(from);
         row.setToDate(to);
         tails.add(row);
@@ -146,6 +143,17 @@ class AllocationApplier {
         }
         LocalDate end = project.getEndDate();
         return end == null || (to != null && !to.isAfter(end));
+    }
+
+    /**
+     * Ngày cuối được tính của một dòng tham gia: dòng không có ngày kết thúc (thường là dòng PM) chỉ tính tới ngày kết thúc
+     * dự kiến của dự án. Null = không có ngày kết thúc. Dùng cho {@code AllocationQueryService}.
+     */
+    static LocalDate countedEnd(LocalDate rowTo, LocalDate projectEnd) {
+        if (rowTo == null) {
+            return projectEnd;
+        }
+        return projectEnd == null || rowTo.isBefore(projectEnd) ? rowTo : projectEnd;
     }
 
     static boolean overlaps(ProjectMember row, LocalDate from, LocalDate to) {

@@ -2,13 +2,17 @@ package com.hrmworkforce.backend.modules.dashboard.service;
 
 import com.hrmworkforce.backend.modules.dashboard.service.UtilizationCalculator.PersonLoad;
 import com.hrmworkforce.backend.modules.project.dto.AllocationView;
-import com.hrmworkforce.backend.modules.project.dto.WeekLoad;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
+import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
+import com.hrmworkforce.backend.modules.project.enums.ZoneReason;
+import com.hrmworkforce.backend.modules.project.service.WorkloadCalculator.LoadAssessment;
+import com.hrmworkforce.backend.modules.project.service.WorkloadCalculator.WorkloadWeek;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -83,21 +87,27 @@ class UtilizationCalculatorTest {
 
         assertThat(load.firstOverDay()).isEqualTo(MON.plusDays(2));
         assertThat(load.maxDailyPercent()).isEqualTo(110);
-        assertThat(OverloadRule.overAllocated(load)).isTrue();
         // Trần cao hơn thì không vượt
         assertThat(UtilizationCalculator.of(workingDays(), rows, Set.of(), WEEKS, 120).firstOverDay()).isNull();
     }
 
     @Test
-    void moreOpenWorkThanCapacityInAWeekIsOverloadedEvenUnderTheLimit() {
-        PersonLoad load = UtilizationCalculator.of(workingDays(), List.of(row(CRM, 50, MON, null)), Set.of(),
-                WEEKS, 100);
-        List<WeekLoad> weeks = List.of(new WeekLoad(MON, 2400, 2000), new WeekLoad(MON.plusWeeks(1), 1920, 2100));
+    void redIsOverloadedAndYellowNeedsAgreement() {
+        WorkloadWeek fine = new WorkloadWeek(MON, 2400, 2000, 0, 83, WorkloadZone.GREEN);
+        WorkloadWeek busy = new WorkloadWeek(MON.plusWeeks(1), 2400, 2880, 0, 120, WorkloadZone.YELLOW);
+        LoadAssessment yellow = new LoadAssessment(WorkloadZone.YELLOW, List.of(ZoneReason.WEEK_OVER_CAPACITY),
+                List.of(fine, busy), busy, null, Map.of());
+        LoadAssessment red = new LoadAssessment(WorkloadZone.RED,
+                List.of(ZoneReason.WEEK_OVER_CAPACITY, ZoneReason.DAY_OVER_MAX), List.of(fine, busy), busy,
+                MON.plusWeeks(1).plusDays(2), Map.of());
 
-        assertThat(OverloadRule.overCapacityWeeks(weeks)).extracting(WeekLoad::weekStart)
-                .containsExactly(MON.plusWeeks(1));
-        assertThat(OverloadRule.overloaded(load, weeks)).isTrue();
-        assertThat(OverloadRule.overloaded(load, weeks.subList(0, 1))).isFalse();
+        assertThat(OverloadRule.overloaded(yellow)).isFalse();
+        assertThat(OverloadRule.needsAgreement(yellow)).isTrue();
+        assertThat(OverloadRule.overloaded(red)).isTrue();
+        assertThat(OverloadRule.overWeeks(red)).containsExactly(busy);
+        // Ngày quá trần giờ được báo trước; không có thì thứ Hai của tuần đầu tiên không xanh
+        assertThat(OverloadRule.firstOverDay(red)).isEqualTo(MON.plusWeeks(1).plusDays(2));
+        assertThat(OverloadRule.firstOverDay(yellow)).isEqualTo(MON.plusWeeks(1));
     }
 
     @Test

@@ -137,7 +137,7 @@ không phải vì Bình có role `MANAGER`. Sang dự án Bình không tham gia 
 | Log giờ | x | x | | | | | |
 
 Thành viên sửa được việc do mình tạo hoặc đang làm, không sửa được việc của người khác. Người ngoài dự án, gồm cả HR, không mở được việc
-(404). HR toàn công ty xem được số liệu tổng và phân bổ, không xem nội dung việc. Thành viên chỉ thấy % phân bổ của chính mình.
+(404). HR toàn công ty xem được số liệu tổng và phân bổ, không xem nội dung việc. Thành viên chỉ thấy tải (giờ ở dự án, vùng) của chính mình.
 
 Trang **Phân bổ nhân sự** (`/allocations`, lịch phân bổ của một người trên mọi dự án) mở cho mọi người: ai cũng xem lịch của
 mình; trưởng team, trưởng phòng xem cấp dưới trên sơ đồ; giám đốc và `project:manage` xem mọi người; `allocation:read` **theo
@@ -170,7 +170,8 @@ Nút "Tạo dự án" hiện theo `GET /api/projects/create-scope`. API chặn l
 - Chọn người từ một team tổ chức, một dự án cũ hoặc từng người, rồi tick. Không có bảng đội riêng.
 - Người đang nghỉ dài hạn hoặc đã nghỉ việc không hiện trong danh sách chọn.
 - Bớt người hoặc đổi PM: việc đang mở của người đó về "chưa giao".
-- Thêm trực tiếp là bản tạm. Việc 3.4 sẽ đổi thành tạo đề xuất phân bổ có duyệt, kèm trần 100%.
+- Thêm người vào dự án qua đề xuất phân bổ có duyệt (3.4). Từ workload bước 3 đề xuất không còn %, không còn trần 100%:
+  tải tính từ task, xét khi giao việc (README module `project` mục 7.2, 8.3).
 
 ## 9. Tài khoản để thử
 

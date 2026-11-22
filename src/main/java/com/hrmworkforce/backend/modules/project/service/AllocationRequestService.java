@@ -18,13 +18,13 @@ import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
-import com.hrmworkforce.backend.modules.project.constant.ProjectConstants;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.AllocationRequestResponse;
-import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.AllocationSegment;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.AvailabilityResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.PersonAllocationItem;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.PersonAllocationsResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.ProposeAllocationRequest;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LoadSummary;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LoadWeek;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
 import com.hrmworkforce.backend.modules.project.entity.AllocationRequest;
 import com.hrmworkforce.backend.modules.project.entity.Project;
@@ -36,7 +36,6 @@ import com.hrmworkforce.backend.modules.project.event.AllocationChangedEvent;
 import com.hrmworkforce.backend.modules.project.repository.AllocationRequestRepository;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
-import com.hrmworkforce.backend.modules.project.service.AllocationLimit.Segment;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -75,6 +74,9 @@ public class AllocationRequestService {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final int TITLE_MAX = 200;
     private static final int DEFAULT_SCHEDULE_DAYS = 180;
+    /** Khoảng không có ngày kết thúc: xem tải 4 tuần đầu. */
+    private static final int OPEN_LOAD_DAYS = 27;
+    private static final DateTimeFormatter WEEK = DateTimeFormatter.ofPattern("dd/MM");
     /** Thay cho "không có ngày kết thúc" khi truy vấn: PostgreSQL không nhận LocalDate.MAX. */
     private static final LocalDate OPEN_END = LocalDate.of(9999, 12, 31);
 
@@ -82,8 +84,9 @@ public class AllocationRequestService {
     private final ProjectMemberRepository memberRepository;
     private final AllocationRequestRepository requestRepository;
     private final ProjectAccessService accessService;
-    private final AllocationLimitChecker limitChecker;
+    private final AllocationLock allocationLock;
     private final AllocationApplier applier;
+    private final WorkloadService workloadService;
     private final ProjectStaffingService staffingService;
     private final ApprovalService approvalService;
     private final OrgQueryService orgQueryService;
@@ -99,7 +102,8 @@ public class AllocationRequestService {
     // ===== Tạo đề xuất =====
 
     /**
-     * Đề xuất cùng một mức cho từng người: mỗi người một yêu cầu duyệt. Một người không hợp lệ thì cả lô không gửi.
+     * Đưa từng người vào dự án trong cùng một khoảng ngày: mỗi người một yêu cầu duyệt. Một người không hợp lệ thì cả lô
+     * không gửi. Không còn % và trần 100%: tải tính từ task (README mục 7.2); {@code percent} trong body bị bỏ qua.
      * Người tạo là PM, trưởng phòng chủ quản, giám đốc, Admin ({@code MANAGE_MEMBERS}) hoặc trưởng phòng của người được
      * đề xuất. Bên tạo nằm trong bước duyệt thì coi như đã đồng ý; giữ cả hai ghế thì đề xuất được duyệt ngay.
      */
@@ -110,7 +114,6 @@ public class AllocationRequestService {
         if (project.isClosed()) {
             throw new BusinessException(ErrorCode.PROJECT_CLOSED);
         }
-        int percent = requirePercent(body.percent());
         LocalDate today = today();
         LocalDate from = body.fromDate();
         LocalDate to = body.toDate();
@@ -137,7 +140,7 @@ public class AllocationRequestService {
             }
             requireAvailable(employee, from);
             applier.requireNotPm(projectId, id, from, to);
-            limitChecker.lock(id);
+            allocationLock.lock(id);
             boolean pendingHere = requestRepository.findOverlapping(id, AllocationRequestStatus.PENDING, from,
                             to == null ? OPEN_END : to).stream()
                     .anyMatch(request -> request.getProjectId().equals(projectId));
@@ -145,7 +148,6 @@ public class AllocationRequestService {
                 throw new BusinessException(ErrorCode.ALLOCATION_REQUEST_PENDING,
                         "Employee " + employee.employeeCode() + " already has a pending request for these dates");
             }
-            limitChecker.require(id, employee.employeeCode(), projectId, from, to, percent, true, today);
         }
 
         List<AllocationRequest> created = new ArrayList<>();
@@ -153,7 +155,7 @@ public class AllocationRequestService {
             AllocationRequest request = new AllocationRequest();
             request.setProjectId(projectId);
             request.setEmployeeId(id);
-            request.setPercent(percent);
+            request.setPercent(null);
             request.setFromDate(from);
             request.setToDate(to);
             request.setNote(note);
@@ -200,7 +202,53 @@ public class AllocationRequestService {
         watchers.add(employee.id());
         orgQueryService.managerOf(employee.id()).filter(id -> !seats.contains(id)).ifPresent(watchers::add);
         return new SubmitApproval(ApprovalType.ALLOCATION, request.getId(), title(project, request, employee),
-                request.getNote(), steps, List.copyOf(watchers), employee.id());
+                summary(request, employee), steps, List.copyOf(watchers), employee.id());
+    }
+
+    /**
+     * Phần tóm tắt của đơn duyệt: ghi chú của người tạo và tải của người được đề xuất trong khoảng ngày, chụp lúc gửi (màn
+     * duyệt không còn số % để tham khảo). Số mới nhất xem ở lịch {@code /allocations}.
+     */
+    private String summary(AllocationRequest request, EmployeeSummary employee) {
+        LocalDate to = loadEnd(request.getFromDate(), request.getToDate());
+        LoadSummary load = WorkloadViews.summary(workloadService.workload(List.of(employee), request.getFromDate(), to)
+                .get(employee.id()), true);
+        StringBuilder text = new StringBuilder();
+        if (request.getNote() != null) {
+            text.append("Ghi chú: ").append(request.getNote()).append('\n');
+        }
+        text.append("Tải của ").append(employee.fullName()).append(" lúc gửi đề xuất: ");
+        LoadWeek peak = load.peakWeek();
+        if (peak == null || peak.loadMinutes() == 0) {
+            text.append("chưa có việc trong khoảng này");
+        } else {
+            text.append("tuần nặng nhất ").append(WEEK.format(peak.weekStart())).append(": ")
+                    .append(hours(peak.loadMinutes())).append('/').append(hours(peak.capacityMinutes())).append(" giờ (")
+                    .append(zoneLabel(load)).append(") · các tuần: ")
+                    .append(load.weeks().stream().map(week -> hours(week.loadMinutes()))
+                            .collect(Collectors.joining(" · ")));
+        }
+        if (load.unscheduledMinutes() > 0) {
+            text.append("; còn ").append(hours(load.unscheduledMinutes())).append(" giờ việc chưa lên lịch");
+        }
+        return text.toString();
+    }
+
+    private static String zoneLabel(LoadSummary load) {
+        return switch (load.zone()) {
+            case GREEN -> "xanh";
+            case YELLOW -> "vàng, cần thỏa thuận";
+            case RED -> "đỏ";
+        };
+    }
+
+    private static String hours(int minutes) {
+        return minutes % 60 == 0 ? String.valueOf(minutes / 60)
+                : String.valueOf(Math.round(minutes / 6.0) / 10.0).replace('.', ',');
+    }
+
+    private static LocalDate loadEnd(LocalDate from, LocalDate to) {
+        return to == null ? from.plusDays(OPEN_LOAD_DAYS) : to;
     }
 
     private Optional<UUID> staffSide(UUID employeeId) {
@@ -225,7 +273,7 @@ public class AllocationRequestService {
 
     // ===== Xem =====
 
-    /** Đề xuất của dự án, mới nhất trước. Người xem được % phân bổ của dự án mới xem được. */
+    /** Đề xuất của dự án, mới nhất trước. Người xem được phân bổ của dự án mới xem được. */
     @Transactional(readOnly = true)
     public List<AllocationRequestResponse> listForProject(UUID projectId, AllocationRequestStatus status) {
         accessService.require(projectId, ProjectAction.VIEW_ALLOCATION);
@@ -238,8 +286,8 @@ public class AllocationRequestService {
     }
 
     /**
-     * Người này còn trống bao nhiêu % trong [from, to] nếu đề xuất vào dự án này: không tính phần của chính dự án (sẽ
-     * được thay), có tính đề xuất đang chờ ở dự án khác. Chỉ người tạo được đề xuất cho người đó mới xem được.
+     * Tải của người này trong [from, to] (README mục 7.2), để người tạo đề xuất biết người đó đang bận tới đâu. Không có
+     * {@code to} thì xem 4 tuần. Chỉ người tạo được đề xuất cho người đó mới xem được.
      */
     @Transactional(readOnly = true)
     public AvailabilityResponse availability(UUID projectId, UUID employeeId, LocalDate from, LocalDate to) {
@@ -256,14 +304,14 @@ public class AllocationRequestService {
         if (to != null && to.isBefore(start)) {
             throw new BusinessException(ErrorCode.ALLOCATION_DATES_INVALID);
         }
-        List<Segment> segments = limitChecker.segments(employeeId, start, to, projectId, true);
-        int limit = limitChecker.limit();
-        return new AvailabilityResponse(ProjectPeople.toPerson(employee), start, to,
-                AllocationLimit.minFree(segments, limit), segments(segments, limit));
+        LocalDate end = loadEnd(start, to);
+        return new AvailabilityResponse(ProjectPeople.toPerson(employee), start, end,
+                WorkloadViews.summary(workloadService.workload(List.of(employee), start, end).get(employee.id()), true));
     }
 
     /**
-     * Lịch phân bổ của một người trên mọi dự án (đã duyệt và đang chờ). Ai xem được: {@link AllocationViewerScope}
+     * Lịch tham gia dự án của một người trên mọi dự án (đã duyệt và đang chờ), kèm tải theo tuần tính từ task (README mục
+     * 7.2). Ai xem được: {@link AllocationViewerScope}
      * (chính người đó, cấp trên trên sơ đồ tổ chức, giám đốc, {@code allocation:read} theo phạm vi dữ liệu,
      * {@code project:manage}).
      */
@@ -278,7 +326,7 @@ public class AllocationRequestService {
             throw new BusinessException(ErrorCode.ALLOCATION_DATES_INVALID);
         }
         List<ProjectMember> rows = memberRepository.findOverlapping(employeeId, start, end).stream()
-                .filter(row -> row.getAllocationPercent() != null)
+                .filter(row -> row.getRole() != ProjectRole.OBSERVER)
                 .toList();
         List<AllocationRequest> pending = requestRepository.findOverlapping(employeeId,
                 AllocationRequestStatus.PENDING, start, end);
@@ -289,15 +337,14 @@ public class AllocationRequestService {
 
         List<PersonAllocationItem> items = new ArrayList<>();
         rows.forEach(row -> items.add(item(projects.get(row.getProjectId()), row.getRole(),
-                row.getAllocationPercent(), row.getFromDate(), row.getToDate(), AllocationRequestStatus.APPROVED,
-                null, null)));
+                row.getFromDate(), row.getToDate(), AllocationRequestStatus.APPROVED, null, null)));
         pending.forEach(request -> items.add(item(projects.get(request.getProjectId()), ProjectRole.MEMBER,
-                request.getPercent(), request.getFromDate(), request.getToDate(), AllocationRequestStatus.PENDING,
+                request.getFromDate(), request.getToDate(), AllocationRequestStatus.PENDING,
                 request.getId(), request.getApprovalRequestId())));
         items.sort(Comparator.comparing(PersonAllocationItem::fromDate).thenComparing(PersonAllocationItem::projectCode));
-        List<Segment> segments = limitChecker.segments(employeeId, start, end, null, true);
-        return new PersonAllocationsResponse(ProjectPeople.toPerson(employee), start, end, items,
-                segments(segments, limitChecker.limit()));
+        LoadSummary load = WorkloadViews.summary(workloadService.workload(List.of(employee), start, end)
+                .get(employee.id()), true);
+        return new PersonAllocationsResponse(ProjectPeople.toPerson(employee), start, end, items, load);
     }
 
     // ===== Kết thúc sớm =====
@@ -350,7 +397,7 @@ public class AllocationRequestService {
                 .meta("employeeId", employeeId.toString())
                 .meta("lastDay", last.toString()));
         eventPublisher.publishEvent(new AllocationChangedEvent(project.getId(), project.getCode(), employeeId,
-                last.plusDays(1), null, 0));
+                last.plusDays(1), null, true));
     }
 
     // ===== Rút khi dự án hoặc người thay đổi =====
@@ -436,34 +483,18 @@ public class AllocationRequestService {
         }).toList();
     }
 
-    private static PersonAllocationItem item(Project project, ProjectRole role, int percent, LocalDate from,
-                                             LocalDate to, AllocationRequestStatus status, UUID requestId,
-                                             UUID approvalRequestId) {
+    private static PersonAllocationItem item(Project project, ProjectRole role, LocalDate from, LocalDate to,
+                                             AllocationRequestStatus status, UUID requestId, UUID approvalRequestId) {
         return new PersonAllocationItem(project.getId(), project.getCode(), project.getName(), project.isClosed(),
-                role, percent, from, to, status, requestId, approvalRequestId);
-    }
-
-    private static List<AllocationSegment> segments(List<Segment> segments, int limit) {
-        return segments.stream()
-                .map(segment -> new AllocationSegment(segment.from(), segment.to(), segment.approvedPercent(),
-                        segment.heldPercent(), segment.freePercent(limit)))
-                .toList();
+                role, from, to, status, requestId, approvalRequestId);
     }
 
     private static String title(Project project, AllocationRequest request, EmployeeSummary employee) {
         String period = request.getToDate() == null
                 ? "từ " + DAY.format(request.getFromDate())
                 : DAY.format(request.getFromDate()) + " - " + DAY.format(request.getToDate());
-        String title = "Phân bổ %s %d%% vào dự án %s (%s)".formatted(employee.fullName(), request.getPercent(),
-                project.getCode(), period);
+        String title = "Đưa %s vào dự án %s (%s)".formatted(employee.fullName(), project.getCode(), period);
         return title.length() <= TITLE_MAX ? title : title.substring(0, TITLE_MAX);
-    }
-
-    private static int requirePercent(Integer percent) {
-        if (percent == null || !ProjectConstants.isValidAllocationPercent(percent)) {
-            throw new BusinessException(ErrorCode.PROJECT_ALLOCATION_PERCENT_INVALID);
-        }
-        return percent;
     }
 
     private static String blankToNull(String value) {

@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -38,11 +39,14 @@ public class ProjectStaffingService {
     private final EmployeeQueryService employees;
     private final TaskEventRecorder events;
     private final ProjectPeople people;
-    private final AllocationLimitChecker limitChecker;
+    private final WorkloadService workloadService;
+
+    /** Không có {@code to}: xem tải 4 tuần. */
+    private static final int OPEN_LOAD_DAYS = 27;
 
     /**
-     * Ứng viên từ một team tổ chức hoặc một dự án khác, người đã ở dự án này được đánh dấu. Có {@code from} thì kèm % còn
-     * trống ít nhất trong [from, to], đã trừ đề xuất đang chờ, không tính dự án này.
+     * Ứng viên từ một team tổ chức hoặc một dự án khác, người đã ở dự án này được đánh dấu. Có {@code from} thì kèm tải
+     * của từng người trong [from, to] tính từ task (vùng, tuần nặng nhất; README mục 7.2), đọc một lần cho cả danh sách.
      */
     public List<Candidate> candidates(UUID projectId, UUID sourceTeamId, UUID sourceProjectId, LocalDate from,
                                       LocalDate to) {
@@ -62,12 +66,17 @@ public class ProjectStaffingService {
                 .collect(Collectors.toSet());
         LocalDate today = access.today();
         LocalDate start = from == null ? null : (from.isBefore(today) ? today : from);
-        return people.summaries(ids).stream()
+        List<EmployeeSummary> available = people.summaries(ids).stream()
                 .filter(ProjectPeople::isAvailable)
                 .sorted(Comparator.comparing(EmployeeSummary::fullName))
+                .toList();
+        boolean withLoad = start != null && (to == null || !to.isBefore(start));
+        Map<UUID, WorkloadService.PersonWorkload> loads = withLoad
+                ? workloadService.workload(available, start, to == null ? start.plusDays(OPEN_LOAD_DAYS) : to)
+                : Map.of();
+        return available.stream()
                 .map(e -> new Candidate(ProjectPeople.toPerson(e), inProject.contains(e.id()),
-                        start == null || (to != null && to.isBefore(start)) ? null
-                                : limitChecker.minFree(limitChecker.segments(e.id(), start, to, projectId, true))))
+                        withLoad ? WorkloadViews.summary(loads.get(e.id()), false) : null))
                 .toList();
     }
 

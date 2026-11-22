@@ -155,12 +155,14 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void t3_personAlreadyInProjectIsMarkedWithWhatIsLeft() throws Exception {
+    void t3_personAlreadyInProjectIsMarkedWithTheirLoad() throws Exception {
         send(get("/api/projects/" + project + "/member-candidates").param("sourceTeamId", backend.toString())
                         .param("from", today.toString()), lanToken, null)
                 .andExpect(jsonPath("$.data[?(@.person.id == '%s')].alreadyInProject".formatted(an), contains(true)))
-                // 50% của An ở chính dự án này không tính: đề xuất mới sẽ thay phần đó
-                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].freePercent".formatted(an), contains(100)));
+                // Tải tính từ task (workload bước 3): An chưa có việc nên xanh, 0 giờ
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].load.zone".formatted(an), contains("GREEN")))
+                .andExpect(jsonPath("$.data[?(@.person.id == '%s')].load.peakWeek.loadMinutes".formatted(an),
+                        contains(0)));
     }
 
     @Test
@@ -217,11 +219,21 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void sprintCapacityCountsOnlyTheShareAllocatedToTheProject() throws Exception {
-        memberRepository.findAllByProjectId(project).stream()
-                .filter(row -> row.getEmployeeId().equals(binh))
-                .forEach(row -> row.setAllocationPercent(100));
-        memberRepository.flush();
+    void sprintCapacityLeavesOutLoadInOtherProjects() throws Exception {
+        // An còn 16 giờ việc ở dự án khác trong khoảng sprint
+        UUID other = uuid(send(post("/api/projects"), chiToken, """
+                {"code": "PWX", "name": "Other", "type": "INTERNAL", "billable": false, "ownerDepartmentId": "%s",
+                 "officeId": "%s", "pmEmployeeId": "%s", "startDate": "%s"}
+                """.formatted(ptpm, hn, lan, today.minusDays(60))).andExpect(status().isCreated()));
+        ProjectMember row = new ProjectMember();
+        row.setProjectId(other);
+        row.setEmployeeId(an);
+        row.setRole(ProjectRole.MEMBER);
+        row.setFromDate(today.minusDays(60));
+        memberRepository.saveAndFlush(row);
+        send(post("/api/projects/" + other + "/tasks"), lanToken, """
+                {"title": "Việc khác", "assigneeId": "%s", "estimateMinutes": 960, "startDate": "%s", "dueDate": "%s"}
+                """.formatted(an, today, today.plusDays(4))).andExpect(status().isCreated());
         String sprint = id2(send(post("/api/projects/" + project + "/sprints"), lanToken, sprintJson()));
 
         ResultActions result = send(get("/api/sprints/" + sprint + "/capacity"), lanToken, null)
@@ -229,9 +241,9 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         List<Integer> anMinutes = read(result, "$.data[?(@.person.id == '%s')].capacityMinutes".formatted(an));
         List<Integer> binhMinutes = read(result, "$.data[?(@.person.id == '%s')].capacityMinutes".formatted(binh));
 
-        // Cùng văn phòng, không nghỉ: An 50% góp đúng nửa số giờ của Bình 100%
+        // Cùng văn phòng, không nghỉ: An còn ít hơn Bình đúng 16 giờ (không còn % phân bổ)
         assertThat(binhMinutes.getFirst()).isPositive();
-        assertThat(anMinutes.getFirst() * 2).isEqualTo(binhMinutes.getFirst());
+        assertThat(binhMinutes.getFirst() - anMinutes.getFirst()).isEqualTo(960);
     }
 
     @Test
@@ -401,6 +413,58 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         task(lanToken, "")
                 .andExpect(jsonPath("$.data.card.scheduledStart").value(nullValue()))
                 .andExpect(jsonPath("$.data.card.scheduledEnd").value(nullValue()));
+    }
+
+    // ===== Tải khi giao việc (workload bước 3)
+
+    @Test
+    void w4_assignPreviewWarnsButNeverBlocks() throws Exception {
+        LocalDate monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        // An đã có 32 giờ việc trong tuần đó
+        String existing = id3(task(lanToken, ", \"assigneeId\": \"%s\", \"estimateMinutes\": 1920, \"startDate\": \"%s\", \"dueDate\": \"%s\""
+                .formatted(an, monday, monday.plusDays(4))));
+
+        // Thêm 16 giờ: 48/40 = 120%, vàng (cần thỏa thuận)
+        preview(lanToken, null, an, 960, monday, monday.plusDays(4))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scheduled").value(true))
+                .andExpect(jsonPath("$.data.load.zone").value("YELLOW"))
+                .andExpect(jsonPath("$.data.load.peakWeek.loadMinutes").value(2880))
+                .andExpect(jsonPath("$.data.load.peakWeek.percent").value(120));
+        // 40 giờ trong 3 ngày: ngày quá 12 giờ, đỏ
+        preview(lanToken, null, an, 2400, monday, monday.plusDays(2))
+                .andExpect(jsonPath("$.data.load.zone").value("RED"))
+                .andExpect(jsonPath("$.data.load.reasons", hasItem("DAY_OVER_MAX")));
+        // Sửa chính việc đang có: thay phần cũ, không cộng hai lần
+        preview(lanToken, existing, an, 1920, monday, monday.plusDays(4))
+                .andExpect(jsonPath("$.data.load.zone").value("GREEN"))
+                .andExpect(jsonPath("$.data.load.peakWeek.loadMinutes").value(1920));
+        // Không có hạn, không trong sprint: chưa lên lịch, không xét vùng
+        preview(lanToken, null, an, 960, null, null)
+                .andExpect(jsonPath("$.data.scheduled").value(false))
+                .andExpect(jsonPath("$.data.load").value(nullValue()));
+        // Người quan sát không giao việc nên không xem trước được
+        preview(vietToken, null, an, 960, monday, monday.plusDays(4)).andExpect(status().isForbidden());
+
+        // Server không chặn: đỏ vẫn lưu được (giao diện hỏi xác nhận)
+        task(lanToken, ", \"assigneeId\": \"%s\", \"estimateMinutes\": 2400, \"startDate\": \"%s\", \"dueDate\": \"%s\""
+                .formatted(an, monday, monday.plusDays(2))).andExpect(status().isCreated());
+    }
+
+    @Test
+    void w5_capacityGridShowsZonesAndWeeksNotPlannedYet() throws Exception {
+        LocalDate monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        task(lanToken, ", \"assigneeId\": \"%s\", \"estimateMinutes\": 2880, \"startDate\": \"%s\", \"dueDate\": \"%s\""
+                .formatted(an, monday, monday.plusDays(4)));
+
+        ResultActions grid = send(get("/api/projects/" + project + "/capacity")
+                .param("from", monday.toString()).param("weeks", "3"), lanToken, null).andExpect(status().isOk());
+        String path = "$.data.people[?(@.person.id == '%s')].weeks[%d].%s";
+        grid.andExpect(jsonPath(path.formatted(an, 0, "zone"), contains("YELLOW")))
+                .andExpect(jsonPath(path.formatted(an, 0, "flags"), contains(List.of("OVERLOADED"))))
+                // Sau hạn xa nhất của các việc đã lên lịch: chưa lên lịch, không nói là rảnh
+                .andExpect(jsonPath(path.formatted(an, 2, "flags"), contains(List.of("NOT_PLANNED"))))
+                .andExpect(jsonPath(path.formatted(binh, 0, "flags"), contains(List.of("NOT_PLANNED"))));
     }
 
     // ===== Giờ làm
@@ -593,6 +657,14 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     private ResultActions task(String token, String extra) throws Exception {
         String json = extra.contains("\"title\"") ? "{" + extra.substring(1) + "}" : "{\"title\": \"Việc\"" + extra + "}";
         return send(post("/api/projects/" + project + "/tasks"), token, json);
+    }
+
+    private ResultActions preview(String token, String taskId, UUID employee, int minutes, LocalDate start,
+                                  LocalDate due) throws Exception {
+        String json = "{\"taskId\": %s, \"employeeId\": \"%s\", \"estimateMinutes\": %d, \"startDate\": %s, \"dueDate\": %s}"
+                .formatted(taskId == null ? "null" : "\"" + taskId + "\"", employee, minutes,
+                        start == null ? "null" : "\"" + start + "\"", due == null ? "null" : "\"" + due + "\"");
+        return send(post("/api/projects/" + project + "/tasks/assign-preview"), token, json);
     }
 
     private ResultActions move(String token, String id, String to, int version) throws Exception {

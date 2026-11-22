@@ -87,8 +87,10 @@ public class TeamDashboardService {
         List<EmployeeSummary> working = team.stream().filter(e -> e.status() == EmployeeStatus.ACTIVE).toList();
         ResourceDashboardService.Snapshot plan = resourceDashboardService.compute(working, monday,
                 monday.plusWeeks(PLAN_WEEKS).minusDays(1));
+        // Người đỏ, vàng lên đầu (cần xử lý trước), rồi theo % kế hoạch.
         List<PersonUtilization> members = plan.people().stream()
-                .sorted(Comparator.comparingInt(PersonUtilization::plannedPercent).reversed()
+                .sorted(Comparator.comparing(PersonUtilization::zone).reversed()
+                        .thenComparing(Comparator.comparingInt(PersonUtilization::plannedPercent).reversed())
                         .thenComparing(member -> member.person().fullName()))
                 .toList();
         long pending = approvalQueryService.inbox(null, PageRequest.of(0, 1)).getTotalElements();

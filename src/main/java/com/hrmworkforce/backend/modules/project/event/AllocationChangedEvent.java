@@ -9,7 +9,7 @@ import java.util.UUID;
  *
  * @param from    ngày đầu của phần thay đổi
  * @param to      ngày cuối; null = không có ngày kết thúc
- * @param percent % mới trong [from, to]; 0 khi kết thúc sớm
+ * @param ended   true = kết thúc sớm (người đó rời dự án từ {@code from}); false = vào dự án trong [from, to]
  */
 public record AllocationChangedEvent(
         UUID projectId,
@@ -17,6 +17,6 @@ public record AllocationChangedEvent(
         UUID employeeId,
         LocalDate from,
         LocalDate to,
-        int percent
+        boolean ended
 ) {
 }

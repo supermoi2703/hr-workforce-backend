@@ -93,7 +93,7 @@ Câu chuyện dưới đây đi qua gần hết hệ thống. Mã trong ngoặc 
    văn phòng (C2); khai loại nghỉ và chính sách phép (B3), bộ thành phần lương và tham số BH/thuế 2026 (B6).
 2. **Ngày nhận việc.** HR tạo hồ sơ nhân viên, gắn vào team Backend (A5), tạo hợp đồng thử việc với mức lương
    có ngày hiệu lực (A6). Admin cấp tài khoản vai trò Employee (A1, A2). Hệ thống mở sổ phép cho nhân viên (B3).
-3. **Vào dự án.** PM dự án X tạo đề xuất phân bổ nhân viên 100% từ 01/11 (C5). Trưởng phòng Phát triển và PM
+3. **Vào dự án.** PM dự án X đề xuất đưa nhân viên vào dự án từ 01/11 (C5). Trưởng phòng Phát triển và PM
    cùng duyệt (A3). Nhân viên trở thành thành viên dự án X (C4).
 4. **Mỗi ngày.** Nhân viên check-in bằng khuôn mặt ở văn phòng (B1). Cuối ngày ghi nhật ký: 8 giờ cho task
    "API đơn hàng" của dự án X (B4). Cuối tuần gửi nhật ký, PM duyệt.
@@ -493,14 +493,15 @@ Thuộc tính của nhân viên: Chức vụ + cấp bậc (Developer – Senior
 - **Cung cấp cho:** B4 (dự án, task, ai là PM), C5, C6, `AllocationQueryService`.
 
 #### C5. Phân bổ nguồn lực · `3.4` · Bắt buộc
-- **Mục đích:** **kế hoạch dùng người**: ai làm cho dự án nào, bao nhiêu phần trăm thời gian, từ ngày nào
-  đến ngày nào. Một người không vượt quá 100% tại cùng thời điểm.
+- **Mục đích:** **kế hoạch dùng người**: ai làm cho dự án nào, từ ngày nào đến ngày nào. Từ workload bước 3 (25/11,
+  theo góp ý 17/11) **không nhập % thời gian**: tải của một người tính từ giờ task rải theo ngày đi làm, xếp ba vùng
+  xanh (≤ 100%) / vàng (≤ 125%, cần thỏa thuận) / đỏ (> 125%, ngày > 12 giờ, tháng vượt > 40 giờ). Chi tiết: README
+  module `project` mục 7.2, 8.
 - **Luồng chính:**
-  1. PM tạo đề xuất: cần người A, 50%, từ 01/12 đến 31/01, vai trò Developer (có thể bấm "Gợi ý" ở C8 để
-     điền sẵn).
-  2. Hệ thống kiểm tra tổng phân bổ của A; vượt 100% thì chặn.
-  3. Gửi duyệt (A3) cho **Trưởng bộ phận đang quản lý người đó** và **PM** cùng lúc.
-  4. Duyệt → A thành thành viên dự án (C4) trong khoảng thời gian đó.
+  1. PM đề xuất: đưa người A vào dự án từ 01/12 đến 31/01 (có thể xem tải của A trong khoảng đó trước khi gửi).
+  2. Gửi duyệt (A3) cho **Trưởng bộ phận đang quản lý người đó** và **PM** cùng lúc; đơn ghi tải của A lúc gửi.
+  3. Duyệt → A thành thành viên dự án (C4) trong khoảng thời gian đó.
+  4. Khi PM giao task cho A, hệ thống xem trước tải: vàng thì cảnh báo, đỏ thì PM phải xác nhận (không chặn).
 - **Luồng phụ:** kết thúc sớm hoặc gia hạn phân bổ; xem lịch phân bổ của một người.
 - **Ghi chú:** dự án đào tạo hoặc nội bộ có thể dùng quy trình duyệt một bước (xem điểm D5).
 

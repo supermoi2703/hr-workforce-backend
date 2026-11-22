@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.project.dto;
 
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LoadSummary;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectPersonOptionResponse;
 import com.hrmworkforce.backend.modules.project.enums.AllocationRequestStatus;
@@ -21,13 +22,14 @@ public final class AllocationDtos {
     }
 
     /**
-     * Đề xuất cùng một mức cho một hoặc nhiều người; mỗi người một yêu cầu duyệt riêng.
+     * Đưa một hoặc nhiều người vào dự án trong cùng một khoảng ngày; mỗi người một yêu cầu duyệt riêng.
      *
-     * @param toDate null = không có ngày kết thúc, chỉ được khi dự án chưa có ngày kết thúc
+     * @param percent không dùng nữa (workload bước 3: tải tính từ task); vẫn nhận để client cũ không lỗi, bị bỏ qua
+     * @param toDate  null = không có ngày kết thúc, chỉ được khi dự án chưa có ngày kết thúc
      */
     public record ProposeAllocationRequest(
             @NotEmpty @Size(max = 50) List<@NotNull UUID> employeeIds,
-            @NotNull Integer percent,
+            @Deprecated Integer percent,
             @NotNull LocalDate fromDate,
             LocalDate toDate,
             @Size(max = 500) String note
@@ -39,6 +41,7 @@ public final class AllocationDtos {
     }
 
     /**
+     * @param percent           % của đề xuất cũ (trước workload bước 3); null với đề xuất mới
      * @param approvalRequestId id ở {@code /api/approvals}: xem tiến độ duyệt, rút đề xuất
      */
     public record AllocationRequestResponse(
@@ -47,7 +50,7 @@ public final class AllocationDtos {
             String projectCode,
             String projectName,
             Person employee,
-            int percent,
+            Integer percent,
             LocalDate fromDate,
             LocalDate toDate,
             String note,
@@ -60,24 +63,12 @@ public final class AllocationDtos {
     }
 
     /**
-     * Một đoạn ngày có cùng tổng % của một người.
+     * Tải của một người trong khoảng định đề xuất (README mục 7.2), để người tạo đề xuất biết người đó đang bận tới đâu.
      *
-     * @param to              null = không có ngày kết thúc
-     * @param approvedPercent tổng đã duyệt
-     * @param heldPercent     tổng đã duyệt cộng phần tạm giữ của đề xuất đang chờ
-     * @param freePercent     100 trừ heldPercent, không âm
+     * @param to   ngày cuối đã dùng để tính (khoảng không có ngày kết thúc thì tính 4 tuần)
+     * @param load vùng, tuần nặng nhất, từng tuần
      */
-    public record AllocationSegment(LocalDate from, LocalDate to, int approvedPercent, int heldPercent,
-                                    int freePercent) {
-    }
-
-    /**
-     * Còn trống bao nhiêu % trong khoảng hỏi, không tính dự án đang đề xuất (phần đó sẽ được thay).
-     *
-     * @param freePercent % còn trống ít nhất trong cả khoảng: mức tối đa đề xuất được
-     */
-    public record AvailabilityResponse(Person employee, LocalDate from, LocalDate to, int freePercent,
-                                       List<AllocationSegment> segments) {
+    public record AvailabilityResponse(Person employee, LocalDate from, LocalDate to, LoadSummary load) {
     }
 
     /**
@@ -88,7 +79,7 @@ public final class AllocationDtos {
      * @param approvalRequestId id đơn duyệt của đề xuất đang chờ (mở trang Phê duyệt); null với phân bổ đã duyệt
      */
     public record PersonAllocationItem(UUID projectId, String projectCode, String projectName, boolean projectClosed,
-                                       ProjectRole role, int percent, LocalDate fromDate, LocalDate toDate,
+                                       ProjectRole role, LocalDate fromDate, LocalDate toDate,
                                        AllocationRequestStatus status, UUID requestId, UUID approvalRequestId) {
     }
 
@@ -101,8 +92,8 @@ public final class AllocationDtos {
     public record AllocationPeopleResponse(AllocationViewerReach reach, List<ProjectPersonOptionResponse> people) {
     }
 
-    /** Lịch phân bổ của một người trong [from, to], kèm tổng theo đoạn ngày. */
+    /** Lịch tham gia dự án của một người trong [from, to], kèm tải theo tuần tính từ task (README mục 7.2). */
     public record PersonAllocationsResponse(Person employee, LocalDate from, LocalDate to,
-                                            List<PersonAllocationItem> items, List<AllocationSegment> segments) {
+                                            List<PersonAllocationItem> items, LoadSummary load) {
     }
 }

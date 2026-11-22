@@ -1,30 +1,43 @@
 package com.hrmworkforce.backend.modules.dashboard.service;
 
-import com.hrmworkforce.backend.modules.project.dto.WeekLoad;
+import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
+import com.hrmworkforce.backend.modules.project.service.WorkloadCalculator.LoadAssessment;
+import com.hrmworkforce.backend.modules.project.service.WorkloadCalculator.WorkloadWeek;
 
+import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Cảnh báo quá tải bằng luật (3.6, README module dashboard mục 3), thuần ({@code UtilizationCalculatorTest}). Một người quá tải khi:
- * <ol>
- *     <li>tổng % phân bổ một ngày làm việc vượt trần ({@code project.allocation_max_percent}), hoặc</li>
- *     <li>tải việc đang mở của một tuần lớn hơn năng lực tuần đó (cùng cách tính lưới năng lực của dự án).</li>
- * </ol>
+ * Cảnh báo quá tải theo ba vùng của tải tính từ task (README module project mục 7.2, module dashboard mục 3), thuần:
+ * <ul>
+ *     <li><b>quá tải</b> = vùng đỏ (tuần trên mốc vàng, ngày quá trần giờ, tháng vượt quá trần, hoặc còn việc mà không còn
+ *     năng lực);</li>
+ *     <li><b>cần thỏa thuận</b> = vùng vàng (tuần 100–125%): vẫn làm được nếu làm nhanh hơn hoặc OT.</li>
+ * </ul>
  */
 final class OverloadRule {
 
     private OverloadRule() {
     }
 
-    static boolean overAllocated(UtilizationCalculator.PersonLoad load) {
-        return load.firstOverDay() != null;
+    static boolean overloaded(LoadAssessment assessment) {
+        return assessment.zone() == WorkloadZone.RED;
     }
 
-    static List<WeekLoad> overCapacityWeeks(List<WeekLoad> weeks) {
-        return weeks.stream().filter(WeekLoad::overloaded).toList();
+    static boolean needsAgreement(LoadAssessment assessment) {
+        return assessment.zone() == WorkloadZone.YELLOW;
     }
 
-    static boolean overloaded(UtilizationCalculator.PersonLoad load, List<WeekLoad> weeks) {
-        return overAllocated(load) || !overCapacityWeeks(weeks).isEmpty();
+    /** Các tuần không xanh. */
+    static List<WorkloadWeek> overWeeks(LoadAssessment assessment) {
+        return assessment.weeks().stream().filter(week -> week.zone() != WorkloadZone.GREEN).toList();
+    }
+
+    /** Ngày đầu tiên quá trần giờ một ngày, không có thì thứ Hai của tuần đầu tiên không xanh; null = không có. */
+    static LocalDate firstOverDay(LoadAssessment assessment) {
+        if (assessment.firstDayOverMax() != null) {
+            return assessment.firstDayOverMax();
+        }
+        return overWeeks(assessment).stream().map(WorkloadWeek::weekStart).findFirst().orElse(null);
     }
 }
