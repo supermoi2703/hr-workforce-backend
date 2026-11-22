@@ -134,6 +134,11 @@ Map<UUID, PersonDays> availability(Collection<EmployeeSummary> employees, LocalD
 Map<UUID, List<WeekLoad>> weeklyLoad(Collection<EmployeeSummary> employees, Map<UUID, PersonDays> days,
                                      List<LocalDate> weekStarts);
 
+// WorkloadService (class public): tải theo task rải theo ngày và vùng xanh / vàng / đỏ, không kiểm tra quyền (mục 7.2)
+Map<UUID, PersonWorkload> workload(Collection<EmployeeSummary> people, LocalDate from, LocalDate to);
+LoadAssessment preview(EmployeeSummary person, LoadItem extra, LocalDate from, LocalDate to);   // nếu giao thêm một việc
+Thresholds thresholds();                                                            // ngưỡng đang áp dụng
+
 // AllocationScopeQuery: người đang đăng nhập xem được % của ai (cùng luật lịch /allocations, mục 8.6)
 Optional<Set<UUID>> viewableEmployees();                                            // rỗng = mọi người
 boolean canView(UUID employeeId);
@@ -189,6 +194,7 @@ với entity `Task` và API `/api/tasks`.
 | `SprintService` | Sprint, backlog, công tắc `sprint_enabled` |
 | `CapacityCalculator`, `CapacityService` | Công thức thuần, có unit test, và phần đọc lịch, đơn nghỉ. Năng lực sprint chỉ tính phần % phân bổ cho dự án (mục 8.7) |
 | `WorkCategoryService`, `TaskSchedule` | Danh mục nhóm công việc; khoảng ngày hiệu lực của việc (mục 7.1) |
+| `WorkloadCalculator`, `WorkloadService` | Tải theo task rải theo ngày, ba vùng (mục 7.2) |
 | `ProjectInsightService`, `AssigneeSuggestionService` | Tổng quan, rủi ro, metric, gợi ý giao lại |
 | `MyWorkService` | Việc của tôi trên mọi dự án |
 | `TaskQueryService` | Service public cho module `worklog` |
@@ -233,6 +239,55 @@ Bước đầu của việc chuyển phân bổ sang workload theo task. Đề x
 | POST | `/api/work-categories/{id}/deactivate`, `/activate` | `work-category:manage` | Audit `WORK_CATEGORY_CREATED`, `WORK_CATEGORY_UPDATED` |
 
 Chưa làm: trang quản lý nhóm công việc cho Admin (sau M5).
+
+### 7.2. Tính tải theo task (workload bước 2)
+
+> **Chưa nối vào màn hình nào.** Bước 3 (PR riêng, merge cùng frontend) mới thay % nhập tay, trần 100%, năng lực sprint và
+> dashboard bằng nguồn này. Đề xuất: `docs/de-xuat/goi-y-nhan-su-theo-task.md` mục 3, 5.1. Migration tham số:
+> `V20261124_1__add_workload_policies.sql`. Test: `WorkloadCalculatorTest`, `WorkloadServiceIntegrationTest`.
+
+| Lớp | Việc |
+|---|---|
+| `WorkloadCalculator` | Hàm thuần: rải phần còn lại của từng việc theo ngày (`spread`), xếp vùng (`assess`) |
+| `WorkloadService` (public) | Đọc lịch, nghỉ, việc, sprint, chính sách một lần cho nhiều người; `workload`, `preview`, `thresholds` |
+| `CapacityCalculator.personDays(..., dayMinutes, extra)` | Năng lực theo ngày với giờ làm task/ngày và phút cộng thêm |
+
+**Năng lực một ngày** = giờ làm task mỗi ngày (`project.workload_task_hours_per_day`, mặc định 8) × phần ngày đi làm (nghỉ
+nửa ngày còn một nửa, nghỉ cả ngày, lễ: 0) + phút cộng thêm. Phút cộng thêm hiện luôn 0, là chỗ cắm giờ OT đã duyệt.
+
+**Việc được tính:** đang mở (`TODO`, `IN_PROGRESS`, `IN_REVIEW`), có người làm, ở dự án `ACTIVE`, **chưa chia việc con**
+(`TaskRepository.openLoadAssignedTo`): việc cha đã chia thì chỉ tính các việc con, tránh cộng hai lần. Lượng tính là phần
+còn lại (ước lượng − đã log). Ngày hiệu lực lấy từ `TaskSchedule` (mục 7.1).
+
+**Rải giờ** (`WorkloadCalculator.spread`), chia theo tỉ lệ năng lực từng ngày (nửa ngày nhận nửa phần), làm tròn kiểu phần
+dư lớn nhất để tổng đúng bằng phần còn lại:
+
+| Trường hợp | Rải thế nào |
+|---|---|
+| Không có hạn hiệu lực | Chưa lên lịch: không rải, cộng vào `unscheduledMinutes` ("còn X giờ chưa lên lịch") |
+| Có hạn, không có ngày bắt đầu | Từ hôm nay tới hạn |
+| Bình thường | Từ max(hôm nay, ngày bắt đầu) tới hạn, trên các ngày có năng lực |
+| Hạn đã qua | Quá hạn: các ngày đi làm còn lại của tuần này (gồm hôm nay); tuần này hết ngày làm thì ngày làm đầu tiên sau đó |
+| Khoảng không còn ngày nào có năng lực | Chia đều cho ngày làm việc của văn phòng; không có nữa thì dồn vào hạn. Vùng đỏ sẽ báo |
+
+**Ba vùng** (`WorkloadCalculator.assess`, trong một khoảng ngày; vùng chung là vùng nặng nhất):
+
+| Luật | Xanh | Vàng | Đỏ |
+|---|---|---|---|
+| Tuần: tải ÷ năng lực tuần | ≤ 100% | ≤ `project.workload_yellow_max_percent` (125%) | Trên mốc vàng; hoặc năng lực 0 mà có tải (`NO_CAPACITY`) |
+| Ngày: tải không tính phần quá hạn | | | > `project.workload_day_max_hours` (12 giờ, `DAY_OVER_MAX`) |
+| Tháng: cộng phần vượt năng lực của các tuần | | | > `project.workload_month_overtime_max_hours` (40 giờ, `MONTH_OVERTIME`) |
+
+- Hai mốc ngày và tháng theo Bộ luật Lao động 2019 Điều 107 (OT tối đa 12 giờ/ngày tính cả giờ thường, 40 giờ/tháng).
+- Một tuần thuộc tháng chứa thứ Năm của tuần đó (quy ước tuần ISO). Luật tháng xét đủ các tuần của những tháng giao với
+  khoảng, kể cả tuần nằm ngoài khoảng.
+- Phần quá hạn vẫn tính vào tuần nhưng không xét mốc ngày, để một việc trễ không làm người làm đỏ oan.
+- Kết quả: vùng, lý do, các tuần (năng lực, tải, phần quá hạn, %, vùng), tuần nặng nhất, ngày đầu tiên quá trần, phút
+  vượt theo tháng.
+
+**Xem trước khi giao** (`WorkloadService.preview`): vùng của một người nếu giao thêm một việc; việc đã có trong tải của
+người đó thì thay phần cũ. Dùng cho cảnh báo khi giao task (bước 3: vàng cảnh báo, đỏ phải xác nhận, server không chặn) và
+gợi ý người (bước 4).
 
 ---
 

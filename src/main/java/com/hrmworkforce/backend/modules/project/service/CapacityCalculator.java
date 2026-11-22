@@ -22,7 +22,6 @@ import java.util.function.ToIntFunction;
 public final class CapacityCalculator {
 
     public static final int DAY_MINUTES = 480;
-    private static final int HALF_DAY_MINUTES = 240;
     private static final double IDLE_RATIO = 0.2;
 
     private CapacityCalculator() {
@@ -58,20 +57,34 @@ public final class CapacityCalculator {
     }
 
     public static PersonDays personDays(Set<LocalDate> workingDays, Map<LocalDate, LeaveDay> leave) {
+        return personDays(workingDays, leave, DAY_MINUTES, Map.of());
+    }
+
+    /**
+     * Năng lực theo ngày cho tính tải (README mục 7.2): {@code dayMinutes} × phần ngày đi làm (nghỉ nửa ngày còn một nửa,
+     * nghỉ cả ngày 0) + phút cộng thêm của ngày đó.
+     *
+     * @param dayMinutes phút làm task được trong một ngày đủ (khóa chính sách {@code project.workload_task_hours_per_day})
+     * @param extra      phút cộng thêm theo ngày, chỉ tính vào ngày làm việc; chỗ cắm giờ OT đã duyệt, hiện truyền rỗng
+     */
+    public static PersonDays personDays(Set<LocalDate> workingDays, Map<LocalDate, LeaveDay> leave, int dayMinutes,
+                                        Map<LocalDate, Integer> extra) {
         NavigableMap<LocalDate, Integer> minutes = new TreeMap<>();
         Set<LocalDate> leaveDays = new TreeSet<>();
         Set<LocalDate> fullDays = new TreeSet<>();
         for (LocalDate day : workingDays) {
             LeaveDay off = leave.get(day);
+            int base;
             if (off == null) {
-                minutes.put(day, DAY_MINUTES);
+                base = dayMinutes;
             } else {
                 leaveDays.add(day);
                 if (off.fullDay()) {
                     fullDays.add(day);
                 }
-                minutes.put(day, off.fullDay() ? 0 : HALF_DAY_MINUTES);
+                base = off.fullDay() ? 0 : dayMinutes / 2;
             }
+            minutes.put(day, base + extra.getOrDefault(day, 0));
         }
         return new PersonDays(minutes, leaveDays, fullDays);
     }

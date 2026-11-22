@@ -36,13 +36,22 @@ class TaskViews {
         }
         Map<UUID, Person> persons = people.of(tasks.stream().map(Task::getAssigneeEmployeeId).toList());
         Set<UUID> blocked = linkRepository.blockedAmong(tasks.stream().map(Task::getId).toList());
+        Map<UUID, TaskSchedule> schedules = schedules(tasks);
+        LocalDate today = LocalDate.now(clock);
+        return tasks.stream().map(t -> card(t, persons.get(t.getAssigneeEmployeeId()), blocked.contains(t.getId()),
+                        schedules.get(t.getId()), today))
+                .toList();
+    }
+
+    /** Khoảng ngày hiệu lực của nhiều việc, đọc sprint một lần. Khóa là id việc. */
+    Map<UUID, TaskSchedule> schedules(Collection<Task> tasks) {
+        if (tasks.isEmpty()) {
+            return Map.of();
+        }
         Map<UUID, Sprint> sprints = sprintRepository.findAllById(tasks.stream().map(Task::getSprintId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
                 .collect(Collectors.toMap(Sprint::getId, Function.identity()));
-        LocalDate today = LocalDate.now(clock);
-        return tasks.stream().map(t -> card(t, persons.get(t.getAssigneeEmployeeId()), blocked.contains(t.getId()),
-                        schedule(t, sprints.get(t.getSprintId())), today))
-                .toList();
+        return tasks.stream().collect(Collectors.toMap(Task::getId, t -> schedule(t, sprints.get(t.getSprintId()))));
     }
 
     static TaskSchedule schedule(Task task, Sprint sprint) {

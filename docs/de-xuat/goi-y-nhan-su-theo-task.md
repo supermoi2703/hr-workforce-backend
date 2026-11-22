@@ -273,3 +273,13 @@ không cắt.
    khi đó thấy thiếu thì thêm cột sau.
 7. **Nhóm công việc:** trước M5 chỉ có API (Admin thêm, sửa, ngừng dùng). **Trang quản lý nhóm công việc làm sau M5**
    (đã ghi việc), để thêm nhóm mới khi có yêu cầu mà không cần sửa dữ liệu bằng tay.
+
+**Chốt thêm 22/11 cho bước 2 + 3** (lõi tính tải, bỏ ô %; cách tính chi tiết ở README module `project` mục 7.2):
+1. **Giao task cho người vàng hoặc đỏ không bị chặn.** Vàng: cảnh báo "cần thoả thuận". Đỏ: cảnh báo, PM phải bấm xác
+   nhận. Việc gấp PM vẫn giao được; chặn hẳn chỉ ở gợi ý (người đỏ không được gợi ý).
+2. **Màn duyệt phân bổ** không còn số %: hiện một dòng "tuần nặng nhất trong khoảng đề xuất" kèm danh sách tuần thu gọn.
+   Biểu đồ để phần timeline (mục 7).
+3. **Chia hai PR:** lõi tính tải (chưa nối, không đổi hành vi) merge trước; bỏ ô % (backend + frontend) merge cùng lúc sau.
+4. **Mốc tháng:** cộng phần vượt 100% của các tuần trong tháng (tuần thuộc tháng chứa thứ Năm của nó); quá 40 giờ thì đỏ.
+   Bốn tham số chính sách mới: `project.workload_task_hours_per_day` (8), `project.workload_yellow_max_percent` (125),
+   `project.workload_day_max_hours` (12), `project.workload_month_overtime_max_hours` (40).
