@@ -39,6 +39,17 @@ class CapacityCalculatorTest {
     }
 
     @Test
+    void taskHoursPerDayAndExtraMinutesShapeTheCapacity() {
+        LocalDate thursday = MON.plusDays(3);
+        // 6 giờ một ngày; nghỉ sáng thứ Năm còn 3 giờ; thứ Sáu cộng thêm 2 giờ (chỗ cắm OT)
+        PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(thursday, morning(thursday)), 360,
+                Map.of(FRI, 120, FRI.plusDays(1), 120));
+
+        assertThat(days.minutes()).containsEntry(thursday, 180).containsEntry(FRI, 480);
+        assertThat(days.capacity(MON, FRI.plusDays(1))).isEqualTo(3 * 360 + 180 + 480); // thứ Bảy không phải ngày làm
+    }
+
+    @Test
     void projectShareCountsOnlyTheAllocatedPercentOfEachDay() {
         LocalDate thursday = MON.plusDays(3);
         PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(thursday, full(thursday)));
