@@ -94,6 +94,7 @@ phạm vi rộng hơn.
 | `user:lock` | x | x | x |  |  |
 | `user:read` | x | x | x |  |  |
 | `user:update` | x | x | x |  |  |
+| `work-category:manage` | x |  |  |  |  |
 
 `attendance:manage` là một mã duy nhất cho quyết ngày thiếu giờ ra (MISSING_OUT), ghi sự cố, HR sửa công và xem hàng chờ; HR chỉ xử lý nhân viên văn phòng mình, `HR_COMPANY` và Admin toàn công ty. Nhân viên tự giải trình công của mình không cần quyền này.
 

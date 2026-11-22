@@ -68,6 +68,13 @@ public class Task extends BaseEntity {
     @Column(name = "due_date")
     private LocalDate dueDate;
 
+    // Ngày bắt đầu dự kiến. Thiếu thì lấy theo sprint khi đọc (TaskSchedule), không ghi vào đây.
+    @Column(name = "planned_start_date")
+    private LocalDate plannedStartDate;
+
+    @Column(name = "work_category_id")
+    private UUID workCategoryId;
+
     @Column(name = "estimate_minutes")
     private Integer estimateMinutes;
 

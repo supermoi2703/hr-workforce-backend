@@ -8,6 +8,8 @@
 --   HRM dùng sprint (Scrum): 1 sprint đang chạy, 1 sprint kế hoạch, backlog, việc con, liên kết chặn, việc chung.
 --   MINHLONG làm liên tục (Kanban).
 --   Việc đã xong có sẵn lịch sử và giờ log nên tab Tổng quan có metric ngay.
+--   Workload bước 1 (V20261123_1): mỗi việc có nhóm công việc và ngày. HRM-7, 8, 9 cố ý để trống ngày bắt đầu: lấy theo
+--   sprint khi đọc. Việc chung (HRM-11) không có nhóm, không có ngày. Mức kỹ năng của nhóm: demo-work-categories.sql.
 --
 -- Xoá dữ liệu của file này (DELETE work_items kéo theo liên kết, kỹ năng, lịch sử, giờ log của việc mẫu):
 --   DELETE FROM worklogs WHERE id::text LIKE '00000000-0000-0000-00cb-%';
@@ -64,6 +66,35 @@ JOIN projects p ON p.code = t.code
 LEFT JOIN employees a ON a.employee_code = t.assignee
 LEFT JOIN employees r ON r.employee_code = t.reporter
 ON CONFLICT (id) DO NOTHING;
+
+-- Nhóm công việc và ngày bắt đầu (workload bước 1). UPDATE riêng để DB đã chạy file này trước đây cũng có.
+-- Ngày bắt đầu = hạn trừ số ngày làm (lead), nên luôn không sau hạn dù DB được seed từ hôm nào. HRM-10 (backlog) chưa có
+-- hạn nên được thêm hạn. Mọi việc (trừ việc chung) đều có ngày, trực tiếp hoặc qua sprint.
+UPDATE work_items w
+SET work_category_id   = c.id,
+    due_date           = coalesce(w.due_date, current_date + x.due_offset),
+    planned_start_date = CASE WHEN x.lead_days IS NULL THEN NULL
+                              ELSE coalesce(w.due_date, current_date + x.due_offset) - x.lead_days END
+FROM (VALUES
+    (1,  'INTEGRATION', 6,    NULL::integer),
+    (2,  'REPORT',      6,    NULL),
+    (3,  'BUG_FIX',     3,    NULL),
+    (4,  'API',         7,    NULL),
+    (5,  'API',         6,    NULL),
+    (6,  'SCREEN',      6,    NULL),
+    (7,  'BUG_FIX',     NULL, NULL),
+    (8,  'API',         NULL, NULL),
+    (9,  'API',         NULL, NULL),
+    (10, 'SCREEN',      9,    30),
+    (21, 'SCREEN',      4,    NULL),
+    (22, 'INTEGRATION', 7,    NULL),
+    (23, 'BUG_FIX',     3,    NULL),
+    (24, 'REPORT',      4,    NULL),
+    (25, 'SCREEN',      6,    NULL)
+) AS x(n, category, lead_days, due_offset)
+JOIN work_categories c ON c.code = x.category
+WHERE w.id = ('00000000-0000-0000-00c9-' || lpad(x.n::text, 12, '0'))::uuid
+  AND w.work_category_id IS NULL;
 
 -- Việc con
 UPDATE work_items SET parent_id = '00000000-0000-0000-00c9-000000000004'::uuid

@@ -335,6 +335,74 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         task(lanToken, ",\"sprintId\": \"%s\"".formatted(first)).andExpect(jsonPath("$.code").value("SPRINT_INVALID_STATE"));
     }
 
+    // ===== Ngày bắt đầu, nhóm công việc, mức kỹ năng (workload bước 1)
+
+    @Test
+    void w1_taskKeepsStartDateCategoryAndSkillLevels() throws Exception {
+        UUID java = skill("WTJAVA");
+        UUID sql = skill("WTSQL");
+        UUID api = category("API");
+        ResultActions created = task(lanToken, """
+                ,"startDate": "%s", "dueDate": "%s", "workCategoryId": "%s", "estimateMinutes": 480,
+                 "skills": [{"skillId": "%s", "minLevel": 3}, {"skillId": "%s"}]
+                """.formatted(today, today.plusDays(4), api, java, sql))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.card.startDate").value(today.toString()))
+                .andExpect(jsonPath("$.data.card.workCategoryId").value(api.toString()))
+                .andExpect(jsonPath("$.data.card.scheduledStart").value(today.toString()))
+                .andExpect(jsonPath("$.data.card.scheduledEnd").value(today.plusDays(4).toString()))
+                .andExpect(jsonPath("$.data.workCategory.code").value("API"))
+                .andExpect(jsonPath("$.data.skills[?(@.id == '%s')].minLevel".formatted(java), contains(3)))
+                .andExpect(jsonPath("$.data.skills[?(@.id == '%s')].minLevel".formatted(sql), contains(nullValue())))
+                .andExpect(jsonPath("$.data.skillIds", hasSize(2)));
+        String id = id3(created);
+
+        // Client cũ chỉ gửi skillIds: kỹ năng còn lại giữ mức đã lưu
+        send(put("/api/tasks/" + id), lanToken, """
+                {"title": "Việc", "startDate": "%s", "dueDate": "%s", "workCategoryId": "%s", "estimateMinutes": 480,
+                 "skillIds": ["%s"], "version": %d}
+                """.formatted(today.plusDays(1), today.plusDays(4), api, java, version(created)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.skills", hasSize(1)))
+                .andExpect(jsonPath("$.data.skills[0].minLevel").value(3));
+        send(get("/api/tasks/" + id + "/events"), lanToken, null)
+                .andExpect(jsonPath("$.data[*].kind", hasItem("START_CHANGED")));
+    }
+
+    @Test
+    void w2_startAfterDueAndInactiveCategoryAreRejected() throws Exception {
+        task(lanToken, ",\"startDate\": \"%s\", \"dueDate\": \"%s\"".formatted(today.plusDays(2), today))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TASK_INVALID_DATES"));
+
+        UUID bugFix = category("BUG_FIX");
+        ResultActions withCategory = task(lanToken, ",\"workCategoryId\": \"%s\"".formatted(bugFix));
+        String id = id3(withCategory);
+        send(post("/api/work-categories/" + bugFix + "/deactivate"), adminToken, null).andExpect(status().isOk());
+        task(lanToken, ",\"workCategoryId\": \"%s\"".formatted(bugFix))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("WORK_CATEGORY_INACTIVE"));
+        // Việc đã có nhóm đó vẫn sửa được mà giữ nguyên nhóm
+        send(put("/api/tasks/" + id), lanToken, """
+                {"title": "Đổi tên", "workCategoryId": "%s", "version": %d}
+                """.formatted(bugFix, version(withCategory))).andExpect(status().isOk());
+        task(lanToken, ",\"workCategoryId\": \"%s\"".formatted(UUID.randomUUID()))
+                .andExpect(jsonPath("$.code").value("WORK_CATEGORY_NOT_FOUND"));
+    }
+
+    @Test
+    void w3_taskWithoutDatesInASprintTakesTheSprintDates() throws Exception {
+        String sprint = id2(send(post("/api/projects/" + project + "/sprints"), lanToken, sprintJson()));
+        task(lanToken, ",\"sprintId\": \"%s\"".formatted(sprint))
+                .andExpect(jsonPath("$.data.card.startDate").value(nullValue()))
+                .andExpect(jsonPath("$.data.card.scheduledStart").value(today.toString()))
+                .andExpect(jsonPath("$.data.card.scheduledEnd").value(today.plusDays(13).toString()));
+        // Ngoài sprint, không có ngày: chưa lên lịch
+        task(lanToken, "")
+                .andExpect(jsonPath("$.data.card.scheduledStart").value(nullValue()))
+                .andExpect(jsonPath("$.data.card.scheduledEnd").value(nullValue()));
+    }
+
     // ===== Giờ làm
 
     @Test
@@ -511,6 +579,15 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
                 insert into leave_requests (employee_id, leave_type_code, start_date, end_date, part, days, reason, status)
                 values (?, 'ANNUAL', ?, ?, ?, 1, 'test', 'APPROVED')
                 """, employee, day, day, part);
+    }
+
+    private UUID skill(String code) {
+        return jdbc.queryForObject("insert into skills (code, name, category) values (?, ?, 'PROGRAMMING_LANGUAGE') returning id",
+                UUID.class, code, code);
+    }
+
+    private UUID category(String code) {
+        return jdbc.queryForObject("select id from work_categories where code = ?", UUID.class, code);
     }
 
     private ResultActions task(String token, String extra) throws Exception {
