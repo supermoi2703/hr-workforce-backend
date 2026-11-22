@@ -14,24 +14,26 @@
 --   DELETE FROM work_category_skills;
 -- =====================================================================================================
 
+-- ORDER BY theo cột n: id (uuidv7) tăng theo thứ tự chèn, giao diện hiện kỹ năng theo thứ tự này.
 INSERT INTO work_category_skills (work_category_id, skill_id, min_level)
 SELECT c.id, s.id, x.min_level
 FROM (VALUES
-    ('REQUIREMENT', 'BUSINESS_ANALYSIS', 2),
-    ('UI_DESIGN', 'UI_UX', 2),
-    ('TECH_DESIGN', 'SQL', 3),
-    ('API', 'JAVA', 2),
-    ('API', 'SPRING_BOOT', 2),
-    ('API', 'SQL', 2),
-    ('SCREEN', 'REACT', 2),
-    ('SCREEN', 'TYPESCRIPT', 2),
-    ('REPORT', 'SQL', 3),
-    ('INTEGRATION', 'JAVA', 3),
-    ('INTEGRATION', 'SPRING_BOOT', 3),
-    ('TESTING', 'MANUAL_TESTING', 2),
-    ('DEPLOYMENT', 'DOCKER', 2),
-    ('DEPLOYMENT', 'CI_CD', 2)
-) AS x(category_code, skill_code, min_level)
+    (1, 'REQUIREMENT', 'BUSINESS_ANALYSIS', 2),
+    (2, 'UI_DESIGN', 'UI_UX', 2),
+    (3, 'TECH_DESIGN', 'SQL', 3),
+    (4, 'API', 'JAVA', 2),
+    (5, 'API', 'SPRING_BOOT', 2),
+    (6, 'API', 'SQL', 2),
+    (7, 'SCREEN', 'REACT', 2),
+    (8, 'SCREEN', 'TYPESCRIPT', 2),
+    (9, 'REPORT', 'SQL', 3),
+    (10, 'INTEGRATION', 'JAVA', 3),
+    (11, 'INTEGRATION', 'SPRING_BOOT', 3),
+    (12, 'TESTING', 'MANUAL_TESTING', 2),
+    (13, 'DEPLOYMENT', 'DOCKER', 2),
+    (14, 'DEPLOYMENT', 'CI_CD', 2)
+) AS x(n, category_code, skill_code, min_level)
 JOIN work_categories c ON c.code = x.category_code
 JOIN skills s ON s.code = x.skill_code
+ORDER BY x.n
 ON CONFLICT (work_category_id, skill_id) DO NOTHING;

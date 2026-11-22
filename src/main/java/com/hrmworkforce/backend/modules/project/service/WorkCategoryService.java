@@ -166,7 +166,7 @@ public class WorkCategoryService {
             return Map.of();
         }
         return skillRepository.findByWorkCategoryIdIn(categoryIds).stream()
-                .sorted(Comparator.comparing(WorkCategorySkill::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing(WorkCategorySkill::getId)) // uuidv7: theo thứ tự thêm
                 .collect(Collectors.groupingBy(WorkCategorySkill::getWorkCategoryId,
                         Collectors.mapping(s -> new WorkCategorySkillRef(s.getSkillId(), s.getMinLevel()),
                                 Collectors.toList())));

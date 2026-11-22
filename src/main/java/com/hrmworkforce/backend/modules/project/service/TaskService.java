@@ -390,7 +390,7 @@ public class TaskService {
                 .sorted(Comparator.comparing(Task::getNumber)).map(t -> linked(null, t)).toList();
         Task parent = task.getParentId() == null ? null : related.get(task.getParentId());
         List<TaskSkill> skills = skillRepository.findByTaskId(task.getId()).stream()
-                .sorted(Comparator.comparing(TaskSkill::getCreatedAt, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing(TaskSkill::getId)) // uuidv7: theo thứ tự thêm
                 .toList();
         return new TaskResponse(views.card(task), project.getId(), project.getCode(), task.getDescription(),
                 people.of(task.getReporterEmployeeId()), task.isCommon(), task.getStartedAt(), task.getCompletedAt(),
