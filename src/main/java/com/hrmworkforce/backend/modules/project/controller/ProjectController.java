@@ -123,7 +123,7 @@ public class ProjectController {
         return ApiResponse.ok(projectService.updateSettings(id, request));
     }
 
-    @Operation(summary = "Change the PM or their allocation percent (owner department head, director)")
+    @Operation(summary = "Change the PM (owner department head, director). A percent in the body is ignored")
     @PutMapping("/{id}/pm")
     public ApiResponse<ProjectResponse> changeManager(@PathVariable UUID id,
                                                       @Valid @RequestBody ChangeProjectManagerRequest request) {
@@ -136,7 +136,7 @@ public class ProjectController {
         return ApiResponse.ok(projectService.close(id));
     }
 
-    @Operation(summary = "List participants; without date: people who have not left. Percent shown only when allowed")
+    @Operation(summary = "List participants; without date: people who have not left. Load in this project over the next 4 weeks (from task hours) shown only when allowed")
     @GetMapping("/{id}/members")
     public ApiResponse<List<ProjectMemberResponse>> members(
             @PathVariable UUID id,

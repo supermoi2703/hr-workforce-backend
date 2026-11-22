@@ -2,7 +2,9 @@ package com.hrmworkforce.backend.modules.dashboard.dto;
 
 import com.hrmworkforce.backend.modules.leave.enums.LeavePart;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
-import com.hrmworkforce.backend.modules.project.dto.WeekLoad;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LoadWeek;
+import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
+import com.hrmworkforce.backend.modules.project.enums.ZoneReason;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 
 import java.math.BigDecimal;
@@ -33,12 +35,14 @@ public final class DashboardDtos {
     // ===== Nguồn lực =====
 
     /**
-     * @param plannedPercent  trung bình % phân bổ mỗi ngày làm việc trong khoảng
-     * @param actualPercent   giờ log ÷ giờ làm được; null = chưa có nguồn giờ log
-     * @param billablePercent phần của plannedPercent nằm ở dự án tính phí
+     * @param plannedPercent      trung bình % tải theo kế hoạch mỗi ngày làm việc trong khoảng (giờ task ÷ năng lực)
+     * @param actualPercent       giờ log ÷ giờ làm được; null = chưa có nguồn giờ log
+     * @param billablePercent     phần của plannedPercent nằm ở dự án tính phí
+     * @param overloadedCount     số người vùng đỏ
+     * @param needsAgreementCount số người vùng vàng (100–125%: cần thỏa thuận làm nhanh hơn hoặc OT)
      */
     public record ResourceSummary(int people, int plannedPercent, Integer actualPercent, int billablePercent,
-                                  int benchCount, int overloadedCount) {
+                                  int benchCount, int overloadedCount, int needsAgreementCount) {
     }
 
     public record WeekPoint(LocalDate weekStart, int plannedPercent, int benchCount) {
@@ -53,15 +57,24 @@ public final class DashboardDtos {
     public record Bucket(String key, int count) {
     }
 
-    public record BenchPerson(PersonRef person, List<String> skills) {
+    /**
+     * Người không có tải đã lên lịch trong khoảng.
+     *
+     * @param unscheduledMinutes giờ việc chưa lên lịch (không có hạn, không trong sprint): không hẳn là rảnh
+     */
+    public record BenchPerson(PersonRef person, List<String> skills, int unscheduledMinutes) {
     }
 
     /**
-     * @param firstOverDay       ngày đầu tiên tổng % vượt trần; null = không vượt trần
-     * @param overCapacityWeeks  tuần có tải việc lớn hơn năng lực
+     * Người vùng đỏ (README module project mục 7.2).
+     *
+     * @param maxDailyPercent % của tuần nặng nhất (tải ÷ năng lực tuần)
+     * @param firstOverDay    ngày đầu tiên quá trần giờ một ngày, hoặc thứ Hai của tuần đầu tiên không xanh
+     * @param reasons         vì sao đỏ: tuần vượt mốc, ngày quá 12 giờ, tháng vượt 40 giờ, không còn năng lực
+     * @param overWeeks       các tuần không xanh
      */
     public record OverloadedPerson(PersonRef person, int maxDailyPercent, LocalDate firstOverDay,
-                                   List<WeekLoad> overCapacityWeeks) {
+                                   List<ZoneReason> reasons, List<LoadWeek> overWeeks) {
     }
 
     /**
@@ -81,8 +94,12 @@ public final class DashboardDtos {
                                     List<OverloadedPerson> overloaded, List<ProjectLoad> projects) {
     }
 
+    /**
+     * @param maxDailyPercent % của tuần nặng nhất
+     * @param zone            vùng tải trong khoảng (README module project mục 7.2)
+     */
     public record PersonUtilization(PersonRef person, int plannedPercent, Integer actualPercent, int billablePercent,
-                                    int maxDailyPercent, boolean bench, boolean overAllocated, boolean overCapacity) {
+                                    int maxDailyPercent, boolean bench, WorkloadZone zone) {
     }
 
     // ===== Đội =====

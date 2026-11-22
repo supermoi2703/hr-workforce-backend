@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.dashboard.service;
 
 import com.hrmworkforce.backend.modules.dashboard.dto.DashboardDtos.PersonUtilization;
+import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
 import org.apache.poi.ss.usermodel.CellStyle;
 import org.apache.poi.ss.usermodel.Font;
 import org.apache.poi.ss.usermodel.Row;
@@ -21,8 +22,7 @@ public class ResourceExcelExporter {
 
     private static final int WINDOW_ROWS = 200;
     static final List<String> HEADERS = List.of("Mã NV", "Họ tên", "Văn phòng", "Phòng ban", "Kế hoạch (%)",
-            "Thực tế (%)", "Tính phí (%)", "Cao nhất một ngày (%)", "Chưa có dự án", "Vượt trần",
-            "Quá tải việc");
+            "Thực tế (%)", "Tính phí (%)", "Tuần cao nhất (%)", "Chưa có việc", "Vùng");
 
     public void write(ResourceDashboardService.Snapshot snapshot, OutputStream out) throws IOException {
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(WINDOW_ROWS)) {
@@ -54,11 +54,10 @@ public class ResourceExcelExporter {
                 row.createCell(6).setCellValue(person.billablePercent());
                 row.createCell(7).setCellValue(person.maxDailyPercent());
                 row.createCell(8).setCellValue(person.bench() ? "Có" : "");
-                row.createCell(9).setCellValue(person.overAllocated() ? "Có" : "");
-                row.createCell(10).setCellValue(person.overCapacity() ? "Có" : "");
+                row.createCell(9).setCellValue(zoneLabel(person.zone()));
             }
             sheet.createFreezePane(0, 1);
-            int[] widths = {12, 28, 18, 24, 14, 12, 12, 20, 14, 10, 12};
+            int[] widths = {12, 28, 18, 24, 14, 12, 12, 18, 14, 20};
             for (int i = 0; i < widths.length; i++) {
                 sheet.setColumnWidth(i, widths[i] * 256);
             }
@@ -68,5 +67,14 @@ public class ResourceExcelExporter {
                 workbook.dispose();
             }
         }
+    }
+
+    /** Vùng tải (README module project mục 7.2) bằng chữ trong file. */
+    static String zoneLabel(WorkloadZone zone) {
+        return switch (zone) {
+            case GREEN -> "Xanh";
+            case YELLOW -> "Vàng (cần thỏa thuận)";
+            case RED -> "Đỏ (quá tải)";
+        };
     }
 }

@@ -8,6 +8,8 @@ import com.hrmworkforce.backend.modules.project.enums.TaskPriority;
 import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
 import com.hrmworkforce.backend.modules.project.enums.TaskType;
 import com.hrmworkforce.backend.modules.project.enums.WorkPhase;
+import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
+import com.hrmworkforce.backend.modules.project.enums.ZoneReason;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -34,10 +36,48 @@ public final class ProjectDtos {
     // ===== Chọn người cho đề xuất phân bổ (3.4)
 
     /**
-     * @param freePercent % còn trống ít nhất trong khoảng hỏi, đã trừ đề xuất đang chờ, không tính dự án này; null khi
-     *                    không hỏi khoảng ngày
+     * Một người có thể đưa vào dự án.
+     *
+     * @param load tải của người đó trong khoảng đã hỏi (không kèm từng tuần); null khi chưa hỏi khoảng ngày
      */
-    public record Candidate(Person person, boolean alreadyInProject, Integer freePercent) {
+    public record Candidate(Person person, boolean alreadyInProject, LoadSummary load) {
+    }
+
+    /**
+     * Tải của một người trong một tuần (README mục 7.2).
+     *
+     * @param percent tải ÷ năng lực, làm tròn; null khi năng lực bằng 0 mà vẫn có tải
+     */
+    public record LoadWeek(LocalDate weekStart, int capacityMinutes, int loadMinutes, Integer percent,
+                           WorkloadZone zone) {
+    }
+
+    /**
+     * Tải của một người trong một khoảng: vùng chung, lý do, tuần nặng nhất (README mục 7.2).
+     *
+     * @param peakWeek           null khi khoảng không có tuần nào
+     * @param unscheduledMinutes phần còn lại của việc chưa lên lịch (không có hạn, không trong sprint)
+     * @param weeks              từng tuần; rỗng ở chỗ chỉ cần tóm tắt (danh sách ứng viên)
+     */
+    public record LoadSummary(WorkloadZone zone, List<ZoneReason> reasons, LoadWeek peakWeek, int unscheduledMinutes,
+                              List<LoadWeek> weeks) {
+    }
+
+    /**
+     * Giá trị đang có trên form việc, để xem trước tải nếu giao cho {@code employeeId}.
+     *
+     * @param taskId          việc đang sửa; null = việc mới
+     * @param estimateMinutes ước lượng trên form; null = giữ của việc (việc mới thì 0)
+     */
+    public record AssignPreviewRequest(UUID taskId, @NotNull UUID employeeId, @Min(0) Integer estimateMinutes,
+                                       LocalDate startDate, LocalDate dueDate, UUID sprintId) {
+    }
+
+    /**
+     * @param scheduled false = việc chưa có hạn (không trong sprint): chưa lên lịch, không xét vùng
+     * @param load      tải của người đó trong khoảng của việc, đã cộng việc này; null khi chưa lên lịch
+     */
+    public record AssignPreview(boolean scheduled, LoadSummary load) {
     }
 
     public record SprintModeRequest(@NotNull Boolean enabled) {
@@ -151,7 +191,9 @@ public final class ProjectDtos {
     public record MyWorkItem(TaskCard card, UUID projectId, String projectCode, String projectName) {
     }
 
-    public record MyWorkResponse(List<MyWorkItem> tasks, int weekCapacityMinutes, int weekLoadMinutes) {
+    /** @param weekZone vùng của tuần này (README mục 7.2) */
+    public record MyWorkResponse(List<MyWorkItem> tasks, int weekCapacityMinutes, int weekLoadMinutes,
+                                 WorkloadZone weekZone) {
     }
 
     // ===== Sprint
@@ -174,11 +216,13 @@ public final class ProjectDtos {
 
     // ===== Năng lực, rủi ro, tổng quan
 
+    /** @param zone vùng của tuần (README mục 7.2); tải là tổng mọi dự án */
     public record WeekCell(LocalDate weekStart, int capacityMinutes, int loadMinutes, int leaveDays,
-                           List<CapacityFlag> flags) {
+                           List<CapacityFlag> flags, WorkloadZone zone) {
     }
 
-    public record PersonCapacity(Person person, int allocationPercent, List<WeekCell> weeks) {
+    /** @param unscheduledMinutes phần còn lại của việc chưa lên lịch, trên mọi dự án */
+    public record PersonCapacity(Person person, List<WeekCell> weeks, int unscheduledMinutes) {
     }
 
     public record CapacityResponse(List<LocalDate> weeks, List<PersonCapacity> people) {

@@ -49,10 +49,15 @@ Bộ lọc `officeId` / `departmentId` chỉ thu hẹp trong phạm vi, không m
 
 **Utilization theo kế hoạch** (`UtilizationCalculator`):
 
-- **Ngày tính:** ngày làm việc theo lịch văn phòng (`CapacityService.availability`). Nghỉ phép không làm giảm kế hoạch.
-- **% một ngày:** tổng % các dòng phân bổ phủ ngày đó, lấy từ `AllocationQueryService`. Service này tính giống trần:
+- **Ngày tính:** ngày làm việc theo lịch văn phòng (`CapacityService.availability`).
+- **% một ngày:** tổng % các dòng phân bổ phủ ngày đó, lấy từ `AllocationQueryService`. Từ workload bước 3 (README module
+  `project` mục 7.2) **% không còn nhập tay mà tính ra**: mỗi (người, dự án, tuần) một dòng, % = giờ task của dự án đó rải
+  vào tuần ÷ năng lực tuần của người đó (đã trừ nghỉ). Nên trong một tuần, % mỗi ngày bằng nhau:
   - dự án đã đóng không tính;
-  - dòng PM không có ngày kết thúc chỉ tính tới ngày kết thúc dự kiến của dự án.
+  - dòng PM không có ngày kết thúc chỉ tính tới ngày kết thúc dự kiến của dự án;
+  - dự án đang tham gia mà chưa có việc vẫn có dòng 0%.
+- `ResourceDashboardService` đọc `WorkloadService.workload` **một lần** cho cả tập người, rồi lấy cả % theo dự án (qua
+  `AllocationQueryService.allocationsOf(workloads, …)`) lẫn vùng tải của từng người từ đó.
 - **Kế hoạch của một khoảng:** trung bình % của các ngày làm việc trong khoảng.
 - **Số tổng hợp** (phòng, đội, cả khối): trung bình cộng của từng người.
 - **Phần tính phí:** phần % nằm ở dự án có cờ `billable`.
@@ -61,15 +66,19 @@ Bộ lọc `officeId` / `departmentId` chỉ thu hẹp trong phạm vi, không m
 **Utilization thực tế:** giờ log ÷ năng lực, tức ngày làm việc trừ nghỉ đã duyệt, mỗi ngày 8 giờ. Hiện là `null` vì chưa có
 nguồn (mục 4).
 
-**Bench:** người không có ngày làm việc nào có phân bổ trong khoảng. Khối hiện kèm 3 kỹ năng: kỹ năng đã xác nhận trước,
-rồi tới kỹ năng có mức cao hơn.
+**Bench:** người không có giờ task đã lên lịch nào trong khoảng. Khối hiện kèm 3 kỹ năng (đã xác nhận trước, rồi mức cao
+hơn) và `unscheduledMinutes`: giờ việc chưa lên lịch (không có hạn, không trong sprint), để không kết luận vội là rảnh.
 
-**Quá tải** (`OverloadRule`) khi có một trong hai:
+**Quá tải và cần thỏa thuận** (`OverloadRule`, theo ba vùng của README module `project` mục 7.2):
 
-1. Tổng % của một ngày làm việc vượt trần (`project.allocation_max_percent`, mặc định 100). Dữ liệu cũ hoặc trần bị hạ có
-   thể làm vượt.
-2. Tải việc của một tuần lớn hơn năng lực tuần đó. Tải việc là phút còn lại của việc đang mở có hạn trong tuần; việc quá
-   hạn dồn vào tuần này. Năng lực tính như lưới năng lực của dự án (`CapacityService.weeklyLoad`).
+- **Quá tải** (`overloadedCount`, danh sách `overloaded`) = vùng **đỏ**: có tuần tải trên 125% năng lực, có ngày quá 12 giờ
+  (không tính phần quá hạn), giờ vượt trong một tháng quá 40, hoặc còn việc mà không còn năng lực. Mỗi người kèm lý do
+  (`reasons`), các tuần không xanh (`overWeeks`), % tuần nặng nhất (`maxDailyPercent`, giữ tên cũ) và `firstOverDay` (ngày
+  đầu tiên quá 12 giờ, không có thì thứ Hai của tuần đầu tiên không xanh).
+- **Cần thỏa thuận** (`needsAgreementCount`) = vùng **vàng** (tuần 100–125%): không đếm vào quá tải; PM thỏa thuận với nhân
+  viên (làm nhanh hơn hoặc OT).
+- Khối đội và file Excel có `zone` từng người (Excel: cột "Vùng"); khối đội xếp đỏ, vàng lên đầu.
+- Trần cũ `project.allocation_max_percent` không còn được đọc; `limitPercent` luôn 100.
 
 **HR:**
 
@@ -85,7 +94,8 @@ rồi tới kỹ năng có mức cao hơn.
 - **Không có cơ cấu theo loại hợp đồng:** `ContractQueryService.contractOn` chỉ đọc từng người.
 
 **Top dự án** (`UtilizationCalculator.projectShares`):
-- FTE của một người ở một dự án = trung bình % các ngày làm việc trong khoảng ÷ 100. FTE của dự án là tổng FTE của mọi người.
+- FTE của một người ở một dự án = trung bình % (tính từ task) các ngày làm việc trong khoảng ÷ 100. FTE của dự án là tổng
+  FTE của mọi người.
 - Tính từ dữ liệu phân bổ đã đọc, không truy vấn thêm.
 
 ## 4. Nguồn của module khác (`spi/`)

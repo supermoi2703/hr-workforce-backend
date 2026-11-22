@@ -15,7 +15,7 @@ import java.util.UUID;
  *
  * @param code                mã dự án, không đổi sau khi tạo
  * @param billable            có tính phí khách hàng không
- * @param pmAllocationPercent % thời gian của PM cho dự án, bội số của 5
+ * @param pmAllocationPercent không dùng nữa (workload bước 3: tải tính từ task); vẫn nhận để client cũ không lỗi
  * @param endDate             ngày kết thúc dự kiến, có thể bỏ trống
  */
 public record CreateProjectRequest(
@@ -27,7 +27,7 @@ public record CreateProjectRequest(
         @NotNull UUID ownerDepartmentId,
         @NotNull UUID officeId,
         @NotNull UUID pmEmployeeId,
-        @NotNull Integer pmAllocationPercent,
+        @Deprecated Integer pmAllocationPercent,
         @NotNull LocalDate startDate,
         LocalDate endDate,
         Boolean sprintEnabled

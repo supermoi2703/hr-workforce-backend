@@ -28,7 +28,7 @@ import java.util.UUID;
  * Tải theo task của nhiều người (workload bước 2, README module project mục 7.2): đọc lịch văn phòng, nghỉ đã duyệt, việc
  * đang mở và sprint một lần cho cả tập người rồi gọi {@link WorkloadCalculator}.
  * <p>
- * Không kiểm tra quyền: module gọi tự lọc người (giống {@link CapacityService#weeklyLoad}). Việc tính: đang mở, có người
+ * Không kiểm tra quyền: module gọi tự lọc người (giống {@link CapacityService#availability}). Việc tính: đang mở, có người
  * làm, ở dự án đang chạy, chưa chia việc con ({@link TaskRepository#openLoadAssignedTo}).
  */
 @Service
@@ -43,7 +43,7 @@ public class WorkloadService {
     /** Không đọc lịch xa hơn mức này; phần của việc kéo dài hơn được rải trên các ngày đã đọc. */
     private static final int MAX_HORIZON_DAYS = 730;
 
-    private final CapacityService capacityService;
+    private final AvailabilityReader availabilityReader;
     private final TaskRepository taskRepository;
     private final TaskViews taskViews;
     private final PolicySettings policySettings;
@@ -52,7 +52,7 @@ public class WorkloadService {
     /**
      * Tải của một người.
      *
-     * @param days               năng lực theo ngày (phủ từ đầu tháng của ngày đầu khoảng tới hạn xa nhất)
+     * @param days               năng lực theo ngày (phủ trọn tuần, từ đầu tháng của ngày đầu khoảng tới hạn xa nhất)
      * @param spreads            phút của từng việc đã lên lịch, rải theo ngày
      * @param unscheduledMinutes phần còn lại của việc chưa lên lịch (không có hạn, không trong sprint)
      * @param assessment         vùng trong khoảng đang xét
@@ -116,9 +116,11 @@ public class WorkloadService {
         LocalDate last = items.values().stream().flatMap(List::stream)
                 .map(item -> item.schedule() == null ? null : item.schedule().end())
                 .filter(Objects::nonNull).max(LocalDate::compareTo).orElse(to);
-        LocalDate windowStart = min(YearMonth.from(from).atDay(1), today);
-        LocalDate windowEnd = max(YearMonth.from(to).atEndOfMonth(), min(last, today.plusDays(MAX_HORIZON_DAYS)));
-        Map<UUID, PersonDays> days = capacityService.availability(people, windowStart, windowEnd,
+        // Trọn tuần ở hai đầu: tuần đầu / cuối của khoảng (và của tháng) cũng có đủ năng lực, không ra "0/0 giờ".
+        LocalDate windowStart = CapacityCalculator.mondayOf(min(YearMonth.from(from).atDay(1), today));
+        LocalDate windowEnd = max(CapacityCalculator.mondayOf(YearMonth.from(to).atEndOfMonth()).plusDays(6),
+                min(last, today.plusDays(MAX_HORIZON_DAYS)));
+        Map<UUID, PersonDays> days = availabilityReader.availability(people, windowStart, windowEnd,
                 thresholds.dayMinutes());
 
         Map<UUID, PersonWorkload> result = new HashMap<>();

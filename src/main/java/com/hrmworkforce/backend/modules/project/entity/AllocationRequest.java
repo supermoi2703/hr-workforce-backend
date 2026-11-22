@@ -31,8 +31,9 @@ public class AllocationRequest extends BaseEntity {
     @Column(name = "employee_id", nullable = false, updatable = false)
     private UUID employeeId;
 
-    @Column(name = "percent", nullable = false, updatable = false)
-    private int percent;
+    /** % của đề xuất cũ (trước workload bước 3); đề xuất mới để null, không ai đọc. */
+    @Column(name = "percent", updatable = false)
+    private Integer percent;
 
     @Column(name = "from_date", nullable = false, updatable = false)
     private LocalDate fromDate;

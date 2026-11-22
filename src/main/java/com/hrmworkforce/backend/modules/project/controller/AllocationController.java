@@ -42,9 +42,9 @@ public class AllocationController {
     private final AllocationRequestService allocationService;
     private final AllocationPeopleService peopleService;
 
-    @Operation(summary = "Propose the same percent and period for one or more people; each person gets an approval "
-            + "request for their department head and the PM. Blocked when anyone would go over 100%, pending "
-            + "requests counted")
+    @Operation(summary = "Propose one or more people to join the project for a period; each person gets an approval "
+            + "request for their department head and the PM. No percent any more: load comes from task hours "
+            + "(a percent in the body is ignored)")
     @PostMapping("/projects/{id}/allocation-requests")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<List<AllocationRequestResponse>> propose(@PathVariable UUID id,
@@ -52,15 +52,15 @@ public class AllocationController {
         return ApiResponse.ok(allocationService.propose(id, body));
     }
 
-    @Operation(summary = "Allocation requests of a project, newest first. Needs the right to see allocation percents")
+    @Operation(summary = "Allocation requests of a project, newest first. Needs the right to see the project's allocations")
     @GetMapping("/projects/{id}/allocation-requests")
     public ApiResponse<List<AllocationRequestResponse>> requests(
             @PathVariable UUID id, @RequestParam(required = false) AllocationRequestStatus status) {
         return ApiResponse.ok(allocationService.listForProject(id, status));
     }
 
-    @Operation(summary = "How much of a person is free in a period if proposed for this project: pending requests "
-            + "counted, this project left out (it would be replaced)")
+    @Operation(summary = "A person's load in a period, computed from task hours (zone, peak week, weeks), before "
+            + "proposing them for this project. Without to: 4 weeks")
     @GetMapping("/projects/{id}/allocation-availability")
     public ApiResponse<AvailabilityResponse> availability(
             @PathVariable UUID id,

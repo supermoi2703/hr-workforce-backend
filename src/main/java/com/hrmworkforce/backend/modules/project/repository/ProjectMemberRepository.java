@@ -77,15 +77,18 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     List<ProjectMember> findOverlapping(@Param("employeeId") UUID employeeId, @Param("from") LocalDate from,
                                         @Param("to") LocalDate to);
 
-    /** Mọi dòng có % của nhiều người giao với [from, to] (dashboard, AI-3: đọc một lần thay vì từng người). */
+    /**
+     * Mọi dòng PM và thành viên (không tính người quan sát) của nhiều người giao với [from, to]: dashboard đọc một lần
+     * thay vì từng người.
+     */
     @Query("""
             select m from ProjectMember m
-            where m.employeeId in :employeeIds and m.allocationPercent is not null
+            where m.employeeId in :employeeIds and m.role <> com.hrmworkforce.backend.modules.project.enums.ProjectRole.OBSERVER
               and m.fromDate <= :to and (m.toDate is null or m.toDate >= :from)
             order by m.employeeId, m.fromDate
             """)
-    List<ProjectMember> findOverlappingWithPercent(@Param("employeeIds") Collection<UUID> employeeIds,
-                                                   @Param("from") LocalDate from, @Param("to") LocalDate to);
+    List<ProjectMember> findOverlappingWorkers(@Param("employeeIds") Collection<UUID> employeeIds,
+                                               @Param("from") LocalDate from, @Param("to") LocalDate to);
 
     interface ProjectHeadcount {
         UUID getProjectId();

@@ -1,6 +1,8 @@
 package com.hrmworkforce.backend.modules.project.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.AssignPreview;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.AssignPreviewRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.CapacityResponse;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Candidate;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectMetrics;
@@ -11,6 +13,7 @@ import com.hrmworkforce.backend.modules.project.service.CapacityService;
 import com.hrmworkforce.backend.modules.project.service.ProjectInsightService;
 import com.hrmworkforce.backend.modules.project.service.ProjectStaffingService;
 import com.hrmworkforce.backend.modules.project.service.SprintService;
+import com.hrmworkforce.backend.modules.project.service.TaskAssignPreviewService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,6 +23,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,10 +46,11 @@ public class ProjectWorkController {
     private final ProjectInsightService insightService;
     private final CapacityService capacityService;
     private final SprintService sprintService;
+    private final TaskAssignPreviewService assignPreviewService;
 
     @Operation(summary = "People from an organization team or another project, to propose for this project. "
-            + "With from (and to), each person comes with the lowest free percent in that period, pending requests "
-            + "counted, this project left out")
+            + "With from (and to), each person comes with their load in that period, computed from task hours "
+            + "(zone, peak week)")
     @GetMapping("/member-candidates")
     public ApiResponse<List<Candidate>> candidates(
             @PathVariable UUID id,
@@ -54,6 +59,14 @@ public class ProjectWorkController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ApiResponse.ok(staffingService.candidates(id, sourceTeamId, sourceProjectId, from, to));
+    }
+
+    @Operation(summary = "Preview a person's load if they take a task (form values). Never blocks: yellow means "
+            + "the PM should agree with the person, red asks the PM to confirm in the UI")
+    @PostMapping("/tasks/assign-preview")
+    public ApiResponse<AssignPreview> assignPreview(@PathVariable UUID id,
+                                                    @Valid @RequestBody AssignPreviewRequest request) {
+        return ApiResponse.ok(assignPreviewService.preview(id, request));
     }
 
     @Operation(summary = "Turn sprints on or off. Task data is kept either way")

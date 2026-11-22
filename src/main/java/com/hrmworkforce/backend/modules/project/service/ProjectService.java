@@ -40,7 +40,6 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -64,7 +63,6 @@ public class ProjectService {
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
-    private final AllocationLimitChecker limitChecker;
     private final AllocationRequestService allocationRequestService;
     private final Clock clock;
 
@@ -80,12 +78,8 @@ public class ProjectService {
             throw new BusinessException(ErrorCode.PROJECT_CODE_EXISTS, "Project code already exists: " + code);
         }
         requireDateRange(request.startDate(), request.endDate());
-        requirePercent(request.pmAllocationPercent());
-        EmployeeSummary pm = requirePresent(request.pmEmployeeId());
-        // Gán PM cũng là một phân bổ: tính vào trần 100% (3.4)
-        limitChecker.lock(pm.id());
-        limitChecker.require(pm.id(), pm.employeeCode(), null, request.startDate(), request.endDate(),
-                request.pmAllocationPercent(), true, today());
+        // PM không kèm %: tải của PM cũng tính từ task (workload bước 3, README mục 7.2)
+        requirePresent(request.pmEmployeeId());
 
         Project project = new Project();
         project.setCode(code);
@@ -100,8 +94,7 @@ public class ProjectService {
         project.setSprintEnabled(Boolean.TRUE.equals(request.sprintEnabled()));
         project.setAppointedByEmployeeId(currentUserProvider.employeeId().orElse(null));
         Project saved = projectRepository.saveAndFlush(project);
-        memberRepository.saveAndFlush(pmRow(saved.getId(), request.pmEmployeeId(), request.pmAllocationPercent(),
-                saved.getStartDate()));
+        memberRepository.saveAndFlush(pmRow(saved.getId(), request.pmEmployeeId(), saved.getStartDate()));
 
         log.info("Project {} created", saved.getCode());
         auditService.record(event(AuditAction.PROJECT_CREATED, saved).meta("after", snapshot(saved))
@@ -155,7 +148,7 @@ public class ProjectService {
     }
 
     /**
-     * Đổi PM (hoặc chỉ đổi % nếu vẫn là người cũ). PM cũ giữ tới hôm qua, PM mới bắt đầu từ hôm nay, hoặc từ ngày bắt
+     * Đổi PM. PM cũ giữ tới hôm qua, PM mới bắt đầu từ hôm nay, hoặc từ ngày bắt
      * đầu nếu dự án chưa chạy. Người đang quan sát trở thành PM thì kết thúc dòng quan sát.
      */
     @Transactional
@@ -170,27 +163,15 @@ public class ProjectService {
             allocationRequestService.withdrawPendingOfProject(id, "Dự án đổi PM");
         }
         Project project = loadOpenForUpdate(id, null);
-        requirePercent(request.allocationPercent());
         ProjectMember current = memberRepository.findByProjectIdAndRoleAndToDateIsNull(id, ProjectRole.PM)
                 .orElseThrow(() -> new IllegalStateException("Active project " + project.getCode() + " has no PM"));
 
+        // Không còn % của PM (workload bước 3): chọn lại đúng PM hiện tại thì không có gì đổi.
         if (current.getEmployeeId().equals(request.employeeId())) {
-            if (!Objects.equals(current.getAllocationPercent(), request.allocationPercent())) {
-                EmployeeSummary pm = employeeQueryService.findById(current.getEmployeeId())
-                        .orElseThrow(() -> new BusinessException(ErrorCode.PROJECT_EMPLOYEE_INVALID));
-                limitChecker.lock(pm.id());
-                limitChecker.require(pm.id(), pm.employeeCode(), id, latest(today(), current.getFromDate()),
-                        project.getEndDate(), request.allocationPercent(), true, today());
-                Integer previous = current.getAllocationPercent();
-                current.setAllocationPercent(request.allocationPercent());
-                memberRepository.saveAndFlush(current);
-                auditService.record(event(AuditAction.PROJECT_PM_CHANGED, project)
-                        .meta("percentBefore", previous).meta("percentAfter", request.allocationPercent()));
-            }
             return responses.detail(project, today());
         }
 
-        EmployeeSummary newPm = requirePresent(request.employeeId());
+        requirePresent(request.employeeId());
         LocalDate effectiveFrom = latest(today(), project.getStartDate());
         // Mọi dòng còn hiệu lực từ ngày PM mới bắt đầu, kể cả phân bổ có ngày kết thúc hoặc bắt đầu sau này
         List<ProjectMember> rows = memberRepository.findAllByProjectId(id).stream()
@@ -201,14 +182,11 @@ public class ProjectService {
             throw new BusinessException(ErrorCode.PROJECT_EMPLOYEE_ALREADY_IN_PROJECT,
                     "End the allocation of this member before making them the PM");
         }
-        limitChecker.lock(newPm.id());
-        limitChecker.require(newPm.id(), newPm.employeeCode(), id, effectiveFrom, project.getEndDate(),
-                request.allocationPercent(), true, today());
         rows.forEach(row -> endRow(row, effectiveFrom));
         endRow(current, effectiveFrom);
         // Hibernate chạy INSERT trước UPDATE / DELETE khi flush: đóng dòng cũ trước, không thì vướng index "đang giữ"
         memberRepository.flush();
-        memberRepository.saveAndFlush(pmRow(id, request.employeeId(), request.allocationPercent(), effectiveFrom));
+        memberRepository.saveAndFlush(pmRow(id, request.employeeId(), effectiveFrom));
 
         project.setAppointedByEmployeeId(currentUserProvider.employeeId().orElse(null));
         Project saved = projectRepository.saveAndFlush(project);
@@ -293,12 +271,12 @@ public class ProjectService {
         }
     }
 
-    private static ProjectMember pmRow(UUID projectId, UUID employeeId, int percent, LocalDate from) {
+    private static ProjectMember pmRow(UUID projectId, UUID employeeId, LocalDate from) {
         ProjectMember row = new ProjectMember();
         row.setProjectId(projectId);
         row.setEmployeeId(employeeId);
         row.setRole(ProjectRole.PM);
-        row.setAllocationPercent(percent);
+        row.setAllocationPercent(null);
         row.setFromDate(from);
         return row;
     }
@@ -337,12 +315,6 @@ public class ProjectService {
     private static void requireDateRange(LocalDate start, LocalDate end) {
         if (end != null && end.isBefore(start)) {
             throw new BusinessException(ErrorCode.PROJECT_DATE_RANGE_INVALID);
-        }
-    }
-
-    private static void requirePercent(int percent) {
-        if (!ProjectConstants.isValidAllocationPercent(percent)) {
-            throw new BusinessException(ErrorCode.PROJECT_ALLOCATION_PERCENT_INVALID);
         }
     }
 

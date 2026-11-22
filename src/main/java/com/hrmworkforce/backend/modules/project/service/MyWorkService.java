@@ -8,8 +8,8 @@ import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskCard;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.Task;
 import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
+import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
 import com.hrmworkforce.backend.modules.project.repository.TaskRepository;
-import com.hrmworkforce.backend.modules.project.service.CapacityCalculator.PersonDays;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +23,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// Việc của tôi trên mọi dự án, kèm năng lực và tải của tuần này.
+// Việc của tôi trên mọi dự án, kèm năng lực, tải và vùng của tuần này.
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -32,7 +32,7 @@ public class MyWorkService {
     private final TaskRepository taskRepository;
     private final ProjectRepository projectRepository;
     private final TaskViews views;
-    private final CapacityService capacityService;
+    private final WorkloadService workloadService;
     private final ProjectPeople people;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
@@ -52,10 +52,11 @@ public class MyWorkService {
         LocalDate today = LocalDate.now(clock);
         LocalDate monday = CapacityCalculator.mondayOf(today);
         List<EmployeeSummary> self = people.summaries(List.of(me));
-        PersonDays days = capacityService.availability(self, monday, monday.plusDays(6)).get(me);
-        int capacity = days == null ? 0 : days.capacity(monday, monday.plusDays(6));
-        int load = tasks.stream().filter(t -> CapacityCalculator.countsInWeek(t.getDueDate(), today, monday))
-                .mapToInt(Task::remaining).sum();
-        return new MyWorkResponse(items, capacity, load);
+        // Tải tuần này tính từ giờ task rải theo ngày (README mục 7.2), cùng nguồn với dashboard và lưới năng lực.
+        WorkloadService.PersonWorkload load = workloadService.workload(self, monday, monday.plusDays(6)).get(me);
+        WorkloadCalculator.WorkloadWeek week = load == null || load.assessment().weeks().isEmpty() ? null
+                : load.assessment().weeks().getFirst();
+        return new MyWorkResponse(items, week == null ? 0 : week.capacityMinutes(), week == null ? 0 : week.loadMinutes(),
+                week == null ? WorkloadZone.GREEN : week.zone());
     }
 }
