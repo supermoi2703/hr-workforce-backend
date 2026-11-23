@@ -1,4 +1,4 @@
-# Trạng thái cụm B: công và lương (cập nhật 16/11/2026 14:30)
+# Trạng thái cụm B: công và lương (cập nhật 23/11/2026)
 
 ## Đã vào main
 - Chấm công, bảng công, công theo tỷ lệ giờ, giải trình công, HR quyết ngày thiếu check-out, ghi vết, chốt kỳ công `timesheet_periods` (#38, #40, #42).
@@ -14,14 +14,14 @@
 | 2 | **Xong 16/11 (FE #33)**. FE công: nhãn "Chờ HR quyết" (công null), nút "Gửi giải trình", trang HR xử lý thiếu check-out, trang "Kỳ công" | Trường | API đã có | `research_notes/kich-ban-chot-ky.md`, README module timesheet |
 | 3 | FE lương tối thiểu: Kỳ lương, Nhập khoản, Bảng lương, Phiếu của tôi; sau đó Duyệt, Thắc mắc, Cấu hình khoản, Gửi mail | Trường | #1 | `research_notes/thiet-ke-giao-dien-luong.md` (8 màn M-L1..L8) |
 | 4 | Cột lương hiệu suất ở hợp đồng; hàm đọc theo lô cho hợp đồng, người phụ thuộc, nhân viên (thay chỗ payroll đang đọc thẳng bảng) | Hỏi Cường | Không | `PerformancePaySource` đang trả 0 |
-| 5 | Cổng KPI `KpiQueryService` (bản nhập tay) | Trường | #4 | `docs/de-xuat/luong-kpi-cong-giao-tiep.md` |
+| 5 | KPI theo task (K3: máy tính đúng hạn + chuyên cần, PM chấm 1–5, sếp trực tiếp sửa có lý do rồi khóa) và `KpiQueryService`. **23/11: Trường nhận, đặc tả chờ duyệt** | Trường | #4, mốc task (Quang) | `docs/de-xuat/ot-kpi.md` mục 2, `docs/de-xuat/luong-kpi-cong-giao-tiep.md` |
 | 6 | Gửi phiếu qua mail (thông báo kèm link, không có số tiền) + thông báo trong app `PAYSLIP_PUBLISHED` khi phát hành. **16/11: BE xong (nhánh `truongnd/feature/payroll-mail`), FE màn M-L8 ở PR FE #32**; FE nhãn chuông cần Quang thêm loại vào `NOTIFICATION_TYPES` | Trường | #1 | `docs/agent/tasks/payroll-mail.md` |
 | 7 | HR sửa công có lý do, sự cố cả văn phòng, API xem vết | Trường | Không | `research_notes/kich-ban-chot-ky.md` giai đoạn 3 |
-| 8 | Đơn OT có duyệt | Đề xuất Cường | Sau lương | MVP đang là HR nhập giờ OT |
+| 8 | OT trong dự án: PM giao + nhân viên xác nhận, nhân viên khai + PM duyệt, ghép cặp lần chấm, OT đêm, worklog chờ OT, lương đọc OT. **23/11: Trường nhận (trước là đề xuất Cường), đặc tả chờ duyệt** | Trường | SPI năng lực, kiểm task (Quang) | `docs/de-xuat/ot-kpi.md` mục 1 |
 | 9 | Bảo mật dữ liệu lương (yêu cầu phi chức năng) | Trường | #3 | Trước demo |
 | 10 | Face check-in 2.10.2 phần còn lại | Trường | Không | |
-| — | KPI tự động theo task dự án | Quang, sau dashboard | #5 | Chưa giao |
-| 11 | **17/11: đang lập plan, chưa code.** Gợi ý phân bổ theo workload của task (thầy góp ý thay % phân bổ); kéo theo sửa OT (#8) và KPI (#5) | Trường, chia với Quang sau | Không | `docs/de-xuat/phan-bo-theo-workload.md`, nhánh `truongnd/feature/workload-allocation` |
+| 11 | Khung bài toán phân bổ (2 giai đoạn × 2 trục). Phần workload và gợi ý nhân sự do Quang làm theo `goi-y-nhan-su-theo-task.md` | Quang | Không | `docs/de-xuat/phan-bo-theo-workload.md` |
+| 12 | **Hạn ship toàn dự án khoảng 07/12.** Kế hoạch PR OT-1..3, KPI-1..2 | Trường | #8, #5 | `docs/de-xuat/ot-kpi.md` mục 5 |
 
 FE: Next.js 16, shadcn, i18n vi + en bắt buộc (test fail nếu lệch key), menu `/payroll` và `/payslips` đã khai báo; PR FE cần một người duyệt.
 
