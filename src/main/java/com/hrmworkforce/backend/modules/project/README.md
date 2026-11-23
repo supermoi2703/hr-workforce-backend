@@ -197,7 +197,8 @@ với entity `Task` và API `/api/tasks`.
 | `CapacityCalculator`, `CapacityService` | Công thức năng lực, rủi ro; lưới năng lực theo tuần và năng lực sprint, tải lấy từ `WorkloadService` (mục 7.2, 8.7) |
 | `WorkCategoryService`, `TaskSchedule` | Danh mục nhóm công việc; khoảng ngày hiệu lực của việc (mục 7.1) |
 | `WorkloadCalculator`, `WorkloadService` | Tải theo task rải theo ngày, ba vùng (mục 7.2) |
-| `ProjectInsightService`, `AssigneeSuggestionService` | Tổng quan, rủi ro, metric, gợi ý giao lại |
+| `ProjectInsightService` | Tổng quan, rủi ro, metric |
+| `AssigneeSuggestionService`, `SuggestionRanker` | Gợi ý người cho một việc: trong và ngoài dự án, xếp theo vùng tải, có lý do (mục 7.3) |
 | `MyWorkService` | Việc của tôi trên mọi dự án |
 | `TaskQueryService` | Service public cho module `worklog` |
 | `ProjectStaffListener` | Nhân viên nghỉ việc, đổi PM: đưa việc đang mở về "chưa giao" |
@@ -295,6 +296,34 @@ trên form: `{taskId?, employeeId, estimateMinutes?, startDate?, dueDate?, sprin
 người nếu nhận việc này; việc đã có trong tải của người đó thì thay phần cũ. **Server không chặn**: giao diện hiện cảnh báo
 khi vàng ("cần thỏa thuận"), hỏi xác nhận khi đỏ. Việc chưa có hạn (không trong sprint) trả `scheduled = false`. Bước 4 (gợi
 ý người) dùng cùng hàm.
+
+### 7.3. Gợi ý người cho một việc (workload bước 4)
+
+`GET /api/tasks/{id}/assignee-suggestions?scope=&officeId=&outsideLimit=`, quyền `EDIT_ANY_TASK` (PM, trưởng phòng sở
+hữu, giám đốc, Admin). Thay gợi ý giao lại cũ (3.12). **Chỉ gợi ý, không tự giao.** Thiết kế:
+`docs/de-xuat/goi-y-nhan-su-theo-task.md` mục 5.
+
+**Ứng viên:**
+
+| Nhóm | Lấy từ | Ghi chú |
+|---|---|---|
+| Trong dự án (`members`) | PM và thành viên đang làm (`ProjectWorkAccess.workers`), trừ người đang làm việc, người nghỉ dài hạn | Giao được ngay |
+| Ngoài dự án (`outside`) | `SkillQueryService.employeesMatching` (có mọi kỹ năng yêu cầu, mức nào cũng được), trừ thành viên, người nghỉ dài hạn; lọc `officeId` nếu có | Chỉ khi `scope = ALL` (mặc định) **và** việc có kỹ năng yêu cầu; không có thì `outsideNeedsSkills = true`. Trả `outsideLimit` người đầu (mặc định 10, tối đa 50) và `outsideTotal`. Phải đề xuất vào dự án (mục 8) trước khi giao |
+
+**Khoảng xét:** việc có hạn hiệu lực (`TaskSchedule`) và còn giờ thì từ max(hôm nay, ngày bắt đầu) tới hạn, và tải đã cộng
+việc này (`WorkloadService.previewAll`; người đang làm việc này thì thay phần cũ). Thiếu hạn (`scheduled = false`) hoặc
+thiếu giờ (`missingEstimate = true`) thì xét tải hiện tại trong 14 ngày tới, không cộng việc.
+
+**Lọc, xếp, lý do** (hàm thuần `SuggestionRanker`, test `SuggestionRankerTest`):
+- Loại: thiếu hẳn một kỹ năng yêu cầu (đếm ở `excluded.missingSkill`); vùng đỏ (đếm ở `excluded.overloadedTotal`, tối đa
+  10 người nhẹ nhất ở `excluded.overloaded` để PM xem vì sao).
+- Xếp: vùng (xanh trước vàng) → số kỹ năng dưới mức tối thiểu (ít trước) → số kỹ năng mới tự khai (ít trước) → tổng mức
+  kỹ năng yêu cầu (cao trước) → tuần nặng nhất (nhẹ trước) → không nghỉ đúng ngày hạn → tên.
+- Lý do (`SuggestionReasonCode`, giao diện dịch, lấy tối đa 3 ý theo thứ tự trả về): `SKILLS_MATCH` hoặc
+  `BELOW_MIN_LEVEL`, `SKILL_UNCONFIRMED`, `LEAVE_ON_DUE`, `ENDS_BEFORE_START`, `LEAVE_IN_RANGE` (`amount` = số ngày),
+  `UNSCHEDULED_WORK` (`amount` = phút), `NOT_MEMBER`. Tuần nặng nhất đọc ở `load.peakWeek`.
+- `ENDS_BEFORE_START`: việc đang làm kết thúc trong [hôm nay, ngày bắt đầu xét), lấy việc kết thúc muộn nhất. Việc cùng dự
+  án kèm `taskKey`; **việc ở dự án khác chỉ có ngày**, không nêu tên dự án hay việc (giữ luật xem ở mục 8.6).
 
 ---
 

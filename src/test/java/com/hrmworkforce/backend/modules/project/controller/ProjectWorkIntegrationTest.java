@@ -35,6 +35,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -467,6 +468,76 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath(path.formatted(binh, 0, "flags"), contains(List.of("NOT_PLANNED"))));
     }
 
+    // ===== Gợi ý người (workload bước 4)
+
+    @Test
+    void w6_suggestionsRankMembersAndPeopleOutsideBySkillAndLoad() throws Exception {
+        LocalDate monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        UUID hcm = org.office("PWHCM");
+        UUID em = org.employee("Em", hcm, ptpm, null);
+        UUID java = skill("SGJAVA");
+        employeeSkill(an, java, 3, 3);
+        employeeSkill(binh, java, 2, 2);
+        employeeSkill(dung, java, 4, null); // ngoài dự án, cùng văn phòng, tự khai
+        employeeSkill(em, java, null, 3);   // ngoài dự án, văn phòng khác, đã xác nhận
+        // An đã 60 giờ trong tuần đó (đỏ nếu nhận thêm), Binh 36 giờ (vàng nếu nhận thêm 10 giờ)
+        task(lanToken, ", \"assigneeId\": \"%s\", \"estimateMinutes\": 3600, \"startDate\": \"%s\", \"dueDate\": \"%s\""
+                .formatted(an, monday, monday.plusDays(4)));
+        task(lanToken, ", \"assigneeId\": \"%s\", \"estimateMinutes\": 2160, \"startDate\": \"%s\", \"dueDate\": \"%s\""
+                .formatted(binh, monday, monday.plusDays(4)));
+        String id = id3(task(lanToken, """
+                ,"estimateMinutes": 600, "startDate": "%s", "dueDate": "%s", "skills": [{"skillId": "%s", "minLevel": 2}]
+                """.formatted(monday, monday.plusDays(4), java)));
+
+        String url = "/api/tasks/" + id + "/assignee-suggestions";
+        send(get(url), lanToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scheduled").value(true))
+                .andExpect(jsonPath("$.data.missingEstimate").value(false))
+                .andExpect(jsonPath("$.data.from").value(monday.toString()))
+                .andExpect(jsonPath("$.data.members[*].person.id", contains(binh.toString())))
+                .andExpect(jsonPath("$.data.members[0].load.zone").value("YELLOW"))
+                .andExpect(jsonPath("$.data.members[0].load.peakWeek.loadMinutes").value(2760))
+                .andExpect(jsonPath("$.data.members[0].skills[0].minLevel").value(2))
+                // Lan (PM) thiếu Java; An đỏ: loại, PM xem được
+                .andExpect(jsonPath("$.data.excluded.missingSkill").value(1))
+                .andExpect(jsonPath("$.data.excluded.overloadedTotal").value(1))
+                .andExpect(jsonPath("$.data.excluded.overloaded[0].person.id").value(an.toString()))
+                // Ngoài dự án: đã xác nhận đứng trước tự khai
+                .andExpect(jsonPath("$.data.outside[*].person.id", contains(em.toString(), dung.toString())))
+                .andExpect(jsonPath("$.data.outside[0].member").value(false))
+                .andExpect(jsonPath("$.data.outside[0].reasons[*].code", hasItem("NOT_MEMBER")))
+                .andExpect(jsonPath("$.data.outside[1].reasons[*].code", hasItem("SKILL_UNCONFIRMED")))
+                .andExpect(jsonPath("$.data.outsideTotal").value(2));
+
+        send(get(url).param("officeId", hn.toString()), lanToken, null)
+                .andExpect(jsonPath("$.data.outside[*].person.id", contains(dung.toString())));
+        send(get(url).param("outsideLimit", "1"), lanToken, null)
+                .andExpect(jsonPath("$.data.outside", hasSize(1)))
+                .andExpect(jsonPath("$.data.outsideTotal").value(2));
+        send(get(url).param("scope", "PROJECT"), lanToken, null)
+                .andExpect(jsonPath("$.data.outside", hasSize(0)))
+                .andExpect(jsonPath("$.data.outsideNeedsSkills").value(false));
+
+        // Chỉ người được sửa mọi việc của dự án mới gợi ý được
+        send(get(url), vietToken, null).andExpect(status().isForbidden());
+        send(get(url), anToken, null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void w7_taskWithoutSkillsHoursOrDatesFallsBackToCurrentLoad() throws Exception {
+        String id = id3(task(lanToken, ""));
+
+        send(get("/api/tasks/" + id + "/assignee-suggestions"), lanToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.scheduled").value(false))
+                .andExpect(jsonPath("$.data.missingEstimate").value(true))
+                .andExpect(jsonPath("$.data.outsideNeedsSkills").value(true))
+                .andExpect(jsonPath("$.data.from").value(today.toString()))
+                .andExpect(jsonPath("$.data.to").value(today.plusDays(13).toString()))
+                .andExpect(jsonPath("$.data.members[*].person.id",
+                        containsInAnyOrder(lan.toString(), an.toString(), binh.toString())))
+                .andExpect(jsonPath("$.data.outside", hasSize(0)));
+    }
+
     // ===== Giờ làm
 
     @Test
@@ -580,7 +651,7 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data[0].codes", hasItem("ASSIGNEE_UNAVAILABLE")))
                 .andExpect(jsonPath("$.data[0].high").value(true));
         send(get("/api/tasks/" + id + "/assignee-suggestions"), lanToken, null)
-                .andExpect(jsonPath("$.data[*].person.id", not(hasItem(an.toString()))));
+                .andExpect(jsonPath("$.data.members[*].person.id", not(hasItem(an.toString()))));
         task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)).andExpect(jsonPath("$.code").value("PROJECT_MEMBER_INVALID"));
     }
 
@@ -648,6 +719,14 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     private UUID skill(String code) {
         return jdbc.queryForObject("insert into skills (code, name, category) values (?, ?, 'PROGRAMMING_LANGUAGE') returning id",
                 UUID.class, code, code);
+    }
+
+    // Kỹ năng của nhân viên: tự khai và / hoặc mức đã xác nhận (mức hiệu lực = đã xác nhận nếu có)
+    private void employeeSkill(UUID employee, UUID skill, Integer selfLevel, Integer confirmedLevel) {
+        jdbc.update("""
+                insert into employee_skills (employee_id, skill_id, self_level, confirmed_level, confirmed_at)
+                values (?, ?, ?, ?, case when ? then now() end)
+                """, employee, skill, selfLevel, confirmedLevel, confirmedLevel != null);
     }
 
     private UUID category(String code) {

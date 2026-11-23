@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.project.dto;
 import com.hrmworkforce.backend.modules.project.enums.CapacityFlag;
 import com.hrmworkforce.backend.modules.project.enums.RiskCode;
 import com.hrmworkforce.backend.modules.project.enums.SprintStatus;
+import com.hrmworkforce.backend.modules.project.enums.SuggestionReasonCode;
 import com.hrmworkforce.backend.modules.project.enums.TaskEventKind;
 import com.hrmworkforce.backend.modules.project.enums.TaskPriority;
 import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
@@ -232,8 +233,75 @@ public final class ProjectDtos {
                            Integer remainingMinutes, List<RiskCode> codes, List<LocalDate> leaveDays, boolean high) {
     }
 
-    public record Suggestion(Person person, int freeMinutes, boolean onLeaveOnDue, int leaveDays, int matchedSkills,
-                             int requiredSkills, int openTasks, boolean enoughTime) {
+    // ===== Gợi ý người cho một việc (workload bước 4, README mục 7.3)
+
+    /**
+     * Gợi ý người cho một việc. Hệ thống chỉ gợi ý, không tự giao.
+     *
+     * @param scheduled          việc có hạn hiệu lực (của việc hoặc của sprint); false = chỉ xét tải hiện tại
+     * @param missingEstimate    việc chưa có giờ còn lại; true = chỉ xét tải hiện tại, không cộng việc này
+     * @param outsideNeedsSkills việc chưa khai kỹ năng nên không tìm người ngoài dự án
+     * @param from               đầu khoảng đã xét
+     * @param to                 cuối khoảng đã xét
+     * @param members            thành viên dự án, đã xếp hạng
+     * @param outside            người ngoài dự án đã xếp hạng, tối đa {@code outsideLimit}
+     * @param outsideTotal       số người ngoài dự án qua được lọc (để hiện "xem thêm")
+     */
+    public record AssigneeSuggestions(boolean scheduled, boolean missingEstimate, boolean outsideNeedsSkills,
+                                      LocalDate from, LocalDate to, List<SuggestionCandidate> members,
+                                      List<SuggestionCandidate> outside, int outsideTotal,
+                                      SuggestionExclusions excluded) {
+    }
+
+    /**
+     * Một người được gợi ý.
+     *
+     * @param member     đang là PM hoặc thành viên dự án (giao được ngay); false = phải đề xuất vào dự án trước
+     * @param load       tải trong khoảng đã xét, đã cộng việc này nếu việc đủ giờ và ngày (không kèm từng tuần)
+     * @param skills     kỹ năng yêu cầu của việc và mức của người đó
+     * @param reasons    lý do theo thứ tự ưu tiên hiển thị; giao diện lấy tối đa 3 ý
+     * @param leaveDays  số ngày nghỉ đã duyệt trong khoảng
+     * @param leaveOnDue nghỉ cả ngày đúng ngày hạn
+     */
+    public record SuggestionCandidate(Person person, UUID officeId, boolean member, LoadSummary load,
+                                      List<SkillFit> skills, List<SuggestionReason> reasons, int leaveDays,
+                                      boolean leaveOnDue) {
+    }
+
+    /**
+     * Một kỹ năng yêu cầu và mức của người được gợi ý.
+     *
+     * @param level     mức hiệu lực (đã xác nhận nếu có, không thì tự khai)
+     * @param confirmed mức đã được quản lý xác nhận
+     */
+    public record SkillFit(UUID skillId, String skillName, int level, int minLevel, boolean confirmed) {
+    }
+
+    /**
+     * Một lý do. Giao diện dịch theo {@code code}; các trường khác chỉ có khi mã cần.
+     *
+     * @param taskKey mã việc cùng dự án ({@code ENDS_BEFORE_START}); null = việc ở dự án khác, không nêu tên
+     * @param date    ngày việc kết thúc ({@code ENDS_BEFORE_START})
+     * @param amount  số phút ({@code UNSCHEDULED_WORK}) hoặc số ngày ({@code LEAVE_IN_RANGE})
+     */
+    public record SuggestionReason(SuggestionReasonCode code, String taskKey, LocalDate date, Integer amount) {
+
+        public static SuggestionReason of(SuggestionReasonCode code) {
+            return new SuggestionReason(code, null, null, null);
+        }
+    }
+
+    /**
+     * Người bị loại khỏi danh sách.
+     *
+     * @param missingSkill    thành viên dự án thiếu hẳn một kỹ năng yêu cầu
+     * @param overloadedTotal số người ở vùng đỏ
+     * @param overloaded      người ở vùng đỏ, nhẹ nhất trước, tối đa 10
+     */
+    public record SuggestionExclusions(int missingSkill, int overloadedTotal, List<OverloadedCandidate> overloaded) {
+    }
+
+    public record OverloadedCandidate(Person person, boolean member, LoadSummary load) {
     }
 
     public record WorkloadRow(Person person, int openTasks, int remainingMinutes) {

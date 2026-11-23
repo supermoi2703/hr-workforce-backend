@@ -3,19 +3,21 @@ package com.hrmworkforce.backend.modules.project.controller;
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.response.PageResponse;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.AssignRequest;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.AssigneeSuggestions;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.CommentRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.CommentResponse;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.EventResponse;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LinkRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MoveSprintRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MyWorkResponse;
-import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Suggestion;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskCard;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskResponse;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TransitionRequest;
+import com.hrmworkforce.backend.modules.project.enums.SuggestionScope;
 import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
 import com.hrmworkforce.backend.modules.project.service.AssigneeSuggestionService;
+import com.hrmworkforce.backend.modules.project.service.AssigneeSuggestionService.SuggestionCriteria;
 import com.hrmworkforce.backend.modules.project.service.MyWorkService;
 import com.hrmworkforce.backend.modules.project.service.TaskActivityService;
 import com.hrmworkforce.backend.modules.project.service.TaskService;
@@ -148,10 +150,15 @@ public class TaskController {
         return ApiResponse.ok(activityService.events(id));
     }
 
-    @Operation(summary = "Rule based suggestions for who could take this task. Never assigns anyone")
+    @Operation(summary = "Rule based suggestions for who could take this task: project members and, when the task "
+            + "lists skills, people outside the project who have them. Ranked by load zone if they take it, with "
+            + "reason codes. Red people are left out and counted. Never assigns anyone")
     @GetMapping("/api/tasks/{id}/assignee-suggestions")
-    public ApiResponse<List<Suggestion>> suggestions(@PathVariable UUID id) {
-        return ApiResponse.ok(suggestionService.suggest(id));
+    public ApiResponse<AssigneeSuggestions> suggestions(@PathVariable UUID id,
+                                                        @RequestParam(required = false) SuggestionScope scope,
+                                                        @RequestParam(required = false) UUID officeId,
+                                                        @RequestParam(required = false) Integer outsideLimit) {
+        return ApiResponse.ok(suggestionService.suggest(id, SuggestionCriteria.of(scope, officeId, outsideLimit)));
     }
 
     @Operation(summary = "Open tasks assigned to me on every project")
