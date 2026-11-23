@@ -205,6 +205,7 @@ class OvertimeIntegrationTest extends AbstractIntegrationTest {
         assertThat(r.canCancel()).isTrue();
         assertThat(r.canAccept()).isFalse();
         assertThat(r.paidMinutesNormal()).isNull();
+        assertThat(r.dayType()).isEqualTo(DayType.WORKING_DAY);
         List<OvertimeNoticeEvent> notices = events.stream(OvertimeNoticeEvent.class).toList();
         assertThat(notices).hasSize(1);
         assertThat(notices.getFirst().type()).isEqualTo(NotificationType.OVERTIME_ASSIGNED);

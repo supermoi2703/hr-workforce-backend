@@ -263,6 +263,8 @@ public class OvertimeService {
         r.setTaskTitle(task.title() == null || task.title().length() <= 300 ? task.title()
                 : task.title().substring(0, 300));
         r.setWorkDate(day);
+        // biết ngay lúc tạo, FE hiện nhãn ngày nghỉ/lễ trước khi tính giờ
+        r.setDayType(timesheetQueryService.scheduleOn(employee, day).dayType());
         r.setStartAt(window.start());
         r.setEndAt(window.end());
         r.setKind(kind);
