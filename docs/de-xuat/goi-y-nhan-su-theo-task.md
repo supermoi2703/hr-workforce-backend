@@ -141,7 +141,7 @@ cao nhất, vì task có thể chỉ trùng một phần.
 ## 5. Hàm gợi ý (lõi theo luật)
 
 ```
-Bước 1  LỌC          Bỏ: thiếu kỹ năng hoặc dưới mức tối thiểu, nghỉ việc, nghỉ dài trong khoảng task
+Bước 1  LỌC          Bỏ: thiếu hẳn kỹ năng yêu cầu, nghỉ việc, nghỉ dài hạn. Dưới mức tối thiểu vẫn hiện, xếp sau
 Bước 2  LẤY TASK     Task đang mở (TODO, IN_PROGRESS, IN_REVIEW) của từng ứng viên, ở dự án đang chạy
 Bước 3  RẢI GIỜ      Phần còn lại rải đều lên những ngày người đó đi làm trong khoảng của task
 Bước 4  SO NGƯỠNG    Cộng task mới → so năng lực từng ngày, tuần, tháng → vùng (mục 3.3)
@@ -178,6 +178,23 @@ Theo README `project` 8.6, PM chỉ thấy **tổng % còn trống** của ngư�
 
 **Chốt 22/11:** dùng B' trước M5, vì không phải đổi luật xem dữ liệu lúc gấp. Mức B để sau M5, khi nhóm đồng ý sửa 8.6
 và `docs/08`. Việc ở **cùng dự án** với task cần giao thì nêu tên task như bình thường (PM đã xem được).
+
+### 5.4. Đã làm ở bước 4 (chốt 23/11)
+
+Chi tiết API và luật: README module `project` mục 7.3.
+
+| # | Chốt |
+|---|---|
+| Ứng viên | Hai nhóm: trong dự án và ngoài dự án (cả công ty, có đủ kỹ năng yêu cầu), lọc văn phòng tuỳ chọn |
+| Việc chưa khai kỹ năng | Chỉ xét trong dự án, nhắc PM thêm kỹ năng để tìm ngoài dự án |
+| Kỹ năng | Thiếu hẳn thì loại; dưới mức tối thiểu vẫn hiện, xếp sau |
+| Việc thiếu giờ hoặc ngày | Vẫn gợi ý theo kỹ năng và tải hiện tại 14 ngày tới, kèm thông báo |
+| Người đỏ | Không vào danh sách; cuối danh sách có số người bị loại, mở ra xem được |
+| Xếp hạng | Thứ tự luật (mục 5), chưa dùng điểm số; điểm số là phần AI học sau M5 |
+| Lý do | Mã + tham số, giao diện dịch, tối đa 3 ý |
+| Người ngoài dự án | Nút "Đề xuất vào dự án" mở hộp đề xuất phân bổ, điền sẵn người và khoảng ngày của việc |
+| Số người | Trong dự án: tất cả; ngoài dự án: 10 người đầu, "xem thêm" |
+| Tiêu chí | Một service lõi nhận tiêu chí; ô prompt (bước 6) chỉ điền tiêu chí rồi gọi cùng hàm |
 
 ## 6. Ô prompt
 

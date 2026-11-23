@@ -89,6 +89,18 @@ public class WorkloadService {
         return compute(List.of(person), from, to, Map.of(person.id(), extra)).get(person.id()).assessment();
     }
 
+    /**
+     * Như {@link #preview} cho nhiều người cùng lúc, mỗi người nhận cùng một việc (gợi ý người, bước 4): đọc lịch và việc
+     * một lần cho cả tập. Người đang làm việc đó thì thay phần cũ, không cộng hai lần.
+     */
+    public Map<UUID, PersonWorkload> previewAll(Collection<EmployeeSummary> people, LoadItem extra, LocalDate from,
+                                                LocalDate to) {
+        Objects.requireNonNull(extra, "extra");
+        Map<UUID, LoadItem> extras = new HashMap<>();
+        people.forEach(person -> extras.put(person.id(), extra));
+        return compute(people, from, to, extras);
+    }
+
     private Map<UUID, PersonWorkload> compute(Collection<EmployeeSummary> people, LocalDate from, LocalDate to,
                                               Map<UUID, LoadItem> extras) {
         Objects.requireNonNull(from, "from");
