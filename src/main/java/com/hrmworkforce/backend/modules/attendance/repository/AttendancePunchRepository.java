@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -34,4 +35,9 @@ public interface AttendancePunchRepository extends JpaRepository<AttendancePunch
             """)
     List<DailyPunches> summarizeByDay(@Param("employeeIds") Collection<UUID> employeeIds,
                                       @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    List<AttendancePunch> findByEmployeeIdAndWorkDateOrderByPunchedAtAsc(UUID employeeId, LocalDate workDate);
+
+    List<AttendancePunch> findByEmployeeIdAndPunchedAtGreaterThanEqualAndPunchedAtLessThanOrderByPunchedAtAsc(
+            UUID employeeId, Instant from, Instant to);
 }

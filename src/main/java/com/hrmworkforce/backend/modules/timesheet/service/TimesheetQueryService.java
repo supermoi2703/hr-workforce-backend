@@ -2,6 +2,8 @@ package com.hrmworkforce.backend.modules.timesheet.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDayView;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetSummary;
@@ -14,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -39,6 +42,8 @@ public class TimesheetQueryService {
             TimesheetStatus.IN_PROGRESS);
 
     private final TimesheetDayRepository repository;
+    private final WorkScheduleService workScheduleService;
+    private final TimesheetPeriodGuard periodGuard;
     private final Clock clock;
 
     /*
@@ -84,6 +89,28 @@ public class TimesheetQueryService {
             return List.of();
         }
         return repository.findEmployeeIdsByWorkDateAndStatusIn(day, UNFINISHED);
+    }
+
+    // Giờ làm áp dụng của một người từng ngày trong [from, to] (giờ riêng đã đăng ký, không thì giờ văn phòng).
+    public Map<LocalDate, WorkSchedule> schedulesOf(EmployeeSummary employee, LocalDate from, LocalDate to) {
+        Map<LocalDate, WorkSchedule> result = new TreeMap<>();
+        workScheduleService.schedulesOf(employee, from, to).forEach((day, applied) -> result.put(day,
+                applied.schedule()));
+        return result;
+    }
+
+    public WorkSchedule scheduleOn(EmployeeSummary employee, LocalDate day) {
+        return workScheduleService.scheduleOn(employee, day).schedule();
+    }
+
+    // Múi giờ văn phòng của người đó (mặc định giờ Việt Nam).
+    public ZoneId zoneOf(EmployeeSummary employee) {
+        return workScheduleService.zoneOf(employee);
+    }
+
+    // Kỳ công chứa ngày này đã khóa chưa.
+    public boolean isLocked(LocalDate day) {
+        return periodGuard.isLocked(day);
     }
 
     private static void checkArguments(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {

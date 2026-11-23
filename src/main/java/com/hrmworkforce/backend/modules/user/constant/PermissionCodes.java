@@ -75,6 +75,9 @@ public final class PermissionCodes {
     // Trợ lý hỏi đáp chính sách (module ai, AI-2). Lab: ADMIN, HR; qua cổng đánh giá mới gán thêm cho mọi vai trò.
     public static final String AI_POLICY_QA = "ai:policy-qa";
 
+    // Báo cáo làm thêm giờ của mọi người trong phạm vi dữ liệu (module overtime, HR). PM và nhân viên không cần.
+    public static final String OVERTIME_READ = "overtime:read";
+
     private PermissionCodes() {
     }
 }
