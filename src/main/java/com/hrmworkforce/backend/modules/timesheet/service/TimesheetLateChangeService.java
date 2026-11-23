@@ -33,8 +33,8 @@ import java.util.UUID;
 /*
  Cờ thay đổi muộn (timesheet_late_changes): việc xảy ra sau khi kỳ chứa ngày công đã LOCKED. Chỉ ghi nhận để lương tạo
  ADJUST kỳ sau; không sửa timesheet_days của kỳ đã khóa, không tính tiền, không mở lại kỳ (TS-48, TS-49).
- Ba nguồn ghi: giải trình duyệt sau chốt (AttendanceExplanationApprovalHandler), đơn nghỉ / WFH đổi sau chốt
- (TimesheetLeaveListener), HR ghi tay (create, POST /api/timesheet-days/late-changes).
+ Bốn nguồn ghi: giải trình duyệt sau chốt (AttendanceExplanationApprovalHandler), đơn nghỉ / WFH đổi sau chốt
+ (TimesheetLeaveListener), phiếu làm thêm hiệu lực sau chốt (TimesheetOvertimeListener), HR ghi tay (create, POST /api/timesheet-days/late-changes).
  Giả định: sự kiện đơn nghỉ không cho biết nghỉ hay WFH, nên nguồn lấy theo ngày: có WFH đã duyệt mà không có nghỉ
  thì WFH_APPROVED, còn lại LEAVE_APPROVED. Một ngày chỉ có một cờ chưa dùng cho mỗi nguồn tự động (chạy lại không
  sinh thêm dòng). Số công đề xuất của giải trình tính bằng PaidUnitsRule với mức làm tròn mặc định.
@@ -47,6 +47,7 @@ public class TimesheetLateChangeService {
     static final int MAX_REASON_LENGTH = 1000;
     static final String REF_LEAVE_DAYS = "LEAVE_DAYS_CHANGED";
     static final String REF_LATE_CHANGE = "LATE_CHANGE";
+    static final String REF_OVERTIME = "OVERTIME";
 
     private final JdbcTemplate jdbcTemplate;
     private final TimesheetLateChangeRepository repository;
@@ -101,6 +102,23 @@ public class TimesheetLateChangeService {
             }
         }
         return recorded;
+    }
+
+    /*
+     Phiếu làm thêm của ngày thuộc kỳ LOCKED vừa hiệu lực / tính xong (listener, hệ thống): một cờ chưa dùng cho mỗi
+     phiếu, để lương trả phần làm thêm bằng ADJUST kỳ sau. Trả id dòng mới, null nếu bỏ qua.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID recordOvertimeApproved(UUID employeeId, LocalDate day, UUID overtimeId) {
+        Integer open = jdbcTemplate.queryForObject("""
+                select count(*) from timesheet_late_changes
+                where source = ? and ref_id = ? and consumed_payroll_period is null
+                """, Integer.class, LateChangeSource.OVERTIME_APPROVED.name(), overtimeId);
+        if (open != null && open > 0) {
+            return null;
+        }
+        return record(employeeId, day, LateChangeSource.OVERTIME_APPROVED, REF_OVERTIME, overtimeId, null,
+                "Overtime approved after the period was locked", null);
     }
 
     /*
