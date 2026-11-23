@@ -114,7 +114,8 @@ public final class PayrollDtos {
                                 BigDecimal baseSalary, BigDecimal lunchAllowance, BigDecimal otherAllowance,
                                 BigDecimal performanceSalary, BigDecimal insuranceSalary, int dependents,
                                 BigDecimal kpiCoefficient, BigDecimal otHoursNormal, BigDecimal otHoursWeeklyOff,
-                                BigDecimal otHoursHoliday, BigDecimal blockA, BigDecimal blockB, BigDecimal adjust,
+                                BigDecimal otHoursHoliday, BigDecimal otHoursNightNormal,
+                                BigDecimal otHoursNightWeeklyOff, BigDecimal otHoursNightHoliday, BigDecimal blockA, BigDecimal blockB, BigDecimal adjust,
                                 BigDecimal gross, BigDecimal si, BigDecimal taxableIncome, BigDecimal assessableIncome,
                                 BigDecimal pit, BigDecimal net, boolean nonDeductible, List<WarningView> warnings,
                                 Instant calculatedAt, List<PayslipLineView> lines, String officeName) {

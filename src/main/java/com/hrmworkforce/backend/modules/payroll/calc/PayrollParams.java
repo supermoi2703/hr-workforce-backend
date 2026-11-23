@@ -13,6 +13,7 @@ public record PayrollParams(
         BigDecimal personalDeduction, BigDecimal dependentDeduction, List<Bracket> brackets,
         BigDecimal lunchExemptCap, BigDecimal hoursPerDay,
         BigDecimal otNormalRate, BigDecimal otWeeklyOffRate, BigDecimal otHolidayRate,
+        BigDecimal otNightNormalRate, BigDecimal otNightWeeklyOffRate, BigDecimal otNightHolidayRate,
         BigDecimal otMonthlyHourCap, BigDecimal roundUnit) {
 
     // upTo = null là bậc cuối (không giới hạn trên).
@@ -39,6 +40,7 @@ public record PayrollParams(
                         new Bracket(null, new BigDecimal("0.35"))),
                 new BigDecimal("1200000"), BigDecimal.valueOf(8),
                 new BigDecimal("1.5"), new BigDecimal("2"), new BigDecimal("3"),
+                new BigDecimal("2"), new BigDecimal("2.7"), new BigDecimal("3.9"),
                 BigDecimal.valueOf(40), BigDecimal.ONE);
     }
 }

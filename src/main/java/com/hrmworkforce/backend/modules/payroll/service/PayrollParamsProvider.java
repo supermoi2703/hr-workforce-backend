@@ -48,7 +48,9 @@ public class PayrollParamsProvider {
                 decimal("payroll.personal_deduction", date), decimal("payroll.dependent_deduction", date), brackets,
                 decimal("payroll.lunch_exempt_cap", date), decimal("payroll.hours_per_day", date),
                 decimal("payroll.ot_rate_normal", date), decimal("payroll.ot_rate_weekly_off", date),
-                decimal("payroll.ot_rate_holiday", date), decimal("payroll.ot_monthly_hour_cap", date),
+                decimal("payroll.ot_rate_holiday", date), decimal("payroll.ot_night_rate_normal", date),
+                decimal("payroll.ot_night_rate_weekly_off", date), decimal("payroll.ot_night_rate_holiday", date),
+                decimal("payroll.ot_monthly_hour_cap", date),
                 decimal("payroll.round_unit", date));
     }
 

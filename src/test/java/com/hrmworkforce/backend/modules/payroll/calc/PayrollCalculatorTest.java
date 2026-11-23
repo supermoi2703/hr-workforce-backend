@@ -35,7 +35,7 @@ class PayrollCalculatorTest {
     private static PayrollInput in(List<Segment> segs, String si, int deps, String kpi, String perf, String otN,
                                    String otW, String otH, String bonus, String adjust, boolean exempt) {
         return new PayrollInput(OCT, d("22"), segs, d(si), deps, kpi == null ? null : d(kpi), d(perf), d(otN),
-                d(otW), d(otH), d(bonus), d(adjust), exempt);
+                d(otW), d(otH), null, null, null, d(bonus), d(adjust), exempt);
     }
 
     // Tham số không BH, không giảm trừ: thu nhập tính thuế = Gross, để thử riêng biểu thuế.
@@ -43,7 +43,7 @@ class PayrollCalculatorTest {
         BigDecimal z = BigDecimal.ZERO;
         return new PayrollParams(z, z, z, P.socialHealthCap(), P.unemploymentCap(), z, z, z, P.brackets(),
                 P.lunchExemptCap(), P.hoursPerDay(), P.otNormalRate(), P.otWeeklyOffRate(), P.otHolidayRate(),
-                P.otMonthlyHourCap(), P.roundUnit());
+                P.otNightNormalRate(), P.otNightWeeklyOffRate(), P.otNightHolidayRate(), P.otMonthlyHourCap(), P.roundUnit());
     }
 
     private static PayrollResult taxOf(String gross) {
@@ -210,6 +210,32 @@ class PayrollCalculatorTest {
         assertThat(r.warnings()).anyMatch(w -> w.code().equals("OT_MONTH_CAP")
                 && new BigDecimal(w.params().get("hours").toString()).compareTo(new BigDecimal("41")) == 0
                 && new BigDecimal(w.params().get("cap").toString()).compareTo(new BigDecimal("40")) == 0);
+    }
+
+    // OT đêm (ot-kpi.md mục 1.4): dòng riêng theo loại ngày, hệ số 200% / 270% / 390%; phần trên giờ thường miễn thuế.
+    @Test
+    void nightOvertime_ownLinesAndTaxExemptPremium() {
+        PayrollInput i = new PayrollInput(OCT, d("22"), List.of(seg("22000000", "0", "0", "22")), d("22000000"), 0,
+                null, d("0"), d("0"), d("0"), d("0"), d("2"), d("3.5"), d("1"), d("0"), d("0"), false);
+        PayrollResult r = PayrollCalculator.calculate(i, P);
+        // đơn giá giờ 125.000: 2 x 125.000 x 2 = 500.000; 3,5 x 125.000 x 2,7 = 1.181.250; 1 x 125.000 x 3,9 = 487.500
+        assertThat(r.line("OT_NIGHT_NORMAL").amount()).isEqualByComparingTo("500000");
+        assertThat(r.line("OT_NIGHT_WEEKLY_OFF").amount()).isEqualByComparingTo("1181250");
+        assertThat(r.line("OT_NIGHT_HOLIDAY").amount()).isEqualByComparingTo("487500");
+        assertThat(r.blockB()).isEqualByComparingTo("2168750");
+        assertThat(r.gross()).isEqualByComparingTo("24168750");
+        // chịu thuế = Gross - phần trả hơn giờ thường (250.000 + 743.750 + 362.500)
+        assertThat(r.taxableIncome()).isEqualByComparingTo("22812500");
+        assertThat(r.warnings()).noneMatch(w -> w.code().equals("OT_MONTH_CAP"));
+    }
+
+    @Test
+    void monthCapCountsDayAndNightHoursTogether() {
+        PayrollInput i = new PayrollInput(OCT, d("22"), List.of(seg("22000000", "0", "0", "22")), d("22000000"), 0,
+                null, d("0"), d("30"), d("0"), d("0"), d("12"), d("0"), d("0"), d("0"), d("0"), false);
+        PayrollResult r = PayrollCalculator.calculate(i, P);
+        assertThat(r.warnings()).anyMatch(w -> w.code().equals("OT_MONTH_CAP")
+                && new BigDecimal(w.params().get("hours").toString()).compareTo(new BigDecimal("42")) == 0);
     }
 
     @Test

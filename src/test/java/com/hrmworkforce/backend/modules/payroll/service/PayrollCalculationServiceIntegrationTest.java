@@ -191,6 +191,58 @@ class PayrollCalculationServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(num(e, "ot_hours_holiday")).isEqualByComparingTo("0");
     }
 
+    // ===== giờ làm thêm từ module overtime (ot-kpi.md mục 1.4) =====
+
+    // PC-18 lương đọc giờ OT đã tính xong (SETTLED), tách đêm theo loại ngày; phiếu chưa xong / đã hủy không tính.
+    @Test
+    void pc18_settledOvertimeFeedsDayAndNightLines() {
+        UUID e = staff("ot", "INDEFINITE", "40000000", "1200000", "0", "40000000");
+        fullMonth(e);
+        overtime(e, LocalDate.of(2026, 10, 7), "WORKING_DAY", "SETTLED", 600, 120);
+        overtime(e, LocalDate.of(2026, 10, 10), "WEEKLY_OFF", "SETTLED", 60, 210);
+        overtime(e, LocalDate.of(2026, 10, 14), "WORKING_DAY", "ACTIVE", 180, 0);
+        overtime(e, LocalDate.of(2026, 10, 15), "WORKING_DAY", "CANCELLED", 300, 0);
+
+        calculation.calculate(MONTH);
+
+        assertThat(num(e, "ot_hours_normal")).isEqualByComparingTo("10");
+        assertThat(num(e, "ot_hours_night_normal")).isEqualByComparingTo("2");
+        assertThat(num(e, "ot_hours_weekly_off")).isEqualByComparingTo("1");
+        assertThat(num(e, "ot_hours_night_weekly_off")).isEqualByComparingTo("3.5");
+        assertThat(num(e, "ot_hours_holiday")).isEqualByComparingTo("0");
+        assertThat(num(e, "ot_hours_night_holiday")).isEqualByComparingTo("0");
+        // đơn giá giờ = 40.000.000 / (22 x 8)
+        assertThat(line(e, "OT_NORMAL")).isEqualByComparingTo("3409091");
+        assertThat(line(e, "OT_NIGHT_NORMAL")).isEqualByComparingTo("909091");
+        assertThat(line(e, "OT_WEEKLY_OFF")).isEqualByComparingTo("454545");
+        assertThat(line(e, "OT_NIGHT_WEEKLY_OFF")).isEqualByComparingTo("2147727");
+        assertThat(lineOrNull(e, "OT_HOLIDAY")).isNull();
+        assertThat(jdbc.queryForList("""
+                select l.line_group || ':' || l.name from payslip_lines l join payslips p on p.id = l.payslip_id
+                where p.period_id = ? and p.employee_id = ? and l.line_code = 'OT_NIGHT_NORMAL'
+                """, String.class, periodId, e)).containsExactly("INCOME_B:Làm thêm ban đêm ngày thường");
+        assertThat(warnings(e)).doesNotContain("OT_MANUAL_OVERRIDE");
+    }
+
+    // PC-19 HR nhập tay giờ OT cho một người: cả sáu số lấy từ nhập tay, cảnh báo OT_MANUAL_OVERRIDE.
+    @Test
+    void pc19_manualOvertimeHoursOverrideTheSystemValues() {
+        UUID e = staff("otm", "INDEFINITE", "40000000", "1200000", "0", "40000000");
+        fullMonth(e);
+        overtime(e, LocalDate.of(2026, 10, 7), "WORKING_DAY", "SETTLED", 600, 120);
+        inputService.add(MONTH, hours(e, PayrollInputCode.OT_HOURS_NORMAL, "5"));
+        inputService.add(MONTH, hours(e, PayrollInputCode.OT_HOURS_NIGHT_HOLIDAY, "1.5"));
+
+        calculation.calculate(MONTH);
+
+        assertThat(num(e, "ot_hours_normal")).isEqualByComparingTo("5");
+        assertThat(num(e, "ot_hours_night_normal")).isEqualByComparingTo("0");
+        assertThat(num(e, "ot_hours_night_holiday")).isEqualByComparingTo("1.5");
+        assertThat(lineOrNull(e, "OT_NIGHT_NORMAL")).isNull();
+        assertThat(line(e, "OT_NIGHT_HOLIDAY")).isNotNull();
+        assertThat(warnings(e)).contains("OT_MANUAL_OVERRIDE");
+    }
+
     // ===== các dạng dữ liệu =====
 
     @Test
@@ -446,7 +498,8 @@ class PayrollCalculationServiceIntegrationTest extends AbstractIntegrationTest {
         PayrollInput input = new PayrollInput(MONTH, new BigDecimal("22"),
                 List.of(new PayrollInput.Segment(new BigDecimal("40000000"), new BigDecimal("1200000"), BigDecimal.ZERO,
                         new BigDecimal("22"))), new BigDecimal("40000000"), 2, null, BigDecimal.ZERO,
-                new BigDecimal("10"), new BigDecimal("8"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, false);
+                new BigDecimal("10"), new BigDecimal("8"), BigDecimal.ZERO, null, null, null, BigDecimal.ZERO,
+                BigDecimal.ZERO, false);
         PayrollResult expected = PayrollCalculator.calculate(input, params);
         assertThat(num(e, "gross")).isEqualByComparingTo(expected.gross());
         assertThat(num(e, "block_a")).isEqualByComparingTo(expected.blockA());
@@ -593,6 +646,17 @@ class PayrollCalculationServiceIntegrationTest extends AbstractIntegrationTest {
                 insert into timesheet_days (employee_id, work_date, office_id, day_type, status, paid_units, computed_at)
                 values (?, ?, ?, 'WORKING_DAY', 'WORK', ?, now())
                 """, employeeId, date, office, new BigDecimal(paid));
+    }
+
+    // Phiếu làm thêm đã có kết quả (không gắn dự án), chỉ để lương đọc.
+    private void overtime(UUID employeeId, LocalDate day, String dayType, String status, int normal, int night) {
+        java.time.Instant start = day.atTime(18, 0).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+        jdbc.update("""
+                insert into overtime_requests (employee_id, work_date, start_at, end_at, kind, status,
+                    requested_by_employee_id, paid_minutes_normal, paid_minutes_night, day_type, settled_at)
+                values (?, ?, ?, ?, 'CLAIMED', ?, ?, ?, ?, ?, now())
+                """, employeeId, day, java.sql.Timestamp.from(start),
+                java.sql.Timestamp.from(start.plusSeconds(3600L * 6)), status, employeeId, normal, night, dayType);
     }
 
     private BigDecimal num(UUID employeeId, String column) {
