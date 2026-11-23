@@ -143,14 +143,14 @@ Mỗi loại mới cần thêm nhãn i18n ở FE (vi + en).
 
 | Phương thức | Đường dẫn | Ai |
 |---|---|---|
-| `POST` | `/api/v1/overtime/assignments` | PM của dự án |
-| `POST` | `/api/v1/overtime/{id}/accept`, `/decline` | Nhân viên được giao |
-| `POST` | `/api/v1/overtime/{id}/cancel` | PM (ASSIGNED) hoặc nhân viên (CLAIMED chờ duyệt) |
-| `POST` | `/api/v1/overtime/claims` | Nhân viên. Body có thể để trống giờ, hệ thống điền từ lần chấm |
-| `GET` | `/api/v1/overtime/me?month=` | Nhân viên |
-| `GET` | `/api/v1/projects/{id}/overtime?month=` | PM dự án |
-| `GET` | `/api/v1/overtime?month=&officeId=` | HR (`overtime:read`), kèm báo cáo "ở lại không đăng ký" |
-| `GET` | `/api/v1/overtime/claim-draft?date=` | Nhân viên: gợi ý task và khung giờ từ lần chấm |
+| `POST` | `/api/overtime/assignments` | PM của dự án |
+| `POST` | `/api/overtime/{id}/accept`, `/decline` | Nhân viên được giao |
+| `POST` | `/api/overtime/{id}/cancel` | PM (ASSIGNED) hoặc nhân viên (CLAIMED chờ duyệt) |
+| `POST` | `/api/overtime/claims` | Nhân viên. Body có thể để trống giờ, hệ thống điền từ lần chấm |
+| `GET` | `/api/overtime/me?month=` | Nhân viên |
+| `GET` | `/api/projects/{id}/overtime?month=` | PM dự án |
+| `GET` | `/api/overtime?month=&officeId=` | HR (`overtime:read`), kèm báo cáo "ở lại không đăng ký" |
+| `GET` | `/api/overtime/claim-draft?date=` | Nhân viên: gợi ý task và khung giờ từ lần chấm |
 
 Quyền: "là PM" và "là thành viên" kiểm qua service công khai của module project. Quyền mới duy nhất là `overtime:read` cho HR.
 
