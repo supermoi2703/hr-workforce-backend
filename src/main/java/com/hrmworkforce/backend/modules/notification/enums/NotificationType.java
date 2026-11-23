@@ -28,5 +28,11 @@ public enum NotificationType {
     /** Phiếu lương của mình đã được phát hành. params: period (yyyy-MM), complaintDeadline (yyyy-MM-dd) */
     PAYSLIP_PUBLISHED,
     /** Bảng tin có bài mới thuộc đối tượng của mình. params: announcementId, title */
-    ANNOUNCEMENT_PUBLISHED
+    ANNOUNCEMENT_PUBLISHED,
+    // PM giao làm thêm giờ cho mình. params: requestId, taskKey, workDate, startTime, endTime, assignerName
+    OVERTIME_ASSIGNED,
+    // Nhân viên trả lời phiếu mình giao. params: requestId, employeeName, taskKey, workDate, accepted
+    OVERTIME_RESPONDED,
+    // Phiếu làm thêm của mình bị hủy. params: requestId, taskKey, workDate, cause (PM, LEAVE, EXPIRED)
+    OVERTIME_CANCELLED
 }

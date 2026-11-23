@@ -2,13 +2,16 @@ package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.project.dto.OvertimeTaskRef;
 import com.hrmworkforce.backend.modules.project.dto.TaskRef;
 import com.hrmworkforce.backend.modules.project.entity.Project;
+import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.entity.Task;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.enums.TaskEventKind;
 import com.hrmworkforce.backend.modules.project.enums.TaskStatus;
+import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.TaskRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -20,6 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /*
@@ -34,6 +39,7 @@ public class TaskQueryService {
     private static final Duration LOG_AFTER_DONE = Duration.ofDays(7);
 
     private final TaskRepository taskRepository;
+    private final ProjectMemberRepository memberRepository;
     private final TaskService taskService;
     private final ProjectWorkAccess access;
     private final TaskEventRecorder events;
@@ -62,6 +68,51 @@ public class TaskQueryService {
             throw new BusinessException(ErrorCode.WORKLOG_TASK_CLOSED);
         }
         return ref(task);
+    }
+
+    /*
+     Kiểm việc cho phiếu làm thêm giờ (module overtime), không xét người đang đăng nhập: việc giao cho đúng người đó,
+     chưa xong hoặc huỷ, không có việc con; người đó là PM hoặc thành viên (không phải quan sát) đúng ngày đó; dự án
+     còn chạy. Trả kèm PM đúng ngày đó và PM hiện tại để module gọi kiểm người giao và chọn người duyệt.
+     */
+    public OvertimeTaskRef requireOvertimeTask(UUID taskId, UUID employeeId, LocalDate day) {
+        Task task = taskService.load(taskId);
+        Project project = access.load(task.getProjectId());
+        if (project.isClosed()) {
+            throw new BusinessException(ErrorCode.OVERTIME_PROJECT_INACTIVE);
+        }
+        if (!employeeId.equals(task.getAssigneeEmployeeId())) {
+            throw new BusinessException(ErrorCode.OVERTIME_TASK_NOT_ASSIGNED);
+        }
+        if (!task.getStatus().isOpen()) {
+            throw new BusinessException(ErrorCode.OVERTIME_TASK_CLOSED);
+        }
+        if (!taskRepository.findByParentId(taskId).isEmpty()) {
+            throw new BusinessException(ErrorCode.OVERTIME_TASK_NOT_LEAF);
+        }
+        ProjectRole role = access.roleOn(project.getId(), employeeId, day).orElse(null);
+        if (role == null || role == ProjectRole.OBSERVER) {
+            throw new BusinessException(ErrorCode.OVERTIME_NOT_PROJECT_MEMBER);
+        }
+        return overtimeRef(task, project, day);
+    }
+
+    // Việc người đó khai làm thêm được trong ngày day (gợi ý ở màn khai báo), cùng luật với requireOvertimeTask.
+    public List<OvertimeTaskRef> overtimeTasksOf(UUID employeeId, LocalDate day) {
+        return taskRepository.openLoadAssignedTo(List.of(employeeId)).stream()
+                .filter(task -> access.roleOn(task.getProjectId(), employeeId, day)
+                        .filter(role -> role != ProjectRole.OBSERVER).isPresent())
+                .map(task -> overtimeRef(task, access.load(task.getProjectId()), day))
+                .toList();
+    }
+
+    private OvertimeTaskRef overtimeRef(Task task, Project project, LocalDate day) {
+        LocalDate today = access.today();
+        List<UUID> managers = memberRepository.findAllByProjectIdInAndRole(Set.of(project.getId()), ProjectRole.PM)
+                .stream().filter(row -> row.isEffectiveOn(day) || row.isEffectiveOn(today))
+                .map(ProjectMember::getEmployeeId).distinct().toList();
+        return new OvertimeTaskRef(task.getId(), project.getId(), project.getCode(), project.getName(),
+                task.getTaskKey(), task.getTitle(), managers);
     }
 
     public void requireOpenProject(UUID taskId) {

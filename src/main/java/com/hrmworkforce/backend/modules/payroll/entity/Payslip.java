@@ -75,6 +75,15 @@ public class Payslip extends BaseEntity {
     @Column(name = "ot_hours_holiday", nullable = false, precision = 7, scale = 2)
     private BigDecimal otHoursHoliday = BigDecimal.ZERO;
 
+    @Column(name = "ot_hours_night_normal", nullable = false, precision = 7, scale = 2)
+    private BigDecimal otHoursNightNormal = BigDecimal.ZERO;
+
+    @Column(name = "ot_hours_night_weekly_off", nullable = false, precision = 7, scale = 2)
+    private BigDecimal otHoursNightWeeklyOff = BigDecimal.ZERO;
+
+    @Column(name = "ot_hours_night_holiday", nullable = false, precision = 7, scale = 2)
+    private BigDecimal otHoursNightHoliday = BigDecimal.ZERO;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "salary_segments", nullable = false, columnDefinition = "jsonb")
     private String salarySegments = "[]";

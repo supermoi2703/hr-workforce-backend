@@ -960,7 +960,7 @@ erDiagram
         uuid id PK
         uuid period_id FK
         uuid employee_id FK
-        varchar code "BONUS KPI_BONUS ADJUST OT_HOURS_NORMAL OT_HOURS_WEEKLY_OFF OT_HOURS_HOLIDAY KPI_COEFFICIENT"
+        varchar code "BONUS KPI_BONUS ADJUST OT_HOURS_* (6 mã, ngày + đêm) KPI_COEFFICIENT"
         numeric amount "VND: thưởng >= 0, ADJUST có dấu khác 0"
         numeric quantity "giờ OT hoặc hệ số KPI"
         varchar reason "bắt buộc"
@@ -990,6 +990,9 @@ erDiagram
         numeric ot_hours_normal
         numeric ot_hours_weekly_off
         numeric ot_hours_holiday
+        numeric ot_hours_night_normal "giờ OT 22:00-06:00 ngày thường"
+        numeric ot_hours_night_weekly_off
+        numeric ot_hours_night_holiday
         jsonb salary_segments "các đoạn lương trong tháng"
         jsonb params "tham số đã resolve theo ngày cuối kỳ"
         jsonb inputs_snapshot "khoản nhập lúc tính"
@@ -1064,6 +1067,48 @@ erDiagram
 - `payslip_feedback`: "Đúng" hoặc "Thắc mắc" của nhân viên và kết quả xử lý của HR.
 - `payslip_mail_logs`: nhật ký gửi mail thông báo phiếu lương theo từng người (mail chỉ có link, không có số tiền); email lưu dạng đã che.
 - Số tiền không ghi vào `audit_logs` (chỉ mã, tháng, nhân viên, lý do). Xem [modules/payroll/README.md](../src/main/java/com/hrmworkforce/backend/modules/payroll/README.md).
+- Giờ OT trên phiếu lấy từ `overtime_requests` đã `SETTLED` (A11). HR nhập bất kỳ mã `OT_HOURS_*` nào cho một người thì sáu mã nhập tay thay cả sáu số của hệ thống (cảnh báo `OT_MANUAL_OVERRIDE`).
+
+### A11. Làm thêm giờ trong dự án (Trường, đề xuất OT)
+
+```mermaid
+erDiagram
+    employees ||--o{ overtime_requests : "employee_id"
+    employees ||--o{ overtime_requests : "requested_by_employee_id"
+    projects |o--o{ overtime_requests : "project_id"
+    work_items |o--o{ overtime_requests : "task_id"
+    approval_requests |o--o| overtime_requests : "approval_request_id (chỉ CLAIMED)"
+
+    overtime_requests {
+        uuid id PK
+        uuid employee_id FK "người làm thêm"
+        uuid project_id FK "null để dành cho OT không gắn dự án"
+        uuid task_id FK
+        varchar task_key "bản chụp"
+        varchar task_title "bản chụp"
+        date work_date "cả phiếu tính cho ngày này, kể cả phần qua nửa đêm"
+        timestamptz start_at
+        timestamptz end_at "không muộn hơn overtime.latest_end_next_day"
+        varchar kind "ASSIGNED CLAIMED"
+        varchar status "WAIT_EMPLOYEE WAIT_APPROVAL ACTIVE REJECTED CANCELLED EXPIRED SETTLED"
+        varchar reason
+        uuid requested_by_employee_id FK "PM giao hoặc chính người khai"
+        uuid approval_request_id FK
+        timestamptz responded_at
+        varchar response_note "lý do từ chối / hủy"
+        varchar close_reason "PM_CANCELLED WITHDRAWN LEAVE_APPROVED"
+        int paid_minutes_normal "phút ngoài 22:00-06:00, đã làm tròn xuống"
+        int paid_minutes_night "phút trong 22:00-06:00"
+        varchar day_type "WORKING_DAY WEEKLY_OFF HOLIDAY theo work_date"
+        varchar punch_issue "ODD_PUNCHES NO_PUNCHES"
+        timestamptz settled_at
+        bigint version
+    }
+```
+
+- `overtime_requests`: một bảng cho hai luồng. `ASSIGNED`: PM giao, nhân viên đồng ý / từ chối trước giờ bắt đầu, quá giờ chưa trả lời thì `EXPIRED`. `CLAIMED`: nhân viên khai sau khi làm (trong `overtime.claim_window_working_days` ngày làm việc), PM duyệt qua `approval_requests` (loại `OVERTIME`).
+- Phút được trả tính từ lần chấm (`attendance_punches`) giao với khung phiếu, trừ giờ làm chuẩn, tách đêm, làm tròn xuống `overtime.rounding_minutes`. Lương chỉ đọc phiếu `SETTLED`. Phiếu còn `WAIT_EMPLOYEE` / `WAIT_APPROVAL` trong tháng chặn chốt kỳ công (`LOCK_BLOCKED_PENDING_OVERTIME`).
+- Không có số tiền trong bảng. Xem [modules/overtime/README.md](../src/main/java/com/hrmworkforce/backend/modules/overtime/README.md).
 
 ---
 

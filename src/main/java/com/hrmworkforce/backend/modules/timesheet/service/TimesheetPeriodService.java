@@ -58,7 +58,8 @@ import java.util.regex.Pattern;
      nhân viên); nhân viên lỗi thì hủy chốt, kỳ vẫn OPEN, nhả claim, 500 LOCK_RECOMPUTE_FAILED (G8)
   -> 5 delta: người có vết đổi công sau lúc claim thì tính lại (ngoài khóa kỳ, tránh khóa ngược thứ tự)
   -> 6 giao dịch chốt ngắn: select ... for update dòng kỳ (chờ mọi lần ghi đang giữ for share), kiểm LẠI ngày MISSING_OUT
-     chưa quyết (chặn: nhả claim, 409 LOCK_BLOCKED_MISSING_OUT), đặt LOCKED + lock_summary, xóa claim, audit
+     chưa quyết và phiếu làm thêm còn chờ (chặn: nhả claim, 409 LOCK_BLOCKED_MISSING_OUT; chỉ còn phiếu làm thêm thì
+     LOCK_BLOCKED_PENDING_OVERTIME), đặt LOCKED + lock_summary, xóa claim, audit
      TIMESHEET_PERIOD_LOCKED -> 7 trả kết quả.
  Mỗi lần ghi của người dùng đã tính lại ngày của chính nó dưới khóa nên bước 6 chỉ cần đếm. Chốt lần hai trả
  alreadyLocked, không audit thêm. Không có thao tác mở lại kỳ (TS-49). Ngày kết thúc tháng tính theo múi giờ mặc định
@@ -116,6 +117,15 @@ public class TimesheetPeriodService {
             sql.append(" group by 1");
             query(sql.toString(), (rs, i) -> blockers.put(rs.getObject("m", LocalDate.class), rs.getLong("n")),
                     args.toArray());
+            // Phiếu làm thêm còn chờ nhân viên / người duyệt cũng chặn chốt.
+            StringBuilder ot = new StringBuilder("""
+                    select date_trunc('month', work_date)::date as m, count(*) as n from overtime_requests
+                    where status in ('WAIT_EMPLOYEE', 'WAIT_APPROVAL') and work_date between ? and ?
+                    """);
+            visible.ifPresent(ids -> ot.append(" and employee_id = any(?)"));
+            ot.append(" group by 1");
+            query(ot.toString(), (rs, i) -> blockers.merge(rs.getObject("m", LocalDate.class), rs.getLong("n"),
+                    Long::sum), args.toArray());
         }
         boolean company = companyScope();
         LocalDate today = today();
@@ -358,9 +368,11 @@ public class TimesheetPeriodService {
             throw new BusinessException(ErrorCode.PERIOD_LOCK_IN_PROGRESS);
         }
         Scoped all = new Scoped(null);
-        long blocked = blockerTotal(start, end, all);
-        if (blocked > 0) {
-            return new Finished(null, new LockBlockedException(blockers(start, end, all), blocked));
+        long missingOut = missingOutTotal(start, end, all);
+        long pendingOvertime = pendingOvertimeTotal(start, end, all);
+        if (missingOut + pendingOvertime > 0) {
+            return new Finished(null, new LockBlockedException(blockers(start, end, all), missingOut + pendingOvertime,
+                    missingOut > 0 ? ErrorCode.LOCK_BLOCKED_MISSING_OUT : ErrorCode.LOCK_BLOCKED_PENDING_OVERTIME));
         }
         Warnings warnings = warnings(start, end, all);
         LockSummary summary = new LockSummary(totals[2], totals[0], totals[1], warnings);
@@ -427,23 +439,47 @@ public class TimesheetPeriodService {
     }
 
     private long blockerTotal(LocalDate start, LocalDate end, Scoped scope) {
+        return missingOutTotal(start, end, scope) + pendingOvertimeTotal(start, end, scope);
+    }
+
+    private long missingOutTotal(LocalDate start, LocalDate end, Scoped scope) {
         List<Object> args = new ArrayList<>(List.of(start, end));
         scope.add(args);
         return queryLong("select count(*) from timesheet_days d where d.status = 'MISSING_OUT' and d.paid_units is null"
                 + " and d.work_date between ? and ?" + scope.clause("d.employee_id"), args);
     }
 
+    // Phiếu làm thêm có ngày trong kỳ còn chờ nhân viên đồng ý hoặc chờ duyệt (ot-kpi.md mục 1.7).
+    private long pendingOvertimeTotal(LocalDate start, LocalDate end, Scoped scope) {
+        List<Object> args = new ArrayList<>(List.of(start, end));
+        scope.add(args);
+        return queryLong("select count(*) from overtime_requests o where o.status in ('WAIT_EMPLOYEE', 'WAIT_APPROVAL')"
+                + " and o.work_date between ? and ?" + scope.clause("o.employee_id"), args);
+    }
+
     private List<Blocker> blockers(LocalDate start, LocalDate end, Scoped scope) {
         List<Object> args = new ArrayList<>(List.of(start, end));
         scope.add(args);
-        return query("""
+        List<Blocker> result = new ArrayList<>(query("""
                 select d.employee_id, e.employee_code, e.full_name, d.office_id, d.work_date
                 from timesheet_days d join employees e on e.id = d.employee_id
                 where d.status = 'MISSING_OUT' and d.paid_units is null and d.work_date between ? and ?
                 """ + scope.clause("d.employee_id") + " order by d.work_date, e.employee_code limit "
                 + TimesheetPeriodDtos.MAX_BLOCKERS, (rs, i) -> new Blocker(rs.getObject("employee_id", UUID.class),
                 rs.getString("employee_code"), rs.getString("full_name"), rs.getObject("office_id", UUID.class),
-                rs.getObject("work_date", LocalDate.class), "MISSING_OUT_UNDECIDED"), args.toArray());
+                rs.getObject("work_date", LocalDate.class), "MISSING_OUT_UNDECIDED"), args.toArray()));
+        int room = TimesheetPeriodDtos.MAX_BLOCKERS - result.size();
+        if (room > 0) {
+            result.addAll(query("""
+                    select o.employee_id, e.employee_code, e.full_name, e.office_id, o.work_date
+                    from overtime_requests o join employees e on e.id = o.employee_id
+                    where o.status in ('WAIT_EMPLOYEE', 'WAIT_APPROVAL') and o.work_date between ? and ?
+                    """ + scope.clause("o.employee_id") + " order by o.work_date, e.employee_code limit " + room,
+                    (rs, i) -> new Blocker(rs.getObject("employee_id", UUID.class), rs.getString("employee_code"),
+                            rs.getString("full_name"), rs.getObject("office_id", UUID.class),
+                            rs.getObject("work_date", LocalDate.class), "PENDING_OVERTIME"), args.toArray()));
+        }
+        return result;
     }
 
     private Warnings warnings(LocalDate start, LocalDate end, Scoped scope) {

@@ -6,7 +6,8 @@ import java.util.Map;
 /*
  Cảnh báo của một phiếu lương: mã ổn định kèm tham số (không có câu chữ, giao diện tự dịch theo mã).
  Mã: W_GT_N {w, n}, KPI_MISSING, OT_MONTH_CAP {hours, cap}, NET_NEGATIVE, NET_BELOW_MIN_WAGE,
- REGION_FALLBACK {region}, TIMESHEET_PENDING {days}, PAID_OUTSIDE_CONTRACT.
+ REGION_FALLBACK {region}, TIMESHEET_PENDING {days}, PAID_OUTSIDE_CONTRACT,
+ OT_MANUAL_OVERRIDE {systemHours} (giờ OT nhập tay thay giờ hệ thống tính từ phiếu làm thêm).
  */
 public record PayrollWarning(String code, Map<String, Object> params) {
 
@@ -18,6 +19,7 @@ public record PayrollWarning(String code, Map<String, Object> params) {
     public static final String REGION_FALLBACK = "REGION_FALLBACK";
     public static final String TIMESHEET_PENDING = "TIMESHEET_PENDING";
     public static final String PAID_OUTSIDE_CONTRACT = "PAID_OUTSIDE_CONTRACT";
+    public static final String OT_MANUAL_OVERRIDE = "OT_MANUAL_OVERRIDE";
 
     public PayrollWarning {
         params = params == null || params.isEmpty() ? null : Map.copyOf(new LinkedHashMap<>(params));
