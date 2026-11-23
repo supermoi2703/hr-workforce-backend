@@ -62,7 +62,7 @@ Ví dụ: phát hành T3 10/11 thì hạn thắc mắc hết T6 13/11; nhân vi�
 | Thành phần | Nội dung |
 |---|---|
 | A. Lương cố định tháng | Lương cơ bản theo công + phụ cấp (ăn trưa, đi lại/khác) + lương hiệu suất đã nhân hệ số KPI |
-| B. Thu nhập thêm | Thưởng, thưởng vượt KPI (nhập tay), OT |
+| B. Thu nhập thêm | Thưởng, thưởng vượt KPI (nhập tay), OT (ngày và đêm theo ba loại ngày) |
 | **Gross** | A + B (+ `ADJUST`): trước BH và thuế |
 | **Net** | Gross − BH người lao động − thuế TNCN. Thưởng đã nằm trong Gross và Net |
 
@@ -99,7 +99,7 @@ Quản lý không xem lương cả team; admin hệ thống mặc định không
 
 ## 7. Ngoài phạm vi
 
-Chi trả ngân hàng, hạch toán, kê khai và quyết toán thuế, tính ngược Net ra Gross, thuế 10% HĐ dưới 3 tháng, OT đêm. Bảo mật dữ liệu lương (W10) là yêu cầu phi chức năng, làm sau, bắt buộc trước demo.
+Chi trả ngân hàng, hạch toán, kê khai và quyết toán thuế, tính ngược Net ra Gross, thuế 10% HĐ dưới 3 tháng. Bảo mật dữ liệu lương (W10) là yêu cầu phi chức năng, làm sau, bắt buộc trước demo.
 
 ## 8. Hoàn thiện lương (phiếu F)
 
@@ -110,4 +110,12 @@ Chi trả ngân hàng, hạch toán, kê khai và quyết toán thuế, tính ng
 | `GET /api/payroll/periods/{m}/checks?step=calculate\|submit\|publish` | `payroll:read` | Hộp kiểm tra chỉ đọc: `{step, blockers[], warnings[]}`, mỗi mục `{code, count, params}` |
 | `GET /api/payroll/periods/{m}/approval-summary` | `payroll:approve` hoặc `payroll:manage` (phạm vi toàn công ty) | Trang người duyệt: tổng, so tháng trước, theo văn phòng, cảnh báo, khoản nhập, `canDecide` |
 
-Mã cảnh báo phiếu: `W_GT_N {w, n}`, `KPI_MISSING`, `OT_MONTH_CAP {hours, cap}`, `NET_NEGATIVE`, `NET_BELOW_MIN_WAGE`, `REGION_FALLBACK {region}`, `TIMESHEET_PENDING {days}`, `PAID_OUTSIDE_CONTRACT`. Calculator ghi mã, giao diện tự dịch.
+Mã cảnh báo phiếu: `W_GT_N {w, n}`, `KPI_MISSING`, `OT_MONTH_CAP {hours, cap}`, `NET_NEGATIVE`, `NET_BELOW_MIN_WAGE`, `REGION_FALLBACK {region}`, `TIMESHEET_PENDING {days}`, `PAID_OUTSIDE_CONTRACT`, `OT_MANUAL_OVERRIDE {systemHours}`. Calculator ghi mã, giao diện tự dịch.
+
+### Giờ làm thêm (đã làm, đề xuất `docs/de-xuat/ot-kpi.md` mục 1.4)
+
+- Lương đọc `OvertimeQueryService.minutesOf(ids, tháng)`: sáu số mỗi người (thường, đêm x ngày thường, nghỉ tuần, lễ), chỉ phiếu `SETTLED`, đổi phút sang giờ (2 chữ số).
+- OT đêm (22:00-06:00) là ba dòng riêng `OT_NIGHT_NORMAL`, `OT_NIGHT_WEEKLY_OFF`, `OT_NIGHT_HOLIDAY` (nhóm B), hệ số `payroll.ot_night_rate_*` (mặc định 2.0 / 2.7 / 3.9). Cột phiếu `ot_hours_night_*`.
+- Phần miễn thuế của mỗi dòng OT = tiền OT - tiền giờ đó theo đơn giá thường, như ba dòng ban ngày.
+- `OT_MONTH_CAP` so tổng cả sáu loại giờ với `payroll.ot_monthly_hour_cap` (chỉ cảnh báo; module overtime đã chặn lúc tạo phiếu).
+- Nhập tay: HR thêm bất kỳ mã `OT_HOURS_*` nào (sáu mã, gồm `OT_HOURS_NIGHT_*`) cho một người thì cả sáu số của người đó lấy từ nhập tay (mã không nhập = 0), phiếu có cảnh báo `OT_MANUAL_OVERRIDE {systemHours}`. Dùng khi phiếu làm thêm bị lệch lần chấm (`ODD_PUNCHES`).

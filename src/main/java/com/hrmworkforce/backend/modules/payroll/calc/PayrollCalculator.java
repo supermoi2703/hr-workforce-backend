@@ -77,11 +77,16 @@ public final class PayrollCalculator {
         BigDecimal hourly = last.baseSalary().divide(n.multiply(p.hoursPerDay()), SCALE, RoundingMode.HALF_UP);
         BigDecimal otTotal = BigDecimal.ZERO;
         BigDecimal otExempt = BigDecimal.ZERO;
-        BigDecimal otHours = in.otNormalHours().add(in.otWeeklyOffHours()).add(in.otHolidayHours());
+        BigDecimal otHours = in.otNormalHours().add(in.otWeeklyOffHours()).add(in.otHolidayHours())
+                .add(in.otNightNormalHours()).add(in.otNightWeeklyOffHours()).add(in.otNightHolidayHours());
+        // Giờ đêm là dòng riêng với hệ số đêm (đã gồm phụ cấp đêm); phần miễn thuế = tiền OT - tiền giờ thường.
         Object[][] ots = {
                 {"OT_NORMAL", in.otNormalHours(), p.otNormalRate(), "ngày thường"},
                 {"OT_WEEKLY_OFF", in.otWeeklyOffHours(), p.otWeeklyOffRate(), "ngày nghỉ tuần"},
-                {"OT_HOLIDAY", in.otHolidayHours(), p.otHolidayRate(), "ngày lễ"}};
+                {"OT_HOLIDAY", in.otHolidayHours(), p.otHolidayRate(), "ngày lễ"},
+                {"OT_NIGHT_NORMAL", in.otNightNormalHours(), p.otNightNormalRate(), "đêm ngày thường"},
+                {"OT_NIGHT_WEEKLY_OFF", in.otNightWeeklyOffHours(), p.otNightWeeklyOffRate(), "đêm ngày nghỉ tuần"},
+                {"OT_NIGHT_HOLIDAY", in.otNightHolidayHours(), p.otNightHolidayRate(), "đêm ngày lễ"}};
         for (Object[] o : ots) {
             BigDecimal hours = (BigDecimal) o[1];
             if (hours.signum() <= 0) {

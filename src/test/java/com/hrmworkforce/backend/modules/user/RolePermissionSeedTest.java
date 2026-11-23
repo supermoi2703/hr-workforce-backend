@@ -43,7 +43,7 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                         "attendance:kiosk", "attendance:manage", "attendance:punch",
                         "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
                         "employee:read", "employee:sensitive", "employee:transfer", "face:manage", "file:read-all",
-                        "org:manage",
+                        "org:manage", "overtime:read",
                         "payroll:read", "policy:manage", "policy:read", "project:read", "role:read", "skill:manage", "skill:read",
                         "skill:verify", "user:create",
                         "user:lock", "user:read", "user:update");

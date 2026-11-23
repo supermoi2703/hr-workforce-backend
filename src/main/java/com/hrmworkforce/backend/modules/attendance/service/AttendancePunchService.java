@@ -8,6 +8,7 @@ import com.hrmworkforce.backend.modules.attendance.entity.AttendancePunch;
 import com.hrmworkforce.backend.modules.attendance.enums.PunchSource;
 import com.hrmworkforce.backend.modules.attendance.event.AttendancePunchRecordedEvent;
 import com.hrmworkforce.backend.modules.attendance.repository.AttendancePunchRepository;
+import com.hrmworkforce.backend.modules.attendance.spi.OvertimeWindowSource;
 import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
@@ -20,6 +21,7 @@ import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
 import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -39,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -66,6 +69,7 @@ public class AttendancePunchService {
     private final DataScopeService dataScopeService;
     private final JdbcTemplate jdbcTemplate;
     private final ApplicationEventPublisher eventPublisher;
+    private final ObjectProvider<OvertimeWindowSource> overtimeWindowSource;
     private final Clock clock;
 
     /*
@@ -99,7 +103,7 @@ public class AttendancePunchService {
         AttendancePunch punch = new AttendancePunch();
         punch.setEmployeeId(employee.id());
         punch.setOfficeId(employee.officeId());
-        punch.setWorkDate(LocalDate.ofInstant(now, zone));
+        punch.setWorkDate(workDateOf(employee.id(), now, zone));
         punch.setPunchedAt(now);
         punch.setSource(command.source());
         punch.setMatchScore(BigDecimal.valueOf(command.score()).setScale(4, RoundingMode.HALF_UP));
@@ -115,6 +119,45 @@ public class AttendancePunchService {
         AttendancePunch saved = repository.save(punch);
         eventPublisher.publishEvent(new AttendancePunchRecordedEvent(saved.getEmployeeId(), saved.getWorkDate()));
         return new Recorded(saved, false);
+    }
+
+    // Ngày công của lần chấm: ngày lịch, trừ khi lần chấm sau nửa đêm còn thuộc phiếu làm thêm của hôm trước.
+    private LocalDate workDateOf(UUID employeeId, Instant punchedAt, ZoneId zone) {
+        LocalDate calendarDay = LocalDate.ofInstant(punchedAt, zone);
+        OvertimeWindowSource source = overtimeWindowSource.getIfAvailable();
+        return source == null ? calendarDay
+                : source.carryOverDay(employeeId, punchedAt, calendarDay).orElse(calendarDay);
+    }
+
+    // Mọi lần chấm của một người có ngày công là day, theo thứ tự giờ (module overtime ghép cặp).
+    @Transactional(readOnly = true)
+    public List<Instant> punchesOf(UUID employeeId, LocalDate day) {
+        return repository.findByEmployeeIdAndWorkDateOrderByPunchedAtAsc(employeeId, day).stream()
+                .map(AttendancePunch::getPunchedAt).toList();
+    }
+
+    /*
+     Chuyển các lần chấm trong [from, to) sang ngày công day (phiếu làm thêm qua nửa đêm được duyệt sau khi đã chấm).
+     Phát sự kiện cho ngày cũ và ngày mới để bảng công tính lại. Trả số lần chấm đã chuyển.
+     */
+    @Transactional
+    public int moveToDay(UUID employeeId, Instant from, Instant to, LocalDate day) {
+        Set<LocalDate> touched = new TreeSet<>();
+        int moved = 0;
+        for (AttendancePunch punch : repository
+                .findByEmployeeIdAndPunchedAtGreaterThanEqualAndPunchedAtLessThanOrderByPunchedAtAsc(employeeId, from,
+                        to)) {
+            if (!punch.getWorkDate().equals(day)) {
+                touched.add(punch.getWorkDate());
+                punch.setWorkDate(day);
+                moved++;
+            }
+        }
+        if (!touched.isEmpty()) {
+            touched.add(day);
+            touched.forEach(d -> eventPublisher.publishEvent(new AttendancePunchRecordedEvent(employeeId, d)));
+        }
+        return moved;
     }
 
     /*

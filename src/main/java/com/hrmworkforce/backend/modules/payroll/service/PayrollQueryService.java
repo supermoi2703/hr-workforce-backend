@@ -286,7 +286,8 @@ public class PayrollQueryService {
                 person == null ? null : person.fullName(), p.getOfficeId(), p.getContractType(), p.getStandardDays(),
                 p.getPaidDays(), p.getBaseSalary(), p.getLunchAllowance(), p.getOtherAllowance(),
                 p.getPerformanceSalary(), p.getInsuranceSalary(), p.getDependents(), p.getKpiCoefficient(),
-                p.getOtHoursNormal(), p.getOtHoursWeeklyOff(), p.getOtHoursHoliday(), p.getBlockA(), p.getBlockB(),
+                p.getOtHoursNormal(), p.getOtHoursWeeklyOff(), p.getOtHoursHoliday(), p.getOtHoursNightNormal(),
+                p.getOtHoursNightWeeklyOff(), p.getOtHoursNightHoliday(), p.getBlockA(), p.getBlockB(),
                 p.getAdjustTotal(), p.getGross(), p.getSiEmployee(), p.getTaxableIncome(), p.getAssessableIncome(),
                 p.getPit(), p.getNet(), p.isNonDeductible(), warnings(p.getWarnings()), p.getCalculatedAt(), lines,
                 officeName);

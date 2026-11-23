@@ -38,7 +38,10 @@ attendance/
 ERD: `docs/07` mục A4. Migration `V20261028_1__create_face_and_attendance_tables.sql`.
 
 - **Một lần quét = một dòng**, chỉ ghi thêm. Check-in = lần đầu trong ngày, check-out = lần cuối; không có cột vào/ra.
-  OT không suy ra từ đây (khai báo riêng).
+  Giờ làm thêm tính từ các lần chấm này giao với khung phiếu làm thêm (module `overtime`, `punchesOf(employeeId, day)`).
+- Lần chấm sau nửa đêm: nếu rơi trước `end_at + overtime.punch_grace_minutes` của một phiếu làm thêm `ACTIVE` / `SETTLED`
+  của hôm trước thì `work_date` = hôm trước (SPI `attendance.spi.OvertimeWindowSource`, module overtime cài). Phiếu được
+  duyệt sau khi đã chấm thì `moveToDay` dời các lần chấm đó về ngày của phiếu. Ngoài khoảng đó giữ ngày lịch.
 - `work_date` theo giờ văn phòng (`OfficeCalendarService.zoneOf`, không có thì `Asia/Ho_Chi_Minh`), `punched_at` là giờ máy chủ.
 - Ảnh: chỉ lưu khi có lần chấm mới (khớp cao, hoặc khớp vừa đã xác nhận). Ảnh vuông WebP khoảng 320px quanh mặt
   (face-service cắt), `FilePurpose.CHECKIN_PHOTO`; chủ file là tài khoản của nhân viên trong ảnh.

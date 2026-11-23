@@ -8,6 +8,7 @@ import java.util.List;
  Đầu vào tính lương của một nhân viên trong một kỳ (snapshot, không đọc DB).
   - segments: mỗi đoạn lương hiệu lực trong tháng; công hưởng lương W = tổng công các đoạn;
   - kpiFactor null = chưa có hệ số KPI đã khóa (lương hiệu suất = 0, kèm cảnh báo);
+  - giờ OT: phần ban ngày và phần ban đêm (22:00-06:00) tách riêng theo ba loại ngày;
   - adjust có dấu (dương truy lĩnh, âm truy thu);
   - exemptFromInsuranceAndTax: thực tập, HĐ dịch vụ (không khấu trừ BH, thuế; tự khai).
  */
@@ -15,6 +16,7 @@ public record PayrollInput(
         YearMonth period, BigDecimal standardDays, List<Segment> segments, BigDecimal insuranceSalary,
         int dependents, BigDecimal kpiFactor, BigDecimal performancePotential,
         BigDecimal otNormalHours, BigDecimal otWeeklyOffHours, BigDecimal otHolidayHours,
+        BigDecimal otNightNormalHours, BigDecimal otNightWeeklyOffHours, BigDecimal otNightHolidayHours,
         BigDecimal bonus, BigDecimal adjust, boolean exemptFromInsuranceAndTax) {
 
     public record Segment(BigDecimal baseSalary, BigDecimal lunchAllowance, BigDecimal otherAllowance,
@@ -41,6 +43,9 @@ public record PayrollInput(
         otNormalHours = zeroIfNull(otNormalHours);
         otWeeklyOffHours = zeroIfNull(otWeeklyOffHours);
         otHolidayHours = zeroIfNull(otHolidayHours);
+        otNightNormalHours = zeroIfNull(otNightNormalHours);
+        otNightWeeklyOffHours = zeroIfNull(otNightWeeklyOffHours);
+        otNightHolidayHours = zeroIfNull(otNightHolidayHours);
         bonus = zeroIfNull(bonus);
         adjust = zeroIfNull(adjust);
     }

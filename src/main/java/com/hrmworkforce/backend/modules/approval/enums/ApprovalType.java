@@ -20,5 +20,7 @@ public enum ApprovalType {
     // Lương
     SALARY_ADJUSTMENT,
     // Duyệt bảng lương một kỳ (Trường): ref_id là id kỳ lương, một bước
-    PAYROLL_APPROVAL
+    PAYROLL_APPROVAL,
+    // Khai báo làm thêm giờ (Trường): ref_id là id phiếu overtime_requests, một bước PM dự án / trưởng phòng
+    OVERTIME
 }

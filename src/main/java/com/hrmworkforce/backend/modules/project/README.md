@@ -200,7 +200,7 @@ với entity `Task` và API `/api/tasks`.
 | `ProjectInsightService` | Tổng quan, rủi ro, metric |
 | `AssigneeSuggestionService`, `SuggestionRanker` | Gợi ý người cho một việc: trong và ngoài dự án, xếp theo vùng tải, có lý do (mục 7.3) |
 | `MyWorkService` | Việc của tôi trên mọi dự án |
-| `TaskQueryService` | Service public cho module `worklog` |
+| `TaskQueryService` | Service public cho module `worklog` và `overtime` (`requireOvertimeTask`: việc giao cho người đó, đang mở, là việc lá, người đó là thành viên không phải OBSERVER vào ngày làm thêm, dự án đang chạy; `overtimeTasksOf`: các việc như vậy của một người) |
 | `ProjectStaffListener` | Nhân viên nghỉ việc, đổi PM: đưa việc đang mở về "chưa giao" |
 
 - Mọi thay đổi trên việc phải đi qua `TaskEventRecorder`, vì `work_item_history` là nguồn của metric.

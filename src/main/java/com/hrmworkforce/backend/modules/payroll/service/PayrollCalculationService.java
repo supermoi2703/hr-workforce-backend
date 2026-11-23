@@ -15,6 +15,8 @@ import com.hrmworkforce.backend.modules.contract.service.ContractQueryService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.overtime.dto.OvertimeMinutes;
+import com.hrmworkforce.backend.modules.overtime.service.OvertimeQueryService;
 import com.hrmworkforce.backend.modules.payroll.calc.PayrollCalculator;
 import com.hrmworkforce.backend.modules.payroll.calc.PayrollInput;
 import com.hrmworkforce.backend.modules.payroll.calc.PayrollParams;
@@ -39,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -79,8 +82,9 @@ import java.util.UUID;
     đó và có cảnh báo trên phiếu.
   - Lương đóng BH, loại hợp đồng và lương cơ bản/phụ cấp ghi trên phiếu lấy theo đoạn lương cuối (hiệu lực cuối kỳ).
     INTERNSHIP và SERVICE: không khấu trừ BH, thuế (Net = Gross).
-  - Khoản nhập: thưởng = tổng BONUS + KPI_BONUS (calculator gộp một dòng BONUS), ADJUST cộng có dấu, OT lấy từ ba mã
-    OT_HOURS_*, hệ số KPI từ KPI_COEFFICIENT (không có: null, calculator cảnh báo nếu lương hiệu suất tiềm năng > 0).
+  - Giờ OT: lấy từ phiếu làm thêm đã tính xong (OvertimeQueryService, sáu số: thường / đêm theo ba loại ngày). Người có
+    bất kỳ khoản nhập OT_HOURS_* nào thì dùng sáu mã nhập tay thay cả sáu số đó, kèm cảnh báo OT_MANUAL_OVERRIDE.
+  - Khoản nhập: thưởng = tổng BONUS + KPI_BONUS (calculator gộp một dòng BONUS), ADJUST cộng có dấu, hệ số KPI từ KPI_COEFFICIENT (không có: null, calculator cảnh báo nếu lương hiệu suất tiềm năng > 0).
   - Tiền không vào log ứng dụng và không vào audit (chỉ tháng, số phiếu, số cảnh báo, số lỗi). Summary của kỳ có tổng
     quỹ (gross, net) nhưng không có số liệu từng người.
  */
@@ -98,6 +102,7 @@ public class PayrollCalculationService {
     private final PayrollInputRepository inputRepository;
     private final PayrollParamsProvider paramsProvider;
     private final PerformancePaySource performancePaySource;
+    private final OvertimeQueryService overtimeQueryService;
     private final TimesheetQueryService timesheetQueryService;
     private final ContractQueryService contractQueryService;
     private final EmployeeQueryService employeeQueryService;
@@ -172,6 +177,7 @@ public class PayrollCalculationService {
         Map<UUID, String> regions = officeRegions(employees.values().stream().map(EmployeeSummary::officeId)
                 .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
         Map<UUID, BigDecimal> potentials = performancePaySource.potentialOf(ids, month);
+        Map<UUID, OvertimeMinutes> overtime = overtimeQueryService.minutesOf(ids, month);
         Map<UUID, Integer> standardDays = new HashMap<>();
 
         List<Row> rows = new ArrayList<>();
@@ -201,7 +207,7 @@ public class PayrollCalculationService {
             try {
                 rows.add(build(id, office, region, n, month, periods, days.getOrDefault(id, Map.of()),
                         dependents.getOrDefault(id, 0), potentials.get(id), inputsOf.getOrDefault(id, List.of()),
-                        params));
+                        overtime.getOrDefault(id, OvertimeMinutes.ZERO), params));
             } catch (IllegalArgumentException e) {
                 problems.add(new Problem(id, "Invalid payroll input: " + e.getMessage()));
             }
@@ -224,7 +230,8 @@ public class PayrollCalculationService {
 
     private Row build(UUID id, UUID office, String region, int n, YearMonth month, List<SalaryPeriod> periods,
                       Map<LocalDate, TimesheetDayView> days, int dependents, BigDecimal potential,
-                      List<com.hrmworkforce.backend.modules.payroll.entity.PayrollInput> inputs, PayrollParams params) {
+                      List<com.hrmworkforce.backend.modules.payroll.entity.PayrollInput> inputs,
+                      OvertimeMinutes overtime, PayrollParams params) {
         List<BigDecimal> paid = new ArrayList<>();
         periods.forEach(p -> paid.add(BigDecimal.ZERO));
         BigDecimal outside = BigDecimal.ZERO;
@@ -254,6 +261,10 @@ public class PayrollCalculationService {
         BigDecimal otNormal = BigDecimal.ZERO;
         BigDecimal otWeekly = BigDecimal.ZERO;
         BigDecimal otHoliday = BigDecimal.ZERO;
+        BigDecimal otNightNormal = BigDecimal.ZERO;
+        BigDecimal otNightWeekly = BigDecimal.ZERO;
+        BigDecimal otNightHoliday = BigDecimal.ZERO;
+        boolean manualOt = false;
         BigDecimal kpi = null;
         for (var in : inputs) {
             PayrollInputCode code = in.getCode();
@@ -263,13 +274,26 @@ public class PayrollCalculationService {
                 case OT_HOURS_NORMAL -> otNormal = otNormal.add(in.getQuantity());
                 case OT_HOURS_WEEKLY_OFF -> otWeekly = otWeekly.add(in.getQuantity());
                 case OT_HOURS_HOLIDAY -> otHoliday = otHoliday.add(in.getQuantity());
+                case OT_HOURS_NIGHT_NORMAL -> otNightNormal = otNightNormal.add(in.getQuantity());
+                case OT_HOURS_NIGHT_WEEKLY_OFF -> otNightWeekly = otNightWeekly.add(in.getQuantity());
+                case OT_HOURS_NIGHT_HOLIDAY -> otNightHoliday = otNightHoliday.add(in.getQuantity());
                 case KPI_COEFFICIENT -> kpi = in.getQuantity();
             }
+            manualOt |= code.isOvertime();
+        }
+        if (!manualOt) {
+            otNormal = hours(overtime.normal());
+            otWeekly = hours(overtime.weeklyOff());
+            otHoliday = hours(overtime.holiday());
+            otNightNormal = hours(overtime.normalNight());
+            otNightWeekly = hours(overtime.weeklyOffNight());
+            otNightHoliday = hours(overtime.holidayNight());
         }
         boolean exempt = last.contractType() == ContractType.INTERNSHIP || last.contractType() == ContractType.SERVICE;
         BigDecimal v = potential == null ? BigDecimal.ZERO : potential;
         PayrollInput input = new PayrollInput(month, BigDecimal.valueOf(n), segments, last.insuranceSalary(),
-                dependents, kpi, v, otNormal, otWeekly, otHoliday, bonus, adjust, exempt);
+                dependents, kpi, v, otNormal, otWeekly, otHoliday, otNightNormal, otNightWeekly, otNightHoliday,
+                bonus, adjust, exempt);
         PayrollResult result = PayrollCalculator.calculate(input, params);
 
         List<PayrollWarning> warnings = new ArrayList<>(result.warnings());
@@ -282,7 +306,15 @@ public class PayrollCalculationService {
         if (outside.signum() > 0) {
             warnings.add(PayrollWarning.of(PayrollWarning.PAID_OUTSIDE_CONTRACT));
         }
+        if (manualOt) {
+            warnings.add(PayrollWarning.of(PayrollWarning.OT_MANUAL_OVERRIDE, "systemHours",
+                    hours(overtime.total()).stripTrailingZeros()));
+        }
         return new Row(id, office, last.contractType(), input, result, v, periods, paid, warnings, inputs);
+    }
+
+    private static BigDecimal hours(int minutes) {
+        return BigDecimal.valueOf(minutes).divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
     }
 
     private static int indexOf(List<SalaryPeriod> periods, LocalDate day) {
@@ -320,11 +352,12 @@ public class PayrollCalculationService {
         String payslipSql = """
                 insert into payslips (id, period_id, employee_id, office_id, contract_type, standard_days, paid_days,
                     base_salary, lunch_allowance, other_allowance, performance_salary, insurance_salary, dependents,
-                    kpi_coefficient, ot_hours_normal, ot_hours_weekly_off, ot_hours_holiday, salary_segments, params,
+                    kpi_coefficient, ot_hours_normal, ot_hours_weekly_off, ot_hours_holiday, ot_hours_night_normal,
+                    ot_hours_night_weekly_off, ot_hours_night_holiday, salary_segments, params,
                     inputs_snapshot, block_a, block_b, adjust_total, gross, si_employee, taxable_income,
                     assessable_income, pit, net, non_deductible, warnings, calculated_at, created_by, updated_by)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?,
-                    ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)
                 """;
         jdbc.batchUpdate(payslipSql, new BatchPreparedStatementSetter() {
             @Override
@@ -351,6 +384,9 @@ public class PayrollCalculationService {
                 ps.setBigDecimal(c++, in.otNormalHours());
                 ps.setBigDecimal(c++, in.otWeeklyOffHours());
                 ps.setBigDecimal(c++, in.otHolidayHours());
+                ps.setBigDecimal(c++, in.otNightNormalHours());
+                ps.setBigDecimal(c++, in.otNightWeeklyOffHours());
+                ps.setBigDecimal(c++, in.otNightHolidayHours());
                 ps.setString(c++, json(segmentSnapshot(r)));
                 ps.setString(c++, paramsJson);
                 ps.setString(c++, json(inputSnapshot(r)));
@@ -474,7 +510,8 @@ public class PayrollCalculationService {
     private static PayslipLineGroup groupOf(String code) {
         return switch (code) {
             case "BASIC", "ALLOWANCE_LUNCH", "ALLOWANCE_OTHER", "PERFORMANCE" -> PayslipLineGroup.INCOME_A;
-            case "OT_NORMAL", "OT_WEEKLY_OFF", "OT_HOLIDAY", "BONUS" -> PayslipLineGroup.INCOME_B;
+            case "OT_NORMAL", "OT_WEEKLY_OFF", "OT_HOLIDAY", "OT_NIGHT_NORMAL", "OT_NIGHT_WEEKLY_OFF",
+                 "OT_NIGHT_HOLIDAY", "BONUS" -> PayslipLineGroup.INCOME_B;
             case "ADJUST" -> PayslipLineGroup.ADJUST;
             case "SI_EMP", "UI_EMP", "PIT" -> PayslipLineGroup.DEDUCTION;
             default -> PayslipLineGroup.INFO;
@@ -490,6 +527,9 @@ public class PayrollCalculationService {
             case "OT_NORMAL" -> "Làm thêm ngày thường";
             case "OT_WEEKLY_OFF" -> "Làm thêm ngày nghỉ tuần";
             case "OT_HOLIDAY" -> "Làm thêm ngày lễ";
+            case "OT_NIGHT_NORMAL" -> "Làm thêm ban đêm ngày thường";
+            case "OT_NIGHT_WEEKLY_OFF" -> "Làm thêm ban đêm ngày nghỉ tuần";
+            case "OT_NIGHT_HOLIDAY" -> "Làm thêm ban đêm ngày lễ";
             case "BONUS" -> "Thưởng";
             case "ADJUST" -> "Điều chỉnh kỳ trước";
             case "SI_EMP" -> "BHXH, BHYT người lao động";
