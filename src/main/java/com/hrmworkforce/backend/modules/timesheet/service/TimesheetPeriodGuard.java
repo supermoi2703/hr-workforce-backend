@@ -74,6 +74,12 @@ public class TimesheetPeriodGuard {
         return softState(monthStart(day)) == State.LOCKED;
     }
 
+    boolean isLockedSnapshot(LocalDate day) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                select exists (select 1 from timesheet_periods where period_month = ? and status = 'LOCKED')
+                """, Boolean.class, monthStart(day)));
+    }
+
     // Quên trạng thái đã nhớ của một tháng trong giao dịch hiện tại (chốt vừa đổi trạng thái kỳ trong chính giao dịch này).
     public void forget(LocalDate month) {
         Map<LocalDate, State> cache = cache();

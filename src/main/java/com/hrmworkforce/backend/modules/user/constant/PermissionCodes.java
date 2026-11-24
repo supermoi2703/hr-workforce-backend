@@ -78,6 +78,11 @@ public final class PermissionCodes {
     // Báo cáo làm thêm giờ của mọi người trong phạm vi dữ liệu (module overtime, HR). PM và nhân viên không cần.
     public static final String OVERTIME_READ = "overtime:read";
 
+    // KPI (module kpi): HR xem KPI trong phạm vi dữ liệu; HR công ty chuyển giai đoạn kỳ, tính lại, mở khóa có lý do.
+    // PM chấm và sếp trực tiếp xem / sửa / khóa không cần quyền (xét theo vai trò trong dự án / tổ chức).
+    public static final String KPI_READ = "kpi:read";
+    public static final String KPI_MANAGE = "kpi:manage";
+
     private PermissionCodes() {
     }
 }

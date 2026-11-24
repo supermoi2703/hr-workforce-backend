@@ -3,7 +3,9 @@ package com.hrmworkforce.backend.modules.timesheet.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
+import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.timesheet.dto.MonthAttendance;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDayView;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetSummary;
@@ -14,8 +16,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -23,6 +27,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -44,6 +49,7 @@ public class TimesheetQueryService {
     private final TimesheetDayRepository repository;
     private final WorkScheduleService workScheduleService;
     private final TimesheetPeriodGuard periodGuard;
+    private final OfficeCalendarService officeCalendarService;
     private final Clock clock;
 
     /*
@@ -74,6 +80,49 @@ public class TimesheetQueryService {
         Map<UUID, TimesheetSummary> result = new HashMap<>();
         days.forEach((id, byDay) -> result.put(id,
                 TimesheetSummarizer.summarize(byDay.values().stream().map(TimesheetQueryService::toResponse).toList())));
+        return result;
+    }
+
+    /*
+     Chuyên cần W / N của từng người trong tháng (cho KPI). Đọc theo lô: một truy vấn bảng công cho cả danh sách, lịch
+     mỗi văn phòng một lần. N theo lịch văn phòng (ngày làm việc, trừ lễ, cộng ngày làm bù) như lương, nhưng chỉ trong
+     thời gian làm việc của người đó trong tháng (người vào giữa tháng có N của mình, ot-kpi.md mục 2.8 dòng 2).
+     Mọi người trong danh sách đều có key.
+     */
+    public Map<UUID, MonthAttendance> attendanceOf(Collection<EmployeeSummary> employees, YearMonth month) {
+        if (employees == null || month == null) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "employees and month are required");
+        }
+        if (employees.isEmpty()) {
+            return Map.of();
+        }
+        LocalDate start = month.atDay(1);
+        LocalDate end = month.atEndOfMonth();
+        Map<UUID, Map<LocalDate, TimesheetDayView>> days = daysOf(
+                employees.stream().map(EmployeeSummary::id).toList(), start, end);
+        Map<UUID, Map<LocalDate, WorkSchedule>> calendars = new HashMap<>();
+        Map<UUID, MonthAttendance> result = new HashMap<>();
+        for (EmployeeSummary employee : employees) {
+            LocalDate from = employee.hireDate() == null || employee.hireDate().isBefore(start) ? start
+                    : employee.hireDate();
+            LocalDate to = employee.terminationDate() == null || employee.terminationDate().isAfter(end) ? end
+                    : employee.terminationDate();
+            if (from.isAfter(to)) {
+                result.put(employee.id(), new MonthAttendance(BigDecimal.ZERO, 0));
+                continue;
+            }
+            Map<LocalDate, WorkSchedule> calendar = calendars.computeIfAbsent(employee.officeId(),
+                    office -> officeCalendarService.schedulesOf(office, start, end));
+            int standard = (int) calendar.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(from) && !e.getKey().isAfter(to) && e.getValue().isWorkingDay())
+                    .count();
+            BigDecimal paid = days.getOrDefault(employee.id(), Map.of()).entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(from) && !e.getKey().isAfter(to))
+                    .map(e -> e.getValue().paidUnits())
+                    .filter(Objects::nonNull)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            result.put(employee.id(), new MonthAttendance(paid, standard));
+        }
         return result;
     }
 
@@ -111,6 +160,11 @@ public class TimesheetQueryService {
     // Kỳ công chứa ngày này đã khóa chưa.
     public boolean isLocked(LocalDate day) {
         return periodGuard.isLocked(day);
+    }
+
+    // Trạng thái hiển thị cho API đọc. Quyết định ghi vẫn dùng isLocked để giữ khóa kỳ công.
+    public boolean isPeriodLocked(LocalDate day) {
+        return periodGuard.isLockedSnapshot(day);
     }
 
     private static void checkArguments(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {

@@ -158,7 +158,19 @@ public enum AuditAction {
     PAYROLL_MAIL_QUEUED(WORKFLOW, false),
     // Xuất bảng lương ra Excel (target PAYROLL_PERIOD; meta "month", bộ lọc "officeId", "departmentId", "hasWarning",
     // "warningType", "q", và "rows"). KHÔNG ghi số tiền.
-    PAYROLL_SHEET_EXPORTED(WORKFLOW, false);
+    PAYROLL_SHEET_EXPORTED(WORKFLOW, false),
+
+    // ===== KPI (target KPI_PERIOD, KPI_REVIEW). KHÔNG ghi hệ số hay số tiền: chỉ tháng, trạng thái, lý do =====
+    // HR công ty chuyển giai đoạn kỳ (target KPI_PERIOD; meta "month", "from", "to").
+    KPI_PERIOD_STATUS_CHANGED(WORKFLOW, false),
+    // HR công ty mở lại tháng đã khóa (target KPI_PERIOD; meta "month", "reason").
+    KPI_PERIOD_UNLOCKED(WORKFLOW, false),
+    // Sếp trực tiếp sửa / bỏ sửa hệ số (target KPI_REVIEW; nhân viên là subject; meta "month", "cleared", "reason").
+    KPI_REVIEW_ADJUSTED(WORKFLOW, false),
+    // Sếp trực tiếp khóa KPI của cấp dưới (target KPI_REVIEW; meta "month").
+    KPI_REVIEW_LOCKED(WORKFLOW, false),
+    // HR công ty mở khóa KPI của một người (target KPI_REVIEW; meta "month", "reason").
+    KPI_REVIEW_UNLOCKED(WORKFLOW, false);
 
     private final AuditCategory category;
     private final boolean selfVisible;

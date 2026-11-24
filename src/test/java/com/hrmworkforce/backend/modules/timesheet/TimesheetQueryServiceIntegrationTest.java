@@ -532,7 +532,7 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
         row(c, nov(12)).status(TimesheetStatus.MISSING_OUT).in("08:00:00").pu(null).save();
         // 13/11 00:30 giờ văn phòng = 12/11 17:30 UTC. Theo UTC thì hôm nay là 12/11 (12/11 sẽ bị coi là chưa qua),
         // theo văn phòng hôm nay là 13/11 nên 12/11 đã qua.
-        TimesheetQueryService atMidnight = new TimesheetQueryService(repository, null, null,
+        TimesheetQueryService atMidnight = new TimesheetQueryService(repository, null, null, null,
                 Clock.fixed(Instant.parse("2026-11-12T17:30:00Z"), ZONE));
 
         assertThat(atMidnight.missingCheckouts(nov(13))).isEmpty();
@@ -788,7 +788,7 @@ class TimesheetQueryServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private TimesheetQueryService atNov13() {
-        return new TimesheetQueryService(repository, null, null,
+        return new TimesheetQueryService(repository, null, null, null,
                 Clock.fixed(ZonedDateTime.of(2026, 11, 13, 10, 0, 0, 0, ZONE).toInstant(), ZONE));
     }
 

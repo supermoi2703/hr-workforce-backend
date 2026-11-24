@@ -43,7 +43,7 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                         "attendance:kiosk", "attendance:manage", "attendance:punch",
                         "attendance:read", "calendar:manage", "contract:manage", "contract:read", "employee:manage",
                         "employee:read", "employee:sensitive", "employee:transfer", "face:manage", "file:read-all",
-                        "org:manage", "overtime:read",
+                        "kpi:read", "org:manage", "overtime:read",
                         "payroll:read", "policy:manage", "policy:read", "project:read", "role:read", "skill:manage", "skill:read",
                         "skill:verify", "user:create",
                         "user:lock", "user:read", "user:update");
@@ -118,6 +118,16 @@ class RolePermissionSeedTest extends AbstractIntegrationTest {
                 "HR:payroll:read",
                 "HR_COMPANY:payroll:approve", "HR_COMPANY:payroll:config", "HR_COMPANY:payroll:manage",
                 "HR_COMPANY:payroll:read");
+    }
+
+    @Test
+    void kpiPermissionsGoToHrAndOnlyCompanyHrUnlocks() {
+        assertThat(jdbcTemplate.queryForList("""
+                select r.code || ':' || p.code from role_permissions rp
+                join roles r on r.id = rp.role_id join permissions p on p.id = rp.permission_id
+                where p.code like 'kpi:%' order by 1
+                """, String.class)).containsExactly(
+                "ADMIN:kpi:manage", "ADMIN:kpi:read", "HR:kpi:read", "HR_COMPANY:kpi:manage", "HR_COMPANY:kpi:read");
     }
 
     @Test

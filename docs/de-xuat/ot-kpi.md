@@ -339,7 +339,7 @@ Nếu thiếu giờ, cắt theo thứ tự: gợi ý `OVERTIME_CLAIM_HINT`, báo
 | T12 | Không phiếu | An log 9 giờ trong ngày | 60 phút `WAIT` |
 | T13 | T12, sau đó khai và được duyệt 18–19 | Tính lại | 60 phút `OK` |
 | T14 | 2 task xong: 10 giờ mốc đúng hạn, 30 giờ mốc trễ | Tính KPI | Đúng hạn = 0.25 |
-| T15 | Không task, chuyên cần 1.0, PM không chấm | Tính KPI | c = 1.0 (chỉ còn chuyên cần) |
+| T15 | Không task, PM không chấm | Tính KPI | W/N = 1,0 → hệ số 1,053 (chuyên cần 1,0 ÷ 0,95). W/N = 0,95 → 1,0 |
 | T16 | Sếp sửa hệ số mà không ghi lý do | Lưu | 400 |
 | T17 | Quá hạn khóa | Tính lương | Dùng số máy, cảnh báo `KPI_NOT_LOCKED` |
 | T18 | Có `KPI_COEFFICIENT` nhập tay | Tính lương | Dùng số nhập tay, cảnh báo `KPI_MANUAL_OVERRIDE` |

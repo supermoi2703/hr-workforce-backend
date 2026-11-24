@@ -45,7 +45,7 @@ class RolePermissionServiceTest extends AbstractIntegrationTest {
                         PermissionCodes.EMPLOYEE_SENSITIVE, PermissionCodes.EMPLOYEE_TRANSFER,
                         PermissionCodes.CONTRACT_READ, PermissionCodes.CONTRACT_MANAGE,
                         PermissionCodes.PROJECT_READ, PermissionCodes.ALLOCATION_READ,
-                        PermissionCodes.AI_POLICY_QA, "payroll:read", PermissionCodes.OVERTIME_READ);
+                        PermissionCodes.AI_POLICY_QA, "payroll:read", PermissionCodes.OVERTIME_READ, "kpi:read");
     }
 
     @Test

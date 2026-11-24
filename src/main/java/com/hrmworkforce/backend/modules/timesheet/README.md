@@ -86,6 +86,7 @@ vì hai hàm đó đọc xong còn ghi lại.
 | Hàm | Trả về |
 |---|---|
 | `daysOf(ids, from, to)` | `Map<UUID, Map<LocalDate, TimesheetDayView>>`. Mọi id đều có key (không có dòng thì map rỗng). Id rỗng: `Map.of()` |
+| `attendanceOf(employees, month)` | `Map<UUID, MonthAttendance>` cho KPI: W = tổng công hưởng lương đã lưu, N = ngày làm việc của lịch văn phòng, cả hai chỉ trong thời gian làm việc của người đó trong tháng (vào giữa tháng thì N nhỏ hơn). Mọi người đều có key |
 | `summaryOf(ids, from, to)` | `Map<UUID, TimesheetSummary>`, mọi id đều có key (không có dòng thì toàn 0). Nghỉ / WFH nửa ngày = 0,5. Dùng chung `TimesheetSummarizer` với bảng công |
 | `missingCheckouts(day)` | `List<UUID>`: `MISSING_OUT` và `IN_PROGRESS` của ngày **đã qua**; hôm nay hoặc tương lai trả rỗng ("hôm nay" theo `Clock` ứng dụng, múi giờ nghiệp vụ) |
 
