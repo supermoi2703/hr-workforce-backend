@@ -1,7 +1,7 @@
 # Module `worklog` — Log giờ trên việc
 
-Việc 3.14. Đặc tả: `docs/de-xuat/dieu-phoi-cong-viec.md`. Module này đọc `project` qua `TaskQueryService` và `leave` qua
-`LeaveQueryService`. `project` không đọc ngược lại: giờ đã log nằm sẵn ở `work_items.logged_minutes`.
+Việc 3.14. Đặc tả: `docs/de-xuat/dieu-phoi-cong-viec.md`, phần làm thêm giờ `docs/de-xuat/ot-kpi.md` mục 1.5 (phương án 2).
+Module này đọc `project` qua `TaskQueryService`, `leave` qua `LeaveQueryService`, `overtime` qua `OvertimeQueryService`. `project` không đọc ngược lại: giờ đã log nằm sẵn ở `work_items.logged_minutes`.
 
 ## Luật
 
@@ -9,10 +9,15 @@ Việc 3.14. Đặc tả: `docs/de-xuat/dieu-phoi-cong-viec.md`. Module này đ�
 |---|---|
 | Ai log | PM, thành viên của dự án, phải đúng vai trò vào **ngày được log** |
 | Bước | Chia hết cho 15 phút |
-| Không log được | Ngày tương lai, quá 30 ngày, ngày không làm việc, ngày nghỉ cả ngày, việc đã huỷ, việc xong quá 7 ngày |
-| Trần | Tổng mọi việc 8 giờ một ngày, nghỉ nửa ngày 4 giờ |
+| Không log được | Ngày tương lai, quá 30 ngày (ngày theo múi giờ văn phòng), ngày nghỉ cả ngày, việc đã huỷ, việc xong quá 7 ngày; ngày nghỉ tuần / lễ khi không có phiếu OT `ACTIVE`/`SETTLED` |
+| Trần thường | `payroll.hours_per_day` (8 giờ), nghỉ nửa ngày một nửa, ngày nghỉ tuần / lễ 0 |
+| Trần ngày | Trần thường + phút theo khung đăng ký của phiếu OT `ACTIVE`/`SETTLED` ngày đó |
+| Vượt trần | Vẫn lưu. `over_cap_minutes` = phút vượt trần thường; `ot_state` `NONE` (không vượt), `OK` (phiếu OT che hết), `WAIT` (còn phần chưa có phiếu: "ngoài giờ chưa duyệt"). Phần vượt rơi vào dòng tạo sau, OT che theo thứ tự tạo |
+| Trần cứng | Tổng log trong ngày không quá `overtime.max_daily_total_hours` (12 giờ), quá thì `WORKLOG_DAY_LIMIT` |
+| Tính lại | Khi log, xoá log, và sau commit khi phiếu OT của người đó ngày đó đổi (`WorklogOvertimeListener`) |
+| Giờ chờ OT | Vẫn cộng vào giờ đã log của việc (việc đã làm), chỉ không có tiền OT |
 | Ghi chú | Chỉ người log và người có `EDIT_ANY_TASK` đọc được |
-| Đồng thời | Khoá theo người để không vượt trần, khoá dòng việc để không mất giờ |
+| Đồng thời | Khoá theo người để không vượt trần cứng và tính lại đúng, khoá dòng việc để không mất giờ |
 | Giờ còn lại | Tự trừ khi log, tự cộng lại khi xoá; người log nhập số khác được |
 | Xoá | Chỉ người log, dự án chưa đóng |
 
@@ -20,11 +25,11 @@ Việc 3.14. Đặc tả: `docs/de-xuat/dieu-phoi-cong-viec.md`. Module này đ�
 
 | Method | Path | Quyền |
 |---|---|---|
-| GET | `/api/tasks/{taskId}/worklogs` | Xem việc |
+| GET | `/api/tasks/{taskId}/worklogs` (mỗi dòng có `otState`, `overCapMinutes`) | Xem việc |
 | POST | `/api/tasks/{taskId}/worklogs` `{workDate, minutes, note, remainingMinutes}` | `LOG_WORK` |
 | DELETE | `/api/worklogs/{id}` | Chính người log |
 
 ## Chưa làm
 
-Nộp tuần, duyệt, khoá kỳ, đối chiếu chấm công (3.15). Cột `worklogs.status` đã chừa sẵn, hiện luôn là `DRAFT`. OT chưa chốt:
-xem `docs/de-xuat/du-an-task-worklog-gop-y.md` mục 5.
+Nộp tuần, duyệt, khoá kỳ, đối chiếu chấm công (3.15). Cột `worklogs.status` đã chừa sẵn, hiện luôn là `DRAFT`. Gợi ý
+"Khai báo làm thêm?" khi có dòng `WAIT` là việc của giao diện.

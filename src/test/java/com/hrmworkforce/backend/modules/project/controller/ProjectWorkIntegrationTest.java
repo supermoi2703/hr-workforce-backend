@@ -556,14 +556,17 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     void dailyLimitCountsEveryTaskAndHalfDayLeave() throws Exception {
         String first = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
         String second = id3(task(lanToken, ",\"assigneeId\": \"%s\"".formatted(an)));
+        // ot-kpi.md mục 1.5: vượt trần 8 giờ vẫn lưu, phần vượt chờ OT; chỉ chặn quá 12 giờ
         log(anToken, first, workday, 300, null).andExpect(status().isCreated());
-        log(anToken, second, workday, 240, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("WORKLOG_DAY_LIMIT"));
+        log(anToken, second, workday, 240, null).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.otState").value("WAIT")).andExpect(jsonPath("$.data.overCapMinutes").value(60));
+        log(anToken, second, workday, 195, null).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("WORKLOG_DAY_LIMIT"));
         log(anToken, second, workday, 180, null).andExpect(status().isCreated());
 
         LocalDate tuesday = workday.plusDays(1).isBefore(today) ? workday.plusDays(1) : workday.minusDays(6);
         leave(an, tuesday, "MORNING");
-        log(anToken, first, tuesday, 300, null).andExpect(jsonPath("$.code").value("WORKLOG_DAY_LIMIT"));
-        log(anToken, first, tuesday, 240, null).andExpect(status().isCreated());
+        log(anToken, first, tuesday, 240, null).andExpect(status().isCreated()).andExpect(jsonPath("$.data.otState").value("NONE"));
+        log(anToken, first, tuesday, 60, null).andExpect(status().isCreated()).andExpect(jsonPath("$.data.otState").value("WAIT"));
     }
 
     @Test

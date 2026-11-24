@@ -390,6 +390,10 @@ public enum ErrorCode {
             "Time cannot be logged on a cancelled task or one finished more than 7 days ago"),
     TASK_NOT_DELETABLE("TASK_NOT_DELETABLE", HttpStatus.CONFLICT,
             "Only a new task without subtasks or comments can be deleted; cancel it instead"),
+    TASK_BASELINE_FORBIDDEN("TASK_BASELINE_FORBIDDEN", HttpStatus.FORBIDDEN,
+            "Only the project manager can change the task baseline"),
+    TASK_BASELINE_REASON_REQUIRED("TASK_BASELINE_REASON_REQUIRED", HttpStatus.BAD_REQUEST,
+            "A reason is required to change the task baseline"),
 
     // ===== Làm thêm giờ =====
     OVERTIME_NOT_FOUND("OVERTIME_NOT_FOUND", HttpStatus.NOT_FOUND, "Overtime request does not exist"),

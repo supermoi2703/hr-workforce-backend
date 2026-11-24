@@ -13,5 +13,8 @@ public enum TaskEventKind {
     LINK_ADDED,
     LINK_REMOVED,
     COMMENTED,
-    WORK_LOGGED
+    WORK_LOGGED,
+    BASELINE_SET,
+    BASELINE_CHANGED,
+    REMAINING_CHANGED
 }

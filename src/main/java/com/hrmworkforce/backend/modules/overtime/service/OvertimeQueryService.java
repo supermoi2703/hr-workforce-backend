@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -18,7 +19,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /*
- Service public của module overtime cho module khác (lương). Đọc theo lô, không lọc phạm vi dữ liệu: module gọi đã kiểm
+ Service public của module overtime cho module khác (lương, worklog). Đọc theo lô, không lọc phạm vi dữ liệu: module gọi đã kiểm
  quyền. Chỉ phiếu SETTLED (đã tính giờ thật) có phút; tháng theo work_date của phiếu.
  */
 @Service
@@ -44,6 +45,18 @@ public class OvertimeQueryService {
                         OvertimeMinutes.ZERO.plus(r.getDayType(), r.getPaidMinutesNormal(), r.getPaidMinutesNight()),
                         (a, b) -> a.plus(r.getDayType(), r.getPaidMinutesNormal(), r.getPaidMinutesNight()));
             }
+        }
+        return result;
+    }
+
+    /*
+     Phút làm thêm đã chốt theo khung đăng ký (phiếu ACTIVE hoặc SETTLED) của một người theo từng ngày trong [from, to],
+     cho trần log giờ (ot-kpi.md mục 1.5). Ngày không có phiếu không có trong map.
+     */
+    public Map<LocalDate, Integer> approvedMinutesByDay(UUID employeeId, LocalDate from, LocalDate to) {
+        Map<LocalDate, Integer> result = new HashMap<>();
+        for (OvertimeRequest r : repository.findInRange(List.of(employeeId), from, to, OvertimeStatus.COUNTED)) {
+            result.merge(r.getWorkDate(), r.plannedMinutes(), Integer::sum);
         }
         return result;
     }

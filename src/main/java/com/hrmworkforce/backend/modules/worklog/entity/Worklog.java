@@ -1,8 +1,11 @@
 package com.hrmworkforce.backend.modules.worklog.entity;
 
 import com.hrmworkforce.backend.common.entity.BaseEntity;
+import com.hrmworkforce.backend.modules.worklog.enums.WorklogOtState;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -37,4 +40,12 @@ public class Worklog extends BaseEntity {
     // Chừa cho nộp tuần (3.15). Hiện luôn là DRAFT.
     @Column(name = "status", nullable = false, length = 10)
     private String status = "DRAFT";
+
+    // Tính lại theo cả ngày của người đó (WorklogService.recomputeDay), không nhập từ client.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ot_state", nullable = false, length = 5)
+    private WorklogOtState otState = WorklogOtState.NONE;
+
+    @Column(name = "over_cap_minutes", nullable = false)
+    private int overCapMinutes;
 }

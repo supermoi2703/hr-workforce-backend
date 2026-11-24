@@ -156,7 +156,7 @@ public final class ProjectDtos {
                                boolean common, Instant startedAt, Instant completedAt, Instant createdAt,
                                LinkedTask parent, List<LinkedTask> children, List<LinkedTask> blocks,
                                List<LinkedTask> blockedBy, List<UUID> skillIds, TaskCan can,
-                               List<TaskSkillRef> skills, WorkCategoryRef workCategory) {
+                               List<TaskSkillRef> skills, WorkCategoryRef workCategory, TaskBaseline baseline) {
     }
 
     // ===== Nhóm công việc
@@ -186,7 +186,7 @@ public final class ProjectDtos {
     }
 
     public record EventResponse(UUID id, String taskKey, Person actor, TaskEventKind kind, String from, String to,
-                                Instant occurredAt) {
+                                Instant occurredAt, String note) {
     }
 
     public record MyWorkItem(TaskCard card, UUID projectId, String projectCode, String projectName) {
@@ -323,5 +323,14 @@ public final class ProjectDtos {
     public record ProjectMetrics(Double avgCycleHours, Double onTimeRate, Double estimateErrorRate, int reassignCount,
                                  Map<TaskStatus, Double> avgHoursInStatus, List<WeekCount> throughput,
                                  List<SprintResult> sprints) {
+    }
+
+    // Mốc cho KPI (các trường null khi việc chưa từng bắt đầu). canEdit: người xem là PM của dự án hôm nay.
+    public record TaskBaseline(Integer estimateMinutes, LocalDate dueDate, Instant setAt, boolean canEdit) {
+    }
+
+    // PM sửa mốc: trường null giữ nguyên, lý do bắt buộc.
+    public record BaselineRequest(@Min(0) @Max(100000) Integer estimateMinutes, LocalDate dueDate,
+                                  @Size(max = 500) String reason) {
     }
 }

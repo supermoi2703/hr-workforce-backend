@@ -115,8 +115,9 @@ class WorklogConcurrencyIntegrationTest extends AbstractIntegrationTest {
     void doubleSubmitCannotPassTheDailyLimit() throws Exception {
         String token = member("double");
         List<Callable<Integer>> calls = new ArrayList<>();
+        // Trần cứng 12 giờ (overtime.max_daily_total_hours): hai lần 405 phút đã quá
         for (int i = 0; i < 4; i++) {
-            calls.add(() -> log(token, 300));
+            calls.add(() -> log(token, 405));
         }
         List<Integer> statuses = runTogether(calls);
         assertThat(statuses).filteredOn(code -> code == 201).hasSize(1);

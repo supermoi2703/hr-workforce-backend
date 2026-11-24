@@ -40,4 +40,8 @@ public class TaskEvent extends BaseEntity {
 
     @Column(name = "occurred_at", nullable = false, updatable = false)
     private Instant occurredAt;
+
+    // Lý do PM sửa mốc, hoặc "reassigned" khi chụp lại mốc vì đổi người.
+    @Column(name = "note", updatable = false, length = 500)
+    private String note;
 }

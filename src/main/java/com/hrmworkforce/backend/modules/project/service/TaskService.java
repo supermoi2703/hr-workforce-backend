@@ -5,8 +5,10 @@ import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.response.PageResponse;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.AssignRequest;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.BaselineRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LinkedTask;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.MoveSprintRequest;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskBaseline;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskCard;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskRequest;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.TaskResponse;
@@ -63,6 +65,8 @@ public class TaskService {
 
     // Cột "Xong" trên Board chỉ hiện việc xong gần đây.
     private static final Duration DONE_ON_BOARD = Duration.ofDays(14);
+    // Ghi chú của BASELINE_SET khi chụp lại mốc vì đổi người làm (FE dịch).
+    static final String BASELINE_REASSIGNED = "reassigned";
 
     private final TaskRepository taskRepository;
     private final TaskLinkRepository linkRepository;
@@ -164,7 +168,7 @@ public class TaskService {
             events.record(task, TaskEventKind.TITLE_CHANGED, clip(task.getTitle()), clip(request.title().trim()));
             task.setTitle(request.title().trim());
         }
-        changeAssignee(task, request.assigneeId());
+        boolean reassigned = changeAssignee(task, request.assigneeId());
         if (!Objects.equals(task.getDueDate(), request.dueDate())) {
             events.record(task, TaskEventKind.DUE_CHANGED, text(task.getDueDate()), text(request.dueDate()));
             task.setDueDate(request.dueDate());
@@ -183,6 +187,10 @@ public class TaskService {
             task.setEstimateMinutes(request.estimateMinutes());
         }
         if (request.remainingMinutes() != null) {
+            if (!Objects.equals(task.getRemainingMinutes(), request.remainingMinutes())) {
+                events.record(task, TaskEventKind.REMAINING_CHANGED, text(task.getRemainingMinutes()),
+                        text(request.remainingMinutes()));
+            }
             task.setRemainingMinutes(request.remainingMinutes());
         }
         TaskPriority priority = request.priority() == null ? task.getPriority() : request.priority();
@@ -197,6 +205,9 @@ public class TaskService {
             Map<UUID, Integer> currentLevels = new HashMap<>();
             skillRepository.findByTaskId(task.getId()).forEach(row -> currentLevels.put(row.getSkillId(), row.getMinLevel()));
             replaceSkills(task, skillInputs(request, currentLevels));
+        }
+        if (reassigned) {
+            resnapshotForNewAssignee(task);
         }
         taskRepository.flush();
         return response(project, task);
@@ -219,6 +230,9 @@ public class TaskService {
         }
         applyTransition(task, from, to);
         events.record(task, TaskEventKind.STATUS_CHANGED, from.name(), to.name());
+        if (to == TaskStatus.IN_PROGRESS && task.getBaselineSetAt() == null) {
+            snapshotBaseline(task, null);
+        }
         taskRepository.flush();
         return response(project, task);
     }
@@ -230,7 +244,42 @@ public class TaskService {
         access.requireEdit(project, task);
         ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
         validateAssignee(project.getId(), request.assigneeId());
-        changeAssignee(task, request.assigneeId());
+        if (changeAssignee(task, request.assigneeId())) {
+            resnapshotForNewAssignee(task);
+        }
+        taskRepository.flush();
+        return response(project, task);
+    }
+
+    /*
+     PM của dự án (hôm nay) sửa mốc, bắt buộc lý do. Trường null giữ mốc cũ (chưa có mốc thì lấy giá trị hiện tại).
+     Đã có mốc thì lần đầu sang IN_PROGRESS không chụp đè nữa.
+     */
+    @Transactional
+    public TaskResponse changeBaseline(UUID id, BaselineRequest request) {
+        Task task = load(id);
+        Project project = access.load(task.getProjectId());
+        requireVisible(project);
+        access.requireOpen(project);
+        if (!isManagerToday(project)) {
+            throw new BusinessException(ErrorCode.TASK_BASELINE_FORBIDDEN);
+        }
+        if (request.reason() == null || request.reason().isBlank()) {
+            throw new BusinessException(ErrorCode.TASK_BASELINE_REASON_REQUIRED);
+        }
+        boolean has = task.getBaselineSetAt() != null;
+        Integer estimate = request.estimateMinutes() != null ? request.estimateMinutes()
+                : has ? task.getBaselineEstimateMinutes() : task.getEstimateMinutes();
+        LocalDate due = request.dueDate() != null ? request.dueDate() : has ? task.getBaselineDueDate() : task.getDueDate();
+        if (has && Objects.equals(estimate, task.getBaselineEstimateMinutes())
+                && Objects.equals(due, task.getBaselineDueDate())) {
+            return response(project, task);
+        }
+        String from = has ? baselineText(task.getBaselineEstimateMinutes(), task.getBaselineDueDate()) : null;
+        task.setBaselineEstimateMinutes(estimate);
+        task.setBaselineDueDate(due);
+        task.setBaselineSetAt(clock.instant());
+        events.record(task, TaskEventKind.BASELINE_CHANGED, from, baselineText(estimate, due), request.reason().trim());
         taskRepository.flush();
         return response(project, task);
     }
@@ -293,11 +342,42 @@ public class TaskService {
         }
     }
 
-    private void changeAssignee(Task task, UUID assigneeId) {
+    private boolean changeAssignee(Task task, UUID assigneeId) {
         if (!Objects.equals(task.getAssigneeEmployeeId(), assigneeId)) {
             events.record(task, TaskEventKind.ASSIGNEE_CHANGED, text(task.getAssigneeEmployeeId()), text(assigneeId));
             task.setAssigneeEmployeeId(assigneeId);
+            return true;
         }
+        return false;
+    }
+
+    // Mốc = ước lượng và hạn hiện tại. Sửa ước lượng / hạn bình thường không đi qua đây.
+    private void snapshotBaseline(Task task, String note) {
+        String from = task.getBaselineSetAt() == null ? null
+                : baselineText(task.getBaselineEstimateMinutes(), task.getBaselineDueDate());
+        task.setBaselineEstimateMinutes(task.getEstimateMinutes());
+        task.setBaselineDueDate(task.getDueDate());
+        task.setBaselineSetAt(clock.instant());
+        events.record(task, TaskEventKind.BASELINE_SET, from, baselineText(task.getEstimateMinutes(), task.getDueDate()),
+                note);
+    }
+
+    // Đổi người khi đã có mốc: chụp lại cho người mới. Bỏ giao (null) thì giữ mốc tới khi có người mới.
+    private void resnapshotForNewAssignee(Task task) {
+        if (task.getBaselineSetAt() != null && task.getAssigneeEmployeeId() != null) {
+            snapshotBaseline(task, BASELINE_REASSIGNED);
+        }
+    }
+
+    private boolean isManagerToday(Project project) {
+        UUID me = currentUser.employeeId().orElse(null);
+        return me != null && access.roleOn(project.getId(), me, access.today())
+                .filter(role -> role == ProjectRole.PM).isPresent();
+    }
+
+    // Giá trị mốc trong lịch sử: "ước lượng|hạn", phần trống là không có.
+    private static String baselineText(Integer estimate, LocalDate due) {
+        return (estimate == null ? "" : estimate.toString()) + "|" + (due == null ? "" : due.toString());
     }
 
     private void validateAssignee(UUID projectId, UUID assigneeId) {
@@ -400,7 +480,9 @@ public class TaskService {
                 skills.stream().map(TaskSkill::getSkillId).toList(),
                 access.taskCan(project, task),
                 skills.stream().map(row -> new TaskSkillRef(row.getSkillId(), row.getMinLevel())).toList(),
-                workCategoryService.ref(task.getWorkCategoryId()));
+                workCategoryService.ref(task.getWorkCategoryId()),
+                new TaskBaseline(task.getBaselineEstimateMinutes(), task.getBaselineDueDate(), task.getBaselineSetAt(),
+                        !project.isClosed() && isManagerToday(project)));
     }
 
     private static LinkedTask linked(UUID linkId, Task t) {
