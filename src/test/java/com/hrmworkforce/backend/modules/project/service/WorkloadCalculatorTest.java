@@ -193,6 +193,59 @@ class WorkloadCalculatorTest {
         assertThat(four.zone()).isEqualTo(WorkloadZone.YELLOW);
     }
 
+    // ===== OT đã duyệt (ot-kpi.md mục 1.6): cộng vào năng lực, đếm vào giờ làm thêm của tháng
+
+    @Test
+    void workIsSpreadOntoASaturdayWithOvertime() {
+        LocalDate saturday = MON.plusDays(5);
+        PersonDays days = withOvertime(MON, MON.plusDays(6), Map.of(saturday, 240));
+
+        Spread spread = spread(item(2640, MON, MON.plusDays(6)), days, MON);
+
+        assertThat(spread.minutes()).containsEntry(saturday, 240).containsEntry(MON, 480)
+                .doesNotContainKey(MON.plusDays(6));
+    }
+
+    @Test
+    void overtimeTurnsAnOverfullWeekGreen() {
+        LocalDate fri = MON.plusDays(4);
+        LoadItem fortySixHours = item(46 * 60, MON, fri);
+
+        assertThat(assess(days(MON, MON.plusDays(6)), MON, fri, fortySixHours).zone()).isEqualTo(WorkloadZone.YELLOW);
+
+        // 3 giờ OT thứ Ba + 3 giờ thứ Tư: mỗi ngày 11 giờ, dưới trần 12 giờ một ngày
+        LoadAssessment withSixHours = assess(withOvertime(MON, MON.plusDays(6),
+                Map.of(MON.plusDays(1), 180, MON.plusDays(2), 180)), MON, fri, fortySixHours);
+        assertThat(withSixHours.zone()).isEqualTo(WorkloadZone.GREEN);
+        assertThat(withSixHours.peakWeek().capacityMinutes()).isEqualTo(46 * 60);
+        assertThat(withSixHours.monthOvertimeMinutes()).containsEntry(YearMonth.of(2026, Month.APRIL), 360);
+    }
+
+    @Test
+    void monthOvertimeCountsApprovedOvertimePlusWhatIsStillOver() {
+        LocalDate first = LocalDate.of(2026, 3, 30);
+        LocalDate fri = MON.plusDays(4);
+        // 31 giờ OT trong tháng 4 (14–16/04) + OT 01/05: tuần 27/04 thuộc tháng 4, nhưng OT tính theo ngày nên vào tháng 5
+        Map<LocalDate, Integer> overtime = Map.of(LocalDate.of(2026, 4, 14), 620, LocalDate.of(2026, 4, 15), 620,
+                LocalDate.of(2026, 4, 16), 620, LocalDate.of(2026, 5, 1), 500);
+        PersonDays days = withOvertime(first, LocalDate.of(2026, 5, 3), overtime);
+        LoadItem tenHoursOver = item(50 * 60, MON, fri); // tuần 06/04: 50/40 giờ = 125%, vẫn vàng
+
+        LoadAssessment result = assess(days, MON, fri, tenHoursOver);
+
+        assertThat(result.monthOvertimeMinutes()).containsExactlyEntriesOf(
+                Map.of(YearMonth.of(2026, Month.APRIL), 1860 + 600));
+        assertThat(result.zone()).isEqualTo(WorkloadZone.RED);
+        assertThat(result.reasons()).containsExactly(ZoneReason.WEEK_OVER_CAPACITY, ZoneReason.MONTH_OVERTIME);
+
+        // 30 giờ OT + 10 giờ vượt = đúng 40 giờ: chưa quá trần
+        PersonDays thirty = withOvertime(first, LocalDate.of(2026, 5, 3), Map.of(LocalDate.of(2026, 4, 14), 600,
+                LocalDate.of(2026, 4, 15), 600, LocalDate.of(2026, 4, 16), 600));
+        LoadAssessment atCap = assess(thirty, MON, fri, tenHoursOver);
+        assertThat(atCap.monthOvertimeMinutes()).containsEntry(YearMonth.of(2026, Month.APRIL), 2400);
+        assertThat(atCap.zone()).isEqualTo(WorkloadZone.YELLOW);
+    }
+
     // ===== Ví dụ HRM / CRM (ghi chú workload mục 3.5): ngưỡng minh hoạ 20 giờ/tuần = 4 giờ/ngày
 
     @Test
@@ -260,6 +313,10 @@ class WorkloadCalculatorTest {
 
     private static PersonDays days(LocalDate from, LocalDate to) {
         return CapacityCalculator.personDays(weekdays(from, to), Map.of(), 480, Map.of());
+    }
+
+    private static PersonDays withOvertime(LocalDate from, LocalDate to, Map<LocalDate, Integer> overtime) {
+        return CapacityCalculator.personDays(weekdays(from, to), Map.of(), 480, overtime);
     }
 
     private static Set<LocalDate> weekdays(LocalDate from, LocalDate to) {

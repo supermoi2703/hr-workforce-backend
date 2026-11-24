@@ -28,7 +28,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.UUID;
 
@@ -153,7 +155,39 @@ class WorkloadServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(added.weeks().stream().mapToInt(WorkloadCalculator.WorkloadWeek::loadMinutes).sum()).isEqualTo(1800);
     }
 
+    @Test
+    void approvedOvertimeAddsCapacityAlsoOnASaturdayAndCountsInTheMonth() {
+        LocalDate monday = today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
+        LocalDate sunday = monday.plusDays(6);
+        int before = workloadOfAn().days().capacity(monday, sunday);
+
+        overtime(monday.plusDays(1), "ACTIVE", 180);
+        overtime(monday.plusDays(5), "SETTLED", 240);
+        overtime(monday.plusDays(2), "REJECTED", 120);
+        overtime(monday.plusDays(3), "CANCELLED", 120);
+        overtime(monday.plusDays(4), "WAIT_APPROVAL", 120);
+
+        PersonWorkload load = workloadOfAn();
+        assertThat(load.days().capacity(monday, sunday)).isEqualTo(before + 180 + 240);
+        assertThat(load.days().extraMinutes(monday, sunday)).isEqualTo(420);
+        assertThat(load.days().minutes()).containsKey(monday.plusDays(5));
+        assertThat(load.assessment().monthOvertimeMinutes().values().stream().mapToInt(Integer::intValue).sum())
+                .isEqualTo(420);
+    }
+
     // ===== Hỗ trợ
+
+    /** Phiếu OT CLAIMED của An ({@code minutes} phút từ 18:00). Phiếu SETTLED tính giờ thật bằng đúng khung. */
+    private void overtime(LocalDate day, String status, int minutes) {
+        var start = day.atTime(18, 0).atZone(OrgConstants.BUSINESS_ZONE).toOffsetDateTime();
+        boolean settled = status.equals("SETTLED");
+        jdbc.update("""
+                insert into overtime_requests (employee_id, work_date, start_at, end_at, kind, status,
+                                               requested_by_employee_id, paid_minutes_normal, day_type)
+                values (?, ?, ?, ?, 'CLAIMED', ?, ?, ?, ?)
+                """, an, day, start, start.plusMinutes(minutes), status, an, settled ? minutes : 0,
+                settled ? "WEEKLY_OFF" : null);
+    }
 
     private PersonWorkload workloadOfAn() {
         return workloadService.workload(people.summaries(List.of(an)), today, today.plusDays(27)).get(an);

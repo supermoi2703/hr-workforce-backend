@@ -299,4 +299,6 @@ không cắt.
 3. **Chia hai PR:** lõi tính tải (chưa nối, không đổi hành vi) merge trước; bỏ ô % (backend + frontend) merge cùng lúc sau.
 4. **Mốc tháng:** cộng phần vượt 100% của các tuần trong tháng (tuần thuộc tháng chứa thứ Năm của nó); quá 40 giờ thì đỏ.
    Bốn tham số chính sách mới: `project.workload_task_hours_per_day` (8), `project.workload_yellow_max_percent` (125),
-   `project.workload_day_max_hours` (12), `project.workload_month_overtime_max_hours` (40).
+   `project.workload_day_max_hours` (12), `project.workload_month_overtime_max_hours` (40). **Cập nhật 25/11:** khóa
+   tháng bỏ, dùng chung `payroll.ot_monthly_hour_cap`; giờ làm thêm tháng = OT đã duyệt + phần tải vẫn vượt năng lực sau
+   khi cộng OT (README module project mục 7.2, `ot-kpi.md` mục 1.6).

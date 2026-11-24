@@ -254,12 +254,16 @@ Chưa làm: trang quản lý nhóm công việc cho Admin (sau M5).
 |---|---|
 | `WorkloadCalculator` | Hàm thuần: rải phần còn lại của từng việc theo ngày (`spread`), xếp vùng (`assess`) |
 | `WorkloadService` (public) | Đọc lịch, nghỉ, việc, sprint, chính sách một lần cho nhiều người; `workload`, `preview`, `thresholds` |
-| `CapacityCalculator.personDays(..., dayMinutes, extra)`, `AvailabilityReader` | Năng lực theo ngày với giờ làm task/ngày và phút cộng thêm, đọc lịch và nghỉ theo lô |
+| `CapacityCalculator.personDays(..., dayMinutes, extra)`, `AvailabilityReader` | Năng lực theo ngày với giờ làm task/ngày và phút cộng thêm, đọc lịch, nghỉ và OT đã duyệt theo lô |
+| `spi/CapacityExtraSource` | SPI phút cộng thêm theo ngày. Module `overtime` cài (`OvertimeCapacitySource`): phiếu `ACTIVE` theo khung đăng ký, `SETTLED` theo giờ thật. Không có bản cài đặt thì chỉ có giờ chuẩn |
 | `WorkloadViews` | Đổi tải sang `LoadSummary` (vùng, tuần nặng nhất, từng tuần) và "% theo dự án theo tuần" cho `AllocationQueryService` |
 | `TaskAssignPreviewService` | Xem trước tải khi giao việc (`POST /api/projects/{id}/tasks/assign-preview`), không chặn |
 
 **Năng lực một ngày** = giờ làm task mỗi ngày (`project.workload_task_hours_per_day`, mặc định 8) × phần ngày đi làm (nghỉ
-nửa ngày còn một nửa, nghỉ cả ngày, lễ: 0) + phút cộng thêm. Phút cộng thêm hiện luôn 0, là chỗ cắm giờ OT đã duyệt.
+nửa ngày còn một nửa, nghỉ cả ngày, lễ: 0) + phút OT đã duyệt của ngày đó (`CapacityExtraSource`, `docs/de-xuat/ot-kpi.md`
+mục 1.6). **Ngày nghỉ tuần / lễ có OT cũng có năng lực** bằng đúng số phút OT, nên việc được rải vào ngày đó.
+`PersonDays.workingDays` chỉ gồm ngày làm việc của văn phòng (dashboard đếm ngày đi làm từ đây, không từ các ngày có năng
+lực); `PersonDays.extraMinutes` giữ riêng phần OT. Người nghỉ dài hạn không được cộng OT.
 
 **Việc được tính:** đang mở (`TODO`, `IN_PROGRESS`, `IN_REVIEW`), có người làm, ở dự án `ACTIVE`, **chưa chia việc con**
 (`TaskRepository.openLoadAssignedTo`): việc cha đã chia thì chỉ tính các việc con, tránh cộng hai lần. Lượng tính là phần
@@ -282,14 +286,15 @@ dư lớn nhất để tổng đúng bằng phần còn lại:
 |---|---|---|---|
 | Tuần: tải ÷ năng lực tuần | ≤ 100% | ≤ `project.workload_yellow_max_percent` (125%) | Trên mốc vàng; hoặc năng lực 0 mà có tải (`NO_CAPACITY`) |
 | Ngày: tải không tính phần quá hạn | | | > `project.workload_day_max_hours` (12 giờ, `DAY_OVER_MAX`) |
-| Tháng: cộng phần vượt năng lực của các tuần | | | > `project.workload_month_overtime_max_hours` (40 giờ, `MONTH_OVERTIME`) |
+| Tháng: giờ làm thêm = OT đã duyệt trong tháng + phần tải vẫn vượt năng lực (đã gồm OT) của các tuần | | | > `payroll.ot_monthly_hour_cap` (40 giờ, `MONTH_OVERTIME`), khóa dùng chung với lương và phiếu OT |
 
 - Hai mốc ngày và tháng theo Bộ luật Lao động 2019 Điều 107 (OT tối đa 12 giờ/ngày tính cả giờ thường, 40 giờ/tháng).
 - Một tuần thuộc tháng chứa thứ Năm của tuần đó (quy ước tuần ISO). Luật tháng xét đủ các tuần của những tháng giao với
-  khoảng, kể cả tuần nằm ngoài khoảng.
+  khoảng, kể cả tuần nằm ngoài khoảng. Phần OT đã duyệt thì tính theo ngày của phiếu (`work_date`), giống lương.
+- Khóa riêng `project.workload_month_overtime_max_hours` đã bỏ (migration `V20261129_1`).
 - Phần quá hạn vẫn tính vào tuần nhưng không xét mốc ngày, để một việc trễ không làm người làm đỏ oan.
 - Kết quả: vùng, lý do, các tuần (năng lực, tải, phần quá hạn, %, vùng), tuần nặng nhất, ngày đầu tiên quá trần, phút
-  vượt theo tháng.
+  làm thêm theo tháng (OT đã duyệt + phần vượt).
 
 **Xem trước khi giao** (`WorkloadService.preview`, API `POST /api/projects/{id}/tasks/assign-preview` với giá trị đang có
 trên form: `{taskId?, employeeId, estimateMinutes?, startDate?, dueDate?, sprintId?}`, quyền `CREATE_TASK`): vùng của một

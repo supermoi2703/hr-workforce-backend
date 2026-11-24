@@ -24,15 +24,37 @@ public final class CapacityCalculator {
     private CapacityCalculator() {
     }
 
-    // Số phút làm được từng ngày và các ngày nghỉ đã duyệt của một người.
+    /**
+     * Số phút làm được từng ngày và các ngày nghỉ đã duyệt của một người.
+     *
+     * @param minutes      năng lực theo ngày: ngày làm việc của văn phòng, và cả ngày nghỉ tuần / lễ có phút cộng thêm (OT)
+     * @param workingDays  chỉ ngày làm việc của văn phòng (không gồm ngày nghỉ có OT); dùng khi cần đếm ngày đi làm
+     * @param extraMinutes phút cộng thêm theo ngày (OT đã duyệt), đã nằm trong {@code minutes}
+     */
     public record PersonDays(NavigableMap<LocalDate, Integer> minutes, Set<LocalDate> leaveDays,
-                             Set<LocalDate> fullLeaveDays) {
+                             Set<LocalDate> fullLeaveDays, Set<LocalDate> workingDays,
+                             NavigableMap<LocalDate, Integer> extraMinutes) {
+
+        /** Không có phút cộng thêm: mọi ngày trong {@code minutes} là ngày làm việc. */
+        public PersonDays(NavigableMap<LocalDate, Integer> minutes, Set<LocalDate> leaveDays,
+                          Set<LocalDate> fullLeaveDays) {
+            this(minutes, leaveDays, fullLeaveDays, new TreeSet<>(minutes.keySet()), new TreeMap<>());
+        }
 
         public int capacity(LocalDate from, LocalDate to) {
+            return sum(minutes, from, to);
+        }
+
+        /** Phút cộng thêm (OT đã duyệt) trong [from, to]. */
+        public int extraMinutes(LocalDate from, LocalDate to) {
+            return sum(extraMinutes, from, to);
+        }
+
+        private static int sum(NavigableMap<LocalDate, Integer> values, LocalDate from, LocalDate to) {
             if (to.isBefore(from)) {
                 return 0;
             }
-            return minutes.subMap(from, true, to, true).values().stream().mapToInt(Integer::intValue).sum();
+            return values.subMap(from, true, to, true).values().stream().mapToInt(Integer::intValue).sum();
         }
 
         public List<LocalDate> leaveBetween(LocalDate from, LocalDate to) {
@@ -46,14 +68,21 @@ public final class CapacityCalculator {
 
     /**
      * Năng lực theo ngày cho tính tải (README mục 7.2): {@code dayMinutes} × phần ngày đi làm (nghỉ nửa ngày còn một nửa,
-     * nghỉ cả ngày 0) + phút cộng thêm của ngày đó.
+     * nghỉ cả ngày 0) + phút cộng thêm của ngày đó. Ngày nghỉ tuần / lễ có phút cộng thêm cũng có năng lực, bằng đúng phần
+     * cộng thêm (OT ngày nghỉ, {@code docs/de-xuat/ot-kpi.md} mục 1.6).
      *
      * @param dayMinutes phút làm task được trong một ngày đủ (khóa chính sách {@code project.workload_task_hours_per_day})
-     * @param extra      phút cộng thêm theo ngày, chỉ tính vào ngày làm việc; chỗ cắm giờ OT đã duyệt, hiện truyền rỗng
+     * @param extra      phút cộng thêm theo ngày: giờ OT đã duyệt ({@code CapacityExtraSource})
      */
     public static PersonDays personDays(Set<LocalDate> workingDays, Map<LocalDate, LeaveDay> leave, int dayMinutes,
                                         Map<LocalDate, Integer> extra) {
         NavigableMap<LocalDate, Integer> minutes = new TreeMap<>();
+        NavigableMap<LocalDate, Integer> extraMinutes = new TreeMap<>();
+        extra.forEach((day, value) -> {
+            if (value != null && value > 0) {
+                extraMinutes.put(day, value);
+            }
+        });
         Set<LocalDate> leaveDays = new TreeSet<>();
         Set<LocalDate> fullDays = new TreeSet<>();
         for (LocalDate day : workingDays) {
@@ -68,9 +97,10 @@ public final class CapacityCalculator {
                 }
                 base = off.fullDay() ? 0 : dayMinutes / 2;
             }
-            minutes.put(day, base + extra.getOrDefault(day, 0));
+            minutes.put(day, base + extraMinutes.getOrDefault(day, 0));
         }
-        return new PersonDays(minutes, leaveDays, fullDays);
+        extraMinutes.forEach(minutes::putIfAbsent);
+        return new PersonDays(minutes, leaveDays, fullDays, new TreeSet<>(workingDays), extraMinutes);
     }
 
     public static LocalDate mondayOf(LocalDate day) {
