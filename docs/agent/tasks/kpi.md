@@ -41,7 +41,7 @@ Thứ tự: K0 → (K1, K2 song song) → K3 → K4. K5 làm theo hợp đồng 
   - đổi người làm thì chụp lại mốc;
   - migration dựng đúng mốc từ sự kiện của task seed.
 - **T14:** 10 giờ mốc đúng hạn và 30 giờ mốc trễ → đúng hạn = 0,25.
-- **T15:** không có task, chuyên cần 1,0, PM không chấm → hệ số 1,0.
+- **T15:** không task, W/N = 1,0, PM không chấm → hệ số 1,053 (chuyên cần 1,0 ÷ 0,95). W/N = 0,95 → 1,0.
 - **T16:** sếp sửa hệ số không có lý do → 400.
 - **T17:** quá hạn khóa → lương dùng số máy, cảnh báo `KPI_NOT_LOCKED`.
 - **T18:** có `KPI_COEFFICIENT` nhập tay → lương dùng số nhập tay, cảnh báo `KPI_MANUAL_OVERRIDE`.
@@ -75,6 +75,7 @@ Không còn câu hỏi mở. Bắt đầu từ K0 và W.
 
 - K0, W: đã merge (#60).
 - K1, K2 (24/11): module `kpi` (README ở `modules/kpi`), migration `V20261128_1..2`. Trần chung và ngưỡng dưới dùng lại `payroll.kpi_cap` / `payroll.kpi_min_threshold` (đặc tả 2.3), không thêm khóa `kpi.*` trùng. Hệ số làm tròn 3 chữ số. T15 hiểu là điểm chuyên cần 1,0 (W/N đúng mức đạt 0,95); W/N = 1,0 cho 1,053 vì mức đạt 0,95. Chưa có endpoint: K3 thêm.
+- K3 (24/11): API chấm, duyệt, khóa và mở khóa, thông báo và job tính lại. Hợp đồng cho bốn màn FE ở [kpi-api.md](../../de-xuat/kpi-api.md).
 
 ## Không làm trong phiếu này
 
