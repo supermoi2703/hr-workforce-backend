@@ -1116,6 +1116,94 @@ erDiagram
 - Phút được trả tính từ lần chấm (`attendance_punches`) giao với khung phiếu, trừ giờ làm chuẩn, tách đêm, làm tròn xuống `overtime.rounding_minutes`. Lương chỉ đọc phiếu `SETTLED`. Phiếu còn `WAIT_EMPLOYEE` / `WAIT_APPROVAL` trong tháng chặn chốt kỳ công (`LOCK_BLOCKED_PENDING_OVERTIME`).
 - Không có số tiền trong bảng. Xem [modules/overtime/README.md](../src/main/java/com/hrmworkforce/backend/modules/overtime/README.md).
 
+### A12. KPI theo task (Trường, đề xuất KPI)
+
+```mermaid
+erDiagram
+    kpi_periods ||--o{ kpi_reviews : "period_id"
+    kpi_periods ||--o{ kpi_project_ratings : "period_id"
+    kpi_reviews ||--o{ kpi_review_tasks : "review_id (xóa theo)"
+    employees ||--o{ kpi_reviews : "employee_id"
+    employees |o--o{ kpi_reviews : "adjusted_by_employee_id, locked_by_employee_id"
+    employees ||--o{ kpi_project_ratings : "employee_id, rater_employee_id"
+    projects ||--o{ kpi_project_ratings : "project_id"
+    users |o--o{ kpi_periods : "rating_started_by, review_started_by, locked_by, unlocked_by"
+    work_items |o..o{ kpi_review_tasks : "task_id (bản chụp, không FK)"
+
+    kpi_periods {
+        uuid id PK
+        date period_month UK "ngày 1 của tháng, một kỳ cho cả công ty"
+        varchar status "OPEN RATING REVIEW LOCKED"
+        timestamptz opened_at
+        timestamptz rating_started_at
+        uuid rating_started_by FK
+        timestamptz review_started_at
+        uuid review_started_by FK
+        timestamptz locked_at
+        uuid locked_by FK
+        timestamptz unlocked_at "HR công ty mở khóa"
+        uuid unlocked_by FK
+        varchar unlock_reason
+        timestamptz computed_at "lần tính máy gần nhất"
+        bigint version
+    }
+    kpi_reviews {
+        uuid id PK
+        uuid period_id FK
+        uuid employee_id FK "UK cùng period_id"
+        uuid office_id "văn phòng lúc tính"
+        varchar status "IN_REVIEW LOCKED"
+        int task_minutes "giờ mốc (phút) của task có hạn được tính"
+        int on_time_minutes "phần đúng hạn"
+        int no_baseline_tasks "task chưa có mốc"
+        numeric on_time_ratio "null = thiếu"
+        numeric on_time_score "min(tỷ lệ / mức đạt, trần tiêu chí)"
+        numeric paid_units "W"
+        int standard_days "N"
+        numeric attendance_ratio
+        numeric attendance_score
+        int rating_projects "dự án cần PM chấm"
+        int rated_projects "dự án PM đã chấm"
+        numeric rating_score "hệ số chấm, trung bình theo giờ mốc"
+        numeric machine_coefficient "3 chữ số thập phân"
+        timestamptz computed_at
+        numeric adjusted_coefficient "sếp trực tiếp sửa"
+        varchar adjust_reason "bắt buộc khi sửa"
+        uuid adjusted_by_employee_id FK
+        timestamptz adjusted_at
+        uuid locked_by_employee_id FK "khác employee_id"
+        timestamptz locked_at
+        bigint version
+    }
+    kpi_review_tasks {
+        uuid id PK
+        uuid review_id FK
+        uuid task_id "UK cùng review_id"
+        varchar task_key
+        uuid project_id
+        int baseline_minutes
+        boolean no_baseline
+        date baseline_due_date
+        timestamptz completed_at "lần xong đầu, null = trễ chưa xong"
+        boolean on_time
+    }
+    kpi_project_ratings {
+        uuid id PK
+        uuid period_id FK
+        uuid employee_id FK "người được chấm"
+        uuid project_id FK "UK (period_id, employee_id, project_id)"
+        uuid rater_employee_id FK "PM, khác employee_id"
+        smallint rating "1-5"
+        varchar note
+        timestamptz rated_at
+        bigint version
+    }
+```
+
+- Hệ số máy = tổng trọng số x điểm thành phần, chia lại trọng số khi thiếu thành phần, kẹp `payroll.kpi_cap`, dưới `payroll.kpi_min_threshold` thì 0. Điểm đúng hạn và chuyên cần chia cho mức đạt (`kpi.target_*`) rồi kẹp `kpi.criterion_cap`; điểm PM đổi qua `kpi.rating_factor_1..5`.
+- Tính lại (`KpiComputeService`) chỉ ghi phần máy, không đụng dòng `LOCKED` và tháng có kỳ `LOCKED`. Danh sách task chụp lại mỗi lần tính.
+- Không có số tiền trong bảng. Xem [modules/kpi/README.md](../src/main/java/com/hrmworkforce/backend/modules/kpi/README.md).
+
 ---
 
 ## B. Hàm dùng chung
