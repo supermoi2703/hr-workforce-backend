@@ -36,6 +36,7 @@ Tính lại khi: có lần chấm (`AttendancePunchRecordedEvent`), phiếu vừ
 |---|---|
 | Bảng công | `OvertimeChangedEvent` → `TimesheetOvertimeListener` tính lại ngày; phiếu được duyệt sau khi khóa kỳ → `timesheet_late_changes` nguồn `OVERTIME_APPROVED`. Phiếu `WAIT_EMPLOYEE` / `WAIT_APPROVAL` chặn khóa kỳ (`LOCK_BLOCKED_PENDING_OVERTIME`) |
 | Lương | `OvertimeQueryService.minutesOf(ids, tháng)`: sáu số (thường / đêm theo ba loại ngày), chỉ `SETTLED` |
+| Worklog | `OvertimeQueryService.approvedMinutesByDay(id, from, to)`: phút theo khung đăng ký của phiếu `ACTIVE`/`SETTLED`; `OvertimeChangedEvent` → `WorklogOvertimeListener` tính lại `ot_state` ngày đó |
 | Thông báo | `OVERTIME_ASSIGNED`, `OVERTIME_RESPONDED`, `OVERTIME_CANCELLED` gửi sau commit (`OvertimeListeners`); handler phê duyệt không gửi |
 
 ## 5. Quyền

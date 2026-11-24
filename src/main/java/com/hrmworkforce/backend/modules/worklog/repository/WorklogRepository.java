@@ -13,6 +13,9 @@ public interface WorklogRepository extends JpaRepository<Worklog, UUID> {
 
     List<Worklog> findByTaskIdOrderByWorkDateDescCreatedAtDesc(UUID taskId);
 
+    // Các dòng của một người trong một ngày theo thứ tự tạo (dòng tạo sau nhận phần vượt trần trước).
+    List<Worklog> findByEmployeeIdAndWorkDateOrderByCreatedAtAscIdAsc(UUID employeeId, LocalDate workDate);
+
     @Query("select coalesce(sum(w.minutes), 0) from Worklog w where w.employeeId = :employeeId and w.workDate = :day")
     int sumMinutes(@Param("employeeId") UUID employeeId, @Param("day") LocalDate day);
 }

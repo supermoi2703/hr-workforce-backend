@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.worklog.dto;
 
+import com.hrmworkforce.backend.modules.worklog.enums.WorklogOtState;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -22,6 +23,6 @@ public final class WorklogDtos {
     }
 
     public record WorklogResponse(UUID id, UUID employeeId, String employeeName, LocalDate workDate, int minutes, String note,
-                                  boolean mine, Instant createdAt) {
+                                  boolean mine, Instant createdAt, WorklogOtState otState, int overCapMinutes) {
     }
 }

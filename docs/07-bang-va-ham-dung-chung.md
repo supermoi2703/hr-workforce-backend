@@ -389,6 +389,8 @@ erDiagram
         date work_date
         int minutes
         varchar status
+        varchar ot_state "NONE WAIT OK"
+        int over_cap_minutes "phút vượt trần thường"
     }
 ```
 
