@@ -27,7 +27,7 @@ Nhánh `truongnd/feature/kpi` ở cả hai repo, một PR mỗi repo. Đọc `do
 | W | **Worklog đọc giờ OT** (module `worklog` của Trường, phần còn lại của OT): trần ngày = 480 phút + phút OT có hiệu lực ngày đó; ngày nghỉ có OT thì cho log; phần vượt lưu `ot_state = WAIT`, chuyển `OK` khi phiếu OT có hiệu lực | worklog | Làm song song K1, không phụ thuộc KPI |
 | K2 | **Tính máy.** Đúng hạn theo giờ mốc. Chuyên cần W/N: mở hàm công khai cho N ở timesheet. Điểm PM: trung bình theo giờ mốc của task đã xong ở từng dự án. Người PM cần chấm = người có task được tính ở dự án đó trong tháng (lấy từ `kpiTasksOf`, không cần hàm thành viên theo khoảng ngày). Thiếu thành phần thì chia lại trọng số. Tính theo lô cho cả công ty | kpi, timesheet | Hàm thuần, test đơn vị |
 | K3 | **Chấm và khóa.** API PM chấm (chỉ PM của dự án trong tháng, không chấm chính mình). API sếp trực tiếp xem, sửa có lý do, khóa (người khóa khác người được đánh giá). HR công ty mở khóa có lý do khi kỳ lương chưa gửi duyệt. Thông báo: PM nhắc chấm, nhân viên "KPI đã khóa" | kpi | Quyền mới `kpi:read` (HR), `kpi:manage` (HR mở khóa) |
-| K4 | **Nối lương.** Cài `KpiQueryService.coefficientsOf`: `LOCKED` lấy số đã khóa, `IN_REVIEW` lấy số máy kèm cảnh báo `KPI_NOT_LOCKED`. Số nhập tay `KPI_COEFFICIENT` thắng, kèm cảnh báo `KPI_MANUAL_OVERRIDE`. Lương hiệu suất: mã nhập `PERFORMANCE_SALARY` cho tới khi Cường có cột hợp đồng | payroll | |
+| K4 | **Nối lương.** Payroll gọi `KpiQueryService.coefficientsOf` theo lô. `LOCKED` lấy số đã khóa, `IN_REVIEW` lấy số máy kèm `KPI_NOT_LOCKED` khi V > 0. Số nhập tay `KPI_COEFFICIENT` ưu tiên cao nhất, kèm `KPI_MANUAL_OVERRIDE`. Lương hiệu suất theo cấu hình bậc và chức danh có ngày hiệu lực | payroll | T1-BE |
 | K5 | **FE.** Màn PM "Chấm điểm thành viên", màn sếp "Duyệt KPI", màn nhân viên "KPI của tôi" (chỉ xem sau khi khóa, kèm danh sách task đã tính), màn HR "Tiến độ KPI" (có thể cắt) | FE | i18n vi + en |
 
 Thứ tự: K0 → (K1, K2 song song) → K3 → K4. K5 làm theo hợp đồng API, chốt sau K1. **K0 làm trước seed 1.000 người**, để seed sinh sẵn mốc.
@@ -76,6 +76,7 @@ Không còn câu hỏi mở. Bắt đầu từ K0 và W.
 - K0, W: đã merge (#60).
 - K1, K2 (24/11): module `kpi` (README ở `modules/kpi`), migration `V20261128_1..2`. Trần chung và ngưỡng dưới dùng lại `payroll.kpi_cap` / `payroll.kpi_min_threshold` (đặc tả 2.3), không thêm khóa `kpi.*` trùng. Hệ số làm tròn 3 chữ số. T15 hiểu là điểm chuyên cần 1,0 (W/N đúng mức đạt 0,95); W/N = 1,0 cho 1,053 vì mức đạt 0,95. Chưa có endpoint: K3 thêm.
 - K3 (24/11): API chấm, duyệt, khóa và mở khóa, thông báo và job tính lại. Hợp đồng cho bốn màn FE ở [kpi-api.md](../../de-xuat/kpi-api.md).
+- K4 / T1-BE: payroll đọc mức theo bậc và chức danh vào cuối tháng, có API cấu hình và dùng hệ số KPI theo thứ tự ưu tiên ở [README payroll](../../../src/main/java/com/hrmworkforce/backend/modules/payroll/README.md#lương-hiệu-suất-và-kpi). Giao diện cấu hình và bản dịch cảnh báo thuộc T1-FE.
 
 ## Không làm trong phiếu này
 

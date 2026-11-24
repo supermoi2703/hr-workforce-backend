@@ -935,6 +935,20 @@ erDiagram
     payroll_inputs |o--o| payslip_feedback : "adjust_input_id"
     users |o--o{ payslip_feedback : "handled_by"
     payroll_periods ||--o{ payslip_mail_logs : "period_id"
+    positions |o--o{ payroll_performance_rates : "position_id"
+
+    payroll_performance_rates {
+        uuid id PK
+        varchar level
+        uuid position_id FK "null = mức chung của bậc"
+        numeric amount "VND"
+        date effective_from
+        timestamptz created_at
+        timestamptz updated_at
+        uuid created_by
+        uuid updated_by
+        bigint version
+    }
     employees ||--o{ payslip_mail_logs : "employee_id"
 
     payroll_periods {
@@ -1067,6 +1081,7 @@ erDiagram
 
 - `payroll_periods`: kỳ lương của một tháng cho cả công ty, 6 trạng thái. "Chờ duyệt" không phải trạng thái: đơn nằm ở `approval_requests`, kỳ vẫn `CALCULATED`. Chỉ có đường `APPROVED` về `CALCULATED` (thu hồi duyệt), không mở lại kỳ.
 - `payroll_inputs`: khoản HR nhập (thưởng, ADJUST, giờ OT, hệ số KPI) kèm lý do. Sửa tạo dòng mới (`is_current`, `superseded_by`), xóa là xóa mềm. Số người phụ thuộc đọc từ `employee_sensitive_info`, không lưu ở đây.
+- `payroll_performance_rates`: mức lương hiệu suất theo bậc và chức danh, duy nhất theo `(level, position_id, effective_from)` kể cả mức chung có `position_id` null. Payroll tra theo ngày cuối kỳ.
 - `payslips`: một phiếu mỗi (kỳ, nhân viên) kèm snapshot (N, W, lương, tham số, khoản nhập) và các tổng; tính lại thay toàn bộ phiếu của kỳ.
 - `payslip_lines`: các dòng của phiếu, số tiền làm tròn một lần kèm chuỗi giải thích; xóa theo phiếu.
 - `payroll_status_log`: nhật ký chuyển trạng thái kỳ, chỉ thêm, không có số tiền.

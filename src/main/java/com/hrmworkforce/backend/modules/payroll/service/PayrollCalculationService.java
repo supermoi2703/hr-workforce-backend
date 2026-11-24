@@ -15,6 +15,9 @@ import com.hrmworkforce.backend.modules.contract.service.ContractQueryService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.kpi.dto.KpiCoefficient;
+import com.hrmworkforce.backend.modules.kpi.enums.KpiStatus;
+import com.hrmworkforce.backend.modules.kpi.service.KpiQueryService;
 import com.hrmworkforce.backend.modules.overtime.dto.OvertimeMinutes;
 import com.hrmworkforce.backend.modules.overtime.service.OvertimeQueryService;
 import com.hrmworkforce.backend.modules.payroll.calc.PayrollCalculator;
@@ -84,7 +87,7 @@ import java.util.UUID;
     INTERNSHIP và SERVICE: không khấu trừ BH, thuế (Net = Gross).
   - Giờ OT: lấy từ phiếu làm thêm đã tính xong (OvertimeQueryService, sáu số: thường / đêm theo ba loại ngày). Người có
     bất kỳ khoản nhập OT_HOURS_* nào thì dùng sáu mã nhập tay thay cả sáu số đó, kèm cảnh báo OT_MANUAL_OVERRIDE.
-  - Khoản nhập: thưởng = tổng BONUS + KPI_BONUS (calculator gộp một dòng BONUS), ADJUST cộng có dấu, hệ số KPI từ KPI_COEFFICIENT (không có: null, calculator cảnh báo nếu lương hiệu suất tiềm năng > 0).
+  - Khoản nhập: thưởng = tổng BONUS + KPI_BONUS, ADJUST cộng có dấu, KPI_COEFFICIENT ưu tiên hơn hệ số từ module KPI.
   - Tiền không vào log ứng dụng và không vào audit (chỉ tháng, số phiếu, số cảnh báo, số lỗi). Summary của kỳ có tổng
     quỹ (gross, net) nhưng không có số liệu từng người.
  */
@@ -102,6 +105,7 @@ public class PayrollCalculationService {
     private final PayrollInputRepository inputRepository;
     private final PayrollParamsProvider paramsProvider;
     private final PerformancePaySource performancePaySource;
+    private final KpiQueryService kpiQueryService;
     private final OvertimeQueryService overtimeQueryService;
     private final TimesheetQueryService timesheetQueryService;
     private final ContractQueryService contractQueryService;
@@ -177,6 +181,7 @@ public class PayrollCalculationService {
         Map<UUID, String> regions = officeRegions(employees.values().stream().map(EmployeeSummary::officeId)
                 .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet()));
         Map<UUID, BigDecimal> potentials = performancePaySource.potentialOf(ids, month);
+        Map<UUID, KpiCoefficient> coefficients = kpiQueryService.coefficientsOf(ids, month);
         Map<UUID, OvertimeMinutes> overtime = overtimeQueryService.minutesOf(ids, month);
         Map<UUID, Integer> standardDays = new HashMap<>();
 
@@ -207,7 +212,7 @@ public class PayrollCalculationService {
             try {
                 rows.add(build(id, office, region, n, month, periods, days.getOrDefault(id, Map.of()),
                         dependents.getOrDefault(id, 0), potentials.get(id), inputsOf.getOrDefault(id, List.of()),
-                        overtime.getOrDefault(id, OvertimeMinutes.ZERO), params));
+                        coefficients.get(id), overtime.getOrDefault(id, OvertimeMinutes.ZERO), params));
             } catch (IllegalArgumentException e) {
                 problems.add(new Problem(id, "Invalid payroll input: " + e.getMessage()));
             }
@@ -231,7 +236,7 @@ public class PayrollCalculationService {
     private Row build(UUID id, UUID office, String region, int n, YearMonth month, List<SalaryPeriod> periods,
                       Map<LocalDate, TimesheetDayView> days, int dependents, BigDecimal potential,
                       List<com.hrmworkforce.backend.modules.payroll.entity.PayrollInput> inputs,
-                      OvertimeMinutes overtime, PayrollParams params) {
+                      KpiCoefficient systemKpi, OvertimeMinutes overtime, PayrollParams params) {
         List<BigDecimal> paid = new ArrayList<>();
         periods.forEach(p -> paid.add(BigDecimal.ZERO));
         BigDecimal outside = BigDecimal.ZERO;
@@ -291,12 +296,24 @@ public class PayrollCalculationService {
         }
         boolean exempt = last.contractType() == ContractType.INTERNSHIP || last.contractType() == ContractType.SERVICE;
         BigDecimal v = potential == null ? BigDecimal.ZERO : potential;
+        BigDecimal systemCoefficient = systemKpi == null ? null : systemKpi.coefficient();
+        KpiStatus kpiStatus = systemKpi == null ? KpiStatus.NOT_STARTED : systemKpi.status();
+        List<PayrollWarning> warnings = new ArrayList<>();
+        if (kpi != null) {
+            warnings.add(PayrollWarning.of(PayrollWarning.KPI_MANUAL_OVERRIDE, "systemCoefficient",
+                    systemCoefficient, "kpiStatus", kpiStatus.name()));
+        } else if (kpiStatus == KpiStatus.LOCKED || kpiStatus == KpiStatus.IN_REVIEW) {
+            kpi = systemCoefficient;
+            if (kpi != null && kpiStatus == KpiStatus.IN_REVIEW && v.signum() > 0) {
+                warnings.add(PayrollWarning.of(PayrollWarning.KPI_NOT_LOCKED, "coefficient", kpi));
+            }
+        }
         PayrollInput input = new PayrollInput(month, BigDecimal.valueOf(n), segments, last.insuranceSalary(),
                 dependents, kpi, v, otNormal, otWeekly, otHoliday, otNightNormal, otNightWeekly, otNightHoliday,
                 bonus, adjust, exempt);
         PayrollResult result = PayrollCalculator.calculate(input, params);
 
-        List<PayrollWarning> warnings = new ArrayList<>(result.warnings());
+        warnings.addAll(result.warnings());
         if (!DEFAULT_REGION.equals(region)) {
             warnings.add(PayrollWarning.of(PayrollWarning.REGION_FALLBACK, "region", region));
         }

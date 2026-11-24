@@ -158,7 +158,12 @@ class PayrollExportIntegrationTest extends AbstractIntegrationTest {
                 .param("officeId", officeA.toString())).andExpect(status().isOk()).andReturn().getResponse();
         assertThat(open(byOffice).getLastRowNum()).isEqualTo(sheetTotal(hrc, "?officeId=" + officeA)).isEqualTo(1);
 
-        as(hrc, get(BASE + "/2026-10/export.xlsx").param("hasWarning", "true")).andExpect(status().isConflict())
+        // Hai nhân viên bậc JUNIOR có mức hiệu suất nhưng chưa có KPI.
+        MockHttpServletResponse withWarnings = as(hrc, get(BASE + "/2026-10/export.xlsx")
+                .param("hasWarning", "true")).andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(open(withWarnings).getLastRowNum())
+                .isEqualTo(sheetTotal(hrc, "?hasWarning=true")).isEqualTo(2);
+        as(hrc, get(BASE + "/2026-10/export.xlsx").param("hasWarning", "false")).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PAYROLL_SHEET_EMPTY"));
         as(hrc, get(BASE + "/2026-10/export.xlsx").param("q", "no-such-person-" + tag))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("PAYROLL_SHEET_EMPTY"));
