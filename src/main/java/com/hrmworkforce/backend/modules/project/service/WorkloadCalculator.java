@@ -61,7 +61,8 @@ public final class WorkloadCalculator {
      * @param dayMinutes              phút làm task trong một ngày đủ ({@code project.workload_task_hours_per_day})
      * @param yellowMaxPercent        mốc trên của vùng vàng ({@code project.workload_yellow_max_percent})
      * @param dayMaxMinutes           trần phút một ngày ({@code project.workload_day_max_hours})
-     * @param monthOvertimeMaxMinutes trần phút vượt trong một tháng ({@code project.workload_month_overtime_max_hours})
+     * @param monthOvertimeMaxMinutes trần phút làm thêm trong một tháng ({@code payroll.ot_monthly_hour_cap}, dùng chung với
+     *                                lương và phiếu OT)
      */
     public record Thresholds(int dayMinutes, int yellowMaxPercent, int dayMaxMinutes, int monthOvertimeMaxMinutes) {
 
@@ -89,7 +90,8 @@ public final class WorkloadCalculator {
      * @param weeks                các tuần giao với khoảng đang xét
      * @param peakWeek             tuần nặng nhất; null khi không có tuần nào
      * @param firstDayOverMax      ngày đầu tiên quá trần giờ một ngày; null = không có
-     * @param monthOvertimeMinutes phút vượt năng lực theo tháng, các tháng giao với khoảng đang xét (có thể 0)
+     * @param monthOvertimeMinutes phút làm thêm theo tháng (OT đã duyệt + tải vượt năng lực), các tháng giao với khoảng đang
+     *                             xét (có thể 0)
      */
     public record LoadAssessment(WorkloadZone zone, List<ZoneReason> reasons, List<WorkloadWeek> weeks,
                                  WorkloadWeek peakWeek, LocalDate firstDayOverMax,
@@ -150,8 +152,9 @@ public final class WorkloadCalculator {
      * <ul>
      *     <li>tuần: tải ≤ năng lực là xanh, ≤ mốc vàng là vàng, trên nữa là đỏ; năng lực 0 mà có tải là đỏ;</li>
      *     <li>ngày: tải không tính phần quá hạn vượt trần giờ một ngày là đỏ;</li>
-     *     <li>tháng: cộng phần vượt năng lực của các tuần trong tháng (tuần thuộc tháng chứa thứ Năm của nó), vượt trần là
-     *     đỏ. Xét đủ các tuần của những tháng giao với khoảng, nên {@code days} phải phủ trọn các tháng đó.</li>
+     *     <li>tháng: giờ làm thêm = phút OT đã duyệt có ngày trong tháng ({@link PersonDays#extraMinutes}) + phần tải vẫn vượt
+     *     năng lực (đã gồm OT) của các tuần trong tháng (tuần thuộc tháng chứa thứ Năm của nó); vượt trần là đỏ. Xét đủ các
+     *     tuần của những tháng giao với khoảng, nên {@code days} phải phủ trọn các tháng đó.</li>
      * </ul>
      */
     public static LoadAssessment assess(List<Spread> spreads, PersonDays days, LocalDate from, LocalDate to,
@@ -193,7 +196,7 @@ public final class WorkloadCalculator {
 
         Map<YearMonth, Integer> months = new LinkedHashMap<>();
         for (YearMonth month = YearMonth.from(from); !month.isAfter(YearMonth.from(to)); month = month.plusMonths(1)) {
-            int over = 0;
+            int over = days.extraMinutes(month.atDay(1), month.atEndOfMonth());
             LocalDate first = CapacityCalculator.mondayOf(month.atDay(1));
             for (LocalDate week = first; !week.isAfter(month.atEndOfMonth()); week = week.plusWeeks(1)) {
                 if (YearMonth.from(week.plusDays(3)).equals(month)) {

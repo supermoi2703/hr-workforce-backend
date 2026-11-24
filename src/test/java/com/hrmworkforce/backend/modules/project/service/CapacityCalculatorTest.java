@@ -40,12 +40,38 @@ class CapacityCalculatorTest {
     @Test
     void taskHoursPerDayAndExtraMinutesShapeTheCapacity() {
         LocalDate thursday = MON.plusDays(3);
-        // 6 giờ một ngày; nghỉ sáng thứ Năm còn 3 giờ; thứ Sáu cộng thêm 2 giờ (chỗ cắm OT)
+        LocalDate saturday = FRI.plusDays(1);
+        // 6 giờ một ngày; nghỉ sáng thứ Năm còn 3 giờ; OT 2 giờ thứ Sáu và 2 giờ thứ Bảy (ngày nghỉ tuần)
         PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(thursday, morning(thursday)), 360,
-                Map.of(FRI, 120, FRI.plusDays(1), 120));
+                Map.of(FRI, 120, saturday, 120));
 
-        assertThat(days.minutes()).containsEntry(thursday, 180).containsEntry(FRI, 480);
-        assertThat(days.capacity(MON, FRI.plusDays(1))).isEqualTo(3 * 360 + 180 + 480); // thứ Bảy không phải ngày làm
+        assertThat(days.minutes()).containsEntry(thursday, 180).containsEntry(FRI, 480).containsEntry(saturday, 120);
+        assertThat(days.capacity(MON, saturday)).isEqualTo(3 * 360 + 180 + 480 + 120);
+        assertThat(days.extraMinutes(MON, saturday)).isEqualTo(240);
+        assertThat(days.extraMinutes(MON, FRI.minusDays(1))).isZero();
+    }
+
+    @Test
+    void overtimeOnADayOffAddsCapacityButNotAWorkingDay() {
+        LocalDate saturday = FRI.plusDays(1);
+        PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(), 480, Map.of(saturday, 240));
+
+        assertThat(days.capacity(MON, saturday)).isEqualTo(2400 + 240);
+        assertThat(days.workingDays()).hasSize(5).doesNotContain(saturday);
+        assertThat(days.minutes()).containsKey(saturday);
+    }
+
+    @Test
+    void overtimeOnAHalfLeaveDayAddsToTheRemainingHalf() {
+        PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of(MON, morning(MON)), 480, Map.of(MON, 90));
+        assertThat(days.minutes()).containsEntry(MON, 240 + 90);
+    }
+
+    @Test
+    void withoutExtraMinutesWorkingDaysAreTheCapacityDays() {
+        PersonDays days = CapacityCalculator.personDays(weekdays(), Map.of());
+        assertThat(days.workingDays()).isEqualTo(days.minutes().keySet());
+        assertThat(days.extraMinutes(MON, FRI)).isZero();
     }
 
     @Test

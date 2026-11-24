@@ -137,7 +137,8 @@ public class ResourceDashboardService {
             PersonDays personDays = days.get(person.id());
             // Chỉ những ngày người đó còn ở công ty: trước ngày vào / sau ngày nghỉ việc không phải ngày "trống".
             Set<LocalDate> workingDays = personDays == null ? Set.of()
-                    : personDays.minutes().subMap(from, true, to, true).keySet().stream()
+                    : personDays.workingDays().stream()
+                            .filter(day -> !day.isBefore(from) && !day.isAfter(to))
                             .filter(day -> HrDashboardService.employedOn(person, day))
                             .collect(Collectors.toSet());
             List<AllocationView> own = rows.getOrDefault(person.id(), List.of());

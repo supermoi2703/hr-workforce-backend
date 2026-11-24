@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -39,7 +41,8 @@ public class WorkloadService {
     static final String HOURS_PER_DAY_KEY = "project.workload_task_hours_per_day";
     static final String YELLOW_MAX_PERCENT_KEY = "project.workload_yellow_max_percent";
     static final String DAY_MAX_HOURS_KEY = "project.workload_day_max_hours";
-    static final String MONTH_OVERTIME_MAX_HOURS_KEY = "project.workload_month_overtime_max_hours";
+    /** Trần giờ làm thêm một tháng, dùng chung với lương và phiếu OT (ot-kpi.md mục 1.6). */
+    static final String MONTH_OVERTIME_MAX_HOURS_KEY = "payroll.ot_monthly_hour_cap";
     /** Không đọc lịch xa hơn mức này; phần của việc kéo dài hơn được rải trên các ngày đã đọc. */
     private static final int MAX_HORIZON_DAYS = 730;
 
@@ -72,7 +75,8 @@ public class WorkloadService {
         return new Thresholds(policySettings.getInt(HOURS_PER_DAY_KEY) * 60,
                 policySettings.getInt(YELLOW_MAX_PERCENT_KEY),
                 policySettings.getInt(DAY_MAX_HOURS_KEY) * 60,
-                policySettings.getInt(MONTH_OVERTIME_MAX_HOURS_KEY) * 60);
+                policySettings.getDecimal(MONTH_OVERTIME_MAX_HOURS_KEY).multiply(BigDecimal.valueOf(60))
+                        .setScale(0, RoundingMode.HALF_UP).intValueExact());
     }
 
     /** Tải và vùng của từng người trong [from, to]. Khóa là id nhân viên. */
