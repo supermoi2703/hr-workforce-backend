@@ -36,6 +36,7 @@ import com.hrmworkforce.backend.modules.project.event.AllocationChangedEvent;
 import com.hrmworkforce.backend.modules.project.repository.AllocationRequestRepository;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
+import com.hrmworkforce.backend.modules.project.service.WorkloadService.PersonWorkload;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -87,6 +88,7 @@ public class AllocationRequestService {
     private final AllocationLock allocationLock;
     private final AllocationApplier applier;
     private final WorkloadService workloadService;
+    private final PersonTimelineReader timelineReader;
     private final ProjectStaffingService staffingService;
     private final ApprovalService approvalService;
     private final OrgQueryService orgQueryService;
@@ -342,9 +344,12 @@ public class AllocationRequestService {
                 request.getFromDate(), request.getToDate(), AllocationRequestStatus.PENDING,
                 request.getId(), request.getApprovalRequestId())));
         items.sort(Comparator.comparing(PersonAllocationItem::fromDate).thenComparing(PersonAllocationItem::projectCode));
-        LoadSummary load = WorkloadViews.summary(workloadService.workload(List.of(employee), start, end)
-                .get(employee.id()), true);
-        return new PersonAllocationsResponse(ProjectPeople.toPerson(employee), start, end, items, load);
+        PersonWorkload workload = workloadService.workload(List.of(employee), start, end).get(employee.id());
+        LoadSummary load = WorkloadViews.summary(workload, true);
+        List<UUID> memberProjects = rows.stream().map(ProjectMember::getProjectId).distinct().toList();
+        return new PersonAllocationsResponse(ProjectPeople.toPerson(employee), start, end, items, load,
+                timelineReader.projects(workload, memberProjects, start, end),
+                PersonTimelineReader.days(workload, start, end));
     }
 
     // ===== Kết thúc sớm =====

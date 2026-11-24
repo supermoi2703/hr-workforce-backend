@@ -77,9 +77,15 @@ public final class WorkloadCalculator {
      * @param loadMinutes    tổng phút đã rải vào tuần, gồm cả phần quá hạn
      * @param overdueMinutes phần của việc quá hạn
      * @param percent        tải ÷ năng lực, làm tròn; null khi năng lực bằng 0 mà vẫn có tải
+     * @param overtimeMinutes phút OT đã duyệt trong tuần, đã nằm trong năng lực
      */
     public record WorkloadWeek(LocalDate weekStart, int capacityMinutes, int loadMinutes, int overdueMinutes,
-                               Integer percent, WorkloadZone zone) {
+                               Integer percent, WorkloadZone zone, int overtimeMinutes) {
+
+        public WorkloadWeek(LocalDate weekStart, int capacityMinutes, int loadMinutes, int overdueMinutes,
+                            Integer percent, WorkloadZone zone) {
+            this(weekStart, capacityMinutes, loadMinutes, overdueMinutes, percent, zone, 0);
+        }
     }
 
     /**
@@ -237,7 +243,7 @@ public final class WorkloadCalculator {
                 zone = WorkloadZone.RED;
             }
         }
-        return new WorkloadWeek(week, capacity, minutes, late, percent, zone);
+        return new WorkloadWeek(week, capacity, minutes, late, percent, zone, days.extraMinutes(week, end));
     }
 
     private static double ratio(WorkloadWeek week) {

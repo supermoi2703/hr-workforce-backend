@@ -2,10 +2,12 @@ package com.hrmworkforce.backend.modules.project.dto;
 
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.LoadSummary;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
+import com.hrmworkforce.backend.modules.project.dto.TimelineDtos.TimelineTask;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectPersonOptionResponse;
 import com.hrmworkforce.backend.modules.project.enums.AllocationRequestStatus;
 import com.hrmworkforce.backend.modules.project.enums.AllocationViewerReach;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
+import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -13,6 +15,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 // DTO của đề xuất phân bổ (3.4). Luật: README module project mục 8.
@@ -92,8 +95,59 @@ public final class AllocationDtos {
     public record AllocationPeopleResponse(AllocationViewerReach reach, List<ProjectPersonOptionResponse> people) {
     }
 
-    /** Lịch tham gia dự án của một người trong [from, to], kèm tải theo tuần tính từ task (README mục 7.2). */
+    /**
+     * Lịch tham gia dự án của một người trong [from, to], kèm tải theo tuần tính từ task (README mục 7.2) và việc theo
+     * dự án (workload bước 5, README mục 8.6).
+     *
+     * @param projects dự án có việc của người đó trong khoảng, hoặc người đó đang tham gia
+     * @param days     tải từng ngày; chỉ khi khoảng không quá 31 ngày (thang Tuần), không thì rỗng
+     */
     public record PersonAllocationsResponse(Person employee, LocalDate from, LocalDate to,
-                                            List<PersonAllocationItem> items, LoadSummary load) {
+                                            List<PersonAllocationItem> items, LoadSummary load,
+                                            List<PersonProjectTasks> projects, List<LoadDay> days) {
+    }
+
+    /**
+     * Việc của một người ở một dự án. Người xem không được xem nội dung việc của dự án đó (luật 8.6) thì chỉ có số việc,
+     * số phút và khoảng ngày gộp.
+     *
+     * @param pm           PM hiện tại của dự án; null = chưa có
+     * @param canViewTasks người xem được xem nội dung việc của dự án
+     * @param tasks        việc đang mở có trong tải, khi {@code canViewTasks}; rỗng nếu không
+     */
+    public record PersonProjectTasks(UUID projectId, String code, String name, Person pm, boolean canViewTasks,
+                                     List<TimelineTask> tasks, int hiddenTaskCount, int hiddenMinutes,
+                                     LocalDate hiddenStart, LocalDate hiddenEnd) {
+    }
+
+    /** Một ngày: năng lực (đã trừ nghỉ, đã cộng OT), tải, phần OT, ngày nghỉ. */
+    public record LoadDay(LocalDate date, int capacityMinutes, int loadMinutes, int overtimeMinutes, DayLeave leave) {
+    }
+
+    public enum DayLeave {
+        NONE, HALF, FULL
+    }
+
+    /**
+     * Lịch tải cả nhóm (workload bước 5): những người người xem được xem lịch, sau khi lọc.
+     *
+     * @param total  số người khớp bộ lọc; {@code people} có tối đa 100 người, nặng nhất trước
+     * @param counts số người theo vùng (tính trên {@code total})
+     */
+    public record TeamLoadResponse(LocalDate from, LocalDate to, int total, Map<WorkloadZone, Integer> counts,
+                                   List<TeamLoadRow> people) {
+    }
+
+    /**
+     * @param peakWeekStart tuần nặng nhất (theo tỉ lệ); null khi không có tuần nào
+     * @param weeks         các tuần giao với khoảng
+     */
+    public record TeamLoadRow(Person person, String teamName, WorkloadZone zone, LocalDate peakWeekStart,
+                              List<TeamLoadWeek> weeks) {
+    }
+
+    /** @param fullLeave cả tuần không có năng lực vì nghỉ (không có OT) */
+    public record TeamLoadWeek(LocalDate weekStart, int capacityMinutes, int loadMinutes, Integer percent,
+                               WorkloadZone zone, int overtimeMinutes, boolean fullLeave) {
     }
 }

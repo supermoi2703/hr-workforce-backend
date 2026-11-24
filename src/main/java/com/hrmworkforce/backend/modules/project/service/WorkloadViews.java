@@ -38,7 +38,8 @@ public final class WorkloadViews {
     }
 
     public static LoadWeek week(WorkloadWeek week) {
-        return new LoadWeek(week.weekStart(), week.capacityMinutes(), week.loadMinutes(), week.percent(), week.zone());
+        return new LoadWeek(week.weekStart(), week.capacityMinutes(), week.loadMinutes(), week.percent(), week.zone(),
+                week.overtimeMinutes());
     }
 
     /**
