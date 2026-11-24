@@ -41,7 +41,7 @@ Cột chính: `employee_id`, `project_id`, `task_id`, `work_date`, `start_at`, `
 6. Không rơi vào ngày nghỉ cả ngày đã duyệt.
 7. Tổng OT trong tháng, trong năm (gồm phiếu này) không vượt `payroll.ot_monthly_hour_cap` (40) và `payroll.ot_yearly_hour_cap` (200). Mặc định là **chặn**. Tham số `overtime.enforce_caps` = false thì chỉ cảnh báo.
 
-Ví dụ: An thuộc dự án CRM, được giao CRM-7. Lan (PM CRM) tạo phiếu 10/12, 18:00–21:00 cho An. Lan không chọn được Bình vì CRM-7 không giao cho Bình. An không khai được OT trên task HRM-31 nếu An không thuộc dự án HRM.
+Ví dụ: An thuộc dự án MINHLONG, được giao MINHLONG-7. Lan (PM MINHLONG) tạo phiếu 10/12, 18:00–21:00 cho An. Lan không chọn được Bình vì MINHLONG-7 không giao cho Bình. An không khai được OT trên task HRM-31 nếu An không thuộc dự án HRM.
 
 **PM tự làm thêm:** PM không tự giao cho mình. PM khai `CLAIMED`, người duyệt là trưởng phòng (`DEPARTMENT_HEAD`).
 
@@ -111,7 +111,7 @@ Mã nhập tay `OT_HOURS_*` cũ: giữ để HR sửa ngoại lệ. Nếu có gi
 - Phiếu bị từ chối hoặc hết hạn: dòng vẫn là `WAIT`, hiện cờ "ngoài giờ chưa duyệt". Giờ đó **vẫn tính vào giờ thực tế của task**, vì việc đã làm. Nhưng không có tiền OT.
 - Cột mới `ot_state` (`NONE`, `WAIT`, `OK`). Không dùng cột `status` vì cột này dành cho duyệt worklog (3.15).
 
-Ví dụ: 10/12 An log 6 giờ CRM-7 và 4 giờ CRM-9. Có phiếu 18:00–21:00 nên trần là 11 giờ, cả 10 giờ là `NONE`/`OK`. Ngày 11/12 An log 9 giờ, không có phiếu: 1 giờ là `WAIT`, và màn hình gợi ý "Khai báo làm thêm?".
+Ví dụ: 10/12 An log 6 giờ MINHLONG-7 và 4 giờ MINHLONG-9. Có phiếu 18:00–21:00 nên trần là 11 giờ, cả 10 giờ là `NONE`/`OK`. Ngày 11/12 An log 9 giờ, không có phiếu: 1 giờ là `WAIT`, và màn hình gợi ý "Khai báo làm thêm?".
 
 ### 1.6 Workload (Quang)
 
@@ -191,13 +191,14 @@ $$\text{đúng hạn}=\frac{\sum \text{giờ mốc của task đúng hạn}}{\su
 
 **b. Chuyên cần (máy tính).** W / N lấy từ bảng công (công hưởng lương trên ngày công chuẩn). Cần mở hàm công khai cho N ở timesheet (module của Trường).
 
-**c. PM chấm (1–5) theo từng dự án.** Đổi sang hệ số bằng `kpi.rating_factor_1..5` (mặc định 0.6, 0.8, 1.0, 1.1, 1.2). Một người ở nhiều dự án thì lấy trung bình theo giờ mốc của task đã xong ở từng dự án. Dự án không có task xong trong tháng thì PM vẫn chấm được, nhưng trọng số bằng 0.
+**c. PM chấm (1–5) theo từng dự án.** Đổi sang hệ số bằng `kpi.rating_factor_1..5` (mặc định 0.6, 0.8, 1.0, 1.1, 1.2). Một người ở nhiều dự án thì lấy trung bình theo giờ mốc của task đã xong ở từng dự án. PM chỉ chấm người có task được tính ở dự án mình trong tháng.
 
 ### 2.3 Công thức
 
 $$c_{\text{máy}}=w_1\cdot\text{đúng hạn}+w_2\cdot\text{chuyên cần}+w_3\cdot\text{PM chấm}$$
 
 - `kpi.weight_on_time` 0.5, `kpi.weight_attendance` 0.2, `kpi.weight_rating` 0.3.
+- **Có mức đạt (chốt 24/11):** đúng hạn và chuyên cần chia cho mức đạt trước khi nhân trọng số, mỗi phần kẹp ở `kpi.criterion_cap` (1,2). Mặc định `kpi.target_on_time` 0,95, `kpi.target_attendance` 0,95. HR sửa trên màn tham số chính sách (module `policy`), có ngày hiệu lực. Điểm PM đổi qua bảng 1–5 nên không cần mức đạt.
 - Thiếu thành phần nào (ví dụ không có task nào) thì bỏ nó ra và chia lại các trọng số còn lại cho tổng bằng 1.
 - Kẹp theo `payroll.kpi_cap` (1.5) và `payroll.kpi_min_threshold` (0.5), như lương đang làm.
 
@@ -223,8 +224,32 @@ Ví dụ An tháng 12: đúng hạn 0.92, chuyên cần 1.0, Lan chấm 4 (1.1).
 | Sự kiện `BASELINE_SET`, `BASELINE_CHANGED`, `REMAINING_CHANGED` | Có vết để giải thích KPI | Thêm vào `TaskEventKind` |
 | Hàm đọc theo lô: task lá hoàn thành hoặc quá hạn mốc trong tháng, theo người | KPI tính cho 1.000 người không được gọi từng task | `TaskQueryService.completedLeafTasksOf(employeeIds, month)` |
 | SPI năng lực OT | Mục 1.6 | `CapacityExtraSource` |
+| Dữ liệu cũ và seed chưa có mốc | Không có mốc thì tháng cũ không có KPI | Migration dựng lại mốc từ `task_events`: lấy ước lượng và hạn tại lần đầu chuyển `IN_PROGRESS`. Task chưa từng sang `IN_PROGRESS` thì để trống |
 
 Không nhân độ ưu tiên vào KPI. Ưu tiên chỉ để PM xếp việc. Gợi ý ước lượng theo trung vị/P80 của loại task (chỉ khi có từ 5 task cùng loại trở lên) để giai đoạn AI sau.
+
+**KPI đọc gì từ task** (đối chiếu `main` 23/11):
+
+| Trường | Dùng để | Ghi chú |
+|---|---|---|
+| `status`, `completedAt` | Task xong tháng nào. `CANCELLED` thì bỏ | Có |
+| `baseline_due_date` | Đúng hạn hay trễ | Mốc chưa có. Task không có hạn thì bỏ khỏi tỷ lệ đúng hạn (chốt 24/11) |
+| `baseline_estimate_minutes` | Trọng số | Mốc chưa có. Không có mốc thì dùng `estimateMinutes` lúc xong, gắn cờ "không có mốc" |
+| `assigneeEmployeeId` lúc xong | Tính cho ai | Có |
+| `parentId` (task lá), `common` (việc chung) | Bỏ task cha và việc chung | Có |
+| `projectId` | Gộp theo dự án để nhân với điểm PM | Có |
+| `type` (STORY: tính năng lớn; TASK: việc thường; BUG: sửa lỗi) | Tính như nhau | Mặc định, chờ Trường chốt |
+| `priority`, `workCategoryId`, `loggedMinutes` | Chỉ hiển thị, không tính điểm | Có |
+
+**Quan hệ với AI gợi ý nhân sự (kế hoạch của Quang):**
+
+- Phần gợi ý theo luật trước M5 (vùng tải → kỹ năng → tuần cao nhất) **không đổi**.
+- Phần AI học sau M5 (dự đoán giờ thật và khả năng đúng hạn) cần đúng hai cột mốc này làm đáp án. Nếu ước lượng và hạn sửa tự do thì "giờ thật / ước lượng" luôn gần 1 và mô hình không học được gì. Vì vậy làm mốc cho KPI là làm luôn dữ liệu cho AI.
+- **AI không dùng hệ số KPI** làm đầu vào, chỉ dùng lịch sử task thô (giờ thật / mốc, đúng hạn, theo nhóm công việc). Lý do:
+  - KPI thấp → ít được gợi ý → ít task → KPI càng thấp;
+  - điểm PM chấm là chủ quan;
+  - KPI gắn với lương, không được lộ cho PM dự án khác (mục 5.3 của `goi-y-nhan-su-theo-task.md`).
+- Seed 1.000 người nhiều tháng (việc M5 của Trường) phải sinh task **có mốc và lịch sử sự kiện khớp nhau**, để một bộ dữ liệu dùng được cho cả KPI, AI học và timeline. Cột mốc vì thế làm **trước** seed.
 
 ### 2.7 Màn hình
 
@@ -237,7 +262,7 @@ Không nhân độ ưu tiên vào KPI. Ưu tiên chỉ để PM xếp việc. G�
 
 | # | Tình huống | Xử lý |
 |---|---|---|
-| 1 | Task mở lại sau khi đã tính ở tháng trước | Không tính lại tháng cũ. Tháng cũ đã khóa |
+| 1 | Task mở lại sau khi đã tính ở tháng trước | Không tính lại. Tháng đã khóa chỉ mở trong giai đoạn hiệu chỉnh; task xong lại ở tháng sau cũng không tính (chốt 24/11) |
 | 2 | Người vào giữa tháng | Chuyên cần theo N của người đó (bảng công đã xử lý) |
 | 3 | Không thuộc dự án nào | Chỉ còn chuyên cần, nhưng sếp vẫn sửa được hệ số |
 | 4 | PM không chấm trước hạn | Thiếu thành phần c, chia lại trọng số. Sếp thấy cờ "PM chưa chấm" |
@@ -273,7 +298,7 @@ Lỗi nhỏ thấy khi dò: `WorklogService.validate` lấy "hôm nay" bằng `L
 |---|---|---|
 | Quang | `TaskQueryService.requireOvertimeTask` | PR OT-1 (khoảng 26/11) |
 | Quang | SPI `CapacityExtraSource` (cả ngày nghỉ); đếm vượt tháng theo OT đã duyệt; dùng chung khóa 40 giờ | PR OT-2 |
-| Quang | Worklog: đọc phút OT, cho log ngày nghỉ có OT, cột `ot_state` | PR OT-2 |
+| Trường | Worklog: đọc phút OT, cho log ngày nghỉ có OT, cột `ot_state` (module `worklog` của Trường) | Phiếu KPI, bước W |
 | Quang | Cột mốc của task, 3 loại sự kiện, hàm đọc task lá theo lô | PR KPI-1 (khoảng 30/11) |
 
 Nếu Quang bận, Trường viết các thay đổi này trong module project, mở PR để Quang duyệt. Không gộp khi chưa có Quang đồng ý.
@@ -297,8 +322,8 @@ Nếu thiếu giờ, cắt theo thứ tự: gợi ý `OVERTIME_CLAIM_HINT`, báo
 
 | # | Cho | Khi | Thì |
 |---|---|---|---|
-| T1 | An thuộc CRM, CRM-7 giao cho An | Lan giao OT 18–21 ngày 10/12 | Phiếu `WAIT_EMPLOYEE`. Chỉ An có thông báo |
-| T2 | CRM-7 giao cho An | Lan giao OT cho Bình trên CRM-7 | 400, task không giao cho Bình |
+| T1 | An thuộc MINHLONG, MINHLONG-7 giao cho An | Lan giao OT 18–21 ngày 10/12 | Phiếu `WAIT_EMPLOYEE`. Chỉ An có thông báo |
+| T2 | MINHLONG-7 giao cho An | Lan giao OT cho Bình trên MINHLONG-7 | 400, task không giao cho Bình |
 | T3 | An không thuộc HRM | An khai OT trên HRM-31 | 400 |
 | T4 | Phiếu T1 | An đồng ý, chấm 8:58 và 20:45 | Sau khi tính: 165 phút thường |
 | T4b | Phiếu T1 | An đồng ý, chấm 8:58 và 20:40 | 150 phút (làm tròn xuống bước 15) |
