@@ -32,7 +32,14 @@ public final class TimesheetDayResolver {
     }
 
     // in / out khác null: thay lần chấm rồi tính lại. paidUnits khác null: đặt công. status khác null: đặt trạng thái.
-    public record DayOverride(Instant in, Instant out, BigDecimal paidUnits, TimesheetStatus status, UUID refId) {
+    public record IncidentCoverage(UUID absenceId, UUID checkoutId) {
+    }
+
+    public record DayOverride(Instant in, Instant out, BigDecimal paidUnits, TimesheetStatus status, UUID refId,
+                              IncidentCoverage incidentCoverage) {
+        public DayOverride(Instant in, Instant out, BigDecimal paidUnits, TimesheetStatus status, UUID refId) {
+            this(in, out, paidUnits, status, refId, null);
+        }
     }
 
     public record Resolved(Result result, PaidUnitsSource source, UUID decisionId, UUID incidentId,
@@ -56,7 +63,8 @@ public final class TimesheetDayResolver {
                     base.earlyMinutes(), base.workedMinutes(),
                     adjust.paidUnits() != null ? adjust.paidUnits() : base.paidUnits(), base.expectedStart(),
                     base.expectedEnd());
-            return new Resolved(result, PaidUnitsSource.HR_ADJUST, null, null, conflict);
+            return new Resolved(result, PaidUnitsSource.HR_ADJUST, null, null,
+                    conflict || overrides.containsKey(PaidUnitsSource.HR_DECISION));
         }
 
         DayOverride decision = overrides.get(PaidUnitsSource.HR_DECISION);
@@ -83,14 +91,23 @@ public final class TimesheetDayResolver {
         }
 
         DayOverride incident = overrides.get(PaidUnitsSource.INCIDENT);
-        if (incident != null
-                && (base.status() == TimesheetStatus.ABSENT || base.status() == TimesheetStatus.MISSING_OUT)) {
+        UUID incidentId = applicableIncident(incident, base.status());
+        if (incidentId != null) {
             BigDecimal units = incident.paidUnits() != null ? incident.paidUnits() : defaultIncidentUnits(in.leave());
             Result result = new Result(TimesheetStatus.INCIDENT, base.lateMinutes(), base.earlyMinutes(),
                     base.workedMinutes(), units, base.expectedStart(), base.expectedEnd());
-            return new Resolved(result, PaidUnitsSource.INCIDENT, null, incident.refId(), true);
+            return new Resolved(result, PaidUnitsSource.INCIDENT, null, incidentId, true);
         }
         return new Resolved(base, source, null, null, false);
+    }
+
+    private static UUID applicableIncident(DayOverride incident, TimesheetStatus status) {
+        if (incident == null || (status != TimesheetStatus.ABSENT && status != TimesheetStatus.MISSING_OUT)) {
+            return null;
+        }
+        IncidentCoverage coverage = incident.incidentCoverage();
+        return coverage == null ? incident.refId()
+                : status == TimesheetStatus.ABSENT ? coverage.absenceId() : coverage.checkoutId();
     }
 
     private static boolean hasTimes(DayOverride o) {

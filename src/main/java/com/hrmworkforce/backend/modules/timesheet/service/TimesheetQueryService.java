@@ -179,6 +179,7 @@ public class TimesheetQueryService {
     private static TimesheetDayResponse toResponse(TimesheetDayView v) {
         return new TimesheetDayResponse(v.workDate(), v.dayType(), v.status(), null, v.scheduledStart(),
                 v.scheduledEnd(), v.firstIn(), v.lastOut(), v.lateMinutes(), v.earlyMinutes(), v.workedMinutes(),
-                v.paidUnits(), v.leavePart(), v.leaveTypeCode(), v.remotePart(), v.outsideOffice());
+                v.paidUnits(), v.leavePart(), v.leaveTypeCode(), v.remotePart(), v.outsideOffice(),
+                v.currentAdjustmentId(), v.source(), v.needsReview());
     }
 }

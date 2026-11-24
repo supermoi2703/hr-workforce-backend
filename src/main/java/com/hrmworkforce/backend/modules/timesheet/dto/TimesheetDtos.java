@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.modules.calendar.enums.DayType;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.timesheet.entity.EmployeeWorkSchedule;
 import com.hrmworkforce.backend.modules.timesheet.entity.ShiftChangeRequest;
+import com.hrmworkforce.backend.modules.timesheet.enums.PaidUnitsSource;
 import com.hrmworkforce.backend.modules.timesheet.enums.ScheduleSource;
 import com.hrmworkforce.backend.modules.timesheet.enums.ShiftChangeStatus;
 import com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus;
@@ -41,7 +42,17 @@ public final class TimesheetDtos {
                                        ScheduleSource scheduleSource, LocalTime scheduledStart, LocalTime scheduledEnd,
                                        Instant firstIn, Instant lastOut, int lateMinutes, int earlyMinutes,
                                        int workedMinutes, BigDecimal paidUnits, LeavePart leavePart,
-                                       String leaveTypeCode, LeavePart remotePart, boolean outsideOffice) {
+                                       String leaveTypeCode, LeavePart remotePart, boolean outsideOffice,
+                                       UUID currentAdjustmentId, PaidUnitsSource source, boolean needsReview) {
+        public TimesheetDayResponse(LocalDate workDate, DayType dayType, TimesheetStatus status,
+                                    ScheduleSource scheduleSource, LocalTime scheduledStart, LocalTime scheduledEnd,
+                                    Instant firstIn, Instant lastOut, int lateMinutes, int earlyMinutes,
+                                    int workedMinutes, BigDecimal paidUnits, LeavePart leavePart,
+                                    String leaveTypeCode, LeavePart remotePart, boolean outsideOffice) {
+            this(workDate, dayType, status, scheduleSource, scheduledStart, scheduledEnd, firstIn, lastOut,
+                    lateMinutes, earlyMinutes, workedMinutes, paidUnits, leavePart, leaveTypeCode, remotePart,
+                    outsideOffice, null, PaidUnitsSource.SCAN, false);
+        }
     }
 
     /*

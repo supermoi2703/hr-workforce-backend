@@ -39,6 +39,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -79,8 +80,8 @@ public class TimesheetService {
             insert into timesheet_days (employee_id, work_date, office_id, day_type, status, scheduled_start, scheduled_end,
                                         first_in, last_out, late_minutes, early_minutes, worked_minutes, paid_units,
                                         leave_part, leave_type_code, remote_part, outside_office, computed_at,
-                                        paid_units_source, decision_id, incident_id, needs_review)
-            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                        paid_units_source, decision_id, incident_id, needs_review, current_adjustment_id)
+            values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             on conflict on constraint uk_timesheet_days_employee_day do update
             set office_id = excluded.office_id, day_type = excluded.day_type, status = excluded.status,
                 scheduled_start = excluded.scheduled_start, scheduled_end = excluded.scheduled_end,
@@ -90,7 +91,8 @@ public class TimesheetService {
                 leave_type_code = excluded.leave_type_code, remote_part = excluded.remote_part,
                 outside_office = excluded.outside_office, computed_at = excluded.computed_at,
                 paid_units_source = excluded.paid_units_source, decision_id = excluded.decision_id,
-                incident_id = excluded.incident_id, needs_review = excluded.needs_review, updated_at = now(),
+                incident_id = excluded.incident_id, needs_review = excluded.needs_review,
+                current_adjustment_id = excluded.current_adjustment_id, updated_at = now(),
                 version = timesheet_days.version + 1
             """;
 
@@ -163,7 +165,7 @@ public class TimesheetService {
             LocalDate today = workScheduleService.today(employee);
             LocalDate last = to.isAfter(today) ? today : to;
             if (!from.isAfter(last) && !allLocked(from, last)) {
-                refresh(List.of(employee), from, last);
+                refresh(List.of(employee), from, last, true);
             }
         });
     }
@@ -173,11 +175,22 @@ public class TimesheetService {
      (chờ tới khi lấy được) rồi tính một lần cho cả lô. Chỉ ghi timesheet_days. Phải gọi trong giao dịch.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recomputeBatch(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
-        employees.stream().map(EmployeeSummary::id).sorted().forEach(this::lockEmployee);
+    public List<EmployeeTimesheet> recomputeBatch(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
         if (!employees.isEmpty() && !allLocked(from, to)) {
-            refresh(employees, from, to);
+            Object[] ids = employees.stream().map(EmployeeSummary::id).distinct().sorted().toArray();
+            jdbcTemplate.query(con -> {
+                var statement = con.prepareStatement("""
+                        select pg_advisory_xact_lock(?, hashtext(e.id::text))
+                        from unnest(?::uuid[]) with ordinality as e(id, position)
+                        order by e.position
+                        """);
+                statement.setInt(1, LOCK_NAMESPACE);
+                statement.setArray(2, con.createArrayOf("uuid", ids));
+                return statement;
+            }, (RowCallbackHandler) rs -> {});
+            return refresh(employees, from, to, true);
         }
+        return List.of();
     }
 
     private boolean allLocked(LocalDate from, LocalDate to) {
@@ -206,7 +219,7 @@ public class TimesheetService {
     private static final String STORED_DAYS = """
             select employee_id, work_date, day_type, status, scheduled_start, scheduled_end, first_in, last_out,
                    late_minutes, early_minutes, worked_minutes, paid_units, leave_part, leave_type_code, remote_part,
-                   outside_office
+                   outside_office, current_adjustment_id, paid_units_source, needs_review
             from timesheet_days where employee_id = any(?) and work_date between ? and ?
             """;
 
@@ -241,7 +254,8 @@ public class TimesheetService {
                             rs.getBigDecimal("paid_units"), leavePart == null ? null : LeavePart.valueOf(leavePart),
                             rs.getString("leave_type_code"),
                             remotePart == null ? null : LeavePart.valueOf(remotePart),
-                            rs.getBoolean("outside_office")));
+                            rs.getBoolean("outside_office"), rs.getObject("current_adjustment_id", UUID.class),
+                            PaidUnitsSource.valueOf(rs.getString("paid_units_source")), rs.getBoolean("needs_review")));
         });
         return stored;
     }
@@ -251,10 +265,15 @@ public class TimesheetService {
     }
 
     private List<EmployeeTimesheet> refresh(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
+        return refresh(employees, from, to, false);
+    }
+
+    private List<EmployeeTimesheet> refresh(List<EmployeeSummary> employees, LocalDate from, LocalDate to,
+                                            boolean employeesLocked) {
         // Khóa trước khi đọc lần chấm, đơn và bảng quyết định.
         Set<UUID> writable = new HashSet<>();
         employees.stream().map(EmployeeSummary::id).sorted().forEach(id -> {
-            if (tryLockEmployee(id)) {
+            if (employeesLocked || tryLockEmployee(id)) {
                 writable.add(id);
             }
         });
@@ -266,8 +285,16 @@ public class TimesheetService {
                         Collectors.toMap(DailyPunches::workDate, Function.identity())));
         Map<UUID, Map<LocalDate, LeaveDay>> leaves = leaveQueryService.approvedLeaveDays(ids, from, to);
         Map<UUID, Map<LocalDate, LeavePart>> remotes = leaveQueryService.approvedRemoteDays(ids, from, to);
+        Map<UUID, ZoneId> zones = new HashMap<>();
+        employees.forEach(employee -> zones.computeIfAbsent(employee.officeId(), id -> workScheduleService.zoneOf(employee)));
         Map<UUID, Map<LocalDate, Map<PaidUnitsSource, DayOverride>>> overrides = dayOverrideSource
-                .load(employees, schedules, leaves, from, to);
+                .load(employees, schedules, leaves, from, to, zones);
+        Map<UUID, Map<LocalDate, UUID>> adjustmentIds = dayOverrideSource.currentAdjustmentIds(ids.toArray(), from, to);
+        record OfficeDay(UUID officeId, LocalDate day) {}
+        record DayPolicies(Rounding rounding, int minSpan) {}
+        record RemotePolicies(boolean requiresPunch, int minSpan) {}
+        Map<OfficeDay, DayPolicies> dayPolicies = new HashMap<>();
+        Map<OfficeDay, RemotePolicies> remotePolicies = new HashMap<>();
         Set<LocalDate> locked = periodGuard.lockedMonths(from, to);
         Map<UUID, Map<LocalDate, TimesheetDayResponse>> stored = locked.isEmpty() ? Map.of()
                 : storedLockedDays(ids, from, to, locked);
@@ -275,7 +302,7 @@ public class TimesheetService {
         List<Object[]> rows = new ArrayList<>();
         List<EmployeeTimesheet> result = new ArrayList<>();
         for (EmployeeSummary employee : employees) {
-            ZoneId zone = workScheduleService.zoneOf(employee);
+            ZoneId zone = zones.get(employee.officeId());
             LocalDate today = LocalDate.ofInstant(now, zone);
             Map<LocalDate, DailyPunches> mine = punches.getOrDefault(employee.id(), Map.of());
             Map<LocalDate, LeaveDay> myLeaves = leaves.getOrDefault(employee.id(), Map.of());
@@ -288,13 +315,16 @@ public class TimesheetService {
                 DailyPunches p = mine.get(day);
                 LeavePart remote = myRemotes.get(day);
                 // Chỉ đọc tham số khi ngày đó có WFH: bảng công đội có nhiều người × nhiều ngày.
-                boolean requiresPunch = remote == null
-                        || policySettings.getBoolean(REMOTE_REQUIRES_PUNCH, employee.officeId(), day);
-                int minSpan = remote == null ? 0
-                        : policySettings.getInt(REMOTE_MIN_SPAN_PERCENT, employee.officeId(), day);
+                OfficeDay key = new OfficeDay(employee.officeId(), day);
+                RemotePolicies remotePolicy = remote == null ? new RemotePolicies(true, 0)
+                        : remotePolicies.computeIfAbsent(key, ignored -> new RemotePolicies(
+                                policySettings.getBoolean(REMOTE_REQUIRES_PUNCH, employee.officeId(), day),
+                                policySettings.getInt(REMOTE_MIN_SPAN_PERCENT, employee.officeId(), day)));
+                DayPolicies policy = dayPolicies.computeIfAbsent(key, ignored ->
+                        new DayPolicies(roundingOf(employee.officeId(), day), officeMinSpanOf(employee.officeId(), day)));
                 ComputedDay computed = computeDay(day, today, applied, p, myLeaves.get(day), remote,
-                        requiresPunch, minSpan, zone, myOverrides.getOrDefault(day, Map.of()),
-                        roundingOf(employee.officeId(), day), officeMinSpanOf(employee.officeId(), day));
+                        remotePolicy.requiresPunch(), remotePolicy.minSpan(), zone, myOverrides.getOrDefault(day, Map.of()),
+                        policy.rounding(), policy.minSpan());
                 if (locked.contains(TimesheetPeriodGuard.monthStart(day))) {
                     // Kỳ đã khóa: trả dòng đã lưu (nếu có), không upsert (TS-11).
                     TimesheetDayResponse saved = stored.getOrDefault(employee.id(), Map.of()).get(day);
@@ -303,12 +333,18 @@ public class TimesheetService {
                             saved.status(), r.scheduleSource(), saved.scheduledStart(), saved.scheduledEnd(),
                             saved.firstIn(), saved.lastOut(), saved.lateMinutes(), saved.earlyMinutes(),
                             saved.workedMinutes(), saved.paidUnits(), saved.leavePart(), saved.leaveTypeCode(),
-                            saved.remotePart(), saved.outsideOffice()));
+                            saved.remotePart(), saved.outsideOffice(), saved.currentAdjustmentId(), saved.source(),
+                            saved.needsReview()));
                     return;
                 }
-                days.add(computed.response());
+                UUID adjustmentId = adjustmentIds.getOrDefault(employee.id(), Map.of()).get(day);
+                TimesheetDayResponse r = computed.response();
+                days.add(new TimesheetDayResponse(r.workDate(), r.dayType(), r.status(), r.scheduleSource(),
+                        r.scheduledStart(), r.scheduledEnd(), r.firstIn(), r.lastOut(), r.lateMinutes(), r.earlyMinutes(),
+                        r.workedMinutes(), r.paidUnits(), r.leavePart(), r.leaveTypeCode(), r.remotePart(),
+                        r.outsideOffice(), adjustmentId, r.source(), r.needsReview()));
                 if (canWrite && !day.isAfter(today)) {
-                    rows.add(upsertRow(employee, computed, now));
+                    rows.add(upsertRow(employee, computed, adjustmentId, now));
                 }
             });
             result.add(new EmployeeTimesheet(EmployeeRef.of(employee), days, TimesheetSummarizer.summarize(days)));
@@ -386,23 +422,28 @@ public class TimesheetService {
         // Chọn nguồn công (TS-12, Q9): quét hoặc giải trình / quyết định HR / sửa công / sự cố.
         Resolved resolved = TimesheetDayResolver.resolve(input, TimesheetCalculator.compute(input), overrides);
         TimesheetCalculator.Result r = resolved.result();
+        DayOverride adjustment = overrides.get(PaidUnitsSource.HR_ADJUST);
+        boolean manualTimes = resolved.source() == PaidUnitsSource.HR_ADJUST && adjustment.in() != null;
         LocalTime start = r.expectedStart() != null ? r.expectedStart() : schedule.morningStart();
         LocalTime end = r.expectedEnd() != null ? r.expectedEnd() : schedule.afternoonEnd();
         TimesheetDayResponse response = new TimesheetDayResponse(day, schedule.dayType(), r.status(),
-                applied.source(), start, end, first, count >= 2 ? last : null, r.lateMinutes(), r.earlyMinutes(),
+                applied.source(), start, end, manualTimes ? adjustment.in() : first,
+                resolved.source() == PaidUnitsSource.HR_ADJUST && adjustment.out() != null ? adjustment.out()
+                        : count >= 2 ? last : null, r.lateMinutes(), r.earlyMinutes(),
                 r.workedMinutes(), r.paidUnits(), applies == null ? null : applies.part(),
-                applies == null ? null : applies.leaveTypeCode(), remoteApplies, outsideOffice);
+                applies == null ? null : applies.leaveTypeCode(), remoteApplies, outsideOffice, null, resolved.source(),
+                resolved.needsReview());
         return new ComputedDay(response, resolved);
     }
 
-    private static Object[] upsertRow(EmployeeSummary employee, ComputedDay computed, Instant now) {
+    private static Object[] upsertRow(EmployeeSummary employee, ComputedDay computed, UUID adjustmentId, Instant now) {
         TimesheetDayResponse d = computed.response();
         Resolved r = computed.resolved();
         return new Object[]{employee.id(), d.workDate(), employee.officeId(), d.dayType().name(), d.status().name(),
                 d.scheduledStart(), d.scheduledEnd(), timestamp(d.firstIn()), timestamp(d.lastOut()), d.lateMinutes(),
                 d.earlyMinutes(), d.workedMinutes(), d.paidUnits(), d.leavePart() == null ? null : d.leavePart().name(),
                 d.leaveTypeCode(), d.remotePart() == null ? null : d.remotePart().name(), d.outsideOffice(),
-                Timestamp.from(now), r.source().name(), r.decisionId(), r.incidentId(), r.needsReview()};
+                Timestamp.from(now), r.source().name(), r.decisionId(), r.incidentId(), r.needsReview(), adjustmentId};
     }
 
     private static Timestamp timestamp(Instant instant) {
