@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.payroll.calc;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -13,6 +14,8 @@ public record PayrollWarning(String code, Map<String, Object> params) {
 
     public static final String W_GT_N = "W_GT_N";
     public static final String KPI_MISSING = "KPI_MISSING";
+    public static final String KPI_NOT_LOCKED = "KPI_NOT_LOCKED";
+    public static final String KPI_MANUAL_OVERRIDE = "KPI_MANUAL_OVERRIDE";
     public static final String OT_MONTH_CAP = "OT_MONTH_CAP";
     public static final String NET_NEGATIVE = "NET_NEGATIVE";
     public static final String NET_BELOW_MIN_WAGE = "NET_BELOW_MIN_WAGE";
@@ -22,7 +25,7 @@ public record PayrollWarning(String code, Map<String, Object> params) {
     public static final String OT_MANUAL_OVERRIDE = "OT_MANUAL_OVERRIDE";
 
     public PayrollWarning {
-        params = params == null || params.isEmpty() ? null : Map.copyOf(new LinkedHashMap<>(params));
+        params = params == null || params.isEmpty() ? null : Collections.unmodifiableMap(new LinkedHashMap<>(params));
     }
 
     public static PayrollWarning of(String code) {

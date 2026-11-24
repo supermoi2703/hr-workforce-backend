@@ -50,7 +50,7 @@ stateDiagram-v2
 - Cần `payroll:manage` và phạm vi toàn công ty. Nhận việc (`beginCalculation`, commit ngay), rồi MỘT giao dịch: đọc theo lô, tính từng người bằng `PayrollCalculator`, xóa phiếu cũ của kỳ, batch insert `payslips` + `payslip_lines`, `completeCalculation` (kỳ `CALCULATED`, `summary` có số phiếu, cảnh báo, lỗi, tổng quỹ). Lỗi giữa chừng: rollback giữ kết quả cũ, rồi nhả claim.
 - Người tính = người có hợp đồng hiệu lực trong tháng. Có công hoặc khoản nhập mà không có hợp đồng: bỏ qua, ghi ở summary. Văn phòng chưa khai vùng lương: người đó không có phiếu, ghi lỗi, cả lô vẫn chạy.
 - `N` theo lịch văn phòng từng người; `W` theo đoạn lương từ `daysOf`; phụ thuộc từ `employee_sensitive_info.tax_dependents`; thực tập và HĐ dịch vụ không khấu trừ.
-- Lương hiệu suất tiềm năng đọc qua `PerformancePaySource` (mặc định trả 0 cho tới khi hợp đồng có cột); hệ số KPI từ khoản nhập `KPI_COEFFICIENT`.
+- Lương hiệu suất tiềm năng và hệ số KPI được đọc theo lô cho cả kỳ. Xem mục [Lương hiệu suất và KPI](#lương-hiệu-suất-và-kpi).
 - Log và audit không có số tiền.
 
 Thắc mắc đúng thì HR tạo `ADJUST` ở **kỳ sau** (kỳ đã phát hành không sửa). Có thắc mắc chưa xử lý thì chưa đóng kỳ được.
@@ -110,7 +110,26 @@ Chi trả ngân hàng, hạch toán, kê khai và quyết toán thuế, tính ng
 | `GET /api/payroll/periods/{m}/checks?step=calculate\|submit\|publish` | `payroll:read` | Hộp kiểm tra chỉ đọc: `{step, blockers[], warnings[]}`, mỗi mục `{code, count, params}` |
 | `GET /api/payroll/periods/{m}/approval-summary` | `payroll:approve` hoặc `payroll:manage` (phạm vi toàn công ty) | Trang người duyệt: tổng, so tháng trước, theo văn phòng, cảnh báo, khoản nhập, `canDecide` |
 
-Mã cảnh báo phiếu: `W_GT_N {w, n}`, `KPI_MISSING`, `OT_MONTH_CAP {hours, cap}`, `NET_NEGATIVE`, `NET_BELOW_MIN_WAGE`, `REGION_FALLBACK {region}`, `TIMESHEET_PENDING {days}`, `PAID_OUTSIDE_CONTRACT`, `OT_MANUAL_OVERRIDE {systemHours}`. Calculator ghi mã, giao diện tự dịch.
+Mã cảnh báo phiếu: `W_GT_N {w, n}`, `KPI_MISSING`, `KPI_NOT_LOCKED {coefficient}`, `KPI_MANUAL_OVERRIDE {systemCoefficient, kpiStatus}`, `OT_MONTH_CAP {hours, cap}`, `NET_NEGATIVE`, `NET_BELOW_MIN_WAGE`, `REGION_FALLBACK {region}`, `TIMESHEET_PENDING {days}`, `PAID_OUTSIDE_CONTRACT`, `OT_MANUAL_OVERRIDE {systemHours}`. Giao diện dịch theo mã.
+
+### Lương hiệu suất và KPI
+
+`PerformancePaySource` đọc bậc và chức danh từ `EmployeeQueryService.findByIds`, rồi tra một lần các mức có hiệu lực đến ngày cuối tháng. Với mỗi bậc, lấy mức mới nhất cho chức danh khớp. Nếu thiếu, dùng mức chung mới nhất của bậc đó. Nếu vẫn thiếu thì V = 0.
+
+Mức chung từ 01/01/2026 (VND) là INTERN 0, FRESHER 1.000.000, JUNIOR 2.000.000, MIDDLE 3.000.000, SENIOR 4.500.000, LEAD 6.000.000 và PRINCIPAL 8.000.000.
+
+- `GET /api/payroll/performance-rates` trả danh sách mức hiện hành, lịch sử và tương lai. `active` đánh dấu mức mới nhất đã tới ngày hiệu lực của từng cặp bậc và chức danh (hoặc mức chung của bậc).
+- `POST /api/payroll/performance-rates` nhận `{level, positionId?, amount, effectiveFrom}`. `amount` là số nguyên VND không âm. Bỏ qua `positionId` hoặc gửi null để áp dụng chung, hoặc gửi ID chức danh đang dùng. Tổ hợp bậc, chức danh và ngày hiệu lực phải duy nhất.
+- `DELETE /api/payroll/performance-rates/{id}` xóa mức có ngày hiệu lực sau hôm nay. Mức đã tới ngày hiệu lực trả 409 `RATE_IN_USE`.
+
+Cả ba API yêu cầu `payroll:config`. Khi tính lương, payroll gọi `KpiQueryService.coefficientsOf` một lần và áp dụng thứ tự sau.
+
+| Ưu tiên | Hệ số sử dụng | Cảnh báo |
+|---|---|---|
+| Có khoản nhập `KPI_COEFFICIENT` | Số nhập tay | `KPI_MANUAL_OVERRIDE` với `systemCoefficient` (có thể null) và `kpiStatus` |
+| `LOCKED` có hệ số | Số đã khóa | |
+| `IN_REVIEW` có hệ số | Số máy | `KPI_NOT_LOCKED` với `coefficient` khi V > 0 |
+| Các trường hợp còn lại | null | `KPI_MISSING` khi V > 0 |
 
 ### Giờ làm thêm (đã làm, đề xuất `docs/de-xuat/ot-kpi.md` mục 1.4)
 

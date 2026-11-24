@@ -468,6 +468,10 @@ public enum ErrorCode {
 
     // ===== Payroll =====
     PAYROLL_PERIOD_NOT_FOUND("PAYROLL_PERIOD_NOT_FOUND", HttpStatus.NOT_FOUND, "Payroll period does not exist"),
+    RATE_NOT_FOUND("RATE_NOT_FOUND", HttpStatus.NOT_FOUND, "Performance rate does not exist"),
+    RATE_ALREADY_EXISTS("RATE_ALREADY_EXISTS", HttpStatus.CONFLICT,
+            "A performance rate already exists for this level, position and effective date"),
+    RATE_IN_USE("RATE_IN_USE", HttpStatus.CONFLICT, "A performance rate that has taken effect cannot be deleted"),
     PAYSLIP_NOT_FOUND("PAYSLIP_NOT_FOUND", HttpStatus.NOT_FOUND, "Payslip does not exist"),
     PAYROLL_NO_APPROVER("PAYROLL_NO_APPROVER", HttpStatus.CONFLICT,
             "No other active account can approve the payroll; ask an administrator to grant payroll:approve"),
