@@ -34,5 +34,11 @@ public enum NotificationType {
     // Nhân viên trả lời phiếu mình giao. params: requestId, employeeName, taskKey, workDate, accepted
     OVERTIME_RESPONDED,
     // Phiếu làm thêm của mình bị hủy. params: requestId, taskKey, workDate, cause (PM, LEAVE, EXPIRED)
-    OVERTIME_CANCELLED
+    OVERTIME_CANCELLED,
+    // HR mở cho PM chấm KPI tháng; mình là PM của dự án có người cần chấm. params: month (yyyy-MM)
+    KPI_RATING_OPENED,
+    // HR mở bước sếp trực tiếp xem KPI tháng; mình có cấp dưới cần xem và khóa. params: month
+    KPI_REVIEW_READY,
+    // Sếp trực tiếp đã khóa KPI tháng của mình. params: month
+    KPI_LOCKED
 }

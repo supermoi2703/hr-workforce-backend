@@ -13,4 +13,6 @@ public interface KpiReviewRepository extends JpaRepository<KpiReview, UUID> {
     Optional<KpiReview> findByPeriodIdAndEmployeeId(UUID periodId, UUID employeeId);
 
     List<KpiReview> findByPeriodIdAndEmployeeIdIn(UUID periodId, Collection<UUID> employeeIds);
+
+    List<KpiReview> findByPeriodId(UUID periodId);
 }

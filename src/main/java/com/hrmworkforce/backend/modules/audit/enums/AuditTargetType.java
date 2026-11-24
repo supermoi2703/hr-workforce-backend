@@ -23,5 +23,7 @@ public enum AuditTargetType {
     WORK_CATEGORY,
     TIMESHEET_PERIOD,
     PAYROLL_PERIOD,
-    PAYROLL_INPUT
+    PAYROLL_INPUT,
+    KPI_PERIOD,
+    KPI_REVIEW
 }

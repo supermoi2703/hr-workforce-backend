@@ -94,6 +94,8 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  kpi:
+    recompute-cron: "0 30 1 * * *"  # 01:30 giờ Việt Nam
   jwt:
     # Chuỗi Base64, tối thiểu 32 byte sau decode. Tạo bằng: openssl rand -base64 48
     secret: your_base64_secret_at_least_32_bytes

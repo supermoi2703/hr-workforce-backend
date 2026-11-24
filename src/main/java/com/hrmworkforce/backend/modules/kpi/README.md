@@ -34,7 +34,8 @@ Trần chung và ngưỡng dưới dùng lại `payroll.kpi_cap` (1,5) và `payr
 ## 3. Quyền
 
 `kpi:read` (ADMIN, HR, HR_COMPANY): HR xem KPI và tiến độ khóa trong phạm vi dữ liệu. `kpi:manage` (ADMIN,
-HR_COMPANY): mở khóa tháng đã khóa. PM chấm và sếp trực tiếp xem / sửa / khóa không cần quyền hệ thống.
+HR_COMPANY): chuyển giai đoạn, tính lại và mở khóa với phạm vi toàn công ty. Quyền PM chấm và quản lý trực tiếp xem,
+sửa, khóa dựa trên quan hệ với dự án hoặc nhân viên.
 
 ## 4. Tính máy (bước K2)
 
@@ -63,7 +64,8 @@ lại `kpi_review_tasks` của dòng chưa khóa. 1.000 người khoảng 1–2 
 với số máy (`NOT_LOCKED`, hoặc `NO_DATA` khi không có thành phần nào); đã khóa → `LOCKED` với số sếp sửa (`ADJUSTED`)
 hoặc số máy. Không kiểm tra quyền. Lương chưa nối (bước K4).
 
-## 6. Chưa làm
+## 6. API chấm và khóa (bước K3)
 
-Bước K3: API PM chấm, sếp trực tiếp xem / sửa có lý do / khóa, HR mở khóa, chuyển trạng thái kỳ, thông báo, job tính
-lại hằng ngày. Bước K4: lương đọc `KpiQueryService`.
+Hợp đồng REST, mã lỗi, thông báo và tích hợp FE ở `docs/de-xuat/kpi-api.md`.
+Job `app.kpi.recompute-cron` mặc định chạy 01:30 giờ Việt Nam và tính lại các kỳ chưa khóa.
+Bước K4 nối lương với `KpiQueryService`.

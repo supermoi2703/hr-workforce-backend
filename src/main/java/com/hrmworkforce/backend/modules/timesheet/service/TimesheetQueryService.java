@@ -162,6 +162,11 @@ public class TimesheetQueryService {
         return periodGuard.isLocked(day);
     }
 
+    // Trạng thái hiển thị cho API đọc. Quyết định ghi vẫn dùng isLocked để giữ khóa kỳ công.
+    public boolean isPeriodLocked(LocalDate day) {
+        return periodGuard.isLockedSnapshot(day);
+    }
+
     private static void checkArguments(Collection<UUID> employeeIds, LocalDate from, LocalDate to) {
         if (employeeIds == null || from == null || to == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "employeeIds, from and to are required");
