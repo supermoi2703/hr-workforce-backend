@@ -158,7 +158,7 @@ public class TaskActivityService {
             boolean assignee = e.getKind() == TaskEventKind.ASSIGNEE_CHANGED;
             out.add(new EventResponse(e.getId(), keys.get(e.getTaskId()), persons.get(e.getActorEmployeeId()), e.getKind(),
                     assignee ? name(persons, e.getFromValue()) : e.getFromValue(),
-                    assignee ? name(persons, e.getToValue()) : e.getToValue(), e.getOccurredAt()));
+                    assignee ? name(persons, e.getToValue()) : e.getToValue(), e.getOccurredAt(), e.getNote()));
         }
         return out;
     }

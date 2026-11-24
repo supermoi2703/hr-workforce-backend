@@ -343,6 +343,9 @@ erDiagram
         int estimate_minutes
         int remaining_minutes
         int logged_minutes
+        int baseline_estimate_minutes "mốc KPI, chụp lần đầu IN_PROGRESS"
+        date baseline_due_date "mốc KPI, chỉ PM sửa kèm lý do"
+        timestamptz baseline_set_at
     }
     work_item_links {
         uuid blocker_work_item_id FK
@@ -378,6 +381,7 @@ erDiagram
         varchar from_value
         varchar to_value
         timestamptz occurred_at
+        varchar note "lý do sửa mốc"
     }
     worklogs {
         uuid work_item_id FK

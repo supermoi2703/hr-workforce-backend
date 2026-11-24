@@ -90,6 +90,16 @@ public class Task extends BaseEntity {
     @Column(name = "completed_at")
     private Instant completedAt;
 
+    // Mốc cho KPI: chụp lần đầu sang IN_PROGRESS, chụp lại khi đổi người làm, sau đó chỉ PM sửa (có lý do).
+    @Column(name = "baseline_estimate_minutes")
+    private Integer baselineEstimateMinutes;
+
+    @Column(name = "baseline_due_date")
+    private LocalDate baselineDueDate;
+
+    @Column(name = "baseline_set_at")
+    private Instant baselineSetAt;
+
     public int remaining() {
         return remainingMinutes == null ? 0 : remainingMinutes;
     }

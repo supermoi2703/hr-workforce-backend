@@ -166,4 +166,14 @@ public class TaskController {
     public ApiResponse<MyWorkResponse> myWork() {
         return ApiResponse.ok(myWorkService.myWork());
     }
+
+    @Operation(summary = "Change the task baseline (estimate, due date) used by KPI. Only the project manager of the "
+            + "project today, with a reason; null fields keep the current baseline")
+    @PutMapping("/api/tasks/{id}/baseline")
+    public ApiResponse<TaskResponse> changeBaseline(
+            @PathVariable UUID id,
+            // Tên đầy đủ để không chạm khối import (giảm xung đột khi gộp nhánh)
+            @Valid @RequestBody com.hrmworkforce.backend.modules.project.dto.ProjectDtos.BaselineRequest request) {
+        return ApiResponse.ok(taskService.changeBaseline(id, request));
+    }
 }

@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.project.dto.KpiTaskRef;
 import com.hrmworkforce.backend.modules.project.dto.OvertimeTaskRef;
 import com.hrmworkforce.backend.modules.project.dto.TaskRef;
 import com.hrmworkforce.backend.modules.project.entity.Project;
@@ -23,7 +24,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -44,6 +48,7 @@ public class TaskQueryService {
     private final ProjectWorkAccess access;
     private final TaskEventRecorder events;
     private final EntityManager entityManager;
+    private final KpiTaskReader kpiTaskReader;
     private final Clock clock;
 
     public TaskRef requireVisibleTask(UUID taskId) {
@@ -136,11 +141,24 @@ public class TaskQueryService {
         int before = task.getLoggedMinutes();
         task.setLoggedMinutes(Math.max(before + delta, 0));
         if (remainingOverride != null) {
+            if (!Objects.equals(task.getRemainingMinutes(), remainingOverride)) {
+                events.record(task, TaskEventKind.REMAINING_CHANGED, Objects.toString(task.getRemainingMinutes(), null),
+                        remainingOverride.toString());
+            }
             task.setRemainingMinutes(remainingOverride);
         } else if (task.getRemainingMinutes() != null && task.getStatus() != TaskStatus.DONE) {
             task.setRemainingMinutes(Math.max(task.getRemainingMinutes() - delta, 0));
         }
         events.record(task, TaskEventKind.WORK_LOGGED, String.valueOf(before), String.valueOf(task.getLoggedMinutes()));
+    }
+
+    /*
+     Việc tính KPI của nhiều người trong tháng (cho module kpi), đọc theo lô, không xét người đang đăng nhập.
+     Chỉ việc lá, không phải việc chung, chưa huỷ, có hạn. Mỗi việc tính một lần: tháng xong lần đầu (cho người làm lúc
+     xong), hoặc tháng của hạn nếu tới hết tháng đó vẫn chưa xong (trễ, cho người đang giữ việc). Luật: KpiTaskReader.
+     */
+    public List<KpiTaskRef> kpiTasksOf(Collection<UUID> employeeIds, YearMonth month) {
+        return kpiTaskReader.read(employeeIds, month);
     }
 
     private static TaskRef ref(Task task) {

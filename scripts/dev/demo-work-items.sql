@@ -146,3 +146,47 @@ ON CONFLICT (id) DO NOTHING;
 UPDATE projects p
 SET next_task_no = (SELECT coalesce(max(w.number), 0) FROM work_items w WHERE w.project_id = p.id)
 WHERE p.code IN ('HRM', 'MINHLONG') AND p.next_task_no < (SELECT coalesce(max(w.number), 0) FROM work_items w WHERE w.project_id = p.id);
+
+-- Mốc cho KPI (bước K0): cùng câu với migration V20261127_2, chỉ đụng việc đã bắt đầu mà chưa có mốc.
+WITH starts AS (
+    SELECT w.id,
+           coalesce((SELECT min(h.occurred_at)
+                     FROM work_item_history h
+                     WHERE h.work_item_id = w.id AND h.kind = 'STATUS_CHANGED' AND h.to_value = 'IN_PROGRESS'),
+                    w.started_at) AS t
+    FROM work_items w
+    WHERE w.baseline_set_at IS NULL
+), resolved AS (
+    SELECT s.id, s.t,
+           CASE WHEN eb.found THEN eb.val WHEN ea.found THEN ea.val ELSE w.estimate_minutes::text END AS estimate,
+           CASE WHEN db.found THEN db.val WHEN da.found THEN da.val ELSE w.due_date::text END AS due
+    FROM starts s
+    JOIN work_items w ON w.id = s.id
+    LEFT JOIN LATERAL (SELECT true AS found, h.to_value AS val
+                       FROM work_item_history h
+                       WHERE h.work_item_id = s.id AND h.kind = 'ESTIMATE_CHANGED' AND h.occurred_at <= s.t
+                       ORDER BY h.occurred_at DESC, h.id DESC
+                       LIMIT 1) eb ON true
+    LEFT JOIN LATERAL (SELECT true AS found, h.from_value AS val
+                       FROM work_item_history h
+                       WHERE h.work_item_id = s.id AND h.kind = 'ESTIMATE_CHANGED' AND h.occurred_at > s.t
+                       ORDER BY h.occurred_at, h.id
+                       LIMIT 1) ea ON true
+    LEFT JOIN LATERAL (SELECT true AS found, h.to_value AS val
+                       FROM work_item_history h
+                       WHERE h.work_item_id = s.id AND h.kind = 'DUE_CHANGED' AND h.occurred_at <= s.t
+                       ORDER BY h.occurred_at DESC, h.id DESC
+                       LIMIT 1) db ON true
+    LEFT JOIN LATERAL (SELECT true AS found, h.from_value AS val
+                       FROM work_item_history h
+                       WHERE h.work_item_id = s.id AND h.kind = 'DUE_CHANGED' AND h.occurred_at > s.t
+                       ORDER BY h.occurred_at, h.id
+                       LIMIT 1) da ON true
+    WHERE s.t IS NOT NULL
+)
+UPDATE work_items w
+SET baseline_estimate_minutes = r.estimate::integer,
+    baseline_due_date         = r.due::date,
+    baseline_set_at           = r.t
+FROM resolved r
+WHERE w.id = r.id;

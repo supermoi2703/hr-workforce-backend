@@ -325,6 +325,26 @@ thiếu giờ (`missingEstimate = true`) thì xét tải hiện tại trong 14 n
 - `ENDS_BEFORE_START`: việc đang làm kết thúc trong [hôm nay, ngày bắt đầu xét), lấy việc kết thúc muộn nhất. Việc cùng dự
   án kèm `taskKey`; **việc ở dự án khác chỉ có ngày**, không nêu tên dự án hay việc (giữ luật xem ở mục 8.6).
 
+### 7.4. Mốc của việc cho KPI (bước K0)
+
+Đặc tả: `docs/de-xuat/ot-kpi.md` mục 2.6, phiếu `docs/agent/tasks/kpi.md`. Migration `V20261127_1` (cột), `V20261127_2`
+(dựng mốc từ lịch sử cho việc đã có).
+
+| Khi nào | Mốc (`baseline_estimate_minutes`, `baseline_due_date`, `baseline_set_at`) | Lịch sử |
+|---|---|---|
+| Lần đầu sang `IN_PROGRESS` (chưa có mốc) | Chụp ước lượng và hạn hiện tại | `BASELINE_SET` |
+| Đổi người làm khi đã có mốc | Chụp lại cho người mới (bỏ giao thì giữ) | `BASELINE_SET`, `note = reassigned` |
+| PM sửa: `PUT /api/tasks/{id}/baseline` `{estimateMinutes?, dueDate?, reason}` | Trường null giữ nguyên | `BASELINE_CHANGED`, `note` = lý do |
+| Sửa ước lượng / hạn thường, đổi trạng thái sau đó | Không đổi | |
+
+- Chỉ PM của dự án vào hôm nay sửa được mốc (`TASK_BASELINE_FORBIDDEN` 403), lý do bắt buộc
+  (`TASK_BASELINE_REASON_REQUIRED` 400). Chi tiết việc có `baseline {estimateMinutes, dueDate, setAt, canEdit}`.
+- Giá trị mốc trong lịch sử: `"ước lượng|hạn"` (phần trống là không có). Nhập giờ còn lại bằng tay ghi `REMAINING_CHANGED`.
+- `TaskQueryService.kpiTasksOf(employeeIds, month)`: việc lá, không phải việc chung, chưa huỷ, có hạn (mốc, không có thì
+  hạn hiện tại). Mỗi việc tính đúng một tháng: tháng xong lần đầu (cho người làm lúc xong); tới hết tháng của hạn vẫn
+  chưa xong thì tính trễ ở tháng của hạn (cho người đang giữ việc), không tính lại khi xong sau. Mở lại rồi xong lần nữa
+  không tính lại. Ngày theo múi giờ văn phòng của dự án.
+
 ---
 
 ## 8. Phân bổ có duyệt (3.4)

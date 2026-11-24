@@ -20,6 +20,10 @@ class TaskEventRecorder {
     private final Clock clock;
 
     void record(Task task, TaskEventKind kind, String from, String to) {
+        record(task, kind, from, to, null);
+    }
+
+    void record(Task task, TaskEventKind kind, String from, String to, String note) {
         TaskEvent event = new TaskEvent();
         event.setTaskId(task.getId());
         event.setProjectId(task.getProjectId());
@@ -28,6 +32,7 @@ class TaskEventRecorder {
         event.setFromValue(from);
         event.setToValue(to);
         event.setOccurredAt(clock.instant());
+        event.setNote(note);
         repository.save(event);
     }
 }
