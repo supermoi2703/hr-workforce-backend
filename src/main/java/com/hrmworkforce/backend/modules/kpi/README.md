@@ -35,3 +35,35 @@ Trần chung và ngưỡng dưới dùng lại `payroll.kpi_cap` (1,5) và `payr
 
 `kpi:read` (ADMIN, HR, HR_COMPANY): HR xem KPI và tiến độ khóa trong phạm vi dữ liệu. `kpi:manage` (ADMIN,
 HR_COMPANY): mở khóa tháng đã khóa. PM chấm và sếp trực tiếp xem / sửa / khóa không cần quyền hệ thống.
+
+## 4. Tính máy (bước K2)
+
+`calc/KpiCalculator` (hàm thuần) cho một người:
+
+| Thành phần | Tỷ lệ | Điểm | Thiếu khi |
+|---|---|---|---|
+| Đúng hạn | phút mốc task đúng hạn / phút mốc mọi task được tính | min(tỷ lệ / `kpi.target_on_time`, `kpi.criterion_cap`) | Không có task có hạn (tổng phút mốc 0) |
+| Chuyên cần | W / N | min(tỷ lệ / `kpi.target_attendance`, `kpi.criterion_cap`) | N = 0 |
+| PM chấm | — | trung bình hệ số `kpi.rating_factor_*`, trọng số = phút mốc của task đã xong ở từng dự án | Chưa PM nào chấm |
+
+Hệ số = tổng (trọng số x điểm) / tổng trọng số của phần có mặt, kẹp `payroll.kpi_cap`, làm tròn 3 chữ số, dưới
+`payroll.kpi_min_threshold` thì 0. Ví dụ An (đúng hạn 40/50 giờ, công 22/23, Lan chấm 4 ở HRM 26 giờ, Minh chấm 5 ở
+MINHLONG 20 giờ): 0,421 + 0,201 + 0,343 = **0,965**.
+
+`KpiComputeService.compute(month, ids)` / `computeAll(month)`: đọc theo lô `TaskQueryService.kpiTasksOf`,
+`TimesheetQueryService.attendanceOf` (N theo lịch văn phòng, chỉ trong thời gian làm việc của người đó), điểm PM của
+kỳ, tham số theo ngày cuối tháng (mức đạt theo văn phòng). Kỳ tự mở `OPEN`; kỳ `LOCKED` thì không ghi. Upsert
+`kpi_reviews` theo lô: chỉ phần máy, bỏ qua dòng `LOCKED`, không đổi gì nếu số liệu như cũ (không tăng `version`). Chụp
+lại `kpi_review_tasks` của dòng chưa khóa. 1.000 người khoảng 1–2 giây trên Testcontainers.
+
+## 5. Đọc từ module khác
+
+`KpiQueryService.coefficientsOf(ids, month)` → `Map<UUID, KpiCoefficient(coefficient, status, reason)>` theo hợp đồng
+`luong-kpi-cong-giao-tiep.md`: mọi id có key; chưa có dòng → `NOT_STARTED` (`NOT_COMPUTED`); chưa khóa → `IN_REVIEW`
+với số máy (`NOT_LOCKED`, hoặc `NO_DATA` khi không có thành phần nào); đã khóa → `LOCKED` với số sếp sửa (`ADJUSTED`)
+hoặc số máy. Không kiểm tra quyền. Lương chưa nối (bước K4).
+
+## 6. Chưa làm
+
+Bước K3: API PM chấm, sếp trực tiếp xem / sửa có lý do / khóa, HR mở khóa, chuyển trạng thái kỳ, thông báo, job tính
+lại hằng ngày. Bước K4: lương đọc `KpiQueryService`.

@@ -71,6 +71,11 @@ Thứ tự: K0 → (K1, K2 song song) → K3 → K4. K5 làm theo hợp đồng 
 
 Không còn câu hỏi mở. Bắt đầu từ K0 và W.
 
+## Tiến độ
+
+- K0, W: đã merge (#60).
+- K1, K2 (24/11): module `kpi` (README ở `modules/kpi`), migration `V20261128_1..2`. Trần chung và ngưỡng dưới dùng lại `payroll.kpi_cap` / `payroll.kpi_min_threshold` (đặc tả 2.3), không thêm khóa `kpi.*` trùng. Hệ số làm tròn 3 chữ số. T15 hiểu là điểm chuyên cần 1,0 (W/N đúng mức đạt 0,95); W/N = 1,0 cho 1,053 vì mức đạt 0,95. Chưa có endpoint: K3 thêm.
+
 ## Không làm trong phiếu này
 
 - Nhận xét 360 độ.
