@@ -50,7 +50,7 @@ public final class ProjectDtos {
      * @param percent tải ÷ năng lực, làm tròn; null khi năng lực bằng 0 mà vẫn có tải
      */
     public record LoadWeek(LocalDate weekStart, int capacityMinutes, int loadMinutes, Integer percent,
-                           WorkloadZone zone) {
+                           WorkloadZone zone, int overtimeMinutes) {
     }
 
     /**

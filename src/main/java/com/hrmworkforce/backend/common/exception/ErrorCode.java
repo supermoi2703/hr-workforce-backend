@@ -343,6 +343,8 @@ public enum ErrorCode {
             "The request no longer fits the project; reject it and ask for a new one"),
     ALLOCATION_MEMBER_NOT_FOUND("ALLOCATION_MEMBER_NOT_FOUND", HttpStatus.NOT_FOUND,
             "The employee has no running allocation in this project"),
+    ALLOCATION_TEAM_TOO_MANY("ALLOCATION_TEAM_TOO_MANY", HttpStatus.BAD_REQUEST,
+            "Too many people to show at once; filter by office, department or team"),
     STALE_VERSION("STALE_VERSION", HttpStatus.CONFLICT, "Someone else changed this record; reload and try again"),
 
     // ===== Việc, sprint, giờ =====
@@ -394,6 +396,10 @@ public enum ErrorCode {
             "Only the project manager can change the task baseline"),
     TASK_BASELINE_REASON_REQUIRED("TASK_BASELINE_REASON_REQUIRED", HttpStatus.BAD_REQUEST,
             "A reason is required to change the task baseline"),
+    TIMELINE_RANGE_TOO_LONG("TIMELINE_RANGE_TOO_LONG", HttpStatus.BAD_REQUEST,
+            "The timeline can show at most 26 weeks at a time"),
+    TIMELINE_TOO_MANY_TASKS("TIMELINE_TOO_MANY_TASKS", HttpStatus.BAD_REQUEST,
+            "Too many tasks in this period; choose a shorter period"),
 
     // ===== Làm thêm giờ =====
     OVERTIME_NOT_FOUND("OVERTIME_NOT_FOUND", HttpStatus.NOT_FOUND, "Overtime request does not exist"),

@@ -9,9 +9,11 @@ import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectMetrics;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.ProjectOverview;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.RiskItem;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.SprintModeRequest;
+import com.hrmworkforce.backend.modules.project.dto.TimelineDtos.ProjectTimeline;
 import com.hrmworkforce.backend.modules.project.service.CapacityService;
 import com.hrmworkforce.backend.modules.project.service.ProjectInsightService;
 import com.hrmworkforce.backend.modules.project.service.ProjectStaffingService;
+import com.hrmworkforce.backend.modules.project.service.ProjectTimelineService;
 import com.hrmworkforce.backend.modules.project.service.SprintService;
 import com.hrmworkforce.backend.modules.project.service.TaskAssignPreviewService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
@@ -47,6 +49,7 @@ public class ProjectWorkController {
     private final CapacityService capacityService;
     private final SprintService sprintService;
     private final TaskAssignPreviewService assignPreviewService;
+    private final ProjectTimelineService timelineService;
 
     @Operation(summary = "People from an organization team or another project, to propose for this project. "
             + "With from (and to), each person comes with their load in that period, computed from task hours "
@@ -95,6 +98,16 @@ public class ProjectWorkController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) Integer weeks) {
         return ApiResponse.ok(capacityService.projectCapacity(id, from, weeks));
+    }
+
+    @Operation(summary = "Read-only Gantt: leaf tasks by effective dates (empty dates follow the sprint), sprints and "
+            + "people with their load zone. Default 10 weeks from last Monday, at most 26 weeks and 500 tasks")
+    @GetMapping("/timeline")
+    public ApiResponse<ProjectTimeline> timeline(
+            @PathVariable UUID id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.ok(timelineService.timeline(id, from, to));
     }
 
     @Operation(summary = "Delivery metrics computed from task history")

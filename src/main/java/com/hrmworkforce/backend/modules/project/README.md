@@ -350,6 +350,21 @@ thiếu giờ (`missingEstimate = true`) thì xét tải hiện tại trong 14 n
   chưa xong thì tính trễ ở tháng của hạn (cho người đang giữ việc), không tính lại khi xong sau. Mở lại rồi xong lần nữa
   không tính lại. Ngày theo múi giờ văn phòng của dự án.
 
+
+### 7.5. Gantt dự án (workload bước 5)
+
+`GET /api/projects/{id}/timeline?from=&to=`, quyền `VIEW_TASK_CONTENT` (như tab Danh sách). `ProjectTimelineService`, chỉ xem.
+
+| Luật | Giá trị |
+|---|---|
+| Khoảng mặc định | 10 tuần từ thứ Hai tuần trước. Dài nhất 26 tuần (`TIMELINE_RANGE_TOO_LONG`); `to < from` → `ALLOCATION_DATES_INVALID` |
+| Việc được vẽ | Việc **lá** (không có việc con, giống tính tải), không `CANCELLED`, có hạn hiệu lực (`TaskSchedule`, ngày trống lấy theo sprint), khoảng ngày giao với [from, to]. Thêm việc còn mở đã quá hạn khi hôm nay nằm trong khoảng (để vẽ phần trễ). Việc chỉ có hạn: `start` = null, coi như một ngày |
+| Chưa lên lịch | Việc lá còn mở không có hạn hiệu lực: chỉ đếm (`unscheduledCount`) |
+| Quá nhiều | Quá 500 việc → `TIMELINE_TOO_MANY_TASKS` (nhờ thu hẹp khoảng) |
+| Mỗi việc | mã, tên, trạng thái, người làm, mã việc cha, nhóm công việc + **giai đoạn** (`workPhase`, để tô màu), `start`/`end`, `startFromSprint`/`endFromSprint`, ước lượng, đã log, còn lại, `overdue` |
+| Người | Thành viên đang ở dự án (PM, thành viên; không có người quan sát) + người làm của việc trong khoảng (đã rời thì `role` = null). `zone` lấy đúng như tab Thành viên (vùng chung 4 tuần tới, chỉ khi người xem được xem tải người đó); không trả giờ ở dự án khác |
+| Sprint | Các sprint giao với khoảng, khi dự án bật sprint |
+
 ---
 
 ## 8. Phân bổ có duyệt (3.4)
@@ -461,8 +476,9 @@ Rút đi qua `ApprovalService.withdrawByModule`, nên dòng thời gian của đ
 | GET | `/api/projects/{id}/allocation-availability?employeeId=&from=&to=` | Như người tạo | `load`: tải tính từ task trong khoảng (vùng, tuần nặng nhất, từng tuần); không có `to` thì 4 tuần |
 | GET | `/api/projects/{id}/member-candidates?sourceTeamId=&sourceProjectId=&from=&to=` | `MANAGE_MEMBERS` | Có `from` thì kèm `load` (vùng, tuần nặng nhất, không kèm từng tuần) của từng người |
 | POST | `/api/projects/{id}/members/{employeeId}/end` | `MANAGE_MEMBERS` | `{lastDay}` hoặc không có body (rời ngay) |
-| GET | `/api/allocations?employeeId=&from=&to=` | Chính người đó, cấp trên trên sơ đồ, giám đốc, `allocation:read` theo phạm vi dữ liệu (HR văn phòng: văn phòng mình), `project:manage` | Lịch tham gia dự án trên mọi dự án (đã duyệt + đang chờ, không có %) và `load` theo tuần tính từ task. Mặc định 180 ngày tới. Dòng đang chờ có `requestId` và `approvalRequestId` (mở đơn) |
+| GET | `/api/allocations?employeeId=&from=&to=` | Chính người đó, cấp trên trên sơ đồ, giám đốc, `allocation:read` theo phạm vi dữ liệu (HR văn phòng: văn phòng mình), `project:manage` | Lịch tham gia dự án trên mọi dự án (đã duyệt + đang chờ, không có %) và `load` theo tuần tính từ task. Mặc định 180 ngày tới. Dòng đang chờ có `requestId` và `approvalRequestId` (mở đơn). **Workload bước 5:** `projects[]` (việc đang mở có trong tải, theo dự án, kèm PM; dự án người xem không có `VIEW_TASK_CONTENT` chỉ có `hiddenTaskCount`, `hiddenMinutes`, `hiddenStart`, `hiddenEnd`, không có tên việc), `days[]` (năng lực, tải, OT, nghỉ từng ngày; chỉ khi khoảng ≤ 31 ngày), `load.weeks[].overtimeMinutes` |
 | GET | `/api/allocations/people?keyword=` | `project:read` | Ô chọn người của trang `/allocations`: người mình mở được lịch, không gồm chính mình, chỉ cột danh bạ. `reach`: `SELF` (không ai), `SCOPED` (cấp dưới, văn phòng của HR văn phòng; tối đa 50, `keyword` để lọc), `ALL` (tìm cả công ty, `keyword` ≥ 2 ký tự, tối đa 10) |
+| GET | `/api/allocations/team?officeId=&departmentId=&teamId=&keyword=&from=&to=` | Như ô chọn người, trừ `reach` = `SELF` (403 `FORBIDDEN`) | Lịch tải cả nhóm (workload bước 5, `AllocationTeamService`): người mình xem được lịch, khớp bộ lọc, còn làm việc. Mỗi người: `teamName`, vùng, tuần nặng nhất, từng tuần (`capacityMinutes`, `loadMinutes`, `percent`, `zone`, `overtimeMinutes`, `fullLeave`). Nặng nhất trước, tối đa 100 dòng, `total` + `counts` theo vùng. Khoảng như Gantt (mặc định 10 tuần, tối đa 26). Quá 300 người sau lọc → `ALLOCATION_TEAM_TOO_MANY` |
 
 Đã bỏ (thay bằng đề xuất): `POST /api/projects/{id}/members`, `PUT` và `DELETE /api/projects/{id}/members/{employeeId}`.
 

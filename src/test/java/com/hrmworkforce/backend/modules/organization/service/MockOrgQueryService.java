@@ -123,6 +123,11 @@ public class MockOrgQueryService implements OrgQueryService {
     }
 
     @Override
+    public Map<UUID, OrgUnitRefResponse> teamRefs(Collection<UUID> teamIds) {
+        throw new UnsupportedOperationException("Not in the mock company; test against OrgQueryServiceImpl");
+    }
+
+    @Override
     public Set<UUID> teamMembersOf(UUID teamId) {
         Objects.requireNonNull(teamId, "teamId");
         return employees.values().stream()

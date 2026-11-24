@@ -147,6 +147,13 @@ public class OrgQueryServiceImpl implements OrgQueryService {
     }
 
     @Override
+    public Map<UUID, OrgUnitRefResponse> teamRefs(Collection<UUID> teamIds) {
+        return teamRepository.findAllById(teamIds).stream()
+                .map(unit -> new OrgUnitRefResponse(unit.getId(), unit.getCode(), unit.getName()))
+                .collect(Collectors.toUnmodifiableMap(OrgUnitRefResponse::id, Function.identity()));
+    }
+
+    @Override
     public Map<UUID, OrgUnitRefResponse> officeRefs(Collection<UUID> officeIds) {
         return officeRepository.findAllById(officeIds).stream()
                 .map(unit -> new OrgUnitRefResponse(unit.getId(), unit.getCode(), unit.getName()))

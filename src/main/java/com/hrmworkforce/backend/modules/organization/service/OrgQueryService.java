@@ -77,6 +77,9 @@ public interface OrgQueryService {
     /** Mã và tên văn phòng để hiển thị, kể cả văn phòng đã ngừng dùng. Id không tồn tại bị bỏ qua. */
     Map<UUID, OrgUnitRefResponse> officeRefs(Collection<UUID> officeIds);
 
+    /** Mã và tên team để hiển thị, kể cả team đã ngừng dùng. Id không tồn tại bị bỏ qua. */
+    Map<UUID, OrgUnitRefResponse> teamRefs(Collection<UUID> teamIds);
+
     /** Thành viên đang làm việc của team, gồm cả trưởng team. */
     Set<UUID> teamMembersOf(UUID teamId);
 

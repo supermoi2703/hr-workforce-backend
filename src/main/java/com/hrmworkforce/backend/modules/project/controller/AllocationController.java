@@ -7,9 +7,11 @@ import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.AvailabilityR
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.EndAllocationRequest;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.PersonAllocationsResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.ProposeAllocationRequest;
+import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.TeamLoadResponse;
 import com.hrmworkforce.backend.modules.project.enums.AllocationRequestStatus;
 import com.hrmworkforce.backend.modules.project.service.AllocationPeopleService;
 import com.hrmworkforce.backend.modules.project.service.AllocationRequestService;
+import com.hrmworkforce.backend.modules.project.service.AllocationTeamService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,6 +42,7 @@ import java.util.UUID;
 public class AllocationController {
 
     private final AllocationRequestService allocationService;
+    private final AllocationTeamService teamService;
     private final AllocationPeopleService peopleService;
 
     @Operation(summary = "Propose one or more people to join the project for a period; each person gets an approval "
@@ -96,5 +99,19 @@ public class AllocationController {
     @GetMapping("/allocations/people")
     public ApiResponse<AllocationPeopleResponse> people(@RequestParam(required = false) String keyword) {
         return ApiResponse.ok(peopleService.search(keyword));
+    }
+
+    @Operation(summary = "Weekly load of the people the caller can see (same rule as /allocations), filtered by office, "
+            + "department, team or name; heaviest first, at most 100 rows. Default 10 weeks from last Monday, at most "
+            + "26 weeks; more than 300 people asks for a narrower filter")
+    @GetMapping("/allocations/team")
+    public ApiResponse<TeamLoadResponse> team(
+            @RequestParam(required = false) UUID officeId,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(required = false) UUID teamId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.ok(teamService.team(officeId, departmentId, teamId, keyword, from, to));
     }
 }
