@@ -1,9 +1,11 @@
 package com.hrmworkforce.backend.modules.timesheet.service;
 
+import com.hrmworkforce.backend.modules.calendar.dto.WorkSchedule;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.leave.dto.LeaveDtos.LeaveDay;
 import com.hrmworkforce.backend.modules.timesheet.enums.PaidUnitsSource;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetDayResolver.DayOverride;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetDayResolver.IncidentCoverage;
 import com.hrmworkforce.backend.modules.timesheet.service.WorkScheduleService.AppliedSchedule;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,7 +19,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -62,7 +63,8 @@ public class DayOverrideSource {
             select id, employee_id, work_date, new_paid_units, new_in, new_out
             from timesheet_manual_adjustments
             where employee_id = any(?) and work_date between ? and ? and is_current and superseded_by is null
-            order by created_at
+              and not cleared
+            order by created_at, id
             """;
 
     private static final String INCIDENTS = """
@@ -74,12 +76,23 @@ public class DayOverrideSource {
             """;
 
     private final JdbcTemplate jdbcTemplate;
-    private final WorkScheduleService workScheduleService;
+
+    Map<UUID, Map<LocalDate, UUID>> currentAdjustmentIds(Object[] employeeIds, LocalDate from, LocalDate to) {
+        Map<UUID, Map<LocalDate, UUID>> ids = new HashMap<>();
+        query("""
+                select id, employee_id, work_date from timesheet_manual_adjustments
+                where employee_id = any(?) and work_date between ? and ? and is_current and superseded_by is null
+                order by created_at, id
+                """, employeeIds, from, to, rs -> ids
+                .computeIfAbsent(rs.getObject("employee_id", UUID.class), key -> new HashMap<>())
+                .put(rs.getObject("work_date", LocalDate.class), rs.getObject("id", UUID.class)));
+        return ids;
+    }
 
     // Kết quả: nhân viên -> ngày -> nguồn -> ghi đè. Nhân viên / ngày không có ghi đè thì không có key.
     public Map<UUID, Map<LocalDate, Map<PaidUnitsSource, DayOverride>>> load(
             List<EmployeeSummary> employees, Map<UUID, Map<LocalDate, AppliedSchedule>> schedules,
-            Map<UUID, Map<LocalDate, LeaveDay>> leaves, LocalDate from, LocalDate to) {
+            Map<UUID, Map<LocalDate, LeaveDay>> leaves, LocalDate from, LocalDate to, Map<UUID, ZoneId> zones) {
         Map<UUID, Map<LocalDate, Map<PaidUnitsSource, DayOverride>>> result = new HashMap<>();
         if (employees.isEmpty()) {
             return result;
@@ -110,12 +123,13 @@ public class DayOverrideSource {
                         instant(rs.getObject("new_out", OffsetDateTime.class)), rs.getBigDecimal("new_paid_units"),
                         null, rs.getObject("id", UUID.class))));
 
-        loadIncidents(employees, schedules, from, to, result);
+        loadIncidents(employees, schedules, leaves, from, to, zones, result);
         return result;
     }
 
     private void loadIncidents(List<EmployeeSummary> employees, Map<UUID, Map<LocalDate, AppliedSchedule>> schedules,
-                               LocalDate from, LocalDate to,
+                               Map<UUID, Map<LocalDate, LeaveDay>> leaves, LocalDate from, LocalDate to,
+                               Map<UUID, ZoneId> zones,
                                Map<UUID, Map<LocalDate, Map<PaidUnitsSource, DayOverride>>> result) {
         Object[] officeIds = employees.stream().map(EmployeeSummary::officeId).filter(Objects::nonNull)
                 .distinct().toArray();
@@ -126,6 +140,9 @@ public class DayOverrideSource {
         Instant lower = from.minusDays(1).atStartOfDay(ZoneId.of("UTC")).toInstant();
         Instant upper = to.plusDays(2).atStartOfDay(ZoneId.of("UTC")).toInstant();
         record Incident(UUID id, Instant start, Instant end) {
+            boolean contains(Instant at) {
+                return !at.isBefore(start) && at.isBefore(end);
+            }
         }
         Map<UUID, List<Incident>> byOffice = new HashMap<>();
         jdbcTemplate.query(con -> {
@@ -146,21 +163,38 @@ public class DayOverrideSource {
             if (incidents == null) {
                 continue;
             }
-            ZoneId zone = workScheduleService.zoneOf(employee);
+            ZoneId zone = zones.get(employee.officeId());
             Map<LocalDate, AppliedSchedule> days = schedules.getOrDefault(employee.id(), Map.of());
             days.forEach((day, applied) -> {
                 if (day.isBefore(from) || day.isAfter(to) || !applied.schedule().isWorkingDay()) {
                     return;
                 }
-                ZonedDateTime windowStart = day.atTime(applied.schedule().morningStart()).atZone(zone);
-                ZonedDateTime windowEnd = day.atTime(applied.schedule().afternoonEnd()).atZone(zone);
+                LeaveDay leave = leaves.getOrDefault(employee.id(), Map.of()).get(day);
+                WorkSchedule schedule = applied.schedule();
+                Instant windowStart = day.atTime(leave != null && leave.morning() ? WorkSchedule.LUNCH_END
+                        : schedule.morningStart()).atZone(zone).toInstant();
+                Instant windowEnd = day.atTime(leave != null && leave.afternoon() ? WorkSchedule.LUNCH_START
+                        : schedule.afternoonEnd()).atZone(zone).toInstant();
+                UUID overlapping = null;
+                UUID absence = null;
+                UUID checkout = null;
+                // Sự cố buổi sáng không bù lần chấm ra vào cuối ca.
                 for (Incident incident : incidents) {
-                    if (incident.start().isBefore(windowEnd.toInstant())
-                            && incident.end().isAfter(windowStart.toInstant())) {
-                        put(result, employee.id(), day, PaidUnitsSource.INCIDENT,
-                                new DayOverride(null, null, null, null, incident.id()));
-                        break;
+                    if (!incident.start().isAfter(windowEnd) && incident.end().isAfter(windowStart)) {
+                        if (overlapping == null) {
+                            overlapping = incident.id();
+                        }
+                        if (checkout == null && incident.contains(windowEnd)) {
+                            checkout = incident.id();
+                        }
+                        if (absence == null && (incident.contains(windowStart) || incident.contains(windowEnd))) {
+                            absence = incident.id();
+                        }
                     }
+                }
+                if (overlapping != null) {
+                    put(result, employee.id(), day, PaidUnitsSource.INCIDENT, new DayOverride(null, null, null, null,
+                            overlapping, new IncidentCoverage(absence, checkout)));
                 }
             });
         }

@@ -79,6 +79,9 @@ public class TimesheetDay extends BaseEntity {
     @Column(name = "paid_units_source", nullable = false, length = 20)
     private String paidUnitsSource = "SCAN";
 
+    @Column(name = "current_adjustment_id")
+    private UUID currentAdjustmentId;
+
     @Column(name = "decision_id")
     private UUID decisionId;
 

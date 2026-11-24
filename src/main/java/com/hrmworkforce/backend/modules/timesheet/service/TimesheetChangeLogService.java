@@ -2,19 +2,25 @@ package com.hrmworkforce.backend.modules.timesheet.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetDtos.TimesheetDayResponse;
 import com.hrmworkforce.backend.modules.timesheet.entity.TimesheetChangeLog;
 import com.hrmworkforce.backend.modules.timesheet.entity.TimesheetChangeLog.Action;
 import com.hrmworkforce.backend.modules.timesheet.enums.PaidUnitsSource;
 import com.hrmworkforce.backend.modules.timesheet.repository.TimesheetChangeLogRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,10 +51,48 @@ public class TimesheetChangeLogService {
     private final TimesheetChangeLogRepository repository;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final JdbcTemplate jdbcTemplate;
 
     // Thêm một dòng vết. Chung giao dịch với thay đổi được ghi vết (MANDATORY): hoàn tác thì vết cũng không còn.
     @Transactional(propagation = Propagation.MANDATORY)
     public TimesheetChangeLog append(Entry e) {
+        return repository.save(new TimesheetChangeLog(e.employeeId(), e.workDate(), e.officeId(), e.action(),
+                e.actorUserId(), json(e.before()), json(e.after()), e.sourceBefore(), e.sourceAfter(), validate(e),
+                e.refType(), e.refId(), clock.instant()));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void appendBatch(List<Entry> entries) {
+        if (entries.isEmpty()) {
+            return;
+        }
+        OffsetDateTime at = clock.instant().atOffset(ZoneOffset.UTC);
+        jdbcTemplate.batchUpdate("""
+                insert into timesheet_change_log
+                    (employee_id, work_date, office_id, action, actor_user_id, before_json, after_json,
+                     time_source_before, time_source_after, reason, ref_type, ref_id, created_at)
+                values (?, ?, ?, ?, ?, cast(? as jsonb), cast(? as jsonb), ?, ?, ?, ?, ?, ?)
+                """, entries.stream().map(e -> new Object[] {
+                e.employeeId(), e.workDate(), e.officeId(), e.action().name(), e.actorUserId(),
+                json(e.before()), json(e.after()), name(e.sourceBefore()), name(e.sourceAfter()), validate(e),
+                e.refType(), e.refId(), at
+        }).toList());
+    }
+
+    private static String name(PaidUnitsSource source) {
+        return source == null ? null : source.name();
+    }
+
+    static String requiredReason(String value) {
+        String trimmed = value == null ? "" : value.strip();
+        if (trimmed.isEmpty()) {
+            throw new BusinessException(ErrorCode.REASON_REQUIRED);
+        }
+        checkLength(trimmed);
+        return trimmed;
+    }
+
+    private static String validate(Entry e) {
         if (e.employeeId() == null || e.workDate() == null || e.action() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Employee, work date and action are required");
         }
@@ -56,13 +100,29 @@ public class TimesheetChangeLogService {
         if (reason == null && REASON_REQUIRED.contains(e.action())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Reason is required for " + e.action());
         }
+        checkLength(reason);
+        return reason;
+    }
+
+    private static void checkLength(String reason) {
         if (reason != null && reason.length() > MAX_REASON_LENGTH) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "Reason must be at most %d characters".formatted(MAX_REASON_LENGTH));
         }
-        return repository.save(new TimesheetChangeLog(e.employeeId(), e.workDate(), e.officeId(), e.action(),
-                e.actorUserId(), json(e.before()), json(e.after()), e.sourceBefore(), e.sourceAfter(), reason,
-                e.refType(), e.refId(), clock.instant()));
+    }
+
+    static Map<String, Object> snapshot(TimesheetDayResponse day) {
+        Map<String, Object> values = new LinkedHashMap<>();
+        values.put("status", day.status().name());
+        values.put("paid_units", day.paidUnits());
+        values.put("first_in", iso(day.firstIn()));
+        values.put("last_out", iso(day.lastOut()));
+        values.put("late_minutes", day.lateMinutes());
+        return values;
+    }
+
+    private static String iso(Instant value) {
+        return value == null ? null : value.toString();
     }
 
     // Vết của một nhân viên trong [from, to] (gồm cả hai đầu), cũ trước mới sau.

@@ -229,6 +229,9 @@ public class MissingOutDecisionService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR,
                     "Only a MISSING_OUT day can be decided, this day is " + before.status());
         }
+        if (before.source() == PaidUnitsSource.HR_ADJUST) {
+            throw new BusinessException(ErrorCode.CONFLICT, "HR has already adjusted the paid units for this day");
+        }
         boolean halfLeave = "MORNING".equals(before.leavePart()) || "AFTERNOON".equals(before.leavePart());
         if (halfLeave && request.choice() == DecisionChoice.FULL) {
             // TS-25: nghỉ nửa ngày thì chỉ chọn đủ phần làm (NỬA, 0,5) hoặc 0.
