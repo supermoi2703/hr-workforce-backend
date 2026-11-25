@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.skill.dto.EmployeeSkillView;
+import com.hrmworkforce.backend.modules.skill.dto.SkillCatalogEntry;
 import com.hrmworkforce.backend.modules.skill.dto.SkillRequirement;
 import com.hrmworkforce.backend.modules.skill.entity.Skill;
 import com.hrmworkforce.backend.modules.skill.mapper.SkillMapper;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -79,5 +81,14 @@ public class SkillQueryServiceImpl implements SkillQueryService {
     public boolean skillExists(UUID skillId) {
         Objects.requireNonNull(skillId, "skillId");
         return skillRepository.findById(skillId).map(Skill::isActive).orElse(false);
+    }
+
+    @Override
+    public List<SkillCatalogEntry> activeSkills() {
+        return skillRepository.findAll().stream()
+                .filter(Skill::isActive)
+                .sorted(Comparator.comparing(Skill::getName, String.CASE_INSENSITIVE_ORDER))
+                .map(s -> new SkillCatalogEntry(s.getId(), s.getCode(), s.getName(), s.getCategory(), s.getDescription()))
+                .toList();
     }
 }

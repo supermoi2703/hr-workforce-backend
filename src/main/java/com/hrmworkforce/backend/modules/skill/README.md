@@ -23,7 +23,7 @@ Hà (HR) tạo danh mục  →  An tự khai  →  Bình (sếp An) xác nhận 
 skill/
 ├── constant/SkillConstants    mẫu mã kỹ năng, mức 1–5, số yêu cầu tối đa khi tìm
 ├── controller/                SkillController (danh mục), EmployeeSkillController (tự khai, xác nhận, hàng chờ, tìm)
-├── dto/                       EmployeeSkillView, SkillRequirement — DTO của SkillQueryService (cho module khác)
+├── dto/                       EmployeeSkillView, SkillRequirement, SkillCatalogEntry — DTO của SkillQueryService (cho module khác)
 ├── dto/request, dto/response  SkillRequest, DeclareSkillRequest, VerifySkillRequest / SkillResponse, ...
 ├── entity/                    Skill, EmployeeSkill
 ├── enums/SkillCategory        nhóm kỹ năng (danh sách cố định)
@@ -133,6 +133,7 @@ List<EmployeeSkillView> skillsOf(UUID employeeId);
 Map<UUID, List<EmployeeSkillView>> skillsOf(Collection<UUID> employeeIds);
 Set<UUID> employeesMatching(List<SkillRequirement> requirements, boolean confirmedOnly);
 boolean skillExists(UUID skillId);
+List<SkillCatalogEntry> activeSkills();   // danh mục đang dùng, theo tên (trợ lý phân bổ AI đọc để đoán kỹ năng)
 // EmployeeSkillView(employeeId, skillId, skillCode, skillName, category, level, confirmed, yearsExperience, skillActive)
 ```
 

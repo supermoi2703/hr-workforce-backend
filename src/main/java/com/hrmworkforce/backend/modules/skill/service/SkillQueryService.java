@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.skill.service;
 
 import com.hrmworkforce.backend.modules.skill.dto.EmployeeSkillView;
+import com.hrmworkforce.backend.modules.skill.dto.SkillCatalogEntry;
 import com.hrmworkforce.backend.modules.skill.dto.SkillRequirement;
 
 import java.util.Collection;
@@ -41,4 +42,7 @@ public interface SkillQueryService {
 
     /** Kỹ năng tồn tại và chưa ngừng dùng. */
     boolean skillExists(UUID skillId);
+
+    /** Danh mục kỹ năng đang dùng (bỏ kỹ năng đã ngừng), sắp theo tên. */
+    List<SkillCatalogEntry> activeSkills();
 }
