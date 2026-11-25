@@ -31,6 +31,7 @@ public final class PermissionCodes {
     public static final String ATTENDANCE_PUNCH = "attendance:punch";
     public static final String ATTENDANCE_READ = "attendance:read";
     public static final String ATTENDANCE_KIOSK = "attendance:kiosk";
+    public static final String KIOSK_MANAGE = "kiosk:manage";
     public static final String FACE_MANAGE = "face:manage";
 
     // Lịch văn phòng: ngày lễ, ngày làm bù (module calendar).

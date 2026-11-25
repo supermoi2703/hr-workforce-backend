@@ -63,7 +63,10 @@ public class AttendancePunch extends BaseEntity {
     @Column(name = "kiosk_device_id")
     private UUID kioskDeviceId;
 
-    // Tài khoản đang đăng nhập trên thiết bị lúc chấm (kiosk: tài khoản HR mở kiosk).
+    @Column(name = "outside_network", nullable = false)
+    private boolean outsideNetwork;
+
+    // Tài khoản chấm cá nhân; kiosk thiết bị ghi kiosk_device_id.
     @Column(name = "recorded_by")
     private UUID recordedBy;
 }

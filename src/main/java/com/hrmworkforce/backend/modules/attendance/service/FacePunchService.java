@@ -8,6 +8,7 @@ import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.PunchRespo
 import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.ScanResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.ScanStatus;
 import com.hrmworkforce.backend.modules.attendance.enums.PunchSource;
+import com.hrmworkforce.backend.modules.attendance.security.KioskDevicePrincipal;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.NewPunch;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.Recorded;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
@@ -35,24 +36,27 @@ public class FacePunchService {
     private final AttendancePunchService punchService;
     private final PendingConfirmations pendingConfirmations;
     private final EmployeeQueryService employeeQueryService;
+    private final KioskNetworkService network;
 
-    public ScanResponse kioskScan(byte[] image, AuthenticatedUser operator, String clientIp) {
+    public ScanResponse kioskScan(byte[] image, KioskDevicePrincipal device, String clientIp) {
+        boolean outsideNetwork = network.outsideNetwork(device.officeId(), clientIp);
         long started = System.nanoTime();
-        Recognition recognition = recognitionService.identify(image);
+        Recognition recognition = recognitionService.identify(image, employeeQueryService.idsInOffice(device.officeId()));
         Map<String, Double> timing = timing(recognition, started);
-        EmployeeRef employee = recognition.employeeId() == null ? null
+        EmployeeRef employee = recognition.level() == MatchLevel.LOW ? null
                 : EmployeeRef.of(employeeQueryService.findById(recognition.employeeId()).orElse(null));
 
         return switch (recognition.level()) {
             case HIGH -> {
-                Recorded recorded = punchService.record(new NewPunch(recognition.employeeId(), PunchSource.KIOSK,
+                Recorded recorded = punchService.recordKiosk(new NewPunch(recognition.employeeId(), PunchSource.KIOSK,
                         recognition.score(), MatchLevel.HIGH, false, recognition.face().thumbnailWebp(), clientIp,
-                        operator.userId()));
-                yield recordedResponse(recorded, employee, recognition, timing(recognition, started));
+                        null), device, outsideNetwork);
+                yield recordedResponse(recorded, employee, recognition.score(), MatchLevel.HIGH,
+                        PunchResponse.forKiosk(recorded.punch(), employee), timing(recognition, started));
             }
             case MEDIUM -> {
                 PendingConfirmations.Pending pending = pendingConfirmations.create(recognition.employeeId(),
-                        recognition.score(), recognition.face().thumbnailWebp(), operator.userId(), clientIp);
+                        recognition.score(), recognition.face().thumbnailWebp(), device, clientIp, outsideNetwork);
                 yield new ScanResponse(ScanStatus.CONFIRM_REQUIRED, employee, round(recognition.score()),
                         MatchLevel.MEDIUM, pending.id(), pending.expiresAt(), null, timing);
             }
@@ -62,18 +66,21 @@ public class FacePunchService {
         };
     }
 
-    public ScanResponse kioskConfirm(UUID confirmationId, boolean accepted) {
-        PendingConfirmations.Pending pending = pendingConfirmations.take(confirmationId)
+    public ScanResponse kioskConfirm(KioskDevicePrincipal device, UUID confirmationId, boolean accepted, String clientIp) {
+        boolean outsideNetwork = network.outsideNetwork(device.officeId(), clientIp);
+        PendingConfirmations.Pending pending = pendingConfirmations.take(confirmationId, device)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PUNCH_CONFIRMATION_NOT_FOUND));
-        EmployeeRef employee = EmployeeRef.of(employeeQueryService.findById(pending.employeeId()).orElse(null));
         if (!accepted) {
             return new ScanResponse(ScanStatus.NOT_RECOGNIZED, null, round(pending.score()), MatchLevel.MEDIUM,
                     null, null, null, Map.of());
         }
-        Recorded recorded = punchService.record(new NewPunch(pending.employeeId(), PunchSource.KIOSK, pending.score(),
-                MatchLevel.MEDIUM, true, pending.photoWebp(), pending.clientIp(), pending.recordedBy()));
-        return new ScanResponse(recorded.duplicate() ? ScanStatus.DUPLICATE : ScanStatus.RECORDED, employee,
-                round(pending.score()), MatchLevel.MEDIUM, null, null, punchService.toResponse(recorded.punch()), Map.of());
+        boolean originalOutside = network.outsideNetwork(device.officeId(), pending.clientIp());
+        Recorded recorded = punchService.recordKiosk(new NewPunch(pending.employeeId(), PunchSource.KIOSK,
+                pending.score(), MatchLevel.MEDIUM, true, pending.photoWebp(), pending.clientIp(), null), device,
+                outsideNetwork || originalOutside || pending.outsideNetwork());
+        EmployeeRef employee = EmployeeRef.of(employeeQueryService.findById(pending.employeeId()).orElse(null));
+        return recordedResponse(recorded, employee, pending.score(), MatchLevel.MEDIUM,
+                PunchResponse.forKiosk(recorded.punch(), employee), Map.of());
     }
 
     public ScanResponse personalPunch(byte[] image, AuthenticatedUser currentUser, String clientIp) {
@@ -88,14 +95,14 @@ public class FacePunchService {
         EmployeeRef employee = EmployeeRef.of(employeeQueryService.findById(employeeId).orElse(null));
         Recorded recorded = punchService.record(new NewPunch(employeeId, PunchSource.WEB, recognition.score(),
                 MatchLevel.HIGH, false, recognition.face().thumbnailWebp(), clientIp, currentUser.userId()));
-        return recordedResponse(recorded, employee, recognition, timing(recognition, started));
+        return recordedResponse(recorded, employee, recognition.score(), recognition.level(),
+                punchService.toResponse(recorded.punch()), timing(recognition, started));
     }
 
-    private ScanResponse recordedResponse(Recorded recorded, EmployeeRef employee, Recognition recognition,
-                                          Map<String, Double> timing) {
-        PunchResponse punch = punchService.toResponse(recorded.punch());
+    private ScanResponse recordedResponse(Recorded recorded, EmployeeRef employee, double score, MatchLevel level,
+                                          PunchResponse punch, Map<String, Double> timing) {
         return new ScanResponse(recorded.duplicate() ? ScanStatus.DUPLICATE : ScanStatus.RECORDED, employee,
-                round(recognition.score()), recognition.level(), null, null, punch, timing);
+                round(score), level, null, null, punch, timing);
     }
 
     private static Map<String, Double> timing(Recognition recognition, long startedNanos) {

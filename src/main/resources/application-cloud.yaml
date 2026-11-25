@@ -45,7 +45,7 @@ spring:
 
 server:
   port: ${PORT:8080}               # Render truyền PORT
-  forward-headers-strategy: native # lấy IP thật sau proxy của Render (rate limit)
+  forward-headers-strategy: native # Tomcat lấy IP sau proxy Render cho rate limit và kiểm IP kiosk.
   error:
     include-stacktrace: never
     include-message: never

@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.ScanResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.ScanStatus;
 import com.hrmworkforce.backend.modules.attendance.entity.AttendancePunch;
+import com.hrmworkforce.backend.modules.attendance.security.KioskDevicePrincipal;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.NewPunch;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.Recorded;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
@@ -28,6 +29,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,39 +50,45 @@ class FacePunchServiceTest {
     private final EmployeeQueryService employees = mock(EmployeeQueryService.class);
     private final PendingConfirmations pending = new PendingConfirmations(
             Clock.fixed(Instant.parse("2026-10-28T01:00:00Z"), ZoneOffset.UTC));
-    private final AuthenticatedUser hr = new AuthenticatedUser(UUID.randomUUID(), "hr@test.com", Set.of("HR"),
-            Set.of("attendance:kiosk"));
+    private final KioskNetworkService network = mock(KioskNetworkService.class);
+    private final KioskDevicePrincipal device = new KioskDevicePrincipal(UUID.randomUUID(), UUID.randomUUID(), 1L);
     private final UUID employeeId = UUID.randomUUID();
+    private static final String IP = "127.0.0.1";
 
     private FacePunchService service;
 
     @BeforeEach
     void setUp() {
-        service = new FacePunchService(recognition, punchService, pending, employees);
+        service = new FacePunchService(recognition, punchService, pending, employees, network);
+        when(employees.idsInOffice(device.officeId())).thenReturn(Set.of(employeeId));
         when(employees.findById(any())).thenReturn(Optional.empty());
-        when(punchService.record(any())).thenReturn(new Recorded(new AttendancePunch(), false));
+        AttendancePunch punch = new AttendancePunch();
+        punch.setPhotoFileId(UUID.randomUUID());
+        when(punchService.recordKiosk(any(), eq(device), anyBoolean())).thenReturn(new Recorded(punch, false));
     }
 
     @Test
     void mediumMatchAsksFirstAndRecordsOnlyAfterTheUserConfirms() {
-        when(recognition.identify(IMAGE)).thenReturn(recognitionOf(MatchLevel.MEDIUM, 0.38));
+        when(recognition.identify(IMAGE, Set.of(employeeId))).thenReturn(recognitionOf(MatchLevel.MEDIUM, 0.38));
 
-        ScanResponse scan = service.kioskScan(IMAGE, hr, "127.0.0.1");
+        ScanResponse scan = service.kioskScan(IMAGE, device, IP);
 
         assertThat(scan.status()).isEqualTo(ScanStatus.CONFIRM_REQUIRED);
         assertThat(scan.confirmationId()).isNotNull();
-        verify(punchService, never()).record(any());
+        verify(punchService, never()).recordKiosk(any(), any(), anyBoolean());
 
-        ScanResponse confirmed = service.kioskConfirm(scan.confirmationId(), true);
+        ScanResponse confirmed = service.kioskConfirm(device, scan.confirmationId(), true, IP);
 
         assertThat(confirmed.status()).isEqualTo(ScanStatus.RECORDED);
+        assertThat(confirmed.punch().photoFileId()).isNull();
+        verify(punchService, never()).toResponse(any());
         ArgumentCaptor<NewPunch> punch = ArgumentCaptor.forClass(NewPunch.class);
-        verify(punchService).record(punch.capture());
+        verify(punchService).recordKiosk(punch.capture(), eq(device), eq(false));
         assertThat(punch.getValue().userConfirmed()).isTrue();
         assertThat(punch.getValue().level()).isEqualTo(MatchLevel.MEDIUM);
         assertThat(punch.getValue().photoWebp()).isEqualTo(THUMBNAIL);
         // Mỗi xác nhận chỉ dùng được một lần.
-        assertThatThrownBy(() -> service.kioskConfirm(scan.confirmationId(), true))
+        assertThatThrownBy(() -> service.kioskConfirm(device, scan.confirmationId(), true, IP))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.PUNCH_CONFIRMATION_NOT_FOUND);
@@ -87,24 +96,40 @@ class FacePunchServiceTest {
 
     @Test
     void notMeDiscardsThePendingScan() {
-        when(recognition.identify(IMAGE)).thenReturn(recognitionOf(MatchLevel.MEDIUM, 0.38));
-        ScanResponse scan = service.kioskScan(IMAGE, hr, "127.0.0.1");
+        when(recognition.identify(IMAGE, Set.of(employeeId))).thenReturn(recognitionOf(MatchLevel.MEDIUM, 0.38));
+        ScanResponse scan = service.kioskScan(IMAGE, device, IP);
 
-        ScanResponse answer = service.kioskConfirm(scan.confirmationId(), false);
+        ScanResponse answer = service.kioskConfirm(device, scan.confirmationId(), false, IP);
 
         assertThat(answer.status()).isEqualTo(ScanStatus.NOT_RECOGNIZED);
-        verify(punchService, never()).record(any());
+        verify(punchService, never()).recordKiosk(any(), any(), anyBoolean());
     }
 
     @Test
     void lowMatchDoesNotRevealTheClosestEmployee() {
-        when(recognition.identify(IMAGE)).thenReturn(recognitionOf(MatchLevel.LOW, 0.12));
+        when(recognition.identify(IMAGE, Set.of(employeeId))).thenReturn(recognitionOf(MatchLevel.LOW, 0.12));
 
-        ScanResponse scan = service.kioskScan(IMAGE, hr, "127.0.0.1");
+        ScanResponse scan = service.kioskScan(IMAGE, device, IP);
 
         assertThat(scan.status()).isEqualTo(ScanStatus.NOT_RECOGNIZED);
         assertThat(scan.employee()).isNull();
-        verify(punchService, never()).record(any());
+        verify(punchService, never()).recordKiosk(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void anotherDeviceAndReissuedTokenCannotConsumeTheOriginalPendingScan() {
+        when(recognition.identify(IMAGE, Set.of(employeeId))).thenReturn(recognitionOf(MatchLevel.MEDIUM, 0.38));
+        UUID confirmation = service.kioskScan(IMAGE, device, IP).confirmationId();
+        var otherDevice = new KioskDevicePrincipal(UUID.randomUUID(), device.officeId(), device.version());
+        var reissued = new KioskDevicePrincipal(device.deviceId(), device.officeId(), device.version() + 1);
+
+        for (KioskDevicePrincipal unexpected : Set.of(otherDevice, reissued)) {
+            assertThatThrownBy(() -> service.kioskConfirm(unexpected, confirmation, true, IP))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                    .isEqualTo(ErrorCode.PUNCH_CONFIRMATION_NOT_FOUND);
+        }
+        assertThat(service.kioskConfirm(device, confirmation, true, IP).status()).isEqualTo(ScanStatus.RECORDED);
     }
 
     @Test
@@ -113,7 +138,7 @@ class FacePunchServiceTest {
                 Set.of("attendance:punch"), employeeId);
         when(recognition.verify(employeeId, IMAGE)).thenReturn(recognitionOf(MatchLevel.MEDIUM, 0.40));
 
-        assertThatThrownBy(() -> service.personalPunch(IMAGE, employee, "127.0.0.1"))
+        assertThatThrownBy(() -> service.personalPunch(IMAGE, employee, IP))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.FACE_NOT_MATCHED);

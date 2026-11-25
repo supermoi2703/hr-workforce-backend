@@ -165,6 +165,7 @@ app:
 
 # Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
 # server.forward-headers-strategy: native
+# Chỉ bật sau proxy tin cậy. Giới hạn server.tomcat.remoteip.internal-proxies theo IP proxy của môi trường.
 
 logging:
   level:

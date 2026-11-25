@@ -4,6 +4,8 @@ import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.response.ApiResponseWriter;
 import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.infrastructure.redis.RedisRateLimiter;
+import com.hrmworkforce.backend.modules.attendance.security.KioskDeviceAuthenticationFilter;
+import com.hrmworkforce.backend.modules.attendance.service.KioskDeviceService;
 import com.hrmworkforce.backend.modules.auth.oauth2.GoogleOidcUserService;
 import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2AuthorizationRateLimitFilter;
 import com.hrmworkforce.backend.modules.auth.oauth2.OAuth2LoginFailureHandler;
@@ -18,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -32,10 +35,12 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -91,6 +96,29 @@ public class SecurityConfig {
     private final RedisRateLimiter redisRateLimiter;
     private final ClientIpResolver clientIpResolver;
     private final AuthProperties authProperties;
+
+    @Bean
+    @Order(1)
+    public SecurityFilterChain kioskSecurityFilterChain(HttpSecurity http, KioskDeviceService devices) throws Exception {
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var pairing = paths.matcher(HttpMethod.POST, "/api/kiosk/pair");
+        var scans = new OrRequestMatcher(paths.matcher(HttpMethod.POST, "/api/kiosk/scans"),
+                paths.matcher(HttpMethod.POST, "/api/kiosk/scans/{confirmationId}/confirmation"));
+        return http.securityMatcher(new OrRequestMatcher(pairing, scans))
+                .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> {})
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(RequestCacheConfigurer::disable)
+                .headers(headers -> headers.referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.NO_REFERRER))
+                        .permissionsPolicyHeader(permissions -> permissions.policy(PERMISSIONS_POLICY))
+                        .addHeaderWriter(new StaticHeadersWriter("Content-Security-Policy", API_CONTENT_SECURITY_POLICY)))
+                .authorizeHttpRequests(auth -> auth.requestMatchers(pairing).permitAll().anyRequest().authenticated())
+                .addFilterBefore(new KioskDeviceAuthenticationFilter(devices, scans), AnonymousAuthenticationFilter.class)
+                .exceptionHandling(ex -> ex.authenticationEntryPoint(restAuthenticationEntryPoint)
+                        .accessDeniedHandler((request, response, denied) ->
+                                apiResponseWriter.writeError(response, ErrorCode.FORBIDDEN)))
+                .build();
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
@@ -165,7 +193,8 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(corsProperties.allowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
+        config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE,
+                KioskDeviceAuthenticationFilter.TOKEN_HEADER));
         config.setAllowCredentials(true); // cần để trình duyệt gửi cookie refresh_token
         config.setMaxAge(Duration.ofHours(1));
 

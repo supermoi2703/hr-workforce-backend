@@ -25,12 +25,19 @@ public final class AttendanceDtos {
 
     public record PunchResponse(UUID id, EmployeeRef employee, LocalDate workDate, Instant punchedAt,
                                 PunchSource source, BigDecimal matchScore, MatchLevel matchLevel,
-                                boolean userConfirmed, UUID photoFileId) {
+                                boolean userConfirmed, UUID photoFileId, UUID kioskDeviceId, boolean outsideNetwork) {
 
         public static PunchResponse of(AttendancePunch punch, EmployeeSummary employee) {
             EmployeeRef ref = employee != null ? EmployeeRef.of(employee) : new EmployeeRef(punch.getEmployeeId(), null, null);
             return new PunchResponse(punch.getId(), ref, punch.getWorkDate(), punch.getPunchedAt(), punch.getSource(),
-                    punch.getMatchScore(), punch.getMatchLevel(), punch.isUserConfirmed(), punch.getPhotoFileId());
+                    punch.getMatchScore(), punch.getMatchLevel(), punch.isUserConfirmed(), punch.getPhotoFileId(),
+                    punch.getKioskDeviceId(), punch.isOutsideNetwork());
+        }
+
+        public static PunchResponse forKiosk(AttendancePunch punch, EmployeeRef employee) {
+            return new PunchResponse(punch.getId(), employee, punch.getWorkDate(), punch.getPunchedAt(), punch.getSource(),
+                    punch.getMatchScore(), punch.getMatchLevel(), punch.isUserConfirmed(), null,
+                    punch.getKioskDeviceId(), punch.isOutsideNetwork());
         }
     }
 

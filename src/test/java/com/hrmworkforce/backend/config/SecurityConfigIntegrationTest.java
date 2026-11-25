@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.config;
 
+import com.hrmworkforce.backend.modules.attendance.security.KioskDeviceAuthenticationFilter;
 import com.hrmworkforce.backend.modules.auth.security.JwtService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
@@ -10,6 +11,7 @@ import org.springframework.http.HttpHeaders;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -46,7 +48,11 @@ class SecurityConfigIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.info.title").value("HR Workforce API"))
-                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.kioskToken.name")
+                        .value(KioskDeviceAuthenticationFilter.TOKEN_HEADER))
+                .andExpect(jsonPath("$.paths['/api/kiosk/pair'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/kiosk/scans'].post.security[0].kioskToken").isArray());
     }
 
     @Test
@@ -95,5 +101,17 @@ class SecurityConfigIntegrationTest extends AbstractIntegrationTest {
                         .header(HttpHeaders.ORIGIN, "http://evil.example.com")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void corsAllowsTheDeviceHeaderOnScanRequestsFromTheFrontend() throws Exception {
+        mockMvc.perform(options("/api/kiosk/scans")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:3000")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS,
+                                KioskDeviceAuthenticationFilter.TOKEN_HEADER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS,
+                        containsString(KioskDeviceAuthenticationFilter.TOKEN_HEADER)));
     }
 }

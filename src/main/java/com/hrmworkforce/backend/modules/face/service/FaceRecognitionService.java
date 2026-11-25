@@ -10,11 +10,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /*
  Service public của module face: nhận diện một ảnh.
-  - identify: 1:N trong mọi hồ sơ ACTIVE (kiosk). Sau này lọc theo văn phòng của thiết bị (docs/06 B1).
+  - identify: 1:N trong các hồ sơ ACTIVE thuộc tập ứng viên của văn phòng kiosk.
   - verify:   1:1 với hồ sơ của một nhân viên (chấm công cá nhân).
  Không ghi gì: việc chấm công, lưu ảnh do module attendance quyết định theo MatchLevel.
  */
@@ -35,20 +36,22 @@ public class FaceRecognitionService {
     public record Recognition(UUID employeeId, double score, double secondScore, MatchLevel level, FaceEmbedding face) {
     }
 
-    public Recognition identify(byte[] image) {
+    public Recognition identify(byte[] image, Set<UUID> eligibleEmployees) {
         FaceEmbedding face = faceServiceClient.embed(image);
         UUID bestEmployee = null;
         double best = -1;
         double second = -1;
-        for (Map.Entry<UUID, FaceGallery.Entry> candidate : gallery.entries().entrySet()) {
-            if (!candidate.getValue().model().equals(face.model())) {
+        Map<UUID, FaceGallery.Entry> entries = gallery.entries();
+        for (UUID employeeId : eligibleEmployees) {
+            FaceGallery.Entry candidate = entries.get(employeeId);
+            if (candidate == null || !candidate.model().equals(face.model())) {
                 continue;
             }
-            double score = FaceMath.bestScore(face.embedding(), candidate.getValue().templates());
+            double score = FaceMath.bestScore(face.embedding(), candidate.templates());
             if (score > best) {
                 second = best;
                 best = score;
-                bestEmployee = candidate.getKey();
+                bestEmployee = employeeId;
             } else if (score > second) {
                 second = score;
             }

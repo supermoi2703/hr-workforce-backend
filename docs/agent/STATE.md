@@ -19,7 +19,7 @@
 | 7 | HR sửa công có lý do, sự cố cả văn phòng, API xem vết | Trường | Không | `research_notes/kich-ban-chot-ky.md` giai đoạn 3 |
 | 8 | OT trong dự án: PM giao + nhân viên xác nhận, nhân viên khai + PM duyệt, ghép cặp lần chấm, OT đêm, worklog chờ OT, lương đọc OT. **23/11: đã merge (BE #58, FE #48).** Chưa làm: gợi ý khai OT, báo cáo "ở lại không đăng ký", giờ có mặt hiển thị ở bảng công | Trường | Worklog `ot_state` + trần: Trường làm (bước W, 24/11). Còn chờ Quang: cộng OT vào năng lực (cả ngày nghỉ), đếm vượt tháng | `docs/de-xuat/ot-kpi.md` mục 1, `docs/de-xuat/ot-kpi-api.md` |
 | 9 | Bảo mật dữ liệu lương (yêu cầu phi chức năng) | Trường | #3 | Trước demo |
-| 10 | Face check-in 2.10.2 phần còn lại | Trường | Không | |
+| 10 | Face check-in 2.10.2. T3a BE đã làm ghép và thu hồi thiết bị kiosk, nhận diện theo văn phòng và kiểm IP. Dọn ảnh, quyền xem ảnh, MediaPipe và đồng ý khuôn mặt theo nhánh riêng | Trường | Không | `docs/policies/attendance.md` mục 2, 10–11 |
 | 11 | Khung bài toán phân bổ (2 giai đoạn × 2 trục). Phần workload và gợi ý nhân sự do Quang làm theo `goi-y-nhan-su-theo-task.md` | Quang | Không | `docs/de-xuat/phan-bo-theo-workload.md` |
 | 12 | **Hạn ship toàn dự án khoảng 07/12.** Kế hoạch PR OT-1..3, KPI-1..2 | Trường | #8, #5 | `docs/de-xuat/ot-kpi.md` mục 5 |
 
