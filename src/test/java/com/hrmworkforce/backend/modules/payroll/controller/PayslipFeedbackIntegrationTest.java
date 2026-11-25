@@ -12,6 +12,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -113,6 +114,7 @@ class PayslipFeedbackIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-01 owner can see published payslip and cannot see someone else's")
     void pf01_myPayslipRules() throws Exception {
         for (String state : List.of("CALCULATED", "APPROVED")) {
             setStatus(MONTH, state, null);
@@ -171,15 +173,33 @@ class PayslipFeedbackIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-07 only the owner through me and company HR through complaints")
     void pf03_complaintsNeedManage() throws Exception {
-        UUID id = UUID.randomUUID();
-        for (User user : List.of(emp, hrA, mgr, admin)) {
+        UUID id = dispute(emp);
+        as(emp, get(BASE + "/me/payslips/2026-10"))
+                .andExpect(jsonPath("$.data.feedback.note").value(NOTE));
+        as(other, get(BASE + "/me/payslips/2026-10"))
+                .andExpect(jsonPath("$.data.feedback").doesNotExist());
+        as(outsider, post(BASE + "/me/payslips/2026-10/feedback").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\":\"CONFIRM\"}")).andExpect(status().isNotFound());
+        for (User user : List.of(emp, other, hrA, mgr, admin)) {
             as(user, get(BASE + "/complaints").param("month", "2026-10")).andExpect(status().isForbidden());
             as(user, get(BASE + "/complaints/" + id)).andExpect(status().isForbidden());
             as(user, post(BASE + "/complaints/" + id + "/resolve").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"decision\":\"REJECTED\",\"reason\":\"" + REASON + "\"}"))
                     .andExpect(status().isForbidden());
         }
+        as(hrc, get(BASE + "/complaints/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.note").value(NOTE));
+        jdbc.update("""
+                insert into role_permissions (role_id, permission_id)
+                select r.id, p.id from roles r cross join permissions p
+                where r.code = 'ADMIN' and p.code = 'payroll:manage'
+                """);
+        entityManager.flush();
+        entityManager.clear();
+        rolePermissionService.evictAll();
+        as(admin, get(BASE + "/complaints/" + id)).andExpect(status().isForbidden());
     }
 
     @Test

@@ -12,6 +12,7 @@ import com.hrmworkforce.backend.support.TestEmployeeFactory;
 import com.hrmworkforce.backend.support.TestTokens;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -113,6 +114,7 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-02, W10-03 default roles cannot access other people's payroll")
     void pc01_employeeManagerAndAdminAreForbidden() throws Exception {
         UUID someone = UUID.randomUUID();
         for (User user : List.of(emp, mgr, admin)) {
@@ -206,11 +208,14 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-02 office HR sees only its rows and counts; company HR sees both offices")
     void pc05_hrSeesOnlyOwnOffice() throws Exception {
         calculated();
 
         JsonNode sheet = body(as(hrA, get(BASE + "/2026-10/payslips")).andExpect(status().isOk())).get("data");
         assertThat(sheet.get("totals").get("lines").asInt()).isEqualTo(1);
+        assertThat(sheet.get("totals").get("net").asDouble())
+                .isEqualTo(sheet.get("payslips").get("content").get(0).get("net").asDouble());
         assertThat(sheet.get("payslips").get("content").get(0).get("employeeId").asString())
                 .isEqualTo(staffA.toString());
         as(hrA, get(BASE + "/2026-10/payslips").param("officeId", officeB.toString()))
@@ -219,7 +224,31 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.payslips.totalElements").value(1));
         as(hrA, get(BASE + "/2026-10/payslips/" + staffB)).andExpect(status().isNotFound());
         as(hrA, get(BASE + "/2026-10/payslips/" + staffA)).andExpect(status().isOk());
-        as(hrA, get(BASE + "/2026-10")).andExpect(status().isOk());
+        as(hrA, get(BASE + "/2026-10")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.employees").value(1));
+        as(hrA, get(BASE).param("year", "2026")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].employees").value(1))
+                .andExpect(jsonPath("$.data[0].netTotal").doesNotExist());
+        as(hrc, get(BASE + "/2026-10/payslips")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totals.lines").value(2));
+        as(hrc, get(BASE + "/2026-10")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.employees").value(2));
+        as(hrc, get(BASE + "/2026-10/payslips/" + staffB)).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("W10-02 transferring an employee does not expose a prior office's payroll")
+    void w10_02_transferredEmployeePayslipStaysScoped() throws Exception {
+        calculated();
+        jdbc.update("update employees set office_id = ? where id = ?", officeA, staffB);
+        entityManager.clear();
+
+        as(hrA, get(BASE + "/2026-10/payslips")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.totals.lines").value(1));
+        as(hrA, get(BASE + "/2026-10/payslips/" + staffB)).andExpect(status().isNotFound());
+        as(hrA, get(BASE + "/2026-10")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.employees").value(1));
+        as(hrc, get(BASE + "/2026-10/payslips/" + staffB)).andExpect(status().isOk());
     }
 
     @Test
@@ -289,6 +318,7 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-04 payroll and payslip views are audited without amounts")
     void pc09_viewsAreAuditedWithoutAmounts() throws Exception {
         calculated();
         String net = jdbc.queryForObject("select net::text from payslips where employee_id = ?", String.class,
@@ -296,12 +326,15 @@ class PayrollControllerIntegrationTest extends AbstractIntegrationTest {
 
         as(hrA, get(BASE + "/2026-10/payslips")).andExpect(status().isOk());
         as(hrA, get(BASE + "/2026-10/payslips/" + staffA)).andExpect(status().isOk());
+        as(hrA, get(BASE + "/2026-10/payslips/" + staffB)).andExpect(status().isNotFound());
+        as(hrc, get(BASE).param("year", "2026")).andExpect(status().isOk());
+        as(hrc, get(BASE + "/2026-10/approval-summary")).andExpect(status().isOk());
         entityManager.flush();
 
-        assertThat(jdbc.queryForObject("select count(*) from audit_logs where action = 'PAYROLL_SHEET_VIEWED'",
-                Integer.class)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("select count(*) from audit_logs where action = 'PAYSLIP_VIEWED'",
-                Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForList("select metadata ->> 'view' from audit_logs where action = 'PAYROLL_SHEET_VIEWED'",
+                String.class)).containsExactlyInAnyOrder("sheet", "period-list", "approval-summary");
+        assertThat(jdbc.queryForList("select actor_id from audit_logs where action = 'PAYSLIP_VIEWED'",
+                UUID.class)).containsExactly(hrA.getId());
         List<String> meta = jdbc.queryForList("""
                 select metadata::text from audit_logs
                 where action in ('PAYROLL_SHEET_VIEWED', 'PAYSLIP_VIEWED', 'PAYROLL_CALCULATED')

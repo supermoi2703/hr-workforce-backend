@@ -15,6 +15,7 @@ import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -170,6 +171,7 @@ class PayrollExportIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-05 office export includes scoped rows and only the payroll sheet columns")
     void ex04_hrExportsOnlyOwnOffice() throws Exception {
         calculated();
 
@@ -177,6 +179,9 @@ class PayrollExportIntegrationTest extends AbstractIntegrationTest {
                 .getResponse());
         assertThat(sheet.getLastRowNum()).isEqualTo(1);
         assertThat(sheet.getRow(1).getCell(0).getStringCellValue()).isEqualTo(code(staffA));
+        assertThat(sheet.getRow(0)).extracting(cell -> cell.getStringCellValue()).containsExactly(
+                "Mã NV", "Họ tên", "Văn phòng", "Loại hợp đồng", "Công (W)", "Công chuẩn (N)",
+                "Khối A", "Khối B", "ADJUST", "Gross", "BH NLĐ", "Thuế TNCN", "Net", "Không khấu trừ", "Cảnh báo");
         as(hrA, get(BASE + "/2026-10/export.xlsx").param("officeId", officeB.toString()))
                 .andExpect(status().isForbidden());
         as(hrA, get(BASE + "/2026-10/export.xlsx").param("q", "pex.b." + tag)).andExpect(status().isConflict())
@@ -184,6 +189,7 @@ class PayrollExportIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-04 export audit includes filters and counts without amounts or search text")
     void ex05_exportIsAuditedWithoutAmounts() throws Exception {
         calculated();
         String net = jdbc.queryForObject("select net::text from payslips where employee_id = ?", String.class,
@@ -191,7 +197,8 @@ class PayrollExportIntegrationTest extends AbstractIntegrationTest {
         String gross = jdbc.queryForObject("select gross::text from payslips where employee_id = ?", String.class,
                 staffA);
 
-        as(hrA, get(BASE + "/2026-10/export.xlsx").param("officeId", officeA.toString())).andExpect(status().isOk());
+        as(hrA, get(BASE + "/2026-10/export.xlsx").param("officeId", officeA.toString()).param("q", code(staffA)))
+                .andExpect(status().isOk());
         as(hrc, get(BASE + "/2026-10/export.xlsx").param("warningType", "W_GT_N")).andExpect(status().isConflict());
         entityManager.flush();
 
@@ -199,7 +206,7 @@ class PayrollExportIntegrationTest extends AbstractIntegrationTest {
                 "select metadata::text from audit_logs where action = 'PAYROLL_SHEET_EXPORTED'", String.class);
         assertThat(meta).hasSize(1);
         assertThat(meta.get(0)).contains("2026-10").contains(officeA.toString()).contains("\"rows\"")
-                .doesNotContain(net).doesNotContain(gross);
+                .contains("\"searchApplied\": true").doesNotContain(net, gross, code(staffA));
         assertThat(jdbc.queryForObject("""
                 select count(*) from audit_logs where action = 'PAYROLL_SHEET_EXPORTED' and actor_id = ?
                 """, Integer.class, hrA.getId())).isEqualTo(1);

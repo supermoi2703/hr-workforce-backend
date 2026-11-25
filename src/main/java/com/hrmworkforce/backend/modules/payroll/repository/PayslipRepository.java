@@ -20,8 +20,6 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
 
     List<Payslip> findByEmployeeIdOrderByCalculatedAtDesc(UUID employeeId);
 
-    long countByPeriodId(UUID periodId);
-
     // Chỉ id nhân viên của kỳ, một truy vấn (dùng cho thông báo, không nạp phiếu).
     @Query("select p.employeeId from Payslip p where p.periodId = :periodId")
     List<UUID> employeeIdsByPeriodId(UUID periodId);
@@ -82,15 +80,19 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
                    count(distinct p.id) as cnt
             from payslips p cross join lateral jsonb_array_elements(p.warnings) as w(value)
             where p.period_id = :periodId
+              and (:allOffices = true or p.office_id = :officeId)
               and (:allEmployees = true or p.employee_id in (:employeeIds))
             group by 1
             order by 1
             """, nativeQuery = true)
-    List<WarningCount> warningCounts(UUID periodId, boolean allEmployees, Collection<UUID> employeeIds);
+    List<WarningCount> warningCounts(UUID periodId, boolean allOffices, UUID officeId, boolean allEmployees,
+                                     Collection<UUID> employeeIds);
 
     @Query("select count(p) from Payslip p where p.periodId = :periodId and "
+            + "(:allOffices = true or p.officeId = :officeId) and "
             + "(:allEmployees = true or p.employeeId in :employeeIds)")
-    long countScoped(UUID periodId, boolean allEmployees, Collection<UUID> employeeIds);
+    long countScoped(UUID periodId, boolean allOffices, UUID officeId, boolean allEmployees,
+                     Collection<UUID> employeeIds);
 
     // Tổng theo văn phòng của cả kỳ (một truy vấn group by, không nạp phiếu).
     @Query(value = """

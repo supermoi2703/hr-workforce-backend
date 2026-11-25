@@ -78,12 +78,14 @@ Ví dụ (lương cơ bản 16.000.000 = lương đóng BH, hiệu suất 4.000.
 | Mã quyền | Làm được gì | Gán cho |
 |---|---|---|
 | `payroll:read` | Xem bảng lương, phiếu người khác trong phạm vi dữ liệu; xuất Excel | `HR`, `HR_COMPANY` |
-| `payroll:manage` | Mở kỳ, chốt, tính, nhập khoản, gửi duyệt, phát hành, đóng kỳ, xử lý thắc mắc | `HR_COMPANY` (thắc mắc: `HR` trong văn phòng) |
+| `payroll:manage` | Mở kỳ, chốt, tính, nhập khoản trong phạm vi, gửi duyệt, phát hành, đóng kỳ, xử lý thắc mắc | Mặc định `HR_COMPANY` |
 | `payroll:approve` | Duyệt hoặc trả lại bảng lương | `HR_COMPANY`, khác người gửi |
 | `payroll:config` | Thêm giá trị tham số có ngày hiệu lực | `HR_COMPANY` |
 | (không cần) | Xem phiếu của chính mình | Mọi nhân viên, khi kỳ đã phát hành |
 
-Quản lý không xem lương cả team; admin hệ thống mặc định không có `payroll:read`. Kỳ chưa phát hành: phiếu trả 404. Audit mỗi lần xem phiếu người khác, xuất Excel, đổi trạng thái, đổi tham số; không ghi số tiền vào log.
+Quản lý không xem lương cả team; admin hệ thống mặc định không có `payroll:read`. Chủ phiếu xem và phản hồi qua API cá nhân sau khi phát hành; phiếu cá nhân chưa phát hành trả 404. Chỉ `HR_COMPANY` có `payroll:manage` với phạm vi toàn công ty được xem danh sách, xem chi tiết và xử lý thắc mắc. HR văn phòng chỉ xem bảng, phiếu và số lượng trong văn phòng của mình; tổng quỹ toàn công ty chỉ có ở phạm vi toàn công ty.
+
+Audit khi xem bảng lương, tổng quỹ, phiếu người khác, đọc hoặc sửa khoản nhập, xuất Excel và đổi trạng thái. Metadata dùng mã, ID, trạng thái và số đếm; nội dung tự do được lưu trong hồ sơ nghiệp vụ tương ứng.
 
 ## 6. Tiếp giáp
 

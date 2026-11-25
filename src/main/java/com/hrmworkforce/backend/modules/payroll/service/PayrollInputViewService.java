@@ -1,5 +1,9 @@
 package com.hrmworkforce.backend.modules.payroll.service;
 
+import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
+import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
+import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
+import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollInputDtos.CreateRequest;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollInputDtos.InputView;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollInputDtos.UpdateRequest;
@@ -35,10 +39,16 @@ public class PayrollInputViewService {
     private final PayrollPeriodRepository periodRepository;
     private final EmployeeQueryService employeeQueryService;
     private final UserDirectoryService userDirectoryService;
+    private final AuditService auditService;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<InputView> list(YearMonth month, UUID employeeId, boolean includeHistory) {
-        return views(inputService.list(month, employeeId, includeHistory));
+        List<InputView> result = views(inputService.list(month, employeeId, includeHistory));
+        auditService.record(AuditEvent.of(AuditAction.PAYROLL_INPUT_VIEWED)
+                .target(AuditTargetType.PAYROLL_PERIOD, month.toString(), month.toString())
+                .subjectEmployee(employeeId).meta("month", month.toString())
+                .meta("includeHistory", includeHistory).meta("rows", result.size()));
+        return result;
     }
 
     @Transactional

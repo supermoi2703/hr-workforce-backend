@@ -424,8 +424,9 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void acceptConsent(String token) throws Exception {
+        Integer version = jdbcTemplate.queryForObject("select max(version) from face_consent_versions", Integer.class);
         mockMvc.perform(post("/api/face-consents/me").contentType("application/json")
-                        .content("{\"version\":1}").header("Authorization", token))
+                        .content("{\"version\":%d}".formatted(version)).header("Authorization", token))
                 .andExpect(status().isOk());
     }
 

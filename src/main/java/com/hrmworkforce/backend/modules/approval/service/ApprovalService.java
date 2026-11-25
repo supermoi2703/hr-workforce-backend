@@ -463,7 +463,11 @@ public class ApprovalService {
             case REJECTED -> AuditAction.APPROVAL_REJECTED;
             default -> AuditAction.APPROVAL_WITHDRAWN;
         };
-        auditService.record(audit(action, request).meta("comment", comment));
+        AuditEvent event = audit(action, request);
+        if (request.getType() != ApprovalType.PAYROLL_APPROVAL) {
+            event.meta("comment", comment);
+        }
+        auditService.record(event);
         eventPublisher.publishEvent(new ApprovalCompletedEvent(request.getId(), request.getType(),
                 request.getRefId(), request.getTitle(), status, request.getRequesterUserId(),
                 watcherRepository.findByRequestId(request.getId()).stream().map(ApprovalWatcher::getUserId).toList(),

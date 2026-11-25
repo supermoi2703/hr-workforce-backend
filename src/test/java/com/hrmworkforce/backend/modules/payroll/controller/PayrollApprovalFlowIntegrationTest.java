@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -141,16 +142,23 @@ class PayrollApprovalFlowIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-04 payroll approval keeps the reason in workflow history and omits it from audit")
     void pa03_rejectedKeepsCalculatedAndCanBeSubmittedAgain() throws Exception {
         period("CALCULATED");
         UUID requestId = submit(hrcA);
 
+        String comment = "Check the difference of 87654321 VND";
         as(hrcB, post("/api/approvals/" + requestId + "/reject").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"comment\":\"" + REASON + "\"}")).andExpect(status().isOk());
+                .content("{\"comment\":\"" + comment + "\"}")).andExpect(status().isOk());
 
         entityManager.flush();
         assertThat(jdbc.queryForObject("select status from approval_requests where id = ?", String.class, requestId))
                 .isEqualTo("REJECTED");
+        assertThat(jdbc.queryForList("select comment from approval_history where request_id = ? and comment is not null",
+                String.class, requestId)).contains(comment);
+        assertThat(jdbc.queryForObject("""
+                select metadata::text from audit_logs where action = 'APPROVAL_REJECTED' and target_id = ?
+                """, String.class, requestId.toString())).contains("PAYROLL_APPROVAL").doesNotContain("87654321");
         as(hrcA, get(BASE)).andExpect(jsonPath("$.data.status").value("CALCULATED"))
                 .andExpect(jsonPath("$.data.pendingApproval").value(false))
                 .andExpect(jsonPath("$.data.nextActions[1]").value("SUBMIT"));
@@ -211,14 +219,39 @@ class PayrollApprovalFlowIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-03 sensitive period actions require manage or approve")
     void pa07_usersWithoutPermissionAreForbidden() throws Exception {
         period("CALCULATED");
         for (User user : List.of(emp, mgr, admin, hr)) {
+            as(user, post(BASE + "/calculate")).andExpect(status().isForbidden());
             as(user, post(BASE + "/submit")).andExpect(status().isForbidden());
             as(user, post(BASE + "/publish")).andExpect(status().isForbidden());
             as(user, post(BASE + "/revoke-approval").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"reason\":\"" + REASON + "\"}")).andExpect(status().isForbidden());
         }
+    }
+
+    @Test
+    @DisplayName("W10-03 assigned approver loses approve and reject access when the grant is revoked")
+    void w10_03_assigneeWithoutPayrollApproveCannotDecide() throws Exception {
+        period("CALCULATED");
+        UUID requestId = submit(hrcA);
+        jdbc.update("""
+                delete from role_permissions rp
+                using roles r, permissions p
+                where rp.role_id = r.id and rp.permission_id = p.id
+                  and r.code = 'HR_COMPANY' and p.code = 'payroll:approve'
+                """);
+        entityManager.clear();
+        rolePermissionService.evictAll();
+
+        approve(hrcB, requestId).andExpect(status().isForbidden());
+        entityManager.clear();
+        as(hrcB, post("/api/approvals/" + requestId + "/reject").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"comment\":\"" + REASON + "\"}")).andExpect(status().isForbidden());
+        entityManager.clear();
+        assertThat(jdbc.queryForObject("select status from approval_requests where id = ?", String.class, requestId))
+                .isEqualTo("PENDING");
     }
 
     @Test

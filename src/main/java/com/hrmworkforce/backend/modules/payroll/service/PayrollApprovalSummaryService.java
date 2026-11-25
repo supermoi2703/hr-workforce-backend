@@ -40,7 +40,7 @@ import java.util.stream.Collectors;
  (người chỉ có phạm vi văn phòng: 403). Mọi tổng lấy bằng truy vấn group by trên payslips và payroll_inputs, không tải phiếu.
  Kỳ trước (tháng liền trước) chỉ dùng khi có phiếu, không thì prevTotals và prevNet là null. note lấy từ đơn duyệt
  gần nhất của kỳ qua ApprovalService. canDecide: người gọi có payroll:approve, khác người gửi, đơn đang PENDING.
- Đây là dữ liệu tổng hợp cho người duyệt; không ghi audit (như xem tổng quỹ ở danh sách kỳ).
+ Ghi audit khi xem tổng hợp, chỉ lưu tháng và loại màn hình.
  */
 @Service
 @RequiredArgsConstructor
@@ -58,8 +58,9 @@ public class PayrollApprovalSummaryService {
     private final UserDirectoryService userDirectoryService;
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
+    private final PayrollQueryService queryService;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ApprovalSummaryResponse summary(YearMonth month) {
         AuthenticatedUser me = currentUserProvider.require();
         boolean canApprove = currentUserProvider.hasPermission(APPROVE_PERMISSION);
@@ -93,7 +94,7 @@ public class PayrollApprovalSummaryService {
                         java.util.Comparator.nullsLast(String::compareToIgnoreCase)))
                 .toList();
 
-        List<WarningSummary> warnings = payslipRepository.warningCounts(period.getId(), true, Set.of(NIL)).stream()
+        List<WarningSummary> warnings = payslipRepository.warningCounts(period.getId(), true, NIL, true, Set.of(NIL)).stream()
                 .map(w -> new WarningSummary(w.getCode(), w.getCnt())).toList();
         List<InputSummary> inputs = inputRepository.summaryByCode(period.getId()).stream()
                 .map(i -> new InputSummary(i.getCode(), i.getLines(), i.getAmount())).toList();
@@ -107,6 +108,7 @@ public class PayrollApprovalSummaryService {
         boolean pending = request.map(r -> r.status() == ApprovalStatus.PENDING).orElse(false);
         boolean canDecide = canApprove && pending && submittedBy != null && !submittedBy.equals(me.userId());
 
+        queryService.auditSheetView(month, "approval-summary", null);
         return new ApprovalSummaryResponse(month.toString(), period.getStatus(), totals, prevTotals, byOffice,
                 warnings, inputs, submittedBy, submittedByName, period.getSubmittedAt(), note,
                 period.getApprovalRequestId(), canDecide);

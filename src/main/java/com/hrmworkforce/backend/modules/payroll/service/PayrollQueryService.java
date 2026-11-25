@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.response.PageResponse;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
+import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
@@ -103,21 +104,25 @@ public class PayrollQueryService {
 
     // ===== kỳ =====
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<PeriodRow> periods(int year) {
         List<PayrollPeriod> periods = periodService.list(year);
-        boolean companyWide = companyWide();
+        ResolvedFilter scope = readScope();
         List<PeriodRow> rows = new ArrayList<>();
         for (PayrollPeriod p : periods) {
+            YearMonth month = YearMonth.from(p.getPeriodMonth());
             BigDecimal gross = null;
             BigDecimal net = null;
-            if (companyWide) {
+            if (scope.allEmployees()) {
                 JsonNode summary = summaryOf(p);
                 gross = decimal(summary, "totalGross");
                 net = decimal(summary, "totalNet");
+                if (gross != null || net != null) {
+                    auditSheetView(month, "period-list", null);
+                }
             }
-            rows.add(new PeriodRow(YearMonth.from(p.getPeriodMonth()).toString(), p.getStatus(),
-                    payslipRepository.countByPeriodId(p.getId()), gross, net, p.getPublishedAt(),
+            rows.add(new PeriodRow(month.toString(), p.getStatus(),
+                    countPayslips(p.getId(), scope), gross, net, p.getPublishedAt(),
                     p.getComplaintDeadline()));
         }
         return rows;
@@ -149,7 +154,7 @@ public class PayrollQueryService {
                 p.getLockedBy(), p.getCalculatedAt(), p.getCalculatedBy(), p.getSubmittedAt(), p.getSubmittedBy(),
                 p.getApprovalRequestId(), p.getApprovedAt(), p.getApprovedBy(), p.getPublishedAt(),
                 p.getPublishedBy(), p.getComplaintDeadline(), p.getClosedAt(), p.getClosedBy(), pending,
-                payslipRepository.countByPeriodId(p.getId()), log, nextActions(p.getStatus(), pending),
+                countPayslips(p.getId(), readScope()), log, nextActions(p.getStatus(), pending),
                 nameOf(names, p.getLockedBy()), nameOf(names, p.getCalculatedBy()), nameOf(names, p.getSubmittedBy()),
                 nameOf(names, p.getApprovedBy()), nameOf(names, p.getPublishedBy()), nameOf(names, p.getClosedBy()));
     }
@@ -224,9 +229,7 @@ public class PayrollQueryService {
         PayrollPeriod period = periodService.get(month);
         SheetFilter filter = new SheetFilter(officeId, departmentId, hasWarning, warningType, q);
         ResolvedFilter f = resolve(filter);
-        auditService.record(AuditEvent.of(AuditAction.PAYROLL_SHEET_VIEWED)
-                .target(AuditTargetType.PAYROLL_PERIOD, month.toString(), month.toString())
-                .meta("month", month.toString()).meta("officeId", officeId == null ? null : officeId.toString()));
+        auditSheetView(month, "sheet", f.allOffices() ? null : f.officeFilter());
 
         int cleanSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int cleanPage = Math.max(page, 0);
@@ -258,11 +261,12 @@ public class PayrollQueryService {
     @Transactional
     public PayslipDetail payslip(YearMonth month, UUID employeeId) {
         PayrollPeriod period = periodService.get(month);
-        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(READ_PERMISSION);
-        if (employeeId == null || visible.map(ids -> !ids.contains(employeeId)).orElse(false)) {
+        ResolvedFilter scope = readScope();
+        if (employeeId == null || scope.empty() || (!scope.allEmployees() && !scope.ids().contains(employeeId))) {
             throw new BusinessException(ErrorCode.PAYSLIP_NOT_FOUND);
         }
         Payslip p = payslipRepository.findByPeriodIdAndEmployeeId(period.getId(), employeeId)
+                .filter(slip -> scope.allOffices() || scope.officeFilter().equals(slip.getOfficeId()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYSLIP_NOT_FOUND));
         if (!employeeId.equals(currentUserProvider.employeeId().orElse(null))) {
             auditService.record(AuditEvent.of(AuditAction.PAYSLIP_VIEWED)
@@ -302,6 +306,10 @@ public class PayrollQueryService {
         if (officeId != null && visible.isPresent() && !officeId.equals(ownOffice())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "The office is outside your data scope");
         }
+        boolean officeScoped = dataScopeService.scopeOf(READ_PERMISSION).filter(DataScope.OFFICE::equals).isPresent();
+        if (officeId == null && officeScoped) {
+            officeId = ownOffice();
+        }
         Optional<Set<UUID>> allowed = visible;
         if (filter.q() != null && !filter.q().isBlank()) {
             allowed = intersect(allowed, employeeQueryService.idsMatching(filter.q().strip()));
@@ -313,9 +321,25 @@ public class PayrollQueryService {
                 : filter.warningType().strip();
         String warningMode = filter.hasWarning() == null ? "ALL" : filter.hasWarning() ? "ONLY" : "NONE";
         boolean allEmployees = allowed.isEmpty();
-        boolean empty = allowed.isPresent() && allowed.get().isEmpty();
+        boolean empty = (officeScoped && officeId == null) || (allowed.isPresent() && allowed.get().isEmpty());
         return new ResolvedFilter(empty, officeId == null, officeId == null ? NIL : officeId, allEmployees,
                 allEmployees ? Set.of(NIL) : allowed.get(), warningMode, type == null, type == null ? "" : type);
+    }
+
+    ResolvedFilter readScope() {
+        return resolve(new SheetFilter(null, null, null, null, null));
+    }
+
+    long countPayslips(UUID periodId, ResolvedFilter scope) {
+        return scope.empty() ? 0 : payslipRepository.countScoped(periodId, scope.allOffices(),
+                scope.officeFilter(), scope.allEmployees(), scope.ids());
+    }
+
+    void auditSheetView(YearMonth month, String view, UUID officeId) {
+        auditService.record(AuditEvent.of(AuditAction.PAYROLL_SHEET_VIEWED)
+                .target(AuditTargetType.PAYROLL_PERIOD, month.toString(), month.toString())
+                .meta("month", month.toString()).meta("view", view)
+                .meta("officeId", officeId == null ? null : officeId.toString()));
     }
 
     private PayslipRow row(Payslip p, EmployeeSummary person, String officeName) {

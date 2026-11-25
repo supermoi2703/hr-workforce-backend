@@ -58,7 +58,7 @@ public class PayrollController {
     private final PayrollCheckService checkService;
     private final PayrollApprovalSummaryService approvalSummaryService;
 
-    @Operation(summary = "Payroll periods of a year with status, payslip count, publish date and complaint deadline. "
+    @Operation(summary = "Payroll periods of a year with status, scoped payslip count, publish date and complaint deadline. "
             + "grossTotal and netTotal are null unless the caller has company-wide data scope. "
             + "400 INVALID_PERIOD for a year out of range")
     @GetMapping

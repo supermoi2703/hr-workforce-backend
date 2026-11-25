@@ -14,6 +14,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -126,6 +127,7 @@ class PayrollInputControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-06 office HR reads within data scope and cannot write without payroll:manage")
     void pi02_hrReadsOwnOfficeOnlyAndCannotWrite() throws Exception {
         UUID inA = addBonus(staffA, "1000000");
         addBonus(staffB, "2000000");
@@ -140,6 +142,47 @@ class PayrollInputControllerIntegrationTest extends AbstractIntegrationTest {
         as(hrA, delete(BASE + "/inputs/" + inA).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"reason\":\"" + REASON + "\"}")).andExpect(status().isForbidden());
         as(hrc, get(INPUTS)).andExpect(jsonPath("$.data.length()").value(2));
+    }
+
+    @Test
+    @DisplayName("W10-06 a granted office writer may add and edit only within its data scope")
+    void w10_06_officeWriteGrantStillEnforcesScope() throws Exception {
+        UUID outside = addBonus(staffB, "7000000");
+        jdbc.update("""
+                insert into role_permissions (role_id, permission_id)
+                select r.id, p.id from roles r cross join permissions p
+                where r.code = 'HR' and p.code = 'payroll:manage'
+                """);
+        entityManager.clear();
+        rolePermissionService.evictAll();
+        String inside = body(as(hrA, post(INPUTS).contentType(MediaType.APPLICATION_JSON)
+                .content(bonus(staffA, "7654321", REASON))).andExpect(status().isCreated()))
+                .get("data").get("id").asString();
+        as(hrA, post(INPUTS).contentType(MediaType.APPLICATION_JSON).content(bonus(staffB, "5", REASON)))
+                .andExpect(status().isForbidden());
+        String updateBody = "{\"amount\":8765432,\"reason\":\"" + REASON + "\"}";
+        as(hrA, put(BASE + "/inputs/" + outside).contentType(MediaType.APPLICATION_JSON).content(updateBody))
+                .andExpect(status().isForbidden());
+        as(hrA, put(BASE + "/inputs/" + inside).contentType(MediaType.APPLICATION_JSON).content(updateBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.amount").value(8765432));
+        as(hrA, get(INPUTS).param("employeeId", staffA.toString()).param("includeHistory", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(2));
+        entityManager.flush();
+        assertThat(jdbc.queryForList("""
+                select metadata::text from audit_logs where actor_id = ? and action like 'PAYROLL_INPUT_%'
+                """, String.class, hrA.getId())).hasSize(3)
+                .allSatisfy(meta -> assertThat(meta).doesNotContain("7654321", "8765432", REASON));
+    }
+
+    @Test
+    @DisplayName("W10-06 malformed payroll JSON keeps the validation response free of rejected values")
+    void w10_06_malformedInputOmitsRejectedValue() throws Exception {
+        String rejectedAmount = "7654321 VND";
+        String response = as(hrc, post(INPUTS).contentType(MediaType.APPLICATION_JSON)
+                .content(bonus(staffA, "\"" + rejectedAmount + "\"", REASON)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(response).doesNotContain(rejectedAmount);
     }
 
     @Test

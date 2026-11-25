@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.policy.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
@@ -48,6 +49,7 @@ public class PolicyAdminService {
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
+    private final CurrentUserProvider currentUserProvider;
 
     @Transactional(readOnly = true)
     public List<PolicySummaryResponse> list(String ownerModule) {
@@ -80,12 +82,13 @@ public class PolicyAdminService {
 
     @Transactional
     public PolicyValueResponse addValue(String key, UUID officeId, String rawValue, LocalDate validFrom) {
+        boolean payroll = requirePayrollConfig(key);
         PolicyDefinition definition = loadDefinition(key);
         if (officeId != null && !definition.isOfficeOverridable()) {
             throw new BusinessException(ErrorCode.INVALID_POLICY_VALUE,
                     "Policy " + key + " cannot be overridden per office");
         }
-        String value = validate(definition, rawValue);
+        String value = validate(definition, rawValue, payroll);
         LocalDate today = today();
         if (validFrom.isBefore(today)) {
             throw new BusinessException(ErrorCode.POLICY_VALUE_IN_EFFECT,
@@ -99,7 +102,7 @@ public class PolicyAdminService {
             throw new BusinessException(ErrorCode.POLICY_VALUE_IN_EFFECT);
         }
         // Giá trị đang áp dụng cho ngày đó TRƯỚC thay đổi (để audit "từ → thành")
-        String previous = policySettings.findRaw(key, officeId, validFrom).orElse(null);
+        String previous = payroll ? null : policySettings.findRaw(key, officeId, validFrom).orElse(null);
 
         PolicyValue entity = sameDay.orElseGet(PolicyValue::new);
         entity.setPolicyKey(key);
@@ -109,19 +112,24 @@ public class PolicyAdminService {
         PolicyValue saved = valueRepository.saveAndFlush(entity);
 
         changed(key);
-        auditService.record(AuditEvent.of(AuditAction.POLICY_UPDATED)
+        AuditEvent audit = AuditEvent.of(AuditAction.POLICY_UPDATED)
                 .target(AuditTargetType.POLICY, key, key)
                 .meta("officeId", officeId)
-                .meta("validFrom", validFrom.toString())
-                .meta("from", previous)
-                .meta("to", value));
-        log.info("Policy {} set to {} from {} (office {})", key, value, validFrom, officeId);
+                .meta("validFrom", validFrom.toString());
+        if (payroll) {
+            log.info("Payroll policy {} changed from {} (office {})", key, validFrom, officeId);
+        } else {
+            audit.meta("from", previous).meta("to", value);
+            log.info("Policy {} set to {} from {} (office {})", key, value, validFrom, officeId);
+        }
+        auditService.record(audit);
         return new PolicyValueResponse(saved.getId(), saved.getOfficeId(), saved.getValue(), saved.getValidFrom(),
                 !saved.getValidFrom().isAfter(today));
     }
 
     @Transactional
     public void deleteValue(String key, UUID valueId) {
+        boolean payroll = requirePayrollConfig(key);
         PolicyValue value = valueRepository.findById(valueId)
                 .filter(v -> v.getPolicyKey().equals(key))
                 .orElseThrow(() -> new BusinessException(ErrorCode.POLICY_NOT_FOUND, "Policy value not found"));
@@ -132,21 +140,32 @@ public class PolicyAdminService {
         valueRepository.flush();
 
         changed(key);
-        auditService.record(AuditEvent.of(AuditAction.POLICY_VALUE_DELETED)
+        AuditEvent audit = AuditEvent.of(AuditAction.POLICY_VALUE_DELETED)
                 .target(AuditTargetType.POLICY, key, key)
                 .meta("officeId", value.getOfficeId())
-                .meta("validFrom", value.getValidFrom().toString())
-                .meta("value", value.getValue()));
+                .meta("validFrom", value.getValidFrom().toString());
+        if (!payroll) {
+            audit.meta("value", value.getValue());
+        }
+        auditService.record(audit);
+    }
+
+    private boolean requirePayrollConfig(String key) {
+        boolean payroll = key.startsWith("payroll.");
+        if (payroll && !currentUserProvider.hasPermission("payroll:config")) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        return payroll;
     }
 
     /** Kiểm tra kiểu + min/max, trả dạng chuỗi chuẩn để lưu. */
-    private static String validate(PolicyDefinition definition, String rawValue) {
+    private static String validate(PolicyDefinition definition, String rawValue, boolean payroll) {
         Object parsed;
         try {
             parsed = definition.getValueType().parse(rawValue);
         } catch (IllegalArgumentException | java.time.format.DateTimeParseException ex) {
-            throw new BusinessException(ErrorCode.INVALID_POLICY_VALUE,
-                    "Value '" + rawValue + "' is not a valid " + definition.getValueType());
+            String label = payroll ? "Value" : "Value '" + rawValue + "'";
+            throw new BusinessException(ErrorCode.INVALID_POLICY_VALUE, label + " is not a valid " + definition.getValueType());
         }
         if (definition.getValueType().isNumeric()) {
             BigDecimal number = new BigDecimal(parsed.toString());

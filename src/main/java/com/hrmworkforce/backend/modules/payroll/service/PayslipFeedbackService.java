@@ -44,6 +44,7 @@ import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.MAX_PAGE_SIZE;
@@ -56,7 +57,7 @@ import static com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.MAX_PAGE_
   - Phản hồi: kỳ PUBLISHED và hôm nay <= complaint_deadline (theo Clock), nếu không 409 FEEDBACK_EXPIRED (kỳ CLOSED cũng
     là hết hạn). Một phản hồi mỗi phiếu. CONFIRM: RESOLVED, ack CONFIRMED. DISPUTE: OPEN, ack DISPUTED, ghi chú 10..500.
     Hết hạn mà không phản hồi: coi như không thắc mắc, không tạo gì.
-  - Xử lý thắc mắc: payroll:manage và phạm vi toàn công ty. Lý do >= 10 ký tự cho cả hai quyết định. ACCEPTED tạo ADJUST ở
+  - Xử lý thắc mắc: HR_COMPANY có payroll:manage và phạm vi toàn công ty. Lý do >= 10 ký tự cho cả hai quyết định. ACCEPTED tạo ADJUST ở
     kỳ đích qua PayrollInputService.add trong cùng giao dịch (lỗi thì không lưu quyết định). Audit không có số tiền.
   - Chi tiết thắc mắc không trả số tiền của phiếu (giao diện gọi D1 /payslips/{employeeId}, có audit).
  */
@@ -65,6 +66,7 @@ import static com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.MAX_PAGE_
 public class PayslipFeedbackService {
 
     static final String MANAGE_PERMISSION = "payroll:manage";
+    private static final Set<String> COMPLAINT_HANDLER_ROLES = Set.of("HR_COMPANY");
     static final int MIN_NOTE = 10;
     static final int MAX_NOTE = 500;
 
@@ -292,7 +294,7 @@ public class PayslipFeedbackService {
             currentUserProvider.require();
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
-        if (dataScopeService.visibleEmployeeIds(MANAGE_PERMISSION).isPresent()) {
+        if (dataScopeService.visibleEmployeeIds(MANAGE_PERMISSION, COMPLAINT_HANDLER_ROLES).isPresent()) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
     }

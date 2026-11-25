@@ -31,7 +31,7 @@ import java.util.UUID;
 
 /*
  Phiếu lương của tôi, phản hồi và xử lý thắc mắc (D4). Đường "me" chỉ cần đăng nhập, nhân viên lấy từ token (không có
- tham số chỉ người khác). Xử lý thắc mắc cần payroll:manage (chỉ HR_COMPANY theo seed).
+ tham số chỉ người khác). Xử lý thắc mắc chỉ dành cho HR_COMPANY có payroll:manage và phạm vi toàn công ty.
  */
 @Tag(name = "Payslips")
 @RestController
@@ -70,7 +70,7 @@ public class PayslipController {
     }
 
     @Operation(summary = "Complaints (DISPUTE) of a period, optionally by status (OPEN, RESOLVED); server paging, size "
-            + "capped at 100. Needs payroll:manage with company-wide scope. 404 PAYROLL_PERIOD_NOT_FOUND")
+            + "capped at 100. Needs HR_COMPANY with company-wide payroll:manage. 404 PAYROLL_PERIOD_NOT_FOUND")
     @GetMapping("/complaints")
     @PreAuthorize("hasAuthority('payroll:manage')")
     public ApiResponse<PageResponse<ComplaintView>> complaints(@RequestParam String month,
