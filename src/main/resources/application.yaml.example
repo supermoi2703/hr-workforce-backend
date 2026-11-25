@@ -162,6 +162,12 @@ app:
         - gemini-3.1-flash-lite
     policy-qa:
       enabled: true
+    # Trợ lý phân bổ AI (workload bước 6, README module project mục 7.6): đoán kỹ năng từ mô tả việc, hỏi bằng câu.
+    # Dùng chung khoá Gemini ở trên. Hạn mức miễn phí thấp: giữ giới hạn dưới hạn mức của nhà cung cấp.
+    allocation-assistant:
+      enabled: true
+      rate-per-user-per-minute: 5
+      rate-per-minute-total: 10
 
 # Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
 # server.forward-headers-strategy: native

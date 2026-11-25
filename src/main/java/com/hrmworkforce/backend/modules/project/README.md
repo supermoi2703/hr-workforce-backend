@@ -40,6 +40,8 @@ project/
     ├── AllocationLock          khóa theo người khi tạo, duyệt đề xuất
     ├── WorkloadCalculator, WorkloadService, WorkloadViews, AvailabilityReader  tải theo task, ba vùng (mục 7.2)
     └── TaskAssignPreviewService  xem trước tải khi giao việc
+ai/                             trợ lý phân bổ AI (mục 7.6): CatalogIndex, TaskProfileService, AllocationAiProperties,
+                                AllocationAiRateLimiter; controller/AllocationAiController
 ```
 
 Migration: `V20261106_2__create_project_tables.sql`, `V20261108_2__create_allocation_requests.sql` (3.4).
@@ -364,6 +366,36 @@ thiếu giờ (`missingEstimate = true`) thì xét tải hiện tại trong 14 n
 | Mỗi việc | mã, tên, trạng thái, người làm, mã việc cha, nhóm công việc + **giai đoạn** (`workPhase`, để tô màu), `start`/`end`, `startFromSprint`/`endFromSprint`, ước lượng, đã log, còn lại, `overdue` |
 | Người | Thành viên đang ở dự án (PM, thành viên; không có người quan sát) + người làm của việc trong khoảng (đã rời thì `role` = null). `zone` lấy đúng như tab Thành viên (vùng chung 4 tuần tới, chỉ khi người xem được xem tải người đó); không trả giờ ở dự án khác |
 | Sprint | Các sprint giao với khoảng, khi dự án bật sprint |
+
+### 7.6. Trợ lý phân bổ AI (workload bước 6)
+
+AI chỉ **đề xuất đầu vào** và **hiểu câu hỏi**; danh sách người, tải, lý do vẫn do luật ở 7.2–7.3 tính. Gói `ai/`, dùng
+lại `ChatGateway` / `EmbeddingGateway` của module `ai` (README `ai` mục 6), không sửa module đó.
+
+**Phần A: đoán nhóm công việc + kỹ năng từ chữ của việc.** `POST /api/projects/{projectId}/ai/task-profile`
+`{title, description}`, quyền `CREATE_TASK` hoặc `EDIT_ANY_TASK` (người quan sát, người ngoài dự án: 403).
+
+1. `CatalogIndex`: chỉ mục trong bộ nhớ của kỹ năng đang dùng (`SkillQueryService.activeSkills`) và nhóm công việc
+   đang dùng; từ khoá (BM25, bỏ dấu) + vector (embedding, cosine) ghép bằng RRF. Danh mục đổi thì lập lại; embedding
+   lỗi thì chỉ từ khoá (`KEYWORD_ONLY`), thử lại sau `index-retry-after-seconds`.
+2. Lấy 12 kỹ năng gần nhất và mọi nhóm công việc, đánh mã ngắn (`s1`, `c1`) rồi gửi LLM cùng tiêu đề + 2.000 ký tự
+   đầu của mô tả. LLM trả `{categoryId, skills: [{id, minLevel}]}`.
+3. Server bỏ mã không có trong danh sách đã gửi, bỏ trùng, kẹp mức 1–5, tối đa 6 kỹ năng → `source = AI`.
+4. LLM lỗi / JSON hỏng → `source = SEARCH_ONLY`: nhóm gần nhất nếu đủ liên quan, tối đa 4 kỹ năng đủ liên quan (tên có
+   đủ trong chữ, hoặc cosine ≥ `min-skill-cosine`), mức để trống. Không báo lỗi.
+5. Kết quả `AI` giữ trong bộ nhớ theo (danh mục, tiêu đề, mô tả) 24 giờ, tối đa 200 mục: bấm lại không tốn hạn mức.
+
+Giao diện điền nhóm (kèm giờ mặc định) rồi thay kỹ năng bằng gợi ý; PM sửa được. Server không tự ghi gì vào việc.
+
+**Chung:**
+
+| Luật | Giá trị |
+|---|---|
+| Bật / tắt | `app.ai.allocation-assistant.enabled` (mặc định `false`) **và** có khoá Gemini (`GEMINI_API_KEY`). Tắt → 503 `FEATURE_DISABLED`. `GET /api/allocation-assistant/status` → `{enabled, mode}` để giao diện ẩn nút |
+| Giới hạn | 5 lần / người / phút, 10 lần / phút cả hệ thống (`rate-per-user-per-minute`, `rate-per-minute-total`) → 429 kèm `Retry-After`. Trúng bộ nhớ tạm không tính |
+| Gửi ra ngoài | Chữ của việc, tên / loại / mô tả của danh mục. **Không** gửi tên, kỹ năng, tải của nhân viên |
+| Log | Nguồn, chế độ, số kỹ năng, token, thời gian. Không ghi chữ của việc |
+| Cấu hình khác | `profile-cache-hours`, `profile-cache-size`, `skill-candidates`, `min-skill-cosine` (0,6), `min-category-cosine` (0,55): chỉnh theo bộ đánh giá `docs/ai-eval/allocation-assistant.md` |
 
 ---
 

@@ -75,6 +75,13 @@ app:
     policy-qa:
       enabled: true
       min-cosine: 0.15
+    # Trợ lý phân bổ AI: cũng dùng cổng giả. Embedding giả là túi từ băm nên hạ ngưỡng giống nhau.
+    allocation-assistant:
+      enabled: true
+      min-skill-cosine: 0.3
+      min-category-cosine: 0.3
+      # Giới hạn chung dùng Redis thật của test và chia cho mọi test: đặt cao. Giới hạn theo người giữ 5 để test 429.
+      rate-per-minute-total: 1000
 
 logging:
   level:
