@@ -32,13 +32,14 @@ import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /*
  Service public của module file. Module khác (chấm công, đơn từ...) gọi service này, không gọi
  ObjectStorage hay StoredFileRepository.
- Quyền xem: chủ file, hoặc người có file:read-all (HR, Admin). Người khác nhận 404 như file không tồn tại,
- để không dò được id file của người khác.
+ Ảnh chấm công kiểm quyền qua CheckinPhotoAccess. Các loại file còn lại dùng quyền chủ file hoặc file:read-all;
+ trả 404 khi thiếu quyền để không lộ file tồn tại.
  */
 @Slf4j
 @Service
@@ -54,6 +55,7 @@ public class FileService {
     private final ObjectStorage objectStorage;
     private final StorageProperties storageProperties;
     private final Clock clock;
+    private final CheckinPhotoAccess checkinPhotoAccess;
 
     /*
      Backend tự ghi file (vd ảnh chấm công). File ở trạng thái ACTIVE ngay.
@@ -118,6 +120,9 @@ public class FileService {
         StoredFile file = repository.findById(fileId)
                 .filter(f -> f.isOwnedBy(currentUser.userId()))
                 .orElseThrow(FileService::notFound);
+        if (file.getPurpose() == FilePurpose.CHECKIN_PHOTO) {
+            requireCheckinPhotoAccess(currentUser, file);
+        }
         if (file.getStatus() == FileStatus.ACTIVE) {
             return StoredFileResponse.from(file);
         }
@@ -161,6 +166,33 @@ public class FileService {
                 .map(StoredFileResponse::from);
     }
 
+    // Xóa object trước để lỗi kho vẫn giữ được tham chiếu cho lần dọn sau. S3 cho phép xóa lại cùng khóa.
+    @Transactional
+    public Set<UUID> deleteCheckinPhotos(Collection<UUID> fileIds) {
+        Set<UUID> deleted = new HashSet<>();
+        int failed = 0;
+        for (StoredFile file : repository.findAllById(fileIds)) {
+            if (file.getPurpose() != FilePurpose.CHECKIN_PHOTO) {
+                continue;
+            }
+            try {
+                objectStorage.delete(file.getObjectKey());
+            } catch (BusinessException ex) {
+                if (ex.getErrorCode() != ErrorCode.STORAGE_UNAVAILABLE) {
+                    throw ex;
+                }
+                failed++;
+                continue;
+            }
+            file.setStatus(FileStatus.DELETED);
+            deleted.add(file.getId());
+        }
+        if (failed > 0) {
+            log.warn("Could not delete {} attendance photos from storage. Will retry on the next cleanup run.", failed);
+        }
+        return deleted;
+    }
+
     /*
      Dành cho module khác: ký link xem (có hạn) cho nhiều file một lần. KHÔNG kiểm tra quyền xem: module gọi chỉ truyền
      file của dữ liệu mà người xem đã được phép xem (vd ảnh bìa của bài người đó đọc được).
@@ -174,7 +206,7 @@ public class FileService {
         }
         Map<UUID, String> urls = new HashMap<>();
         for (StoredFile file : repository.findAllById(new HashSet<>(fileIds))) {
-            if (file.getStatus() != FileStatus.ACTIVE) {
+            if (file.getStatus() != FileStatus.ACTIVE || file.getPurpose() == FilePurpose.CHECKIN_PHOTO) {
                 continue;
             }
             try {
@@ -189,10 +221,22 @@ public class FileService {
     }
 
     private StoredFile findReadable(AuthenticatedUser currentUser, UUID fileId) {
-        return repository.findById(fileId)
-                .filter(f -> f.isOwnedBy(currentUser.userId())
-                        || currentUser.hasPermission(PermissionCodes.FILE_READ_ALL))
-                .orElseThrow(FileService::notFound);
+        StoredFile file = repository.findById(fileId).orElseThrow(FileService::notFound);
+        if (file.getPurpose() == FilePurpose.CHECKIN_PHOTO) {
+            requireCheckinPhotoAccess(currentUser, file);
+        } else if (!file.isOwnedBy(currentUser.userId()) && !currentUser.hasPermission(PermissionCodes.FILE_READ_ALL)) {
+            throw notFound();
+        }
+        return file;
+    }
+
+    private void requireCheckinPhotoAccess(AuthenticatedUser currentUser, StoredFile file) {
+        if (file.getStatus() == FileStatus.DELETED) {
+            throw notFound();
+        }
+        if (!checkinPhotoAccess.canRead(currentUser, file.getId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
     }
 
     private static void validate(FilePurpose purpose, String contentType, long sizeBytes) {

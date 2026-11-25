@@ -6,7 +6,7 @@ import com.hrmworkforce.backend.modules.file.service.FileService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
-import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import com.hrmworkforce.backend.support.AbstractFileStorageIntegrationTest;
 import com.hrmworkforce.backend.support.TestTokens;
 import com.hrmworkforce.backend.support.TestUserFactory;
 import com.jayway.jsonpath.JsonPath;
@@ -17,11 +17,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.DockerImageName;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -39,51 +34,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /*
  Luồng file đầu–cuối trên kho S3 thật (MinIO trong Docker, cùng image với docker-compose.yml):
  presigned PUT từ "trình duyệt", xác nhận, presigned GET, phân quyền xem, và backend tự ghi file.
- Bật kho file bằng DynamicPropertySource nên class này dùng một Spring context riêng.
- MinIO lỗi thì đổi STORAGE = rustfs() (cùng giao thức S3, không phải sửa test).
+ Dùng chung cấu hình kho file với các test kế thừa AbstractFileStorageIntegrationTest.
  */
-class FileStorageIntegrationTest extends AbstractIntegrationTest {
-
-    private static final String ACCESS_KEY = "test-access";
-    private static final String SECRET_KEY = "test-secret-key";
-
-    static final GenericContainer<?> STORAGE = minio();
-
-    @SuppressWarnings("resource")
-    private static GenericContainer<?> minio() {
-        return new GenericContainer<>(DockerImageName.parse("bitnamilegacy/minio:2025.7.23-debian-12-r5"))
-                .withEnv("MINIO_ROOT_USER", ACCESS_KEY)
-                .withEnv("MINIO_ROOT_PASSWORD", SECRET_KEY)
-                .withExposedPorts(9000)
-                .waitingFor(Wait.forHttp("/minio/health/live").forPort(9000));
-    }
-
-    @SuppressWarnings({"resource", "unused"})
-    private static GenericContainer<?> rustfs() {
-        return new GenericContainer<>(DockerImageName.parse("rustfs/rustfs:1.0.1"))
-                .withEnv("RUSTFS_VOLUMES", "/data")
-                .withEnv("RUSTFS_ADDRESS", "0.0.0.0:9000")
-                .withEnv("RUSTFS_ACCESS_KEY", ACCESS_KEY)
-                .withEnv("RUSTFS_SECRET_KEY", SECRET_KEY)
-                .withExposedPorts(9000)
-                .waitingFor(Wait.forHttp("/health").forPort(9000));
-    }
-
-    static {
-        STORAGE.start();
-    }
-
-    @DynamicPropertySource
-    static void storageProperties(DynamicPropertyRegistry registry) {
-        String endpoint = "http://" + STORAGE.getHost() + ":" + STORAGE.getMappedPort(9000);
-        registry.add("app.storage.enabled", () -> "true");
-        registry.add("app.storage.endpoint", () -> endpoint);
-        registry.add("app.storage.region", () -> "us-east-1");
-        registry.add("app.storage.access-key", () -> ACCESS_KEY);
-        registry.add("app.storage.secret-key", () -> SECRET_KEY);
-        registry.add("app.storage.bucket", () -> "hrm-files-test");
-        registry.add("app.storage.create-bucket-if-missing", () -> "true");
-    }
+class FileStorageIntegrationTest extends AbstractFileStorageIntegrationTest {
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -157,7 +110,7 @@ class FileStorageIntegrationTest extends AbstractIntegrationTest {
         User other = users.create("file.other@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
         User hr = users.create("file.hr@test.com", UserStatus.ACTIVE, RoleCodes.HR);
 
-        var stored = fileService.store(FilePurpose.CHECKIN_PHOTO, new byte[]{1, 2, 3, 4}, "image/webp",
+        var stored = fileService.store(FilePurpose.FACE_ENROLLMENT, new byte[]{1, 2, 3, 4}, "image/webp",
                 employee.getId());
         assertThat(jdbcTemplate.queryForObject(
                 "select object_key from stored_files where id = ?", String.class, stored.id()))

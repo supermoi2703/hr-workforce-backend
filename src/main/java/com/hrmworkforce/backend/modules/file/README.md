@@ -58,7 +58,7 @@ Migration `V20261019_1__create_stored_files.sql`.
 | `created_at` … `version` | | Cột chung của `BaseEntity` |
 
 Index: `owner_user_id`; `(status, created_at)` cho job dọn dẹp sau này.
-Permission mới: `file:read-all`, gán cho **ADMIN** và **HR**.
+Quyền `file:read-all` thuộc **ADMIN**, **HR** và **HR_COMPANY**. Ảnh chấm công áp dụng thêm quy tắc theo nhân viên trong ảnh.
 
 ### 2.2. `FilePurpose`: mỗi loại file một luật
 
@@ -273,9 +273,9 @@ sequenceDiagram
     participant S as Kho S3
 
     B->>F: GET /api/files/{id}/download-url
-    F->>F: là chủ file, hoặc có file:read-all?
-    alt không có quyền / không tồn tại / chưa ACTIVE
-        F-->>B: 404 (không phân biệt, để không dò được id file của người khác)
+    F->>F: kiểm quyền xem theo mục đích của file
+    alt thiếu quyền / không tồn tại / chưa ACTIVE
+        F-->>B: 403 hoặc 404
     else OK
         F->>S: ký URL GET (hạn 10 phút)
         F-->>B: {url, expiresAt}
@@ -289,8 +289,12 @@ sequenceDiagram
 |---|---|---|---|
 | POST | `/api/files/upload-url` | Đăng nhập | 201 `{fileId, uploadUrl, method, headers, expiresAt}`. Lỗi: `400 FILE_UPLOAD_NOT_ALLOWED` (purpose chỉ backend ghi), `400 FILE_TYPE_NOT_ALLOWED`, `400 FILE_TOO_LARGE` |
 | POST | `/api/files/{id}/complete` | Chủ file | 200 metadata ACTIVE. Lỗi: `409 FILE_UPLOAD_INCOMPLETE`, `404` |
-| GET | `/api/files/{id}` | Chủ file hoặc `file:read-all` | 200 metadata. Lỗi: `404` |
-| GET | `/api/files/{id}/download-url` | Chủ file hoặc `file:read-all` | 200 `{url, expiresAt}` (chỉ file ACTIVE). Lỗi: `404` |
+| GET | `/api/files/{id}` | Theo mục đích file | 200 metadata. Lỗi: `403` hoặc `404` |
+| GET | `/api/files/{id}/download-url` | Theo mục đích file | 200 `{url, expiresAt}` (chỉ file ACTIVE). Lỗi: `403` hoặc `404` |
+
+Hai API GET trên dùng quyền chủ file hoặc `file:read-all` cho các mục đích ngoài `CHECKIN_PHOTO`. Chính nhân viên
+trong ảnh và HR trong phạm vi dữ liệu được phép xem `CHECKIN_PHOTO`. Ảnh đã được dọn trả `404`. Ảnh còn lưu
+ngoài phạm vi người gọi trả `403`.
 
 Mọi API trả `503 STORAGE_UNAVAILABLE` khi kho chưa cấu hình (`app.storage.enabled=false`) hoặc không kết nối được.
 
@@ -341,7 +345,8 @@ Người không làm tới file có thể để `enabled: false` và không cầ
 
 ## 6. Lưu giữ và dung lượng
 
-- Thời hạn lưu ảnh chấm công là tham số (`docs/06` mục B1). Giai đoạn hiện tại để **không xóa**; job dọn dẹp chưa làm.
+- Job chấm công dọn file `CHECKIN_PHOTO` theo ngày công và `attendance.photo_retention_days`. File đã dọn có trạng
+  thái `DELETED`; tham chiếu từ lần chấm được bỏ sau khi xóa object.
 - Ước lượng: ảnh khoảng 15 KB × 2 lượt/ngày × 1.000 người × 22 ngày ≈ 660 MB/tháng. Gói Supabase miễn phí có 1 GB,
   nên khi chạy seed lớn trên cloud phải bật thời hạn lưu. Seed không sinh ảnh.
 - **Việc còn lại (chưa làm):** job xóa file `PENDING` quá hạn presign (trình duyệt bỏ dở), xóa object mồ côi, chuyển
@@ -353,7 +358,7 @@ Người không làm tới file có thể để `enabled: false` và không cầ
 |---|---|---|
 | `FileServiceTest` | Không | Khóa object theo giờ VN, SHA-256, chặn sai loại/quá dung lượng mà không đụng kho, PENDING khi xin URL, complete khi thiếu object hoặc sai dung lượng, quyền xem (chủ, `file:read-all`, người khác 404), làm sạch tên file |
 | `StoragePropertiesTest` | Không | Tắt thì không cần cấu hình kết nối; bật thì bắt buộc; `public-endpoint` mặc định |
-| `FileStorageIntegrationTest` | Có (MinIO + Postgres + Redis) | Presigned PUT thật → complete → presigned GET ra đúng nội dung; PUT sai dung lượng bị kho từ chối và complete trả 409; backend ghi ảnh chấm công, HR xem được, nhân viên khác 404; purpose chỉ backend ghi bị chặn; chưa đăng nhập 401 |
+| `FileStorageIntegrationTest` | Có (MinIO + Postgres + Redis) | Presigned PUT thật → complete → presigned GET ra đúng nội dung; PUT sai dung lượng bị kho từ chối và complete trả 409; backend ghi ảnh đăng ký, HR xem được, nhân viên khác 404; purpose chỉ backend ghi bị chặn; chưa đăng nhập 401 |
 
 ```bash
 ./mvnw test -Dtest='FileServiceTest,StoragePropertiesTest'   # không cần Docker
