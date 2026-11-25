@@ -9,6 +9,7 @@
 
 | # | Việc | Ai | Phụ thuộc | Phiếu việc / nguồn |
 |---|---|---|---|---|
+| 0.5 | Seed local 1.000 hồ sơ gồm hợp đồng/lương, 3 kỳ công đã khóa, OT và KPI. Kiểm tra API T-1 cho 983 phiếu trong 3,443 giây. | Trường | Cây tổ chức và seed 1.000 hồ sơ | `scripts/dev/demo-1000-worktime.sql` |
 | 1 | API lương D1–D4: kỳ và bảng lương, khoản nhập, duyệt (`PAYROLL_APPROVAL` + handler), phát hành, phiếu của tôi, thắc mắc, đóng kỳ. Hạn phiếu lương 29/11. **Đã merge (#46).** | Trường | Không | `docs/agent/tasks/payroll-d-api-approval.md` (mục "Quyết định khi làm") |
 | 1b | **Đã merge (#49, FE #35).** Hoàn thiện lương: mã cảnh báo, xuất Excel, kiểm trước thao tác, trang người duyệt, dữ liệu demo `scripts/dev/demo-payroll.sql`. Tên hiển thị đã xong (#48, FE #34). Để sau: ngưỡng Net chênh, M-L1, OT và KPI theo plan mới (phiên riêng) | Trường | #1 | `docs/agent/tasks/payroll-finish.md` |
 | 2 | **Xong 16/11 (FE #33)**. FE công: nhãn "Chờ HR quyết" (công null), nút "Gửi giải trình", trang HR xử lý thiếu check-out, trang "Kỳ công" | Trường | API đã có | `research_notes/kich-ban-chot-ky.md`, README module timesheet |
