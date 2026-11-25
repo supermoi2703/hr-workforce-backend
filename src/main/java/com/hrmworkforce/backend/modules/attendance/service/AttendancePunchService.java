@@ -9,6 +9,7 @@ import com.hrmworkforce.backend.modules.attendance.entity.AttendancePunch;
 import com.hrmworkforce.backend.modules.attendance.enums.PunchSource;
 import com.hrmworkforce.backend.modules.attendance.event.AttendancePunchRecordedEvent;
 import com.hrmworkforce.backend.modules.attendance.repository.AttendancePunchRepository;
+import com.hrmworkforce.backend.modules.attendance.security.KioskDevicePrincipal;
 import com.hrmworkforce.backend.modules.attendance.spi.OvertimeWindowSource;
 import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
@@ -63,6 +64,7 @@ public class AttendancePunchService {
     private static final int MAX_RANGE_DAYS = 62;
 
     private final AttendancePunchRepository repository;
+    private final KioskDeviceService kiosks;
     private final AttendancePhotoAccess photoAccess;
     private final CurrentUserProvider currentUser;
     private final EmployeeQueryService employeeQueryService;
@@ -88,19 +90,32 @@ public class AttendancePunchService {
 
     @Transactional
     public Recorded record(NewPunch command) {
+        return record(command, null, false);
+    }
+
+    @Transactional
+    public Recorded recordKiosk(NewPunch command, KioskDevicePrincipal device, boolean outsideNetwork) {
+        kiosks.requireActiveForPunch(device);
+        return record(command, device, outsideNetwork);
+    }
+
+    private Recorded record(NewPunch command, KioskDevicePrincipal device, boolean outsideNetwork) {
         // Khóa theo nhân viên trong transaction: hai lần quét gần như cùng lúc không tạo hai dòng.
         jdbcTemplate.query("select pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null,
                 "attendance:" + command.employeeId());
         Instant now = clock.instant();
 
+        EmployeeSummary employee = employeeQueryService.findById(command.employeeId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Employee not found"));
+        if (device != null && !device.officeId().equals(employee.officeId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
         Optional<AttendancePunch> last = repository.findTopByEmployeeIdOrderByPunchedAtDesc(command.employeeId());
         Duration window = policySettings.getDuration(DUPLICATE_WINDOW);
         if (last.isPresent() && last.get().getPunchedAt().isAfter(now.minus(window))) {
             return new Recorded(last.get(), true);
         }
 
-        EmployeeSummary employee = employeeQueryService.findById(command.employeeId())
-                .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Employee not found"));
         ZoneId zone = employee.officeId() == null ? DEFAULT_ZONE
                 : officeCalendarService.zoneOf(employee.officeId()).orElse(DEFAULT_ZONE);
 
@@ -115,6 +130,10 @@ public class AttendancePunchService {
         punch.setUserConfirmed(command.userConfirmed());
         punch.setClientIp(command.clientIp());
         punch.setRecordedBy(command.recordedBy());
+        if (device != null) {
+            punch.setKioskDeviceId(device.deviceId());
+            punch.setOutsideNetwork(outsideNetwork);
+        }
         if (command.photoWebp() != null) {
             UUID owner = userDirectoryService.activeAccountsOfEmployees(List.of(employee.id())).stream()
                     .findFirst().map(ActiveAccount::userId).orElse(null);

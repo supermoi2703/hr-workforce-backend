@@ -1,0 +1,3 @@
+app:
+  attendance:
+    kiosk-ignore-office-ip: true

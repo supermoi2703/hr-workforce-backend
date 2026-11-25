@@ -2,8 +2,7 @@
 
 Việc 2.2, AI-1, 2.10.2 (`docs/04`); nghiệp vụ `docs/06` B1. Chủ sở hữu: Trường.
 
-> **Trạng thái 28/10: bản demo để đối chiếu nghiệp vụ.** Chưa có: kiểm tra IP văn phòng, token thiết bị kiosk,
-> lọc 1:N theo văn phòng của thiết bị, dọn ảnh định kỳ, luật giờ làm (đi muộn / về sớm).
+> Kiosk đã dùng token thiết bị, giới hạn nhận diện theo văn phòng và kiểm tra IP theo chính sách.
 
 ## 1. Hai module
 
@@ -27,6 +26,7 @@ face/
 └── controller/FaceProfileController  /api/face-profiles (face:manage)
 attendance/
 ├── entity/AttendancePunch        bảng attendance_punches (một lần quét = một dòng)
+├── entity/KioskDevice            thiết bị và trạng thái ghép
 ├── service/AttendancePunchService ghi (chặn trùng, lưu ảnh) / đọc theo phạm vi dữ liệu
 ├── service/FacePunchService      kiosk (1:N, có hỏi xác nhận) và cá nhân (1:1)
 ├── service/PendingConfirmations  lần quét khớp vừa chờ "Đúng là tôi" (RAM, hết hạn 60 giây)
@@ -43,6 +43,7 @@ ERD: `docs/07` mục A4. Migration `V20261028_1__create_face_and_attendance_tabl
   của hôm trước thì `work_date` = hôm trước (SPI `attendance.spi.OvertimeWindowSource`, module overtime cài). Phiếu được
   duyệt sau khi đã chấm thì `moveToDay` dời các lần chấm đó về ngày của phiếu. Ngoài khoảng đó giữ ngày lịch.
 - `work_date` theo giờ văn phòng (`OfficeCalendarService.zoneOf`, không có thì `Asia/Ho_Chi_Minh`), `punched_at` là giờ máy chủ.
+- Lần chấm từ máy đã ghép lưu `kiosk_device_id`. Với `AUDIT`, lần chấm ngoài dải IP lưu `outside_network=true`.
 - Ảnh: chỉ lưu khi có lần chấm mới (khớp cao, hoặc khớp vừa đã xác nhận). Ảnh vuông WebP khoảng 320px quanh mặt
   (face-service cắt), `FilePurpose.CHECKIN_PHOTO`; chủ file là tài khoản của nhân viên trong ảnh.
 - Ảnh mẫu lúc đăng ký cũng được lưu (`FilePurpose.FACE_ENROLLMENT`) để người xem và để tính lại embedding khi đổi model.
@@ -58,6 +59,7 @@ ERD: `docs/07` mục A4. Migration `V20261028_1__create_face_and_attendance_tabl
 | `face.match_margin` | 0.08 | Kiosk: người đứng đầu phải hơn người thứ hai chừng này, không thì hạ xuống hỏi lại |
 | `face.enroll_min_similarity` | 0.40 | Đăng ký: mọi cặp ảnh mẫu phải giống nhau chừng này |
 | `attendance.duplicate_punch_window` | PT2M | Cùng người quét lại trong 2 phút → không ghi thêm |
+| `attendance.ip_check_mode` | AUDIT | OFF bỏ qua IP. AUDIT ghi lần chấm và cờ ngoài dải. ENFORCE chặn ngoài dải |
 
 Số liệu đo để chọn ngưỡng: `docs/ai-eval/face/README.md`.
 
@@ -69,28 +71,39 @@ Số liệu đo để chọn ngưỡng: `docs/ai-eval/face/README.md`.
 | GET | `/api/face-profiles/{employeeId}` | `face:manage` | Hồ sơ + ảnh mẫu |
 | POST | `/api/face-profiles/{employeeId}` | `face:manage` | multipart `photos` (3–5), `consent=true`. Ảnh hỏng / lệch: lỗi kèm `photo=<số thứ tự>` trong message |
 | DELETE | `/api/face-profiles/{employeeId}` | `face:manage` | Gỡ |
-| POST | `/api/kiosk/scans` | `attendance:kiosk` | multipart `image` → `RECORDED` / `DUPLICATE` / `CONFIRM_REQUIRED` / `NOT_RECOGNIZED` |
-| POST | `/api/kiosk/scans/{confirmationId}/confirmation` | `attendance:kiosk` | `{accepted}` |
+| POST | `/api/kiosk/pair` | Công khai | `{code}` → `{token}` |
+| POST | `/api/kiosk/scans` | `X-Kiosk-Token` | multipart `image` → `RECORDED` / `DUPLICATE` / `CONFIRM_REQUIRED` / `NOT_RECOGNIZED` |
+| POST | `/api/kiosk/scans/{confirmationId}/confirmation` | `X-Kiosk-Token` | `{accepted}`, dùng phiên ghép đã tạo lần quét |
+| GET | `/api/kiosk/offices` | `kiosk:manage` | Văn phòng đang hoạt động trong phạm vi |
+| GET / POST | `/api/kiosk/devices` | `kiosk:manage` | GET lọc `officeId` nếu có. POST `{name, officeId}` → `{device, pairingCode, expiresAt}` |
+| POST | `/api/kiosk/devices/{id}/pairing-code` | `kiosk:manage` | Cấp mã mới và vô hiệu thông tin ghép cũ |
+| POST | `/api/kiosk/devices/{id}/revoke` | `kiosk:manage` | Thu hồi mã và token |
+| GET / POST | `/api/kiosk/offices/{officeId}/ip-ranges` | `kiosk:manage` | Liệt kê dải. POST `{cidr, note}` |
+| DELETE | `/api/kiosk/offices/{officeId}/ip-ranges/{id}` | `kiosk:manage` | Xóa dải |
 | POST | `/api/attendance-punches/me` | `attendance:punch` | 1:1 với khuôn mặt của chính mình; chỉ khớp cao mới ghi |
 | GET | `/api/attendance-punches?from&to&employeeId` | `attendance:read` + phạm vi dữ liệu | Mới nhất trước; tối đa 62 ngày |
 
-Quyền: `attendance:punch`, `attendance:read` cho mọi role; `attendance:kiosk`, `face:manage` cho ADMIN, HR.
-Kiosk bản demo chạy bằng tài khoản HR đang đăng nhập; `kiosk_device_id` để sẵn cho token thiết bị.
+ADMIN và HR_COMPANY quản lý thiết bị toàn công ty. HR quản lý thiết bị và dải IP của văn phòng mình.
+Mã ghép dùng một lần, hết hạn sau 10 phút. API ghép giới hạn 10 lần thử mỗi phút theo IP hoặc nhóm IPv6 /64.
+Kho dữ liệu lưu bản băm của thông tin ghép. Danh sách thiết bị trả ID, tên, văn phòng và trạng thái.
+
+Chỉ kiosk kiểm IP. Văn phòng chưa khai báo dải được bỏ qua. Profile `dev` chạy ở chế độ OFF.
+Khi `ENFORCE` từ chối lần quét hoặc xác nhận, API trả `403 KIOSK_OUTSIDE_OFFICE_NETWORK`.
+Xem cấu hình proxy trong `docs/05-ha-tang-va-cloud.md`.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant K as Kiosk (/attendance/kiosk)
+    participant K as Kiosk (/kiosk)
     participant BE as FacePunchService
     participant FS as face-service
     participant G as FaceGallery
     participant F as FileService
     participant DB as Postgres
-    K->>K: thấy chuyển động rồi đứng yên ~0,7 s → chụp khung vuông
-    K->>BE: POST /api/kiosk/scans (ảnh)
+    K->>BE: POST /api/kiosk/scans (ảnh, X-Kiosk-Token)
     BE->>FS: POST /v1/embeddings
     FS-->>BE: embedding + ảnh vuông WebP
-    BE->>G: so cosine với mọi hồ sơ (lấy điểm cao nhất và nhì)
+    BE->>G: so cosine với hồ sơ của nhân viên tại văn phòng thiết bị
     alt khớp cao
         BE->>DB: khóa theo nhân viên; quét trong 2 phút? → DUPLICATE
         BE->>F: store(CHECKIN_PHOTO)
@@ -113,9 +126,9 @@ Bảng công đọc `DailyPunches.personalCount` (số lần chấm nguồn `WEB
 
 | Test | Nội dung |
 |---|---|
-| `FaceAttendanceIntegrationTest` | HR đăng ký → kiosk ghi 1 lần chấm → chặn trùng → người lạ không ghi gì → thiếu đồng ý / ảnh lệch → chấm cá nhân 1:1 → phân quyền; cột `real[]` qua Hibernate. face-service giả lập |
+| `FaceAttendanceIntegrationTest` | Ghép, thu hồi, phạm vi thiết bị và các chế độ kiểm IP trên PostgreSQL và Redis. HR đăng ký, kiosk ghi và chặn trùng, chấm cá nhân 1:1. face-service giả lập |
+| `FacePunchServiceTest` | Xác nhận một lần theo phiên thiết bị. Khớp thấp không lộ tên. Chấm cá nhân cần khớp cao |
 | `AttendancePhotoIntegrationTest` | Dọn ảnh trên PostgreSQL và MinIO, giữ giờ chấm và ảnh đăng ký, kiểm quyền lịch sử chấm công và API file |
-| `FacePunchServiceTest` | Khớp vừa: hỏi trước, xác nhận mới ghi (một lần); "Không phải tôi"; khớp thấp không lộ tên; cá nhân cần khớp cao |
 | `FaceThresholdsTest` | Mức khớp 1:1, hạ mức khi sát người thứ hai, cosine |
 | `face-service/tests` | API Python, khóa nội bộ, model thật trên LFW |
 
@@ -123,7 +136,7 @@ Bảng công đọc `DailyPunches.personalCount` (số lần chấm nguồn `WEB
 
 1. `docker compose up -d`, chạy face-service (README của nó), backend có `app.ai.face.enabled=true`, frontend `npm run dev`.
 2. Đăng nhập `hr@demo.local` → menu **Đăng ký khuôn mặt** → chọn nhân viên → chụp 3 ảnh → tick đồng ý → Lưu.
-3. Menu **Máy chấm công** → Bật → bước vào khung, đứng yên → thấy tên, giờ, độ khớp; quét lại ngay → "Bạn vừa chấm lúc...".
+3. Menu **Máy chấm công** → tạo thiết bị ở văn phòng của nhân viên. Mở `/kiosk` ở tab riêng và nhập mã ghép, sau đó quét.
 4. Đăng nhập nhân viên đó → **Chấm công** → thấy dòng hôm nay kèm ảnh; nút **Chấm công bằng khuôn mặt** (1:1).
 5. Ảnh trên kho: `docker compose exec minio mc ls --recursive local/hrm-files`.
 
@@ -138,7 +151,6 @@ và nhận giá trị từ 1 đến 365. Khi ảnh quá hạn, job xóa object, 
 
 Chính nhân viên trong ảnh và HR trong phạm vi dữ liệu được xem ảnh. Quy tắc áp dụng cho cả trường `photoFileId` trong lịch sử chấm công và API file.
 
-- Kiểm tra IP văn phòng (chế độ OFF / AUDIT / ENFORCE), token thiết bị kiosk, lọc 1:N theo văn phòng của thiết bị.
 - Phát hiện mặt + chớp mắt trên trình duyệt (MediaPipe) thay cho so sánh khung hình; tối ưu cho mượt.
 - `PendingConfirmations`, `FaceGallery` đang ở RAM của một instance: chạy nhiều instance thì chuyển Redis / phát sự kiện.
 - Luật giờ làm (đi muộn, về sớm, giờ chuyển check-in/out) khi làm bảng công 2.3.

@@ -533,6 +533,9 @@ erDiagram
     stored_files |o--o| face_templates : "photo_file_id"
     employees ||--o{ attendance_punches : "employee_id"
     stored_files |o--o| attendance_punches : "photo_file_id"
+    offices ||--o{ kiosk_devices : "office_id"
+    offices ||--o{ office_ip_ranges : "office_id"
+    kiosk_devices |o--o{ attendance_punches : "kiosk_device_id"
 
     face_profiles {
         uuid id PK
@@ -564,8 +567,24 @@ erDiagram
         boolean user_confirmed
         uuid photo_file_id FK
         varchar client_ip
-        uuid kiosk_device_id "làm sau"
-        uuid recorded_by "tài khoản trên thiết bị"
+        uuid kiosk_device_id FK
+        boolean outside_network
+        uuid recorded_by "tài khoản chấm cá nhân hoặc kiosk cũ"
+    }
+    kiosk_devices {
+        uuid id PK
+        uuid office_id FK
+        varchar name
+        varchar status "UNPAIRED ACTIVE REVOKED"
+        varchar pairing_code_hash UK
+        timestamptz pairing_code_expires_at
+        varchar token_hash UK
+    }
+    office_ip_ranges {
+        uuid id PK
+        uuid office_id FK
+        cidr cidr "duy nhất trong văn phòng"
+        varchar note
     }
 ```
 

@@ -24,6 +24,13 @@ public enum ErrorCode {
     INVALID_SORT_PROPERTY("INVALID_SORT_PROPERTY", HttpStatus.BAD_REQUEST, "Invalid sort property"),
     TOO_MANY_REQUESTS("TOO_MANY_REQUESTS", HttpStatus.TOO_MANY_REQUESTS, "Too many requests, please try again later"),
 
+    // ===== Kiosk =====
+    KIOSK_PAIRING_CODE_INVALID("KIOSK_PAIRING_CODE_INVALID", HttpStatus.BAD_REQUEST, "Invalid or expired kiosk pairing code"),
+    KIOSK_CIDR_INVALID("KIOSK_CIDR_INVALID", HttpStatus.BAD_REQUEST, "Invalid office network CIDR"),
+    KIOSK_CIDR_DUPLICATE("KIOSK_CIDR_DUPLICATE", HttpStatus.CONFLICT, "This office network CIDR already exists"),
+    KIOSK_OUTSIDE_OFFICE_NETWORK("KIOSK_OUTSIDE_OFFICE_NETWORK", HttpStatus.FORBIDDEN,
+            "This kiosk is outside its configured office network"),
+
     // ===== Auth =====
     TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),
     INVALID_TOKEN("INVALID_TOKEN", HttpStatus.UNAUTHORIZED, "Access token is invalid"),

@@ -29,6 +29,10 @@ Công ty chấm công **bằng khuôn mặt**. Có hai cách:
 - **Lần chấm đầu tiên** trong ngày là giờ vào, **lần chấm cuối cùng** là giờ ra. Chấm thêm ở giữa ngày (ví dụ đi ăn trưa) không ảnh hưởng gì.
 - Chấm lại trong vòng **2 phút** sau lần trước thì không ghi thêm. Tham số `attendance.duplicate_punch_window`.
 - Máy chấm công mỗi lần chỉ nhận **một người**. Có từ hai khuôn mặt trở lên trong khung hình thì máy không chấm.
+- Máy chấm công được ghép với một văn phòng và nhận diện nhân viên thuộc văn phòng đó. HR quản lý việc ghép và thu hồi.
+- Tham số `attendance.ip_check_mode` điều khiển kiểm IP của máy chấm công. `AUDIT` là mặc định và đánh dấu lần chấm ngoài
+  dải để HR rà soát. `ENFORCE` từ chối lần chấm ngoài dải. `OFF` bỏ qua việc so dải. Máy ở văn phòng chưa khai báo dải
+  và chấm công cá nhân được xử lý theo luồng chấm thông thường.
 
 ### 2.1. Khi máy nhận diện không chắc chắn
 
@@ -125,3 +129,4 @@ Nhân viên bị gỡ khuôn mặt (rút đồng ý ở [mục 3](#3-đăng-ký-
 | 8 | Giờ chấm công | Lúc máy chủ **nhận ảnh** | Hiện lấy lúc nhận diện xong; khớp vừa thì lấy lúc bấm xác nhận (`AttendancePunchService.record`) |
 | 9 | Hạn gửi giải trình | Trước khi chốt công | — |
 | 10 | Nội dung đồng ý khuôn mặt (mục 3) | Nhân viên tự xác nhận; ghi rõ dữ liệu nhạy cảm, mục đích, bên xử lý, quyền rút; lưu nguyên văn theo phiên bản | Hiện HR tick thay, nội dung chỉ lưu số phiên bản |
+| 11 | Thiết bị kiosk và IP văn phòng (mục 2) | Thiết bị có mã ghép một lần, nhận diện theo văn phòng và kiểm dải IP theo chính sách | Đã làm ở T3a BE |

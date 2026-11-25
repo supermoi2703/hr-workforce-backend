@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.config;
 
+import com.hrmworkforce.backend.modules.attendance.security.KioskDeviceAuthenticationFilter;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -27,7 +28,11 @@ public class OpenApiConfig {
                         .addSecuritySchemes(BEARER_AUTH, new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)
                                 .scheme("bearer")
-                                .bearerFormat("JWT")))
+                                .bearerFormat("JWT"))
+                        .addSecuritySchemes(KioskDeviceAuthenticationFilter.TOKEN_SCHEME, new SecurityScheme()
+                                .type(SecurityScheme.Type.APIKEY)
+                                .in(SecurityScheme.In.HEADER)
+                                .name(KioskDeviceAuthenticationFilter.TOKEN_HEADER)))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_AUTH));
     }
 }

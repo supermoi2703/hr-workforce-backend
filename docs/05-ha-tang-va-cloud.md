@@ -247,9 +247,14 @@ code Java**. `application-cloud.yaml` giữ các giá trị không bí mật (TT
 | `JAVA_TOOL_OPTIONS` | | `-XX:MaxRAMPercentage=75` (Render free 512 MB) |
 
 Đặt cố định trong `application-cloud.yaml`: `app.auth.cookie.secure: true`,
-`server.forward-headers-strategy: native` (lấy IP thật sau proxy của Render cho rate limit),
+`server.forward-headers-strategy: native` (Tomcat lấy IP sau proxy Render cho rate limit và kiểm IP kiosk),
 `spring.flyway.out-of-order: true` (`01` mục 2), `spring.datasource.hikari.maximum-pool-size: 5`,
 `management.health.redis.enabled: false`, `management.health.mail.enabled: false`.
+
+Ứng dụng dùng địa chỉ từ `getRemoteAddr()`. Tomcat xử lý `X-Forwarded-For` từ proxy tin cậy theo thứ tự từ phải sang
+trái. Giới hạn `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` theo IP proxy đã xác nhận của môi trường và giữ đường vào API
+kiosk qua ingress đó. Trước khi bật `ENFORCE`, kiểm tra trên staging rằng IP qua proxy khớp IP văn phòng.
+[Tomcat RemoteIpValve](https://tomcat.apache.org/tomcat-10.1-doc/api/org/apache/catalina/valves/RemoteIpValve.html)
 
 Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), `AI_SERVICE_BASE_URL`,
 `AI_SERVICE_INTERNAL_KEY`, tiền tố khóa Redis theo môi trường (`stg:`, `prod:`).
