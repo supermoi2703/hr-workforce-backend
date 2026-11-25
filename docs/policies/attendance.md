@@ -109,9 +109,9 @@ Nhân viên bị gỡ khuôn mặt (rút đồng ý ở [mục 3](#3-đăng-ký-
 ## 10. Ảnh chấm công
 
 - Mỗi lần chấm công thành công, hệ thống lưu **ảnh khuôn mặt cắt vuông, khổ nhỏ** để đối soát. Lần không nhận ra thì không lưu ảnh.
-- Ai được xem ảnh: **chính nhân viên đó** và **HR**. Quản lý xem được giờ chấm công của đội nhưng không xem ảnh.
+- Chính nhân viên trong ảnh và HR trong phạm vi dữ liệu được xem ảnh. Quản lý vẫn xem được giờ chấm công của đội, với trường ảnh để trống.
 - Ảnh được lưu trong kho riêng tư, chỉ mở qua đường dẫn có hạn.
-- Thời hạn lưu ảnh: tham số `attendance.photo_retention_days`.
+- Với mỗi ngày công đã qua, chỉ giữ ảnh của lần chấm đầu và cuối của mỗi nhân viên. Khi số ngày đã qua vượt `attendance.photo_retention_days` (mặc định 90 ngày), job hằng đêm xóa hết ảnh của ngày đó và giữ các lần chấm cùng giờ chấm.
 
 ---
 
@@ -124,8 +124,8 @@ Nhân viên bị gỡ khuôn mặt (rút đồng ý ở [mục 3](#3-đăng-ký-
 | 3 | Ghi nhận sự cố (mục 6) | Có, HR ghi nhận theo văn phòng và khung giờ | Chưa có |
 | 4 | Cách chấm thay thế (mục 8) | **Đã chốt 06/11:** không có. Đăng ký khuôn mặt ngày nhận việc là điều kiện của mọi cách chấm; trường hợp ngoại lệ thì HR sửa công có lý do | Không cần làm. HR sửa công thuộc 2.6, chưa có |
 | 5 | Đánh dấu "chấm ngoài văn phòng" (mục 7) | **Đã chốt 06/11:** có, gắn cờ theo ngày | Chưa có, làm cùng đơn WFH |
-| 6 | Ai xem ảnh (mục 10) | Bản thân và HR | Đang xem theo phạm vi dữ liệu: Manager xem được ảnh của đội |
-| 7 | Thời hạn lưu ảnh | 90 ngày, chỉ giữ ảnh lần đầu và lần cuối mỗi ngày | Chưa có tham số; hiện không xóa |
+| 6 | Ai xem ảnh (mục 10) | Bản thân và HR trong phạm vi dữ liệu | Đã làm ở T3c BE cho lịch sử chấm công và API file |
+| 7 | Thời hạn lưu ảnh | 90 ngày, chỉ giữ ảnh lần đầu và lần cuối mỗi ngày đã qua | Đã làm ở T3c BE. Tham số toàn công ty `attendance.photo_retention_days`, job chạy mỗi đêm |
 | 8 | Giờ chấm công | Lúc máy chủ **nhận ảnh** | Hiện lấy lúc nhận diện xong; khớp vừa thì lấy lúc bấm xác nhận (`AttendancePunchService.record`) |
 | 9 | Hạn gửi giải trình | Trước khi chốt công | — |
 | 10 | Nội dung đồng ý khuôn mặt (mục 3) | Nhân viên tự xác nhận; ghi rõ dữ liệu nhạy cảm, mục đích, bên xử lý, quyền rút; lưu nguyên văn theo phiên bản | Hiện HR tick thay, nội dung chỉ lưu số phiên bản |

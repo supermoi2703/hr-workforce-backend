@@ -128,6 +128,7 @@ Bảng công đọc `DailyPunches.personalCount` (số lần chấm nguồn `WEB
 |---|---|
 | `FaceAttendanceIntegrationTest` | Ghép, thu hồi, phạm vi thiết bị và các chế độ kiểm IP trên PostgreSQL và Redis. HR đăng ký, kiosk ghi và chặn trùng, chấm cá nhân 1:1. face-service giả lập |
 | `FacePunchServiceTest` | Xác nhận một lần theo phiên thiết bị. Khớp thấp không lộ tên. Chấm cá nhân cần khớp cao |
+| `AttendancePhotoIntegrationTest` | Dọn ảnh trên PostgreSQL và MinIO, giữ giờ chấm và ảnh đăng ký, kiểm quyền lịch sử chấm công và API file |
 | `FaceThresholdsTest` | Mức khớp 1:1, hạ mức khi sát người thứ hai, cosine |
 | `face-service/tests` | API Python, khóa nội bộ, model thật trên LFW |
 
@@ -144,7 +145,12 @@ Camera chỉ chạy trên HTTPS hoặc `localhost`. Điện thoại vào qua `ht
 
 ## 7. Việc còn lại
 
-- Job dọn ảnh: cuối ngày chỉ giữ ảnh lần đầu / cuối; xóa theo `attendance.photo_retention_days`.
+Job dọn ảnh chạy lúc 03:15 mỗi đêm theo giờ Việt Nam. Job giữ ảnh lần chấm đầu và cuối của ngày công đã qua, tính
+ngày hiện tại theo múi giờ văn phòng. Khóa `attendance.photo_retention_days` áp dụng toàn công ty, mặc định 90 ngày
+và nhận giá trị từ 1 đến 365. Khi ảnh quá hạn, job xóa object, đánh dấu file đã xóa và bỏ tham chiếu ảnh trên lần chấm.
+
+Chính nhân viên trong ảnh và HR trong phạm vi dữ liệu được xem ảnh. Quy tắc áp dụng cho cả trường `photoFileId` trong lịch sử chấm công và API file.
+
 - Phát hiện mặt + chớp mắt trên trình duyệt (MediaPipe) thay cho so sánh khung hình; tối ưu cho mượt.
 - `PendingConfirmations`, `FaceGallery` đang ở RAM của một instance: chạy nhiều instance thì chuyển Redis / phát sự kiện.
 - Luật giờ làm (đi muộn, về sớm, giờ chuyển check-in/out) khi làm bảng công 2.3.

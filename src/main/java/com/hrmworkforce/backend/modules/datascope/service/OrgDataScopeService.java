@@ -47,7 +47,7 @@ public class OrgDataScopeService implements DataScopeService {
 
     @Override
     public Optional<DataScope> scopeOf(String permission) {
-        return currentUserProvider.current().flatMap(user -> scopeOf(user, permission));
+        return currentUserProvider.current().flatMap(user -> scopeOf(user, permission, user.roles()));
     }
 
     @Override
@@ -57,7 +57,13 @@ public class OrgDataScopeService implements DataScopeService {
             return Optional.of(Set.of());
         }
         AuthenticatedUser user = current.get();
-        return memoized(MEMO_PREFIX + user.userId() + "." + permission, () -> compute(user, permission));
+        return memoized(MEMO_PREFIX + user.userId() + "." + permission, () -> compute(user, permission, user.roles()));
+    }
+
+    @Override
+    public Optional<Set<UUID>> visibleEmployeeIds(String permission, Set<String> eligibleRoles) {
+        Optional<AuthenticatedUser> current = currentUserProvider.current();
+        return current.isEmpty() ? Optional.of(Set.of()) : compute(current.get(), permission, eligibleRoles);
     }
 
     @Override
@@ -75,8 +81,8 @@ public class OrgDataScopeService implements DataScopeService {
         }
     }
 
-    private Optional<Set<UUID>> compute(AuthenticatedUser user, String permission) {
-        Optional<DataScope> scope = scopeOf(user, permission);
+    private Optional<Set<UUID>> compute(AuthenticatedUser user, String permission, Set<String> eligibleRoles) {
+        Optional<DataScope> scope = scopeOf(user, permission, eligibleRoles);
         if (scope.isEmpty()) {
             return Optional.of(Set.of());
         }
@@ -96,11 +102,12 @@ public class OrgDataScopeService implements DataScopeService {
         });
     }
 
-    private Optional<DataScope> scopeOf(AuthenticatedUser user, String permission) {
+    private Optional<DataScope> scopeOf(AuthenticatedUser user, String permission, Set<String> eligibleRoles) {
         if (!user.hasPermission(permission)) {
             return Optional.empty();
         }
         return user.roles().stream()
+                .filter(eligibleRoles::contains)
                 .filter(role -> rolePermissionService.getPermissionCodes(Set.of(role)).contains(permission))
                 .map(rolePermissionService::getDataScope)
                 .reduce(DataScope::widest);
