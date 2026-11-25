@@ -2,7 +2,7 @@ package com.hrmworkforce.backend.modules.face.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
-import com.hrmworkforce.backend.common.security.AuthenticatedUser;
+import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
@@ -12,12 +12,16 @@ import com.hrmworkforce.backend.modules.face.dto.FaceProfileDtos.EmployeeFaceSta
 import com.hrmworkforce.backend.modules.face.dto.FaceProfileDtos.FaceProfileResponse;
 import com.hrmworkforce.backend.modules.face.entity.FaceProfile;
 import com.hrmworkforce.backend.modules.face.entity.FaceTemplate;
+import com.hrmworkforce.backend.modules.face.enums.FaceConsentStatus;
 import com.hrmworkforce.backend.modules.face.enums.FaceProfileStatus;
 import com.hrmworkforce.backend.modules.face.event.FaceProfileChangedEvent;
+import com.hrmworkforce.backend.modules.face.repository.FaceConsentRepository.Consent;
 import com.hrmworkforce.backend.modules.face.repository.FaceProfileRepository;
+import com.hrmworkforce.backend.modules.face.repository.FaceProfileRepository.RegistrationSummary;
 import com.hrmworkforce.backend.modules.file.enums.FilePurpose;
 import com.hrmworkforce.backend.modules.file.service.FileService;
 import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
+import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
 import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +57,8 @@ public class FaceEnrollmentService {
     private static final String PHOTO_TYPE = "image/webp";
 
     private final FaceProfileRepository profileRepository;
+    private final FaceConsentService consents;
+    private final DataScopeService scope;
     private final FaceServiceClient faceServiceClient;
     private final EmployeeQueryService employeeQueryService;
     private final UserDirectoryService userDirectoryService;
@@ -62,17 +68,33 @@ public class FaceEnrollmentService {
     private final Clock clock;
 
     @Transactional(readOnly = true)
-    public Page<EmployeeFaceStatus> list(String keyword, Pageable pageable) {
+    public Page<EmployeeFaceStatus> list(String keyword, boolean withdrawalRequested, Pageable pageable) {
+        Set<UUID> allowed = scope.visibleEmployeeIds(PermissionCodes.FACE_MANAGE).orElse(null);
+        if (withdrawalRequested) {
+            Set<UUID> pending = consents.pendingEmployeeIds();
+            if (allowed != null) {
+                pending.retainAll(allowed);
+            }
+            allowed = pending;
+        }
         Page<EmployeeSummary> employees = employeeQueryService.search(
-                new EmployeeSearchCriteria(null, null, null, null, keyword), pageable);
+                new EmployeeSearchCriteria(null, null, null, null, keyword), allowed, pageable);
         Set<UUID> ids = employees.stream().map(EmployeeSummary::id).collect(Collectors.toSet());
-        Map<UUID, FaceProfile> profiles = profileRepository.findByEmployeeIdIn(ids).stream()
-                .collect(Collectors.toMap(FaceProfile::getEmployeeId, Function.identity()));
-        return employees.map(employee -> EmployeeFaceStatus.of(employee, profiles.get(employee.id())));
+        Map<UUID, RegistrationSummary> profiles = ids.isEmpty() ? Map.of()
+                : profileRepository.summarizeByEmployeeIds(ids).stream()
+                        .collect(Collectors.toMap(RegistrationSummary::getEmployeeId, Function.identity()));
+        Map<UUID, FaceConsentStatus> statuses = consents.statusByEmployeeIds(ids);
+        return employees.map(employee -> {
+            RegistrationSummary profile = profiles.get(employee.id());
+            return EmployeeFaceStatus.of(employee, profile == null ? null : profile.getStatus(),
+                    profile == null ? null : profile.getEnrolledAt(),
+                    profile == null ? 0 : Math.toIntExact(profile.getTemplateCount()), statuses.get(employee.id()));
+        });
     }
 
     @Transactional(readOnly = true)
     public FaceProfileResponse get(UUID employeeId) {
+        scope.requireAccess(PermissionCodes.FACE_MANAGE, employeeId);
         EmployeeSummary employee = requireEmployee(employeeId);
         FaceProfile profile = profileRepository.findByEmployeeId(employeeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.FACE_NOT_ENROLLED));
@@ -80,16 +102,15 @@ public class FaceEnrollmentService {
     }
 
     @Transactional
-    public FaceProfileResponse enroll(UUID employeeId, List<byte[]> photos, boolean consent, String consentVersion,
-                                      AuthenticatedUser hr) {
-        if (!consent) {
-            throw new BusinessException(ErrorCode.FACE_CONSENT_REQUIRED);
-        }
+    public FaceProfileResponse enroll(UUID employeeId, List<byte[]> photos) {
+        scope.requireAccess(PermissionCodes.FACE_MANAGE, employeeId);
         if (photos.size() < MIN_PHOTOS || photos.size() > MAX_PHOTOS) {
             throw new BusinessException(ErrorCode.FACE_ENROLL_PHOTO_COUNT,
                     "Send %d to %d photos".formatted(MIN_PHOTOS, MAX_PHOTOS));
         }
         EmployeeSummary employee = requireEmployee(employeeId);
+        consents.lockEmployee(employeeId);
+        Consent consent = consents.requireCurrent(employeeId);
 
         List<FaceEmbedding> faces = new ArrayList<>();
         for (int i = 0; i < photos.size(); i++) {
@@ -121,9 +142,10 @@ public class FaceEnrollmentService {
         profile.setEmployeeId(employeeId);
         profile.setStatus(FaceProfileStatus.ACTIVE);
         profile.setModel(faces.getFirst().model());
-        profile.setConsentVersion(consentVersion);
-        profile.setConsentedAt(now);
-        profile.setConsentRecordedBy(hr.userId());
+        profile.setConsentRecordId(consent.id());
+        profile.setConsentVersion(consent.version().toString());
+        profile.setConsentedAt(consent.consentedAt());
+        profile.setConsentRecordedBy(consent.userId());
         profile.setEnrolledAt(now);
         profile.setRevokedAt(null);
         profile.replaceTemplates(templates);
@@ -135,12 +157,20 @@ public class FaceEnrollmentService {
     // Gỡ khuôn mặt: xóa embedding (dữ liệu sinh trắc học), giữ dòng hồ sơ để biết lịch sử.
     @Transactional
     public void revoke(UUID employeeId) {
-        FaceProfile profile = profileRepository.findByEmployeeId(employeeId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.FACE_NOT_ENROLLED));
-        profile.setStatus(FaceProfileStatus.REVOKED);
-        profile.setRevokedAt(clock.instant());
-        profile.replaceTemplates(List.of());
-        events.publishEvent(new FaceProfileChangedEvent(employeeId));
+        scope.requireAccess(PermissionCodes.FACE_MANAGE, employeeId);
+        consents.lockEmployee(employeeId);
+        Instant now = clock.instant();
+        boolean completed = consents.completeRequestedWithdrawal(employeeId, now);
+        FaceProfile profile = profileRepository.findByEmployeeId(employeeId).orElse(null);
+        if (profile == null && !completed) {
+            throw new BusinessException(ErrorCode.FACE_NOT_ENROLLED);
+        }
+        if (profile != null && profile.getStatus() == FaceProfileStatus.ACTIVE) {
+            profile.setStatus(FaceProfileStatus.REVOKED);
+            profile.setRevokedAt(now);
+            profile.replaceTemplates(List.of());
+            events.publishEvent(new FaceProfileChangedEvent(employeeId));
+        }
     }
 
     // Mọi cặp ảnh phải đủ giống nhau. Không đạt → báo ảnh lệch nhất (điểm trung bình với các ảnh còn lại thấp nhất).

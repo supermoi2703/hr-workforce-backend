@@ -45,7 +45,10 @@ public class FaceProfile extends BaseEntity {
     @Column(name = "consented_at", nullable = false)
     private Instant consentedAt;
 
-    // Tài khoản HR ghi nhận đồng ý (nhân viên có mặt khi đăng ký).
+    @Column(name = "consent_record_id")
+    private UUID consentRecordId;
+
+    // Tài khoản nhân viên đã xác nhận. Hồ sơ cũ giữ tài khoản HR từng ghi nhận.
     @Column(name = "consent_recorded_by", nullable = false)
     private UUID consentRecordedBy;
 

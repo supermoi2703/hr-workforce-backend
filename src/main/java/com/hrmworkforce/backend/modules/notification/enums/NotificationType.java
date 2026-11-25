@@ -40,5 +40,7 @@ public enum NotificationType {
     // HR mở bước sếp trực tiếp xem KPI tháng; mình có cấp dưới cần xem và khóa. params: month
     KPI_REVIEW_READY,
     // Sếp trực tiếp đã khóa KPI tháng của mình. params: month
-    KPI_LOCKED
+    KPI_LOCKED,
+    // Có yêu cầu rút đồng ý đang chờ HR. Mở danh sách theo phạm vi, không đính kèm dữ liệu nhân viên.
+    FACE_CONSENT_WITHDRAWAL_REQUESTED
 }

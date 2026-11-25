@@ -50,12 +50,18 @@ public class EmployeeQueryService {
     }
 
     public Page<EmployeeSummary> search(EmployeeSearchCriteria criteria, Pageable pageable) {
+        return search(criteria, null, pageable);
+    }
+
+    // null là toàn bộ phạm vi. Tập rỗng loại tất cả nhân viên.
+    public Page<EmployeeSummary> search(EmployeeSearchCriteria criteria, Set<UUID> employeeIds, Pageable pageable) {
         Specification<Employee> spec = Stream.of(
                         EmployeeSpecifications.officeId(criteria.officeId()),
                         EmployeeSpecifications.departmentId(criteria.departmentId()),
                         EmployeeSpecifications.teamId(criteria.teamId()),
                         EmployeeSpecifications.status(criteria.status()),
-                        EmployeeSpecifications.keyword(criteria.keyword()))
+                        EmployeeSpecifications.keyword(criteria.keyword()),
+                        employeeIds == null ? null : EmployeeSpecifications.idIn(employeeIds))
                 .filter(Objects::nonNull)
                 .reduce((root, query, cb) -> cb.conjunction(), Specification::and);
         return employeeRepository.findAll(spec, pageable).map(employeeMapper::toSummary);
