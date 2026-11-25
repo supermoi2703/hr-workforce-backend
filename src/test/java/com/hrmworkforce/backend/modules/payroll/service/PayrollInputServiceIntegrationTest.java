@@ -412,11 +412,12 @@ class PayrollInputServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void pi15_updateAndDeleteAuditsCarryTheLinkButNoAmounts() {
+    void pi15_w10_06_updateAndDeleteAuditsCarryTheLinkButNoAmountsOrBusinessReason() {
         PayrollInput old = inputService.add(MONTH, bonus(an, "7777777"));
         PayrollInput created = inputService.update(old.getId(),
                 new UpdateRequest(new BigDecimal("8888888"), null, null, REASON));
-        inputService.delete(created.getId(), "Khong con duoc thuong khoan nay");
+        String reason = "Khong con duoc thuong 8888888";
+        inputService.delete(created.getId(), reason);
         entityManager.flush();
 
         String updated = jdbc.queryForObject(
@@ -424,7 +425,9 @@ class PayrollInputServiceIntegrationTest extends AbstractIntegrationTest {
         String deleted = jdbc.queryForObject(
                 "select metadata::text from audit_logs where action = 'PAYROLL_INPUT_DELETED'", String.class);
         assertThat(updated).contains(old.getId().toString());
-        assertThat(deleted).contains("Khong con duoc thuong khoan nay");
+        assertThat(deleted).doesNotContain(reason, "\"reason\"");
+        assertThat(jdbc.queryForObject("select delete_reason from payroll_inputs where id = ?",
+                String.class, created.getId())).isEqualTo(reason);
         List<String> all = jdbc.queryForList(
                 "select metadata::text from audit_logs where action like 'PAYROLL_INPUT_%'", String.class);
         assertThat(all).hasSize(3).noneMatch(m -> m.contains("7777777") || m.contains("8888888"));

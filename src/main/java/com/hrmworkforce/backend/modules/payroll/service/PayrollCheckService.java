@@ -3,13 +3,13 @@ package com.hrmworkforce.backend.modules.payroll.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
-import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.CheckItem;
 import com.hrmworkforce.backend.modules.payroll.dto.PayrollDtos.ChecksResponse;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollPeriod;
 import com.hrmworkforce.backend.modules.payroll.enums.PayrollPeriodStatus;
 import com.hrmworkforce.backend.modules.payroll.repository.PayrollPeriodRepository;
 import com.hrmworkforce.backend.modules.payroll.repository.PayslipRepository;
+import com.hrmworkforce.backend.modules.payroll.service.PayrollQueryService.ResolvedFilter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -20,8 +20,6 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 /*
@@ -40,14 +38,11 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PayrollCheckService {
 
-    static final String READ_PERMISSION = "payroll:read";
-    private static final UUID NIL = new UUID(0L, 0L);
-
     private final PayrollPeriodService periodService;
     private final PayrollPeriodRepository periodRepository;
     private final PayrollSubmissionService submissionService;
     private final PayslipRepository payslipRepository;
-    private final DataScopeService dataScopeService;
+    private final PayrollQueryService queryService;
     private final CurrentUserProvider currentUserProvider;
     private final JdbcTemplate jdbc;
 
@@ -58,17 +53,19 @@ public class PayrollCheckService {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "step must be calculate, submit or publish");
         }
         PayrollPeriod period = periodService.get(month);
+        ResolvedFilter scope = queryService.readScope();
         List<CheckItem> blockers = new ArrayList<>();
         List<CheckItem> warnings = new ArrayList<>();
         switch (clean) {
-            case "calculate" -> calculate(month, period, blockers, warnings);
-            case "submit" -> submit(period, blockers, warnings);
-            default -> publish(period, blockers, warnings);
+            case "calculate" -> calculate(month, period, scope, blockers, warnings);
+            case "submit" -> submit(period, scope, blockers, warnings);
+            default -> publish(period, scope, blockers, warnings);
         }
         return new ChecksResponse(clean, blockers, warnings);
     }
 
-    private void calculate(YearMonth month, PayrollPeriod period, List<CheckItem> blockers, List<CheckItem> warnings) {
+    private void calculate(YearMonth month, PayrollPeriod period, ResolvedFilter scope, List<CheckItem> blockers,
+                           List<CheckItem> warnings) {
         PayrollPeriodStatus status = period.getStatus();
         if (!periodService.isTimesheetLocked(month)) {
             blockers.add(new CheckItem("TIMESHEET_NOT_LOCKED", 1, null));
@@ -78,11 +75,13 @@ public class PayrollCheckService {
         } else if (periodRepository.hasPendingApproval(period.getId())) {
             blockers.add(new CheckItem("PENDING_APPROVAL", 1, null));
         }
-        long noRegion = officesWithoutRegion(period.getStartDate(), period.getEndDate());
+        long noRegion = scope.empty() || (scope.allOffices() && !scope.allEmployees()) ? 0
+                : officesWithoutRegion(period.getStartDate(), period.getEndDate(), scope.allOffices(),
+                        scope.officeFilter());
         if (noRegion > 0) {
             blockers.add(new CheckItem("OFFICE_REGION_MISSING", noRegion, null));
         }
-        if (dataScopeService.visibleEmployeeIds(READ_PERMISSION).isEmpty()) {
+        if (scope.allEmployees()) {
             long noContract = withWorkButNoContract(period);
             if (noContract > 0) {
                 warnings.add(new CheckItem("NO_CONTRACT_WITH_WORK", noContract, null));
@@ -90,17 +89,15 @@ public class PayrollCheckService {
         }
     }
 
-    private void submit(PayrollPeriod period, List<CheckItem> blockers, List<CheckItem> warnings) {
+    private void submit(PayrollPeriod period, ResolvedFilter scope, List<CheckItem> blockers, List<CheckItem> warnings) {
         if (period.getStatus() != PayrollPeriodStatus.CALCULATED) {
             blockers.add(new CheckItem("INVALID_STATUS", 1, Map.of("status", period.getStatus().name())));
         } else if (periodRepository.hasPendingApproval(period.getId())) {
             blockers.add(new CheckItem("PENDING_APPROVAL", 1, null));
         }
-        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(READ_PERMISSION);
-        boolean all = visible.isEmpty();
-        Set<UUID> ids = all || visible.get().isEmpty() ? Set.of(NIL) : visible.get();
-        if (all || !visible.get().isEmpty()) {
-            payslipRepository.warningCounts(period.getId(), all, ids)
+        if (!scope.empty()) {
+            payslipRepository.warningCounts(period.getId(), scope.allOffices(), scope.officeFilter(),
+                            scope.allEmployees(), scope.ids())
                     .forEach(w -> warnings.add(new CheckItem(w.getCode(), w.getCnt(), null)));
         }
         int others = submissionService.otherApproverCount(currentUserProvider.userId());
@@ -112,26 +109,24 @@ public class PayrollCheckService {
         }
     }
 
-    private void publish(PayrollPeriod period, List<CheckItem> blockers, List<CheckItem> warnings) {
+    private void publish(PayrollPeriod period, ResolvedFilter scope, List<CheckItem> blockers, List<CheckItem> warnings) {
         if (period.getStatus() != PayrollPeriodStatus.APPROVED) {
             blockers.add(new CheckItem("INVALID_STATUS", 1, Map.of("status", period.getStatus().name())));
             return;
         }
-        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(READ_PERMISSION);
-        boolean all = visible.isEmpty();
-        Set<UUID> ids = all || visible.get().isEmpty() ? Set.of(NIL) : visible.get();
-        long recipients = payslipRepository.countScoped(period.getId(), all, ids);
+        long recipients = queryService.countPayslips(period.getId(), scope);
         warnings.add(new CheckItem("RECIPIENTS", recipients, Map.of("count", recipients)));
     }
 
     // Văn phòng có người có hợp đồng hiệu lực trong kỳ nhưng chưa khai vùng lương.
-    private long officesWithoutRegion(LocalDate start, LocalDate end) {
+    private long officesWithoutRegion(LocalDate start, LocalDate end, boolean allOffices, UUID officeId) {
         Long count = jdbc.queryForObject("""
                 select count(distinct e.office_id) from employees e
                 join employment_contracts c on c.employee_id = e.id
                 join offices o on o.id = e.office_id
                 where c.start_date <= ? and (c.end_date is null or c.end_date >= ?) and o.min_wage_region is null
-                """, Long.class, end, start);
+                  and (? or e.office_id = ?)
+                """, Long.class, end, start, allOffices, officeId);
         return count == null ? 0 : count;
     }
 

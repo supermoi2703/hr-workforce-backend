@@ -38,7 +38,7 @@ import java.util.UUID;
   - Không ghi đè: sửa tạo dòng mới, dòng cũ is_current = false và superseded_by; xóa là xóa mềm kèm lý do.
   - Số tiền là số nguyên VND (không âm với thưởng, khác 0 với ADJUST); giờ OT >= 0; hệ số KPI trong [0, payroll.kpi_cap]
     theo ngày cuối kỳ. Giờ OT và hệ số KPI chỉ một dòng hiện hành mỗi (kỳ, nhân viên, mã); thưởng và ADJUST nhiều dòng.
-  - Audit chỉ ghi mã, tháng, nhân viên, lý do xóa; KHÔNG ghi số tiền, giờ hay hệ số.
+  - Audit ghi mã, tháng, nhân viên và id dòng thay thế; lý do chỉ lưu trên khoản nhập.
  Khoản nhập chưa vào phiếu cho tới khi tính lại. Chưa kiểm nhân viên có hợp đồng trong kỳ (cảnh báo ở bước tính).
  */
 @Service
@@ -75,13 +75,13 @@ public class PayrollInputService {
 
     @Transactional
     public PayrollInput add(YearMonth month, InputRequest request) {
+        requirePermission(MANAGE_PERMISSION);
         if (request == null || request.employeeId() == null || request.code() == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Employee and input code are required");
         }
-        requirePermission(MANAGE_PERMISSION);
-        String reason = cleanReason(request.reason());
         UUID employeeId = request.employeeId();
         dataScopeService.requireAccess(MANAGE_PERMISSION, employeeId);
+        String reason = cleanReason(request.reason());
         employeeQueryService.findById(employeeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.EMPLOYEE_NOT_FOUND));
         PayrollPeriod period = periodService.lockForEdit(month);
@@ -93,20 +93,19 @@ public class PayrollInputService {
         }
         PayrollInput saved = inputRepository.saveAndFlush(build(period, employeeId, request.code(),
                 request.amount(), request.quantity(), sourceId, reason));
-        auditInput(AuditAction.PAYROLL_INPUT_CREATED, saved, month, null, null);
+        auditInput(AuditAction.PAYROLL_INPUT_CREATED, saved, month, null);
         return saved;
     }
 
     // Sửa = dòng mới thay dòng hiện hành; dòng cũ giữ lại làm vết.
     @Transactional
     public PayrollInput update(UUID inputId, UpdateRequest request) {
+        requirePermission(MANAGE_PERMISSION);
         if (request == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "The new value is required");
         }
-        requirePermission(MANAGE_PERMISSION);
-        String reason = cleanReason(request.reason());
         PayrollInput old = currentInput(inputId);
-        dataScopeService.requireAccess(MANAGE_PERMISSION, old.getEmployeeId());
+        String reason = cleanReason(request.reason());
         YearMonth month = monthOf(old);
         PayrollPeriod period = periodService.lockForEdit(month);
         UUID sourceId = validateValue(period, old.getCode(), request.amount(), request.quantity(),
@@ -118,7 +117,7 @@ public class PayrollInputService {
                 request.amount(), request.quantity(), sourceId, reason));
         old.setSupersededBy(created.getId());
         inputRepository.saveAndFlush(old);
-        auditInput(AuditAction.PAYROLL_INPUT_UPDATED, created, month, old.getId(), null);
+        auditInput(AuditAction.PAYROLL_INPUT_UPDATED, created, month, old.getId());
         return created;
     }
 
@@ -126,9 +125,8 @@ public class PayrollInputService {
     @Transactional
     public void delete(UUID inputId, String reason) {
         requirePermission(MANAGE_PERMISSION);
-        String clean = cleanReason(reason);
         PayrollInput input = currentInput(inputId);
-        dataScopeService.requireAccess(MANAGE_PERMISSION, input.getEmployeeId());
+        String clean = cleanReason(reason);
         YearMonth month = monthOf(input);
         periodService.lockForEdit(month);
         input.setCurrent(false);
@@ -136,7 +134,7 @@ public class PayrollInputService {
         input.setDeletedBy(currentUserProvider.userId());
         input.setDeleteReason(clean);
         inputRepository.saveAndFlush(input);
-        auditInput(AuditAction.PAYROLL_INPUT_DELETED, input, month, null, clean);
+        auditInput(AuditAction.PAYROLL_INPUT_DELETED, input, month, null);
     }
 
     // ===== đọc =====
@@ -176,6 +174,7 @@ public class PayrollInputService {
     private PayrollInput currentInput(UUID inputId) {
         PayrollInput input = inputRepository.findById(inputId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PAYROLL_INPUT_NOT_FOUND));
+        dataScopeService.requireAccess(MANAGE_PERMISSION, input.getEmployeeId());
         if (!input.isCurrent()) {
             throw new BusinessException(ErrorCode.PAYROLL_INPUT_NOT_FOUND,
                     "This input was already replaced or deleted");
@@ -278,12 +277,12 @@ public class PayrollInputService {
     }
 
     // Không đưa số tiền, giờ, hệ số vào meta (PR-42).
-    private void auditInput(AuditAction action, PayrollInput input, YearMonth month, UUID replaces, String reason) {
+    private void auditInput(AuditAction action, PayrollInput input, YearMonth month, UUID replaces) {
         auditService.record(AuditEvent.of(action)
                 .target(AuditTargetType.PAYROLL_INPUT, input.getId().toString(), input.getCode().name())
                 .subjectEmployee(input.getEmployeeId())
                 .meta("month", month.toString()).meta("code", input.getCode().name())
                 .meta("employeeId", input.getEmployeeId().toString())
-                .meta("replaces", replaces == null ? null : replaces.toString()).meta("reason", reason));
+                .meta("replaces", replaces == null ? null : replaces.toString()));
     }
 }

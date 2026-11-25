@@ -137,11 +137,11 @@ public class PayrollExportService {
         auditService.record(AuditEvent.of(AuditAction.PAYROLL_SHEET_EXPORTED)
                 .target(AuditTargetType.PAYROLL_PERIOD, month.toString(), month.toString())
                 .meta("month", month.toString())
-                .meta("officeId", filter.officeId() == null ? null : filter.officeId().toString())
+                .meta("officeId", f.allOffices() ? null : f.officeFilter().toString())
                 .meta("departmentId", filter.departmentId() == null ? null : filter.departmentId().toString())
                 .meta("hasWarning", filter.hasWarning() == null ? null : filter.hasWarning().toString())
-                .meta("warningType", f.anyType() ? null : f.warningType())
-                .meta("q", filter.q() == null || filter.q().isBlank() ? null : filter.q().strip())
+                .meta("warningTypeApplied", !f.anyType())
+                .meta("searchApplied", filter.q() != null && !filter.q().isBlank())
                 .meta("rows", rows));
         return new Export(out.toByteArray(), "payroll-" + month + ".xlsx", rows);
     }

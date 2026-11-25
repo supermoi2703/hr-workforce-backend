@@ -135,18 +135,20 @@ public enum AuditAction {
     // ===== Kỳ công (target TIMESHEET_PERIOD). meta "month", "employees", "days", "changedDays"; KHÔNG ghi tiền =====
     TIMESHEET_PERIOD_LOCKED(WORKFLOW, false),
 
-    // ===== Lương (target PAYROLL_PERIOD, PAYROLL_INPUT). KHÔNG ghi số tiền, giờ OT hay hệ số: chỉ mã, tháng, lý do =====
+    // ===== Lương (target PAYROLL_PERIOD, PAYROLL_INPUT). KHÔNG ghi số tiền, giờ OT, hệ số hay nội dung tự do =====
     // meta "month".
     PAYROLL_PERIOD_OPENED(WORKFLOW, false),
-    // meta "month", "from", "to", "reason" (có khi thu hồi duyệt).
+    // meta "month", "from", "to".
     PAYROLL_PERIOD_STATUS_CHANGED(WORKFLOW, false),
-    // Target PAYROLL_INPUT; meta "month", "code", "employeeId"; sửa thêm "replaces" (id dòng cũ); xóa mềm thêm "reason".
+    // Target PAYROLL_PERIOD; meta "month", "includeHistory", "rows"; người được lọc là subject nếu có.
+    PAYROLL_INPUT_VIEWED(WORKFLOW, false),
+    // Target PAYROLL_INPUT; meta "month", "code", "employeeId"; sửa thêm "replaces" (id dòng cũ).
     PAYROLL_INPUT_CREATED(WORKFLOW, false),
     PAYROLL_INPUT_UPDATED(WORKFLOW, false),
     PAYROLL_INPUT_DELETED(WORKFLOW, false),
     // Target PAYROLL_PERIOD; meta "month", "payslips", "warnings", "errors". KHÔNG ghi số tiền.
     PAYROLL_CALCULATED(WORKFLOW, false),
-    // Xem bảng lương một kỳ (target PAYROLL_PERIOD; meta "month", "officeId" là bộ lọc). KHÔNG ghi số tiền.
+    // Xem bảng hoặc tổng quỹ (target PAYROLL_PERIOD; meta "month", "view", "officeId"). KHÔNG ghi số tiền.
     PAYROLL_SHEET_VIEWED(WORKFLOW, false),
     // Xem phiếu lương của người khác (target PAYROLL_PERIOD; meta "month"; nhân viên được xem là subject). KHÔNG ghi số tiền.
     PAYSLIP_VIEWED(WORKFLOW, false),
@@ -157,7 +159,7 @@ public enum AuditAction {
     // Xếp hàng gửi mail phiếu lương (target PAYROLL_PERIOD; meta "month", "scope" ALL/IDS/RETRY, "queued"). KHÔNG ghi số tiền.
     PAYROLL_MAIL_QUEUED(WORKFLOW, false),
     // Xuất bảng lương ra Excel (target PAYROLL_PERIOD; meta "month", bộ lọc "officeId", "departmentId", "hasWarning",
-    // "warningType", "q", và "rows"). KHÔNG ghi số tiền.
+    // "warningTypeApplied", "searchApplied", và "rows"). KHÔNG ghi số tiền.
     PAYROLL_SHEET_EXPORTED(WORKFLOW, false),
 
     // ===== KPI (target KPI_PERIOD, KPI_REVIEW). KHÔNG ghi hệ số hay số tiền: chỉ tháng, trạng thái, lý do =====

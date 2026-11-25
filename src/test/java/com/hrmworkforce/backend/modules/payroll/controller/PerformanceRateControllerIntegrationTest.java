@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.TestApprovalPeople;
 import com.hrmworkforce.backend.support.TestTokens;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,6 +42,8 @@ class PerformanceRateControllerIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
+    private EntityManager entityManager;
+    @Autowired
     private JsonMapper json;
 
     private User hr;
@@ -55,7 +59,7 @@ class PerformanceRateControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("R-3 requires payroll:config, rejects negative amounts and protects effective rates")
+    @DisplayName("R-3, W10-03 requires payroll:config, rejects negative amounts and protects effective rates")
     void rejectsUnauthorizedAndInvalidRequests() throws Exception {
         UUID effective = seedSeniorRateId();
         as(hr, get(BASE)).andExpect(status().isForbidden());
@@ -65,6 +69,25 @@ class PerformanceRateControllerIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
         as(config, delete(BASE + "/{id}", effective))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RATE_IN_USE"));
+    }
+
+    @Test
+    @DisplayName("W10-03 generic payroll policy writes also require payroll:config and redact values from audit")
+    void w10_03_payrollPolicyWritesRequireConfig() throws Exception {
+        String url = "/api/policies/payroll.base_salary/values";
+        String request = "{\"value\":\"87654321\",\"validFrom\":\"" + today.plusDays(365) + "\"}";
+        as(hr, post(url).contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isForbidden());
+        String response = as(config, post(url).contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = json.readTree(response).get("data").get("id").asString();
+        as(hr, delete(url + "/" + id)).andExpect(status().isForbidden());
+        as(config, delete(url + "/" + id)).andExpect(status().isOk());
+        entityManager.flush();
+        assertThat(jdbc.queryForList("""
+                select metadata::text from audit_logs where action in ('POLICY_UPDATED', 'POLICY_VALUE_DELETED')
+                and target_id = 'payroll.base_salary'
+                """, String.class)).hasSize(2).allSatisfy(meta -> assertThat(meta).doesNotContain("87654321"));
     }
 
     @Test

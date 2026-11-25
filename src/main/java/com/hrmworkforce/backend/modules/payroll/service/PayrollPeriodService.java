@@ -7,6 +7,7 @@ import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
 import com.hrmworkforce.backend.modules.audit.service.AuditService;
+import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollPeriod;
 import com.hrmworkforce.backend.modules.payroll.entity.PayrollStatusLog;
 import com.hrmworkforce.backend.modules.payroll.enums.PayrollPeriodStatus;
@@ -87,6 +88,7 @@ public class PayrollPeriodService {
     private final TimesheetPeriodRepository timesheetPeriodRepository;
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
+    private final DataScopeService dataScopeService;
     private final PolicySettings policySettings;
     private final PayslipRepository payslipRepository;
     private final NotificationService notificationService;
@@ -122,7 +124,7 @@ public class PayrollPeriodService {
     // Mở kỳ của một tháng (duy nhất mỗi tháng).
     @Transactional
     public PayrollPeriod open(YearMonth month) {
-        require(MANAGE_PERMISSION);
+        requireCompanyWide(MANAGE_PERMISSION);
         validate(month);
         UUID actor = currentUserProvider.userId();
         if (periodRepository.findByPeriodMonth(month.atDay(1)).isPresent()) {
@@ -185,7 +187,7 @@ public class PayrollPeriodService {
         if (month == null || to == null) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Month and target status are required");
         }
-        require(permissionFor(to));
+        requireCompanyWide(permissionFor(to));
         UUID actor = currentUserProvider.userId();
         PayrollPeriod period = lockRow(month);
         PayrollPeriodStatus from = period.getStatus();
@@ -375,6 +377,13 @@ public class PayrollPeriodService {
         }
     }
 
+    void requireCompanyWide(String permission) {
+        require(permission);
+        if (dataScopeService.visibleEmployeeIds(permission).isPresent()) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+    }
+
     private static String requireReason(String reason) {
         String clean = reason == null ? "" : reason.strip();
         if (clean.length() < MIN_REASON_LENGTH) {
@@ -439,6 +448,6 @@ public class PayrollPeriodService {
         String month = YearMonth.from(period.getPeriodMonth()).toString();
         auditService.record(AuditEvent.of(AuditAction.PAYROLL_PERIOD_STATUS_CHANGED)
                 .target(AuditTargetType.PAYROLL_PERIOD, month, month)
-                .meta("month", month).meta("from", from.name()).meta("to", to.name()).meta("reason", reason));
+                .meta("month", month).meta("from", from.name()).meta("to", to.name()));
     }
 }

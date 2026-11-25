@@ -12,6 +12,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -24,7 +25,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /*
@@ -100,6 +103,7 @@ class PayslipPublishedNotificationIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
+    @DisplayName("W10-05 publish notification contains a link and the payslip still checks its owner")
     void pn01_publishNotifiesEveryoneWithAPayslip() throws Exception {
         mockMvc.perform(post(BASE + "/publish").header(HttpHeaders.AUTHORIZATION, tokens.bearer(hrc)))
                 .andExpect(status().isOk());
@@ -121,6 +125,12 @@ class PayslipPublishedNotificationIntegrationTest extends AbstractIntegrationTes
         });
         assertThat(rows).extracting(r -> r.get("recipient_user_id")).doesNotContain(outsider.getId(), mgr.getId(),
                 hrc.getId());
+        String api = "/api/payroll/me/payslips/2026-10";
+        mockMvc.perform(get(api).header(HttpHeaders.AUTHORIZATION, tokens.bearer(emp)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslip.employeeId").value(emp.getEmployeeId().toString()));
+        mockMvc.perform(get(api).header(HttpHeaders.AUTHORIZATION, tokens.bearer(outsider)))
+                .andExpect(status().isNotFound());
     }
 
     @Test

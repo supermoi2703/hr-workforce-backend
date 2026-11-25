@@ -14,7 +14,7 @@ import java.time.YearMonth;
  Áp kết quả duyệt PAYROLL_APPROVAL (ref_id = id kỳ lương) vào kỳ. Chạy trong giao dịch của lần duyệt:
   - Duyệt: PayrollPeriodService.approve (CALCULATED -> APPROVED; kiểm payroll:approve và người duyệt khác người gửi).
     Lỗi thì cả quyết định quay lại, đơn vẫn PENDING.
-  - Từ chối, rút: không đổi gì. Kỳ vẫn CALCULATED; "đang chờ duyệt" được suy ra từ trạng thái đơn
+  - Từ chối: kiểm lại quyền duyệt; rút: theo quyền của người gửi. Kỳ vẫn CALCULATED; "đang chờ duyệt" được suy ra từ trạng thái đơn
     (PayrollPeriodRepository.hasPendingApproval), đơn hết PENDING thì kỳ tính lại và gửi lại được.
  */
 @Component
@@ -34,5 +34,10 @@ public class PayrollApprovalHandler implements ApprovalHandler {
         PayrollPeriod period = periodRepository.findById(outcome.refId())
                 .orElseThrow(() -> new IllegalStateException("Payroll period not found: " + outcome.refId()));
         periodService.approve(YearMonth.from(period.getPeriodMonth()));
+    }
+
+    @Override
+    public void onRejected(ApprovalOutcome outcome) {
+        periodService.requireCompanyWide(PayrollPeriodService.APPROVE_PERMISSION);
     }
 }

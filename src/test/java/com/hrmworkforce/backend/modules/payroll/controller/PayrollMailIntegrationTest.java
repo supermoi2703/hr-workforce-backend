@@ -13,6 +13,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -140,6 +141,7 @@ class PayrollMailIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("W10-05 payslip email contains its protected link and omits amounts")
     void ml02_publishedSendsToEveryoneWithoutAmounts() throws Exception {
         sendAll(hrc).andExpect(status().isAccepted()).andExpect(jsonPath("$.data.queued").value(2));
         assertThat(logRows()).hasSize(2).allSatisfy(r -> assertThat(r.get("status")).isEqualTo("PENDING"));
@@ -168,6 +170,9 @@ class PayrollMailIntegrationTest extends AbstractIntegrationTest {
         // Ở log chỉ có email đã che.
         assertThat(jdbc.queryForList("select masked_email from payslip_mail_logs", String.class))
                 .allSatisfy(m -> assertThat(m).contains("***").doesNotContain(tag));
+        as(emp, get("/api/payroll/me/payslips/2026-10")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.payslip.employeeId").value(emp.getEmployeeId().toString()));
+        as(outsider, get("/api/payroll/me/payslips/2026-10")).andExpect(status().isNotFound());
     }
 
     @Test
