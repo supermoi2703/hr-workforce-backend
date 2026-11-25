@@ -529,6 +529,9 @@ erDiagram
 ```mermaid
 erDiagram
     employees ||--o| face_profiles : "employee_id"
+    employees ||--o{ face_consent_records : "employee_id"
+    face_consent_versions |o--o{ face_consent_records : "policy_version"
+    face_consent_records |o--o| face_profiles : "consent_record_id"
     face_profiles ||--o{ face_templates : "profile_id"
     stored_files |o--o| face_templates : "photo_file_id"
     employees ||--o{ attendance_punches : "employee_id"
@@ -544,9 +547,29 @@ erDiagram
         varchar model "buffalo_l: embedding khác model không so được"
         varchar consent_version
         timestamptz consented_at
-        uuid consent_recorded_by "HR ghi nhận đồng ý"
+        uuid consent_recorded_by "tài khoản xác nhận"
+        uuid consent_record_id FK
         timestamptz enrolled_at
         timestamptz revoked_at
+    }
+    face_consent_versions {
+        integer version PK
+        text content_vi
+        text content_en
+        timestamptz published_at
+    }
+    face_consent_records {
+        uuid id PK
+        uuid employee_id FK
+        integer policy_version FK
+        varchar legacy_version "chỉ HR_RECORDED"
+        varchar source "EMPLOYEE HR_RECORDED"
+        text content_vi "nguyên văn khi xác nhận"
+        text content_en "nguyên văn khi xác nhận"
+        uuid recorded_by_user_id
+        timestamptz consented_at
+        timestamptz withdrawal_requested_at
+        timestamptz withdrawn_at
     }
     face_templates {
         uuid id PK
@@ -590,6 +613,7 @@ erDiagram
 
 - **Một lần quét = một dòng** `attendance_punches`, chỉ ghi thêm; check-in = lần đầu trong ngày, check-out = lần cuối. Không có cột vào/ra.
 - **Gỡ khuôn mặt** xóa `face_templates` (dữ liệu sinh trắc học), giữ dòng `face_profiles` trạng thái `REVOKED`.
+- Mỗi lần đồng ý giữ nguyên cả hai bản ngôn ngữ tại thời điểm ghi nhận. Các hồ sơ cũ đang hoạt động có nguồn `HR_RECORDED`.
 - Xem [modules/attendance/README.md](../src/main/java/com/hrmworkforce/backend/modules/attendance/README.md).
 
 ### A5. Lịch văn phòng, giờ làm riêng, bảng công ngày (Trường)

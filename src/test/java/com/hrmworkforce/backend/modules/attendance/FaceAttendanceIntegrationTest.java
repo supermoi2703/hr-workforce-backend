@@ -114,7 +114,7 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void KD_5_enrolledEmployeePunchRecordsDeviceAndRejectsDuplicates() throws Exception {
         enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO)
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.templates.length()").value(3));
         entityManager.flush();
@@ -157,7 +157,7 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void strangerIsNotRecognizedAndNothingIsRecorded() throws Exception {
-        enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).andExpect(status().isOk());
+        enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).andExpect(status().isCreated());
         gallery.invalidate();
 
         kioskScan(STRANGER_PHOTO, deviceToken(createDevice(hanoi, hrToken)), OUTSIDE)
@@ -169,10 +169,10 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void enrollmentNeedsConsentAndConsistentPhotos() throws Exception {
-        mockMvc.perform(enrollRequest(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).param("consent", "false")
+        mockMvc.perform(enrollRequest(AN_PHOTO, AN_PHOTO_2, AN_PHOTO)
                         .header("Authorization", hrToken))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("FACE_CONSENT_REQUIRED"));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CONSENT_REQUIRED"));
 
         enroll(AN_PHOTO, AN_PHOTO_2, STRANGER_PHOTO)
                 .andExpect(status().isUnprocessableContent())
@@ -181,7 +181,7 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void employeePunchesWithOwnFaceButNotWithSomeoneElses() throws Exception {
-        enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).andExpect(status().isOk());
+        enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).andExpect(status().isCreated());
         gallery.invalidate();
 
         mockMvc.perform(multipart("/api/attendance-punches/me").file(image(STRANGER_PHOTO))
@@ -202,7 +202,7 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(multipart("/api/kiosk/scans").file(image(AN_PHOTO)).header("Authorization", hrToken))
                 .andExpect(status().isUnauthorized());
-        mockMvc.perform(enrollRequest(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).param("consent", "true")
+        mockMvc.perform(enrollRequest(AN_PHOTO, AN_PHOTO_2, AN_PHOTO)
                         .header("Authorization", anToken))
                 .andExpect(status().isForbidden());
         mockMvc.perform(multipart("/api/kiosk/scans").file(image(AN_PHOTO)))
@@ -263,9 +263,11 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void KD_6_employeeFromAnotherOfficeIsNotInTheKioskGallery() throws Exception {
         Employee em = employees.create("face.em@test.com", null, danang);
+        User emUser = employees.link(users.create("face.em@test.com", UserStatus.ACTIVE, "EMPLOYEE"), em);
+        acceptConsent(tokens.bearer(emUser));
         mockMvc.perform(enrollRequest(em, STRANGER_PHOTO, STRANGER_PHOTO, STRANGER_PHOTO)
-                        .param("consent", "true").header("Authorization", companyHrToken()))
-                .andExpect(status().isOk());
+                        .header("Authorization", companyHrToken()))
+                .andExpect(status().isCreated());
         gallery.invalidate();
 
         kioskScan(STRANGER_PHOTO, deviceToken(createDevice(hanoi, hrToken)), OUTSIDE)
@@ -417,7 +419,14 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private ResultActions enroll(byte[]... photos) throws Exception {
-        return mockMvc.perform(enrollRequest(photos).param("consent", "true").header("Authorization", hrToken));
+        acceptConsent(anToken);
+        return mockMvc.perform(enrollRequest(photos).header("Authorization", hrToken));
+    }
+
+    private void acceptConsent(String token) throws Exception {
+        mockMvc.perform(post("/api/face-consents/me").contentType("application/json")
+                        .content("{\"version\":1}").header("Authorization", token))
+                .andExpect(status().isOk());
     }
 
     private MockMultipartHttpServletRequestBuilder enrollRequest(byte[]... photos) {
@@ -481,7 +490,7 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private void enrollAn() throws Exception {
-        enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).andExpect(status().isOk());
+        enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).andExpect(status().isCreated());
         gallery.invalidate();
     }
 

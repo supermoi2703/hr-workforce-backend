@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.face.dto;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.face.entity.FaceProfile;
 import com.hrmworkforce.backend.modules.face.entity.FaceTemplate;
+import com.hrmworkforce.backend.modules.face.enums.FaceConsentStatus;
 import com.hrmworkforce.backend.modules.face.enums.FaceProfileStatus;
 
 import java.math.BigDecimal;
@@ -20,14 +21,13 @@ public final class FaceProfileDtos {
      @param status null = chưa từng đăng ký
      */
     public record EmployeeFaceStatus(UUID employeeId, String employeeCode, String fullName, UUID officeId,
-                                     FaceProfileStatus status, Instant enrolledAt, int templateCount) {
+                                     FaceProfileStatus status, Instant enrolledAt, int templateCount,
+                                     FaceConsentStatus faceConsentStatus, boolean canEnroll) {
 
-        public static EmployeeFaceStatus of(EmployeeSummary employee, FaceProfile profile) {
-            return new EmployeeFaceStatus(employee.id(), employee.employeeCode(), employee.fullName(),
-                    employee.officeId(),
-                    profile == null ? null : profile.getStatus(),
-                    profile == null ? null : profile.getEnrolledAt(),
-                    profile == null ? 0 : profile.getTemplates().size());
+        public static EmployeeFaceStatus of(EmployeeSummary employee, FaceProfileStatus status, Instant enrolledAt,
+                                            int templateCount, FaceConsentStatus consentStatus) {
+            return new EmployeeFaceStatus(employee.id(), employee.employeeCode(), employee.fullName(), employee.officeId(),
+                    status, enrolledAt, templateCount, consentStatus, consentStatus == FaceConsentStatus.CURRENT);
         }
     }
 

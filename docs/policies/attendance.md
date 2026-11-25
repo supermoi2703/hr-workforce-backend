@@ -49,9 +49,9 @@ Công ty chấm công **bằng khuôn mặt**. Có hai cách:
 
 - Đăng ký khuôn mặt là **điều kiện bắt buộc của mọi cách chấm công** ở [mục 2](#2-cách-chấm-công). Chưa đăng ký thì không chấm được.
 - HR đăng ký khuôn mặt cho **mọi nhân viên vào ngày nhận việc**, chụp 3–5 ảnh. Nhân viên không tự đăng ký.
-- Nhân viên phải **đồng ý** cho công ty xử lý dữ liệu khuôn mặt trước khi đăng ký. HR ghi nhận việc đồng ý trên hệ thống.
+- Nhân viên đọc và tự xác nhận bản hiện hành ở trang **Đồng ý dữ liệu khuôn mặt** trước khi HR đăng ký. Hệ thống lưu phiên bản và nguyên văn hai ngôn ngữ đã xác nhận. Thay phiên bản giữ hiệu lực của hồ sơ đang hoạt động.
 - Khuôn mặt thay đổi nhiều (để râu, phẫu thuật, đổi kính...) và máy hay không nhận ra thì nhân viên liên hệ HR để **đăng ký lại**.
-- Nhân viên có quyền **rút lại sự đồng ý** bằng yêu cầu gửi HR. Khi đó HR gỡ khuôn mặt, và công của người đó được xử lý theo [mục 8](#8-không-có-cách-chấm-thay-thế).
+- Nhân viên có quyền **rút lại sự đồng ý** trên cùng trang. HR nhận thông báo và hoàn tất việc gỡ khuôn mặt để dừng nhận diện chấm công. Công của người đó được xử lý theo [mục 8](#8-không-có-cách-chấm-thay-thế).
 - Khi nhân viên **nghỉ việc**, khuôn mặt được gỡ khỏi hệ thống.
 
 ## 4. Đi muộn và về sớm
@@ -128,5 +128,5 @@ Nhân viên bị gỡ khuôn mặt (rút đồng ý ở [mục 3](#3-đăng-ký-
 | 7 | Thời hạn lưu ảnh | 90 ngày, chỉ giữ ảnh lần đầu và lần cuối mỗi ngày đã qua | Đã làm ở T3c BE. Tham số toàn công ty `attendance.photo_retention_days`, job chạy mỗi đêm |
 | 8 | Giờ chấm công | Lúc máy chủ **nhận ảnh** | Hiện lấy lúc nhận diện xong; khớp vừa thì lấy lúc bấm xác nhận (`AttendancePunchService.record`) |
 | 9 | Hạn gửi giải trình | Trước khi chốt công | — |
-| 10 | Nội dung đồng ý khuôn mặt (mục 3) | Nhân viên tự xác nhận; ghi rõ dữ liệu nhạy cảm, mục đích, bên xử lý, quyền rút; lưu nguyên văn theo phiên bản | Hiện HR tick thay, nội dung chỉ lưu số phiên bản |
+| 10 | Nội dung đồng ý khuôn mặt (mục 3) | Nhân viên tự xác nhận, lưu nguyên văn theo phiên bản và gửi yêu cầu rút lại qua hệ thống | Đã làm ở T3b BE. Nội dung song ngữ bản 1 chờ Trường duyệt |
 | 11 | Thiết bị kiosk và IP văn phòng (mục 2) | Thiết bị có mã ghép một lần, nhận diện theo văn phòng và kiểm dải IP theo chính sách | Đã làm ở T3a BE |

@@ -20,6 +20,7 @@ face/
 ├── config/FaceProperties         app.ai.face.* (enabled, url, internal-key, timeout)
 ├── entity/FaceProfile, FaceTemplate   bảng face_profiles, face_templates (embedding real[512] + ảnh mẫu)
 ├── service/FaceEnrollmentService HR đăng ký 3–5 ảnh, kiểm tra cùng một người, gỡ
+├── service/FaceConsentService     nhân viên tự xác nhận bản hiện hành, gửi yêu cầu rút lại
 ├── service/FaceGallery           bộ nhớ đệm embedding mọi hồ sơ ACTIVE (nạp lại sau commit)
 ├── service/FaceRecognitionService identify / verify → MatchLevel HIGH / MEDIUM / LOW
 ├── service/FaceThresholds        ngưỡng đọc từ PolicySettings
@@ -69,8 +70,11 @@ Số liệu đo để chọn ngưỡng: `docs/ai-eval/face/README.md`.
 |---|---|---|---|
 | GET | `/api/face-profiles?keyword=` | `face:manage` | Nhân viên + trạng thái khuôn mặt |
 | GET | `/api/face-profiles/{employeeId}` | `face:manage` | Hồ sơ + ảnh mẫu |
-| POST | `/api/face-profiles/{employeeId}` | `face:manage` | multipart `photos` (3–5), `consent=true`. Ảnh hỏng / lệch: lỗi kèm `photo=<số thứ tự>` trong message |
-| DELETE | `/api/face-profiles/{employeeId}` | `face:manage` | Gỡ |
+| POST | `/api/face-profiles/{employeeId}` | `face:manage` | multipart `photos` (3–5). Thành công 201. Thiếu đồng ý hiện hành trả `409 CONSENT_REQUIRED`. Ảnh hỏng hoặc lệch báo vị trí `photo=<số thứ tự>` |
+| DELETE | `/api/face-profiles/{employeeId}` | `face:manage` | Gỡ hồ sơ và hoàn tất yêu cầu rút nếu có |
+| GET | `/api/face-consents/me` | Đăng nhập, có hồ sơ nhân viên | Nội dung song ngữ bản hiện hành và trạng thái đồng ý của mình |
+| POST | `/api/face-consents/me` | Đăng nhập, có hồ sơ nhân viên | `{version}` của bản đã đọc. Hệ thống lưu nội dung theo phiên bản từ máy chủ |
+| POST | `/api/face-consents/me/withdrawal-request` | Đăng nhập, có hồ sơ nhân viên | Gửi yêu cầu rút đồng ý và xem trạng thái |
 | POST | `/api/kiosk/pair` | Công khai | `{code}` → `{token}` |
 | POST | `/api/kiosk/scans` | `X-Kiosk-Token` | multipart `image` → `RECORDED` / `DUPLICATE` / `CONFIRM_REQUIRED` / `NOT_RECOGNIZED` |
 | POST | `/api/kiosk/scans/{confirmationId}/confirmation` | `X-Kiosk-Token` | `{accepted}`, dùng phiên ghép đã tạo lần quét |
@@ -90,6 +94,10 @@ Kho dữ liệu lưu bản băm của thông tin ghép. Danh sách thiết bị 
 Chỉ kiosk kiểm IP. Văn phòng chưa khai báo dải được bỏ qua. Profile `dev` chạy ở chế độ OFF.
 Khi `ENFORCE` từ chối lần quét hoặc xác nhận, API trả `403 KIOSK_OUTSIDE_OFFICE_NETWORK`.
 Xem cấu hình proxy trong `docs/05-ha-tang-va-cloud.md`.
+
+Danh sách hồ sơ giới hạn theo phạm vi `face:manage` và trả `faceConsentStatus` cùng `canEnroll`. Thêm
+`withdrawalRequested=true` để xem yêu cầu đang chờ HR. Khi phát sinh yêu cầu mới, HR văn phòng và HR toàn công ty
+nhận thông báo `FACE_CONSENT_WITHDRAWAL_REQUESTED` kèm đường dẫn đến danh sách. HR có thể hoàn tất yêu cầu trước khi có ảnh.
 
 ```mermaid
 sequenceDiagram
@@ -129,14 +137,16 @@ Bảng công đọc `DailyPunches.personalCount` (số lần chấm nguồn `WEB
 | `FaceAttendanceIntegrationTest` | Ghép, thu hồi, phạm vi thiết bị và các chế độ kiểm IP trên PostgreSQL và Redis. HR đăng ký, kiosk ghi và chặn trùng, chấm cá nhân 1:1. face-service giả lập |
 | `FacePunchServiceTest` | Xác nhận một lần theo phiên thiết bị. Khớp thấp không lộ tên. Chấm cá nhân cần khớp cao |
 | `AttendancePhotoIntegrationTest` | Dọn ảnh trên PostgreSQL và MinIO, giữ giờ chấm và ảnh đăng ký, kiểm quyền lịch sử chấm công và API file |
+| `FaceConsentIntegrationTest` | Tự xác nhận, đổi phiên bản, điều kiện đăng ký, đồng ý cũ, thông báo và rút lại trên PostgreSQL |
 | `FaceThresholdsTest` | Mức khớp 1:1, hạ mức khi sát người thứ hai, cosine |
 | `face-service/tests` | API Python, khóa nội bộ, model thật trên LFW |
 
 ## 6. Thử bằng tay
 
 1. `docker compose up -d`, chạy face-service (README của nó), backend có `app.ai.face.enabled=true`, frontend `npm run dev`.
-2. Đăng nhập `hr@demo.local` → menu **Đăng ký khuôn mặt** → chọn nhân viên → chụp 3 ảnh → tick đồng ý → Lưu.
-3. Menu **Máy chấm công** → tạo thiết bị ở văn phòng của nhân viên. Mở `/kiosk` ở tab riêng và nhập mã ghép, sau đó quét.
+2. Nhân viên đăng nhập, đọc và tự xác nhận ở trang **Đồng ý dữ liệu khuôn mặt**. HR mở **Đăng ký khuôn mặt**,
+   chọn nhân viên đã đồng ý và chụp 3 ảnh.
+3. Menu **Máy chấm công** → tạo thiết bị ở văn phòng của nhân viên. Mở `/kiosk` ở tab riêng, nhập mã ghép và chớp mắt để quét.
 4. Đăng nhập nhân viên đó → **Chấm công** → thấy dòng hôm nay kèm ảnh; nút **Chấm công bằng khuôn mặt** (1:1).
 5. Ảnh trên kho: `docker compose exec minio mc ls --recursive local/hrm-files`.
 
@@ -151,6 +161,8 @@ và nhận giá trị từ 1 đến 365. Khi ảnh quá hạn, job xóa object, 
 
 Chính nhân viên trong ảnh và HR trong phạm vi dữ liệu được xem ảnh. Quy tắc áp dụng cho cả trường `photoFileId` trong lịch sử chấm công và API file.
 
-- Phát hiện mặt + chớp mắt trên trình duyệt (MediaPipe) thay cho so sánh khung hình; tối ưu cho mượt.
+- Duyệt nội dung song ngữ bản 1. Sau khi triển khai, nội dung thay đổi được phát hành bằng cách thêm phiên bản mới;
+  hồ sơ hiện có tiếp tục chấm công. Lần đăng ký mới hoặc chụp lại ảnh mẫu cần bản hiện hành đã được xác nhận.
+- Thử luồng chớp mắt MediaPipe trên thiết bị thật.
 - `PendingConfirmations`, `FaceGallery` đang ở RAM của một instance: chạy nhiều instance thì chuyển Redis / phát sự kiện.
 - Luật giờ làm (đi muộn, về sớm, giờ chuyển check-in/out) khi làm bảng công 2.3.
