@@ -17,6 +17,30 @@ import java.util.UUID;
 
 public interface AttendancePunchRepository extends JpaRepository<AttendancePunch, UUID> {
 
+    @Query("select p.employeeId from AttendancePunch p where p.photoFileId = :photoId")
+    Optional<UUID> employeeOfPhoto(@Param("photoId") UUID photoId);
+
+    @Query("select distinct p.officeId from AttendancePunch p where p.photoFileId is not null")
+    List<UUID> officesWithPhotos();
+
+    // So sánh với cả những lần chấm thiếu ảnh để xác định đúng lần đầu / cuối.
+    @Query(value = """
+            select p.* from attendance_punches p
+            where p.office_id is not distinct from cast(:officeId as uuid)
+              and p.work_date < :today and p.photo_file_id is not null
+              and (cast(:afterId as uuid) is null or p.id > :afterId)
+              and (p.work_date < :cutoff or (
+                  exists (select 1 from attendance_punches earlier
+                          where earlier.employee_id = p.employee_id and earlier.work_date = p.work_date
+                            and (earlier.punched_at, earlier.id) < (p.punched_at, p.id))
+                  and exists (select 1 from attendance_punches later
+                              where later.employee_id = p.employee_id and later.work_date = p.work_date
+                                and (later.punched_at, later.id) > (p.punched_at, p.id))))
+            order by p.id limit :batchSize for update of p skip locked
+            """, nativeQuery = true)
+    List<AttendancePunch> lockPhotosToClean(@Param("officeId") UUID officeId, @Param("today") LocalDate today,
+            @Param("cutoff") LocalDate cutoff, @Param("afterId") UUID afterId, @Param("batchSize") int batchSize);
+
     Optional<AttendancePunch> findTopByEmployeeIdOrderByPunchedAtDesc(UUID employeeId);
 
     Page<AttendancePunch> findByWorkDateBetween(LocalDate from, LocalDate to, Pageable pageable);

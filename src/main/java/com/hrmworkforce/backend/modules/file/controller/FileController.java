@@ -25,8 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 /*
- Mọi người dùng đã đăng nhập đều gọi được; quyền trên từng file kiểm tra trong FileService
- (chủ file hoặc file:read-all).
+ Mọi người dùng đã đăng nhập đều gọi được. FileService kiểm quyền theo mục đích của file.
  */
 @Tag(name = "Files")
 @RestController
@@ -52,14 +51,16 @@ public class FileController {
         return ApiResponse.ok(fileService.completeUpload(currentUser, id));
     }
 
-    @Operation(summary = "Get file metadata (owner or file:read-all)")
+    @Operation(summary = "Get file metadata if the caller can read the file",
+            description = "Attendance photos require the employee in the photo or HR within their data scope.")
     @GetMapping("/{id}")
     public ApiResponse<StoredFileResponse> get(@AuthenticationPrincipal AuthenticatedUser currentUser,
                                                @PathVariable UUID id) {
         return ApiResponse.ok(fileService.get(currentUser, id));
     }
 
-    @Operation(summary = "Get a short-lived URL to view or download the file (owner or file:read-all)")
+    @Operation(summary = "Get a short-lived URL to view or download the file",
+            description = "Attendance photos require the employee in the photo or HR within their data scope.")
     @GetMapping("/{id}/download-url")
     public ApiResponse<DownloadUrlResponse> downloadUrl(@AuthenticationPrincipal AuthenticatedUser currentUser,
                                                         @PathVariable UUID id) {

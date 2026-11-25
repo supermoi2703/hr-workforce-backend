@@ -28,6 +28,9 @@ public interface DataScopeService {
      */
     Optional<Set<UUID>> visibleEmployeeIds(String permission);
 
+    // Chỉ tính phạm vi của các vai trò được phép làm nghiệp vụ này.
+    Optional<Set<UUID>> visibleEmployeeIds(String permission, Set<String> eligibleRoles);
+
     boolean canAccessEmployee(String permission, UUID employeeId);
 
     /** @throws com.hrmworkforce.backend.common.exception.BusinessException FORBIDDEN nếu không được xem */

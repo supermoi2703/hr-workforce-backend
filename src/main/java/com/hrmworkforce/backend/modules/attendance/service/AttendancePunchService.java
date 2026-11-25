@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.attendance.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.attendance.dto.AttendanceDtos.PunchResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.DailyPunches;
 import com.hrmworkforce.backend.modules.attendance.entity.AttendancePunch;
@@ -44,6 +45,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /*
@@ -61,6 +63,8 @@ public class AttendancePunchService {
     private static final int MAX_RANGE_DAYS = 62;
 
     private final AttendancePunchRepository repository;
+    private final AttendancePhotoAccess photoAccess;
+    private final CurrentUserProvider currentUser;
     private final EmployeeQueryService employeeQueryService;
     private final OfficeCalendarService officeCalendarService;
     private final UserDirectoryService userDirectoryService;
@@ -170,7 +174,7 @@ public class AttendancePunchService {
     }
 
     /*
-     Lịch sử chấm công trong khoảng ngày, lọc theo phạm vi dữ liệu (EMPLOYEE thấy mình, MANAGER thấy đội, HR tất cả).
+     Lịch sử chấm công trong khoảng ngày, lọc theo phạm vi dữ liệu của người gọi.
      @param employeeId null = mọi người trong phạm vi
      */
     @Transactional(readOnly = true)
@@ -193,10 +197,13 @@ public class AttendancePunchService {
         Set<UUID> ids = page.stream().map(AttendancePunch::getEmployeeId).collect(Collectors.toSet());
         Map<UUID, EmployeeSummary> employees = employeeQueryService.findByIds(ids).stream()
                 .collect(Collectors.toMap(EmployeeSummary::id, Function.identity()));
-        return page.map(punch -> PunchResponse.of(punch, employees.get(punch.getEmployeeId())));
+        Predicate<UUID> showPhoto = photoAccess.visibleTo(currentUser.require());
+        return page.map(punch -> PunchResponse.of(punch, employees.get(punch.getEmployeeId()),
+                showPhoto.test(punch.getEmployeeId())));
     }
 
     public PunchResponse toResponse(AttendancePunch punch) {
-        return PunchResponse.of(punch, employeeQueryService.findById(punch.getEmployeeId()).orElse(null));
+        return PunchResponse.of(punch, employeeQueryService.findById(punch.getEmployeeId()).orElse(null),
+                photoAccess.visibleTo(currentUser.require()).test(punch.getEmployeeId()));
     }
 }

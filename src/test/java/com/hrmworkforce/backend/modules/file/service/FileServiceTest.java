@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -33,6 +34,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -55,7 +57,8 @@ class FileServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new FileService(repository, storage, properties, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new FileService(repository, storage, properties, Clock.fixed(NOW, ZoneOffset.UTC),
+                mock(CheckinPhotoAccess.class));
         when(repository.save(any(StoredFile.class))).thenAnswer(inv -> {
             StoredFile f = inv.getArgument(0);
             if (f.getId() == null) {
@@ -204,6 +207,20 @@ class FileServiceTest {
     }
 
     @Test
+    void cleanupLeavesFailedPhotoActiveAndContinuesWithTheNextPhoto() {
+        StoredFile failed = checkinPhoto();
+        StoredFile removed = checkinPhoto();
+        var ids = List.of(failed.getId(), removed.getId());
+        when(repository.findAllById(ids)).thenReturn(List.of(failed, removed));
+        doThrow(new BusinessException(ErrorCode.STORAGE_UNAVAILABLE)).when(storage).delete(failed.getObjectKey());
+
+        assertThat(service.deleteCheckinPhotos(ids)).containsExactly(removed.getId());
+        assertThat(failed.getStatus()).isEqualTo(FileStatus.ACTIVE);
+        assertThat(removed.getStatus()).isEqualTo(FileStatus.DELETED);
+        verify(storage).delete(removed.getObjectKey());
+    }
+
+    @Test
     void sanitizeFileNameDropsPathAndControlCharacters() {
         assertThat(FileService.sanitizeFileName("../../etc/pa\nss.pdf")).isEqualTo("pass.pdf");
         assertThat(FileService.sanitizeFileName("C:\\Users\\a\\don.pdf")).isEqualTo("don.pdf");
@@ -257,6 +274,15 @@ class FileServiceTest {
         file.setContentType("image/webp");
         file.setSizeBytes(100);
         file.setStatus(status);
+        return file;
+    }
+
+    private static StoredFile checkinPhoto() {
+        StoredFile file = new StoredFile();
+        file.setId(UUID.randomUUID());
+        file.setPurpose(FilePurpose.CHECKIN_PHOTO);
+        file.setObjectKey("attendance/checkin/2026/10/20/" + UUID.randomUUID() + ".webp");
+        file.setStatus(FileStatus.ACTIVE);
         return file;
     }
 
