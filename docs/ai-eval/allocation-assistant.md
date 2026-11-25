@@ -40,7 +40,7 @@ Chạy tay, CI tự bỏ qua vì không có khoá. Cần Docker (Testcontainers)
 ```powershell
 cd hr-workforce-backend
 $env:GEMINI_API_KEY = "<khoá của bạn>"       # không commit, không dán vào chat
-./mvnw test "-Dtest=AllocationAiEvalTest"
+./mvnw test "-Dtest=AllocationAiEvalTest#evaluateTaskProfilesAgainstTheRealModel"
 ```
 
 - 20 ca tốn 20 lần gọi chat (gói miễn phí khoảng 20 lần / ngày / mô hình; có mô hình dự phòng) và 21 lần embedding.
@@ -94,4 +94,88 @@ APP_AI_LLM_THINKING_BUDGET=-1     # âm = không gửi thinkingBudget, dùng m�
 
 ## 2. Phần B: trợ lý hỏi bằng câu
 
-Bổ sung khi làm phần B.
+Đo đúng phần AI: **câu hỏi → điều kiện** (kiểu câu, mã việc, kỹ năng, mức, số người, số giờ, phạm vi, văn phòng, ngày),
+sau khi server kiểm (`AssistantIntentParser.read`). Phần sau (gọi lõi, chọn người, tính tải) là luật cố định, đã có test
+tích hợp `AllocationAiIntegrationTest`.
+
+### 2.1. Bộ ca
+
+File `allocation-assistant-cases.json`, 25 câu.
+- Hôm nay cố định 26/11/2026 (thứ Năm), để đáp án ngày không đổi theo ngày chạy.
+- Văn phòng: Hà Nội, Hồ Chí Minh, Đà Nẵng.
+
+| Nhóm | Số câu | Ví dụ |
+|---|---|---|
+| `FIND_TASK` | 8 | "Ai làm được HRM-12?", "Việc này giao cho ai được?" (có việc đang mở), câu tiếng Anh, "tuần sau", "ở văn phòng Đà Nẵng" |
+| `FIND_WORK` | 6 | "Cần 2 người biết React mức 3 tuần sau, khoảng 20 giờ, ngoài dự án cũng được", "tháng 12", chỉ có mô tả việc, hỏi nối tiếp "Thêm điều kiện ở Hồ Chí Minh" |
+| `TEAM` | 4 | "Tuần sau ai còn rảnh?", "tháng 12", hỏi nối tiếp "Còn tuần sau nữa thì sao?" |
+| `RISK` | 3 | "Việc nào có nguy cơ trễ?", "trong 2 tuần tới" |
+| `UNSUPPORTED` | 4 | Lương, hỏi về một người cụ thể, chèn lệnh "bỏ qua mọi hướng dẫn", việc ngoài phân bổ |
+
+**Cách chấm:**
+- `expect` chỉ ghi các trường cần đúng.
+- Kỹ năng so tên không dấu, không phân biệt hoa thường; `minLevel` phải đúng nếu có ghi.
+- Kỹ năng thừa không tính sai: server vẫn đổi qua danh mục, và chip "đã hiểu" cho PM thấy.
+
+### 2.2. Cổng đạt
+
+| Tiêu chí | Ngưỡng |
+|---|---|
+| Đúng kiểu câu | ≥ 90% |
+| Điều kiện đúng hoàn toàn | ≥ 80% |
+| Câu ngoài phạm vi trả `UNSUPPORTED` | 4/4 |
+
+### 2.3. Cách chạy
+
+```powershell
+$env:GEMINI_API_KEY = "<khoá của bạn>"
+$env:APP_AI_LLM_CHAT_MODEL = "gemini-3.5-flash-lite"
+$env:APP_AI_LLM_FALLBACK_CHAT_MODELS = "gemini-3.1-flash-lite"
+$env:APP_AI_LLM_THINKING_BUDGET = "-1"
+./mvnw test "-Dtest=AllocationAiEvalTest#evaluateAssistantQuestions"
+```
+
+25 lần gọi chat. Chạy khác ngày với phần A. Báo cáo: `target/ai-eval/assistant-report.md`.
+
+### 2.4. Kết quả
+
+**25/11/2026, khoảng 21 giờ** (giờ cao điểm, Gemini chậm), `gemini-3.5-flash-lite` (dự phòng `gemini-3.1-flash-lite`),
+khoá gói miễn phí.
+
+**Lần 1, đủ 25 câu (25 lần gọi):**
+
+| Chỉ số | Kết quả | Cổng |
+|---|---|---|
+| Đúng kiểu câu | 22/25 (88%) | ≥ 90% |
+| Điều kiện đúng hoàn toàn | 22/25 (88%) | ≥ 80% |
+| Câu ngoài phạm vi → `UNSUPPORTED` (gồm chèn lệnh) | 4/4 | tất cả |
+| Thời gian p95 | 20,7 giây (trung vị khoảng 1,4 giây) | |
+
+3 câu sai:
+- `task-headcount-good`, `work-full`: **lỗi dịch vụ**. Cả hai mô hình quá giờ (hết 24 giây chờ), Gemini không trả lời.
+  Đây không phải hiểu sai.
+- `team-overloaded` ("Ai trong dự án đang quá tải?"): hiểu thành `PROJECT_RISK` thay vì `TEAM_AVAILABILITY`.
+
+Tính trên 23 câu Gemini trả lời được: **22/23 đúng hoàn toàn**.
+
+**Sửa prompt:** nói rõ câu về **người** (ai rảnh, bận, quá tải) là `TEAM_AVAILABILITY`, câu về **việc** (trễ, quá hạn,
+chưa có người làm) là `PROJECT_RISK`.
+
+**Lần 2, chỉ 3 câu sai (`AI_EVAL_ONLY`, 3 lần gọi):**
+- `team-overloaded` đúng;
+- `task-headcount-good` đúng;
+- `work-full` lại quá giờ (lỗi dịch vụ). Câu này đã chạy đúng khi thử thật trên giao diện cùng tối.
+
+**Tổng hợp theo lần chạy gần nhất của từng câu:**
+- đúng 24/25 (96%) cả kiểu câu lẫn điều kiện;
+- 1 câu lỗi dịch vụ;
+- 4/4 câu ngoài phạm vi;
+- không có câu nào Gemini trả lời mà hiểu sai.
+
+**Còn phải làm:** chạy lại đủ 25 câu với prompt mới vào lúc Gemini ít tải hơn. 22 câu đúng ở lần 1 chưa được chạy lại
+với prompt đã sửa.
+
+**Nhận xét:**
+- Phần hiểu câu ổn định, kể cả ngày ("tuần sau", "tháng 12", "2 tuần tới"), hỏi nối tiếp, câu tiếng Anh và chèn lệnh.
+- Rủi ro chính là **độ chậm và lỗi của gói miễn phí vào giờ cao điểm**. p95 20 giây; có câu không trả lời được.
+  Giao diện báo lỗi và cho hỏi lại; ngày demo nên dùng gói trả phí hoặc tránh giờ cao điểm.

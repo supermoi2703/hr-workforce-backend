@@ -28,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -40,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -152,13 +154,22 @@ public class TaskController {
 
     @Operation(summary = "Rule based suggestions for who could take this task: project members and, when the task "
             + "lists skills, people outside the project who have them. Ranked by load zone if they take it, with "
-            + "reason codes. Red people are left out and counted. Never assigns anyone")
+            + "reason codes. Red people are left out and counted. Never assigns anyone. Optional skills "
+            + "(<skillId>:<level>, comma separated, at most 10) are added to the task's own skills, and from/to "
+            + "replace the period taken from the task dates (not before today, at most 90 days); the AI assistant "
+            + "opens this list with the conditions it understood")
     @GetMapping("/api/tasks/{id}/assignee-suggestions")
-    public ApiResponse<AssigneeSuggestions> suggestions(@PathVariable UUID id,
-                                                        @RequestParam(required = false) SuggestionScope scope,
-                                                        @RequestParam(required = false) UUID officeId,
-                                                        @RequestParam(required = false) Integer outsideLimit) {
-        return ApiResponse.ok(suggestionService.suggest(id, SuggestionCriteria.of(scope, officeId, outsideLimit)));
+    public ApiResponse<AssigneeSuggestions> suggestions(
+            @PathVariable UUID id,
+            @RequestParam(required = false) SuggestionScope scope,
+            @RequestParam(required = false) UUID officeId,
+            @RequestParam(required = false) Integer outsideLimit,
+            @RequestParam(required = false) String skills,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        SuggestionCriteria criteria = SuggestionCriteria.of(scope, officeId, outsideLimit)
+                .with(AssigneeSuggestionService.parseSkills(skills), from, to);
+        return ApiResponse.ok(suggestionService.suggest(id, criteria));
     }
 
     @Operation(summary = "Open tasks assigned to me on every project")

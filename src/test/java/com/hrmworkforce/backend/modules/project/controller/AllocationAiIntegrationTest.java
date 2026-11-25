@@ -28,13 +28,17 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -78,19 +82,23 @@ class AllocationAiIntegrationTest extends AbstractIntegrationTest {
     private UUID project;
     private UUID react;
     private UUID typescript;
+    private UUID lan;
+    private UUID an;
+    private UUID dung;
+    private LocalDate today;
 
     @BeforeEach
     void setUp() throws Exception {
         chat.reset();
         embeddings.reset();
-        LocalDate today = LocalDate.now(clock.withZone(OrgConstants.BUSINESS_ZONE));
+        today = LocalDate.now(clock.withZone(OrgConstants.BUSINESS_ZONE));
         UUID hn = org.office("AIHN");
         UUID dev = org.department("AIDEV", false);
         UUID chi = org.employee("Chi", hn, dev, null);
-        UUID lan = org.employee("Lan", hn, dev, null);
-        UUID an = org.employee("An", hn, dev, null);
+        lan = org.employee("Lan", hn, dev, null);
+        an = org.employee("An", hn, dev, null);
         UUID viet = org.employee("Viet", hn, dev, null);
-        UUID dung = org.employee("Dung", hn, dev, null);
+        dung = org.employee("Dung", hn, dev, null);
         org.head(dev, chi);
         String chiToken = token("chi@ai.test", RoleCodes.MANAGER, chi);
         lanToken = token("lan@ai.test", RoleCodes.EMPLOYEE, lan);
@@ -186,6 +194,176 @@ class AllocationAiIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isTooManyRequests())
                 .andExpect(header().exists("Retry-After"));
         profile(anToken, "Màn hình React số 7", null).andExpect(status().isOk());
+    }
+
+    // ===== Phần B: trợ lý hỏi bằng câu (LLM giả trả JSON điều kiện; người, tải, lý do do lõi tính)
+
+    @Test
+    void b1_findPeopleForAnExistingTaskByItsKey() throws Exception {
+        employeeSkill(an, react, 3);
+        LocalDate monday = nextMonday();
+        String key = taskKey(lanToken, "Màn hình React", 960, monday, monday.plusDays(4), react, 3);
+        chat.respondWith(prompt -> "{\"intent\": \"FIND_PEOPLE\", \"taskKey\": \"%s\"}".formatted(key.toLowerCase()));
+
+        ask(lanToken, "Ai làm được " + key + "?").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PEOPLE"))
+                .andExpect(jsonPath("$.data.understood.intent").value("FIND_PEOPLE"))
+                .andExpect(jsonPath("$.data.understood.task.key").value(key))
+                .andExpect(jsonPath("$.data.understood.virtualWork").value(false))
+                .andExpect(jsonPath("$.data.people.from").value(monday.toString()))
+                .andExpect(jsonPath("$.data.people.members[*].person.id", hasItem(an.toString())));
+
+        // Câu hỏi + ngày + văn phòng được gửi đi; tên nhân viên thì không
+        assertThat(chat.lastUserPrompt()).contains("Ai làm được " + key, "<offices>")
+                .doesNotContain("Dung", "Viet");
+    }
+
+    @Test
+    void b2_findPeopleForWorkNotCreatedYetAddsItToTheirLoad() throws Exception {
+        LocalDate monday = nextMonday();
+        employeeSkill(an, react, 3);
+        employeeSkill(dung, react, 4);
+        // An đã 36 giờ trong tuần đó: nhận thêm 10 giờ việc ảo thì vàng
+        task(lanToken, "{\"title\": \"Việc cũ\", \"assigneeId\": \"%s\", \"estimateMinutes\": 2160, "
+                .formatted(an) + "\"startDate\": \"%s\", \"dueDate\": \"%s\"}".formatted(monday, monday.plusDays(4)))
+                .andExpect(status().isCreated());
+        chat.respondWith(prompt -> """
+                {"intent": "FIND_PEOPLE", "skills": [{"name": "reactjs", "minLevel": 3}, {"name": "Rust"}],
+                 "hours": 10, "headcount": 2, "scope": "ALL", "from": "%s", "to": "%s"}"""
+                .formatted(monday, monday.plusDays(4)));
+
+        ask(lanToken, "Cần 2 người React mức 3 tuần sau, 10 giờ, ngoài dự án cũng được").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PEOPLE"))
+                .andExpect(jsonPath("$.data.understood.virtualWork").value(true))
+                .andExpect(jsonPath("$.data.understood.skills[0].skillId").value(react.toString()))
+                .andExpect(jsonPath("$.data.understood.skills[0].minLevel").value(3))
+                .andExpect(jsonPath("$.data.understood.unmatchedSkills", contains("Rust")))
+                .andExpect(jsonPath("$.data.understood.hours").value(10))
+                .andExpect(jsonPath("$.data.understood.headcount").value(2))
+                .andExpect(jsonPath("$.data.understood.from").value(monday.toString()))
+                .andExpect(jsonPath("$.data.notes", hasItem("SKILL_NOT_IN_CATALOG")))
+                .andExpect(jsonPath("$.data.people.members[*].person.id", contains(an.toString())))
+                .andExpect(jsonPath("$.data.people.members[0].load.zone").value("YELLOW"))
+                .andExpect(jsonPath("$.data.people.outside[*].person.id", contains(dung.toString())));
+    }
+
+    @Test
+    void b3_onlyADescriptionTakesSkillsFromTheCatalogWithoutASecondCall() throws Exception {
+        employeeSkill(dung, react, 2);
+        chat.respondWith(prompt -> "{\"intent\": \"FIND_PEOPLE\", \"workDescription\": \"làm màn hình React\"}");
+
+        ask(lanToken, "Tìm người làm màn hình React").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PEOPLE"))
+                .andExpect(jsonPath("$.data.notes", hasItem("SKILLS_FROM_DESCRIPTION")))
+                .andExpect(jsonPath("$.data.understood.skills[0].skillId").value(react.toString()))
+                .andExpect(jsonPath("$.data.people.outside[*].person.id", hasItem(dung.toString())));
+        assertThat(chat.calls()).isEqualTo(1);
+    }
+
+    @Test
+    void b4_teamAvailabilityShowsOnlyPeopleWorkingInTheProject() throws Exception {
+        chat.respondWith(prompt -> "{\"intent\": \"TEAM_AVAILABILITY\"}");
+
+        ask(lanToken, "Tuần sau ai còn rảnh?").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("TEAM"))
+                .andExpect(jsonPath("$.data.understood.from")
+                        .value(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString()))
+                .andExpect(jsonPath("$.data.team.total").value(2))
+                .andExpect(jsonPath("$.data.team.people[*].person.id", containsInAnyOrder(lan.toString(), an.toString())));
+    }
+
+    @Test
+    void b5_risksListAnUnassignedTaskStartingSoon() throws Exception {
+        String key = taskKey(lanToken, "Báo cáo doanh thu", 480, today.plusDays(2), today.plusDays(3), null, 0);
+        chat.respondWith(prompt -> "{\"intent\": \"PROJECT_RISK\"}");
+
+        ask(lanToken, "Việc nào có nguy cơ trễ?").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("RISKS"))
+                .andExpect(jsonPath("$.data.risks[0].key").value(key))
+                .andExpect(jsonPath("$.data.risks[0].codes", contains("UNASSIGNED_STARTING")));
+    }
+
+    @Test
+    void b6_unsupportedAndUnclearQuestionsGetNoData() throws Exception {
+        chat.respondWith(prompt -> "{\"intent\": \"UNSUPPORTED\"}");
+        ask(lanToken, "Lương của An bao nhiêu?").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("UNSUPPORTED"))
+                .andExpect(jsonPath("$.data.people").value(nullValue()));
+
+        chat.respondWith(prompt -> "{\"intent\": \"FIND_PEOPLE\", \"taskKey\": \"ZZZ-99\"}");
+        ask(lanToken, "Ai làm được ZZZ-99?").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("CLARIFY"))
+                .andExpect(jsonPath("$.data.notes", hasItem("TASK_NOT_FOUND")));
+    }
+
+    @Test
+    void b7_onlyCoordinatorsMayAskAndAFailingModelIs503() throws Exception {
+        chat.respondWith(prompt -> "{\"intent\": \"PROJECT_RISK\"}");
+        ask(anToken, "Việc nào có nguy cơ trễ?").andExpect(status().isForbidden());
+        ask(vietToken, "Việc nào có nguy cơ trễ?").andExpect(status().isForbidden());
+        ask(lanToken, " ").andExpect(status().isBadRequest());
+        assertThat(chat.calls()).isZero();
+
+        chat.failWith(new BusinessException(ErrorCode.AI_SERVICE_UNAVAILABLE));
+        ask(lanToken, "Việc nào có nguy cơ trễ?").andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("AI_SERVICE_UNAVAILABLE"));
+        chat.reset();
+        chat.respondWith(prompt -> "Không phải JSON");
+        ask(lanToken, "Việc nào có nguy cơ trễ?").andExpect(status().isServiceUnavailable());
+    }
+
+    @Test
+    void b8_theSuggestionListTakesExtraSkillsAndDatesFromTheAssistant() throws Exception {
+        employeeSkill(dung, react, 4);
+        LocalDate monday = nextMonday();
+        String id = taskId(lanToken, "Việc chưa có kỹ năng", 480, monday, monday.plusDays(1));
+        String url = "/api/tasks/" + id + "/assignee-suggestions";
+
+        send(get(url), lanToken, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outsideNeedsSkills").value(true));
+        send(get(url + "?skills=" + react + ":3&from=" + monday.plusDays(7) + "&to=" + monday.plusDays(9)), lanToken,
+                null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.outsideNeedsSkills").value(false))
+                .andExpect(jsonPath("$.data.from").value(monday.plusDays(7).toString()))
+                .andExpect(jsonPath("$.data.to").value(monday.plusDays(9).toString()))
+                .andExpect(jsonPath("$.data.outside[*].person.id", contains(dung.toString())));
+        send(get(url + "?skills=react:3"), lanToken, null).andExpect(status().isBadRequest());
+    }
+
+    private ResultActions ask(String token, String question) throws Exception {
+        return send(post("/api/projects/" + project + "/ai/assistant"), token,
+                "{\"question\": \"%s\"}".formatted(question));
+    }
+
+    private ResultActions task(String token, String json) throws Exception {
+        return send(post("/api/projects/" + project + "/tasks"), token, json);
+    }
+
+    private String taskKey(String token, String title, int minutes, LocalDate start, LocalDate due, UUID skill,
+                           int level) throws Exception {
+        String skills = skill == null ? "" : ", \"skills\": [{\"skillId\": \"%s\", \"minLevel\": %d}]".formatted(skill, level);
+        String body = task(token, "{\"title\": \"%s\", \"estimateMinutes\": %d, \"startDate\": \"%s\", \"dueDate\": \"%s\"%s}"
+                .formatted(title, minutes, start, due, skills)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.card.key");
+    }
+
+    private String taskId(String token, String title, int minutes, LocalDate start, LocalDate due) throws Exception {
+        String body = task(token, "{\"title\": \"%s\", \"estimateMinutes\": %d, \"startDate\": \"%s\", \"dueDate\": \"%s\"}"
+                .formatted(title, minutes, start, due)).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.card.id");
+    }
+
+    private void employeeSkill(UUID employee, UUID skill, int level) {
+        jdbc.update("""
+                insert into employee_skills (employee_id, skill_id, self_level, confirmed_level, confirmed_at)
+                values (?, ?, ?, ?, now())
+                """, employee, skill, level, level);
+    }
+
+    private LocalDate nextMonday() {
+        return today.with(TemporalAdjusters.next(DayOfWeek.MONDAY));
     }
 
     private ResultActions profile(String token, String title, String description) throws Exception {

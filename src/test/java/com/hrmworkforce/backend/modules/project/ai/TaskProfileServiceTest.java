@@ -214,6 +214,9 @@ class TaskProfileServiceTest {
     @Test
     void matchSkillTurnsAShortPhraseIntoACatalogSkillOrNothing() {
         assertThat(index.matchSkill("react")).contains(react);
+        assertThat(index.matchSkill("ReactJS")).contains(react);
+        assertThat(index.matchSkill("type script")).contains(typescript);
+        assertThat(index.matchSkill("postgresql")).contains(postgres);
         assertThat(index.matchSkill("Tiếng Nhật")).isEmpty();
         assertThat(index.matchSkill(" ")).isEmpty();
     }

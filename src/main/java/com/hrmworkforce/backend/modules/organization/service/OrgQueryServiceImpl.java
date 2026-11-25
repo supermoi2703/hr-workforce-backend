@@ -20,6 +20,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -158,6 +159,14 @@ public class OrgQueryServiceImpl implements OrgQueryService {
         return officeRepository.findAllById(officeIds).stream()
                 .map(unit -> new OrgUnitRefResponse(unit.getId(), unit.getCode(), unit.getName()))
                 .collect(Collectors.toUnmodifiableMap(OrgUnitRefResponse::id, Function.identity()));
+    }
+
+    @Override
+    public List<OrgUnitRefResponse> activeOffices() {
+        return officeRepository.findAllByActiveOrderByCodeAsc(true).stream()
+                .map(unit -> new OrgUnitRefResponse(unit.getId(), unit.getCode(), unit.getName()))
+                .sorted(Comparator.comparing(OrgUnitRefResponse::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     @Override

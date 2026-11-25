@@ -306,7 +306,7 @@ khi vàng ("cần thỏa thuận"), hỏi xác nhận khi đỏ. Việc chưa c�
 
 ### 7.3. Gợi ý người cho một việc (workload bước 4)
 
-`GET /api/tasks/{id}/assignee-suggestions?scope=&officeId=&outsideLimit=`, quyền `EDIT_ANY_TASK` (PM, trưởng phòng sở
+`GET /api/tasks/{id}/assignee-suggestions?scope=&officeId=&outsideLimit=&skills=&from=&to=`, quyền `EDIT_ANY_TASK` (PM, trưởng phòng sở
 hữu, giám đốc, Admin). Thay gợi ý giao lại cũ (3.12). **Chỉ gợi ý, không tự giao.** Thiết kế:
 `docs/de-xuat/goi-y-nhan-su-theo-task.md` mục 5.
 
@@ -320,6 +320,16 @@ hữu, giám đốc, Admin). Thay gợi ý giao lại cũ (3.12). **Chỉ gợi 
 **Khoảng xét:** việc có hạn hiệu lực (`TaskSchedule`) và còn giờ thì từ max(hôm nay, ngày bắt đầu) tới hạn, và tải đã cộng
 việc này (`WorkloadService.previewAll`; người đang làm việc này thì thay phần cũ). Thiếu hạn (`scheduled = false`) hoặc
 thiếu giờ (`missingEstimate = true`) thì xét tải hiện tại trong 14 ngày tới, không cộng việc.
+
+**Điều kiện thêm (trợ lý phân bổ AI, mục 7.6):**
+- `skills=<skillId>:<mức>,…` (tối đa 10; sai dạng → 400 `VALIDATION_ERROR`) gộp với kỹ năng của việc, trùng thì lấy
+  mức cao hơn.
+- `from` / `to` thay khoảng xét: không trước hôm nay, tối đa 90 ngày; việc vẫn được cộng vào tải như trên.
+- Không truyền thì như cũ.
+
+Trong code là `SuggestionCriteria.with(...)`. Thêm `suggestForWork(projectId, WorkSpec, criteria)`: gợi ý cho **việc chưa
+tạo** (kỹ năng, số phút, ngày). Việc ảo được cộng vào tải từng người để xem trước, mang mã ngẫu nhiên nên không thay việc
+có sẵn và không lưu gì.
 
 **Lọc, xếp, lý do** (hàm thuần `SuggestionRanker`, test `SuggestionRankerTest`):
 - Loại: thiếu hẳn một kỹ năng yêu cầu (đếm ở `excluded.missingSkill`); vùng đỏ (đếm ở `excluded.overloadedTotal`, tối đa
@@ -396,6 +406,42 @@ Giao diện điền nhóm (kèm giờ mặc định) rồi thay kỹ năng bằn
 | Gửi ra ngoài | Chữ của việc, tên / loại / mô tả của danh mục. **Không** gửi tên, kỹ năng, tải của nhân viên |
 | Log | Nguồn, chế độ, số kỹ năng, token, thời gian. Không ghi chữ của việc |
 | Cấu hình khác | `profile-cache-hours`, `profile-cache-size`, `skill-candidates`, `min-skill-cosine` (0,6), `min-category-cosine` (0,55): chỉnh theo bộ đánh giá `docs/ai-eval/allocation-assistant.md` |
+
+**Phần B: trợ lý hỏi bằng câu.** `POST /api/projects/{projectId}/ai/assistant` `{question, taskId?, history?}`.
+- **Quyền:** `EDIT_ANY_TASK`, chỉ người điều phối dự án (PM, trưởng phòng sở hữu, giám đốc, Admin).
+- **Câu hỏi:** 1–300 ký tự.
+- **Ngữ cảnh:** `taskId` là việc đang mở (ngữ cảnh "việc này"). `history` là các lượt trước; chỉ `understood` của tối đa
+  2 lượt cuối được gửi lại LLM, câu hỏi cũ thì không.
+
+1. `AssistantIntentParser` dựng prompt gồm câu hỏi, hôm nay, thứ Hai tuần này, tên văn phòng đang dùng, mã việc đang mở
+   và điều kiện các lượt trước. LLM **chỉ dịch** câu thành JSON
+   `{intent, taskKey, workDescription, hours, skills[{name, minLevel}], headcount, scope, office, from, to}`.
+2. Server kiểm JSON:
+   - kiểu câu lạ → `UNSUPPORTED`;
+   - mức kẹp 1–5, số người 1–10, số giờ 1–400;
+   - ngày sai dạng thì bỏ (`DATE_IGNORED`); `to < from` thì đảo;
+   - mã việc phải đúng dạng và thuộc dự án (`TASK_NOT_FOUND`);
+   - kỹ năng đổi sang danh mục bằng `CatalogIndex.matchSkill`: khớp nguyên văn trước ("reactjs" = React), rồi theo
+     nghĩa; không khớp → `unmatchedSkills` + `SKILL_NOT_IN_CATALOG`;
+   - văn phòng khớp tên không dấu (`OFFICE_NOT_FOUND`).
+3. Gọi lõi theo kiểu câu:
+
+| Kiểu câu | Gọi | Trả |
+|---|---|---|
+| `FIND_PEOPLE`, có việc (mã hoặc việc đang mở) | `AssigneeSuggestionService.suggest` với kỹ năng, khoảng ngày, văn phòng, phạm vi đã hiểu | `kind = PEOPLE`, `people` như mục 7.3 |
+| `FIND_PEOPLE`, chưa có việc | `suggestForWork`. Giờ mặc định 8; ngày mặc định 14 ngày từ hôm nay. Chỉ có mô tả thì lấy tối đa 4 kỹ năng đủ liên quan từ `CatalogIndex.search` (`SKILLS_FROM_DESCRIPTION`), **không gọi LLM lần hai**. Không có việc, kỹ năng hay mô tả → `CLARIFY` | `PEOPLE` (`understood.virtualWork = true`) |
+| `TEAM_AVAILABILITY` | `AllocationTeamService.forProject`: người đang làm trong dự án, quyền `VIEW_ALLOCATION` (cùng luật tab Thành viên). Mặc định 4 tuần từ thứ Hai tuần này, tối đa 26 tuần | `TEAM`, `team` như `/api/allocations/team` |
+| `PROJECT_RISK` | `ProjectTimelineService.timeline` + `RiskRules`. Mặc định 4 tuần từ hôm nay | `RISKS`: việc còn mở có `OVERDUE`, `ASSIGNEE_RED` / `ASSIGNEE_YELLOW` (vùng chung 4 tuần của người làm, **ước chừng**, chưa theo tuần của việc), `UNASSIGNED_STARTING` (chưa có người, bắt đầu trong 7 ngày). Nặng trước, tối đa 20 |
+| `UNSUPPORTED` | Không gọi gì | `UNSUPPORTED` (câu về một người cụ thể, lương, dữ liệu cá nhân, ngoài phân bổ) |
+
+Mọi câu trả lời có `understood` (giao diện hiện thành chip "Trợ lý đã hiểu") và `notes` (mã ghi chú).
+
+Lỗi và giới hạn:
+- LLM lỗi hoặc JSON hỏng → 503 `AI_SERVICE_UNAVAILABLE`. Phần B không có kết quả dự phòng; giao diện chỉ sang nút "Gợi ý
+  người".
+- Giới hạn tần suất dùng chung với phần A.
+- **Gửi ra ngoài:** câu hỏi, ngày, tên văn phòng, điều kiện đã hiểu (tên kỹ năng, mã việc). Không gửi tên, tải hay lịch
+  của nhân viên. Log chỉ ghi kiểu câu, token, thời gian.
 
 ---
 
@@ -510,6 +556,7 @@ Rút đi qua `ApprovalService.withdrawByModule`, nên dòng thời gian của đ
 | POST | `/api/projects/{id}/members/{employeeId}/end` | `MANAGE_MEMBERS` | `{lastDay}` hoặc không có body (rời ngay) |
 | GET | `/api/allocations?employeeId=&from=&to=` | Chính người đó, cấp trên trên sơ đồ, giám đốc, `allocation:read` theo phạm vi dữ liệu (HR văn phòng: văn phòng mình), `project:manage` | Lịch tham gia dự án trên mọi dự án (đã duyệt + đang chờ, không có %) và `load` theo tuần tính từ task. Mặc định 180 ngày tới. Dòng đang chờ có `requestId` và `approvalRequestId` (mở đơn). **Workload bước 5:** `projects[]` (việc đang mở có trong tải, theo dự án, kèm PM; dự án người xem không có `VIEW_TASK_CONTENT` chỉ có `hiddenTaskCount`, `hiddenMinutes`, `hiddenStart`, `hiddenEnd`, không có tên việc), `days[]` (năng lực, tải, OT, nghỉ từng ngày; chỉ khi khoảng ≤ 31 ngày), `load.weeks[].overtimeMinutes` |
 | GET | `/api/allocations/people?keyword=` | `project:read` | Ô chọn người của trang `/allocations`: người mình mở được lịch, không gồm chính mình, chỉ cột danh bạ. `reach`: `SELF` (không ai), `SCOPED` (cấp dưới, văn phòng của HR văn phòng; tối đa 50, `keyword` để lọc), `ALL` (tìm cả công ty, `keyword` ≥ 2 ký tự, tối đa 10) |
+| — | `AllocationTeamService.forProject(projectId, from, to)` (không có API riêng, trợ lý AI dùng) | `VIEW_ALLOCATION` của dự án | Cùng dạng `/api/allocations/team` cho người đang làm trong một dự án (PM, thành viên; không có người quan sát), mục 7.6 |
 | GET | `/api/allocations/team?officeId=&departmentId=&teamId=&keyword=&from=&to=` | Như ô chọn người, trừ `reach` = `SELF` (403 `FORBIDDEN`) | Lịch tải cả nhóm (workload bước 5, `AllocationTeamService`): người mình xem được lịch, khớp bộ lọc, còn làm việc. Mỗi người: `teamName`, vùng, tuần nặng nhất, từng tuần (`capacityMinutes`, `loadMinutes`, `percent`, `zone`, `overtimeMinutes`, `fullLeave`). Nặng nhất trước, tối đa 100 dòng, `total` + `counts` theo vùng. Khoảng như Gantt (mặc định 10 tuần, tối đa 26). Quá 300 người sau lọc → `ALLOCATION_TEAM_TOO_MANY` |
 
 Đã bỏ (thay bằng đề xuất): `POST /api/projects/{id}/members`, `PUT` và `DELETE /api/projects/{id}/members/{employeeId}`.

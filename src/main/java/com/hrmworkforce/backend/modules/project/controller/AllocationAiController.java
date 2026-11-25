@@ -1,7 +1,10 @@
 package com.hrmworkforce.backend.modules.project.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
+import com.hrmworkforce.backend.modules.project.ai.AllocationAssistantService;
 import com.hrmworkforce.backend.modules.project.ai.TaskProfileService;
+import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.AssistantAnswer;
+import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.AssistantRequest;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.AssistantStatus;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskProfileRequest;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskProfileResponse;
@@ -27,6 +30,7 @@ import java.util.UUID;
 public class AllocationAiController {
 
     private final TaskProfileService profileService;
+    private final AllocationAssistantService assistantService;
 
     @Operation(summary = "Whether the AI assistant is on (feature flag and LLM key), so the UI can show or hide it")
     @GetMapping("/api/allocation-assistant/status")
@@ -42,5 +46,17 @@ public class AllocationAiController {
     public ApiResponse<TaskProfileResponse> taskProfile(@PathVariable UUID projectId,
                                                         @Valid @RequestBody TaskProfileRequest request) {
         return ApiResponse.ok(profileService.profile(projectId, request));
+    }
+
+    @Operation(summary = "Ask the allocation assistant a question in natural language (usually Vietnamese). The LLM "
+            + "only turns the question into conditions; people, load and reasons come from the rule based core. "
+            + "Kinds: PEOPLE (suggestions for an existing task or for work not created yet), TEAM (weekly load of "
+            + "the people in the project), RISKS (open tasks that may be late), CLARIFY, UNSUPPORTED. Needs the "
+            + "right to edit any task of the project. 503 FEATURE_DISABLED / AI_SERVICE_UNAVAILABLE, 429 when "
+            + "asked too often")
+    @PostMapping("/api/projects/{projectId}/ai/assistant")
+    public ApiResponse<AssistantAnswer> ask(@PathVariable UUID projectId,
+                                            @Valid @RequestBody AssistantRequest request) {
+        return ApiResponse.ok(assistantService.ask(projectId, request));
     }
 }
