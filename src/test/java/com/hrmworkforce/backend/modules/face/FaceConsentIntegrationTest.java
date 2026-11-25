@@ -47,6 +47,7 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
     private static final String SELF = "/api/face-consents/me";
     private static final String PROFILE = "/api/face-profiles/{employeeId}";
     private static final String WITHDRAWAL = SELF + "/withdrawal-request";
+    private static final int CURRENT_VERSION = 2;
     private static final byte[] IMAGE = {1, 2, 3};
 
     @MockitoBean
@@ -89,7 +90,7 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
     @Test
     void CS_1_selfAcceptanceStoresExactBilingualSnapshotAndServerVersion() throws Exception {
         String body = self(employee).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.currentVersion").value(1))
+                .andExpect(jsonPath("$.data.currentVersion").value(CURRENT_VERSION))
                 .andExpect(jsonPath("$.data.status").value("NOT_CONSENTED"))
                 .andExpect(jsonPath("$.data.canRequestWithdrawal").value(false))
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -98,11 +99,11 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
         assertThat(vi).contains("dữ liệu cá nhân nhạy cảm");
         assertThat(en).contains("sensitive personal data");
 
-        accept(employee, 1).andExpect(status().isOk())
+        accept(employee, CURRENT_VERSION).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CURRENT"))
-                .andExpect(jsonPath("$.data.consentedVersion").value(1));
+                .andExpect(jsonPath("$.data.consentedVersion").value(CURRENT_VERSION));
 
-        assertThat(recordOf(an.getId())).containsEntry("policy_version", 1)
+        assertThat(recordOf(an.getId())).containsEntry("policy_version", CURRENT_VERSION)
                 .containsEntry("content_vi", vi)
                 .containsEntry("content_en", en)
                 .containsEntry("source", "EMPLOYEE")
@@ -122,10 +123,10 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void CS_3_hrCanEnrollAfterSelfConsentAndProfileLinksTheRecord() throws Exception {
-        accept(employee, 1).andExpect(status().isOk());
+        accept(employee, CURRENT_VERSION).andExpect(status().isOk());
         enroll(an).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.data.consentVersion").value("1"))
+                .andExpect(jsonPath("$.data.consentVersion").value(Integer.toString(CURRENT_VERSION)))
                 .andExpect(jsonPath("$.data.templates.length()").value(3));
         entities.flush();
         assertThat(jdbc.queryForObject("select consent_record_id from face_profiles where employee_id = ?",
@@ -136,11 +137,11 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
     void CS_4_employeeCannotSubmitConsentForAnotherEmployee() throws Exception {
         Employee em = employees.create("consent-em@test.com", null, hanoi);
         mockMvc.perform(post("/api/face-consents/{id}", em.getId()).header(HttpHeaders.AUTHORIZATION, token(employee))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":1}"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\":%d}".formatted(CURRENT_VERSION)))
                 .andExpect(status().isNotFound());
         mockMvc.perform(post(SELF).param("employeeId", em.getId().toString())
                         .header(HttpHeaders.AUTHORIZATION, token(employee)).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"version\":1}"))
+                        .content("{\"version\":%d}".formatted(CURRENT_VERSION)))
                 .andExpect(status().isOk());
         assertThat(recordCount(an.getId())).isEqualTo(1);
         assertThat(recordCount(em.getId())).isZero();
@@ -148,26 +149,39 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void CS_5_repeatingConsentIsIdempotent() throws Exception {
-        accept(employee, 1).andExpect(status().isOk());
+        accept(employee, CURRENT_VERSION).andExpect(status().isOk());
         Map<String, Object> first = recordOf(an.getId());
 
-        accept(employee, 1).andExpect(status().isOk());
+        accept(employee, CURRENT_VERSION).andExpect(status().isOk());
 
         assertThat(recordCount(an.getId())).isEqualTo(1);
         assertThat(recordOf(an.getId())).isEqualTo(first);
     }
 
     @Test
-    void CS_6_newVersionKeepsExistingProfilesUsableAndGatesNewRegistrations() throws Exception {
+    void CS_6_v2PhotoNoticeKeepsV1AndExistingProfilesUsable() throws Exception {
+        jdbc.update("delete from face_consent_versions where version = ?", CURRENT_VERSION);
+        Map<String, Object> originalTerms = jdbc.queryForMap("select * from face_consent_versions where version = 1");
         accept(employee, 1).andExpect(status().isOk());
         enroll(an).andExpect(status().isCreated());
         Map<String, Object> before = recordOf(an.getId());
-        jdbc.update("insert into face_consent_versions (version, content_vi, content_en) values (2, 'Bản hai', 'Version two')");
+        String migration = new ClassPathResource("db/migration/V20261129_5__face_consent_attendance_photo_notice.sql")
+                .getContentAsString(StandardCharsets.UTF_8);
+        jdbc.execute(migration);
         gallery.invalidate();
 
         self(employee).andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.currentVersion").value(2))
+                .andExpect(jsonPath("$.data.currentVersion").value(CURRENT_VERSION))
+                .andExpect(jsonPath("$.data.contentVi").value(originalTerms.get("content_vi") + "\n\n"
+                        + "Ảnh chấm công chỉ tôi và bộ phận Nhân sự được xem. Mỗi ngày hệ thống chỉ giữ ảnh lần chấm đầu "
+                        + "và lần cuối, và xóa ảnh sau thời hạn lưu của công ty (mặc định 90 ngày). Giờ chấm công vẫn được giữ lại."))
+                .andExpect(jsonPath("$.data.contentEn").value(originalTerms.get("content_en") + "\n\n"
+                        + "Only Human Resources and I can view my attendance photos. Each day, the system keeps only the "
+                        + "photos from the first and last punches and deletes them after the company's retention period "
+                        + "(90 days by default). Attendance timestamps are retained."))
                 .andExpect(jsonPath("$.data.status").value("PREVIOUS_VERSION"));
+        assertThat(jdbc.queryForMap("select * from face_consent_versions where version = 1"))
+                .isEqualTo(originalTerms);
         accept(employee, 1).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONSENT_VERSION_MISMATCH"));
         enroll(an).andExpect(status().isConflict())
@@ -188,7 +202,7 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
     void CS_7_withdrawalNotifiesScopedHrOnceAndHrRemovesEmbeddingsAndCompletesIt() throws Exception {
         User remoteHr = account(employees.create("consent-em-hr@test.com", null, danang), "HR");
         User companyHr = users.createCompanyHr("consent-company-hr@test.com");
-        accept(employee, 1).andExpect(status().isOk());
+        accept(employee, CURRENT_VERSION).andExpect(status().isOk());
         enroll(an).andExpect(status().isCreated());
 
         withdraw(employee).andExpect(status().isOk())
@@ -196,7 +210,7 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.withdrawalRequestedAt").isString());
         withdraw(employee).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("WITHDRAWAL_REQUESTED"));
-        accept(employee, 1).andExpect(status().isConflict())
+        accept(employee, CURRENT_VERSION).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("CONSENT_WITHDRAWAL_PENDING"));
 
         assertThat(jdbc.queryForList("""
@@ -219,7 +233,7 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
         withdraw(employee).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("WITHDRAWN"))
                 .andExpect(jsonPath("$.data.withdrawnAt").isString());
-        accept(employee, 1).andExpect(status().isOk())
+        accept(employee, CURRENT_VERSION).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("CURRENT"));
         assertThat(recordCount(an.getId())).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from face_consent_records where employee_id = ? and withdrawn_at is not null",
@@ -229,13 +243,13 @@ class FaceConsentIntegrationTest extends AbstractIntegrationTest {
     @Test
     void CS_8_hrListShowsCurrentAndPendingConsentAndScopesTheReviewFilter() throws Exception {
         User em = account(employees.create("consent-em@test.com", null, danang), "EMPLOYEE");
-        accept(em, 1).andExpect(status().isOk());
+        accept(em, CURRENT_VERSION).andExpect(status().isOk());
         withdraw(em).andExpect(status().isOk());
 
         listAn(false).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].faceConsentStatus").value("NOT_CONSENTED"))
                 .andExpect(jsonPath("$.data.content[0].canEnroll").value(false));
-        accept(employee, 1).andExpect(status().isOk());
+        accept(employee, CURRENT_VERSION).andExpect(status().isOk());
         listAn(false).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content[0].faceConsentStatus").value("CURRENT"))
                 .andExpect(jsonPath("$.data.content[0].canEnroll").value(true));
