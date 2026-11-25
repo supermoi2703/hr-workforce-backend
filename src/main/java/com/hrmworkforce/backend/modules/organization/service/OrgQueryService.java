@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.organization.service;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -79,6 +80,9 @@ public interface OrgQueryService {
 
     /** Mã và tên team để hiển thị, kể cả team đã ngừng dùng. Id không tồn tại bị bỏ qua. */
     Map<UUID, OrgUnitRefResponse> teamRefs(Collection<UUID> teamIds);
+
+    /** Văn phòng đang dùng (mã, tên), sắp theo tên. Trợ lý phân bổ AI dùng để khớp "ở Hà Nội" với một văn phòng. */
+    List<OrgUnitRefResponse> activeOffices();
 
     /** Thành viên đang làm việc của team, gồm cả trưởng team. */
     Set<UUID> teamMembersOf(UUID teamId);

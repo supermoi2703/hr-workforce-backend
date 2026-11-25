@@ -135,13 +135,28 @@ public class CatalogIndex {
 
     /**
      * Một kỹ năng khớp nhất với cụm chữ ngắn (ví dụ "reactjs", "tiếng Nhật") nếu đủ liên quan. Dùng cho trợ lý hỏi
-     * đáp: LLM nêu kỹ năng bằng chữ, server đổi sang mã trong danh mục.
+     * đáp: LLM nêu kỹ năng bằng chữ, server đổi sang mã trong danh mục. Trước hết so khớp nguyên văn (bỏ dấu, dấu câu,
+     * khoảng trắng, chấp nhận đuôi "js": "nextjs" = "Next.js", "reactjs" = "React"), rồi mới tìm theo nghĩa.
      */
     public Optional<SkillCatalogEntry> matchSkill(String phrase) {
         if (phrase == null || phrase.isBlank()) {
             return Optional.empty();
         }
+        String wanted = compact(phrase);
+        for (SkillCatalogEntry skill : ready().skills()) {
+            String name = compact(skill.name());
+            String code = compact(skill.code());
+            if (!wanted.isEmpty() && (wanted.equals(name) || wanted.equals(code) || wanted.equals(name + "js")
+                    || (wanted.endsWith("js") && wanted.substring(0, wanted.length() - 2).equals(name)))) {
+                return Optional.of(skill);
+            }
+        }
         return search(phrase.strip(), 1).skills().stream().filter(this::relevantSkill).findFirst().map(Scored::item);
+    }
+
+    /** "Next.js" → "nextjs", "Tiếng Nhật" → "tiengnhat": chỉ còn chữ, số, không dấu. */
+    private static String compact(String text) {
+        return text == null ? "" : CatalogText.fold(text).replaceAll("[^a-z0-9]", "");
     }
 
     private <T> List<Scored<T>> rank(List<T> items, Bm25 words, float[][] vectors, String text, float[] query,

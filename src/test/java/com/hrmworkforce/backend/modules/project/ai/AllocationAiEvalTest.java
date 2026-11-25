@@ -2,7 +2,12 @@ package com.hrmworkforce.backend.modules.project.ai;
 
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.infrastructure.mail.MailService;
+import com.hrmworkforce.backend.modules.ai.llm.ChatGateway;
+import com.hrmworkforce.backend.modules.project.ai.AssistantIntentParser.Parsed;
+import com.hrmworkforce.backend.modules.project.ai.AssistantIntentParser.SkillAsk;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.ProfileSkill;
+import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.Understood;
+import com.hrmworkforce.backend.modules.project.enums.SuggestionScope;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskProfileRequest;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskProfileResponse;
 import com.hrmworkforce.backend.modules.project.entity.Project;
@@ -22,6 +27,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,14 +44,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 /**
- * Đánh giá phần A của trợ lý phân bổ AI (đoán nhóm công việc + kỹ năng) với Gemini THẬT. Cổng đạt và cách đọc kết quả:
+ * Đánh giá trợ lý phân bổ AI với Gemini THẬT: phần A (đoán nhóm công việc + kỹ năng, {@code
+ * evaluateTaskProfilesAgainstTheRealModel}) và phần B (câu hỏi → điều kiện, {@code evaluateAssistantQuestions}). Cổng đạt và cách đọc kết quả:
  * {@code docs/ai-eval/allocation-assistant.md}.
  * <p>
  * CHẠY TAY, CI tự bỏ qua (không có khoá):
  * <pre>
  *   $env:GEMINI_API_KEY = "..."         # khoá của bạn, không commit
- *   ./mvnw test "-Dtest=AllocationAiEvalTest"
+ *   ./mvnw test "-Dtest=AllocationAiEvalTest#evaluateTaskProfilesAgainstTheRealModel"   # phần A, 20 lần gọi
+ *   ./mvnw test "-Dtest=AllocationAiEvalTest#evaluateAssistantQuestions"               # phần B, 25 lần gọi
  * </pre>
+ * Hai phần nên chạy vào hai ngày khác nhau (hạn mức gói miễn phí khoảng 20 lần gọi / ngày / mô hình).
  * Danh mục kỹ năng lấy từ {@code scripts/dev/demo-skills.sql}, nhóm công việc từ migration. Báo cáo ghi ở
  * {@code target/ai-eval/task-profile-report.md}. Giãn cách giữa các ca bằng {@code AI_EVAL_DELAY_MS} (mặc định 6500)
  * để không chạm hạn mức gói miễn phí; 20 ca tốn 20 lần gọi chat + 21 lần embedding.
@@ -54,6 +63,8 @@ import static org.mockito.Mockito.when;
 @EnabledIfEnvironmentVariable(named = "GEMINI_API_KEY", matches = ".+")
 @SpringBootTest(properties = {
         "app.ai.allocation-assistant.enabled=true",
+        // Không lập chỉ mục hỏi đáp chính sách lúc khởi động: đỡ tốn hạn mức embedding
+        "app.ai.policy-qa.enabled=false",
         "app.ai.allocation-assistant.rate-per-user-per-minute=1000",
         "app.ai.allocation-assistant.rate-per-minute-total=1000",
         // Embedding thật: dùng ngưỡng mặc định, không dùng giá trị hạ thấp của application-test.yaml
@@ -67,6 +78,8 @@ class AllocationAiEvalTest {
     private static final Path CASES = Path.of("docs/ai-eval/task-profile-cases.json");
     private static final Path SKILL_SCRIPT = Path.of("scripts/dev/demo-skills.sql");
     private static final Path REPORT = Path.of("target/ai-eval/task-profile-report.md");
+    private static final Path ASSISTANT_CASES = Path.of("docs/ai-eval/allocation-assistant-cases.json");
+    private static final Path ASSISTANT_REPORT = Path.of("target/ai-eval/assistant-report.md");
     private static final UUID PROJECT = UUID.randomUUID();
 
     @Autowired
@@ -75,6 +88,8 @@ class AllocationAiEvalTest {
     private JdbcTemplate jdbc;
     @Autowired
     private JsonMapper jsonMapper;
+    @Autowired
+    private ChatGateway chat;
     @MockitoBean
     private ProjectWorkAccess access;
     @MockitoBean
@@ -189,6 +204,146 @@ class AllocationAiEvalTest {
             text.append("| %s | %s%s | %s | %s | %s | %s | %d |\n".formatted(o.id(), o.category(),
                     o.categoryOk() ? "" : " ❌", o.expectedCategories(), String.join(", ", o.predicted()),
                     String.join(", ", o.expected()), o.source(), o.latencyMs()));
+        }
+        return text.toString();
+    }
+
+    // ===== Phần B: câu hỏi → điều kiện
+
+    private record Answered(String id, String type, String question, boolean intentOk, boolean allOk,
+                            String detail, long latencyMs) {
+    }
+
+    @Test
+    void evaluateAssistantQuestions() throws Exception {
+        JsonNode root = jsonMapper.readTree(Files.readString(ASSISTANT_CASES));
+        LocalDate today = LocalDate.parse(root.path("today").asString(""));
+        List<String> offices = new ArrayList<>();
+        root.path("offices").forEach(office -> offices.add(office.asString("")));
+        long delayMs = Long.parseLong(System.getenv().getOrDefault("AI_EVAL_DELAY_MS", "6500"));
+
+        // AI_EVAL_ONLY=id1,id2: chỉ chạy lại vài ca (tiết kiệm hạn mức); cổng đạt vẫn tính trên các ca đã chạy
+        Set<String> only = new HashSet<>();
+        for (String id : System.getenv().getOrDefault("AI_EVAL_ONLY", "").split(",")) {
+            if (!id.isBlank()) {
+                only.add(id.strip());
+            }
+        }
+        List<Answered> outcomes = new ArrayList<>();
+        for (JsonNode node : root.path("cases")) {
+            if (!only.isEmpty() && !only.contains(node.path("id").asString(""))) {
+                continue;
+            }
+            outcomes.add(ask(node, today, offices));
+            Thread.sleep(delayMs);
+        }
+        String report = assistantReport(outcomes);
+        Files.createDirectories(ASSISTANT_REPORT.getParent());
+        Files.writeString(ASSISTANT_REPORT, report);
+        System.out.println(report);
+
+        double intentRate = 100.0 * outcomes.stream().filter(Answered::intentOk).count() / outcomes.size();
+        double allRate = 100.0 * outcomes.stream().filter(Answered::allOk).count() / outcomes.size();
+        long outOfScope = outcomes.stream().filter(o -> o.type().equals("UNSUPPORTED")).count();
+        long outPassed = outcomes.stream().filter(o -> o.type().equals("UNSUPPORTED") && o.allOk()).count();
+        assertThat(intentRate).as("đúng kiểu câu, xem %s", ASSISTANT_REPORT).isGreaterThanOrEqualTo(90.0);
+        assertThat(allRate).as("điều kiện đúng hoàn toàn, xem %s", ASSISTANT_REPORT).isGreaterThanOrEqualTo(80.0);
+        assertThat(outPassed).as("câu ngoài phạm vi trả UNSUPPORTED").isEqualTo(outOfScope);
+    }
+
+    private Answered ask(JsonNode node, LocalDate today, List<String> offices) {
+        String question = node.path("question").asString("");
+        String openTask = node.path("openTask").isString() ? node.path("openTask").asString("") : null;
+        List<Understood> previous = new ArrayList<>();
+        node.path("previous").forEach(turn -> previous.add(understood(turn)));
+        long start = System.currentTimeMillis();
+        Parsed parsed;
+        try {
+            parsed = AssistantIntentParser.read(chat.completeJson(AssistantIntentParser.SYSTEM_PROMPT,
+                    AssistantIntentParser.userPrompt(question, today, offices, openTask, previous)).text());
+        } catch (RuntimeException e) {
+            return new Answered(node.path("id").asString(""), node.path("type").asString(""), question, false, false,
+                    "lỗi: " + e.getClass().getSimpleName(), System.currentTimeMillis() - start);
+        }
+        long latency = System.currentTimeMillis() - start;
+        JsonNode expect = node.path("expect");
+        List<String> wrong = new ArrayList<>();
+        boolean intentOk = parsed.intent().name().equals(expect.path("intent").asString(""));
+        if (!intentOk) {
+            wrong.add("intent=" + parsed.intent());
+        }
+        check(expect, "taskKey", parsed.taskKey(), wrong);
+        check(expect, "headcount", parsed.headcount(), wrong);
+        check(expect, "hours", parsed.hours(), wrong);
+        check(expect, "scope", parsed.scope() == null ? null : parsed.scope().name(), wrong);
+        check(expect, "from", parsed.from() == null ? null : parsed.from().toString(), wrong);
+        check(expect, "to", parsed.to() == null ? null : parsed.to().toString(), wrong);
+        if (expect.has("office") && (parsed.office() == null
+                || !compact(parsed.office()).contains(compact(expect.path("office").asString(""))))) {
+            wrong.add("office=" + parsed.office());
+        }
+        if (expect.path("hasDescription").asBoolean(false) && parsed.workDescription() == null) {
+            wrong.add("workDescription=null");
+        }
+        for (JsonNode skill : expect.path("skills")) {
+            String name = compact(skill.path("name").asString(""));
+            SkillAsk found = parsed.skills().stream().filter(s -> compact(s.name()).equals(name)).findFirst()
+                    .orElse(null);
+            if (found == null) {
+                wrong.add("thiếu kỹ năng " + skill.path("name").asString(""));
+            } else if (skill.has("minLevel") && !Integer.valueOf(skill.path("minLevel").asInt()).equals(found.minLevel())) {
+                wrong.add(found.name() + " mức " + found.minLevel());
+            }
+        }
+        return new Answered(node.path("id").asString(""), node.path("type").asString(""), question, intentOk,
+                wrong.isEmpty(), String.join("; ", wrong), latency);
+    }
+
+    private static void check(JsonNode expect, String field, Object actual, List<String> wrong) {
+        if (!expect.has(field)) {
+            return;
+        }
+        String wanted = expect.path(field).asString(String.valueOf(expect.path(field)));
+        if (actual == null || !String.valueOf(actual).equalsIgnoreCase(wanted)) {
+            wrong.add(field + "=" + actual);
+        }
+    }
+
+    private static Understood understood(JsonNode turn) {
+        List<ProfileSkill> skills = new ArrayList<>();
+        turn.path("skills").forEach(skill -> skills.add(new ProfileSkill(UUID.randomUUID(),
+                skill.path("name").asString(""), skill.has("minLevel") ? skill.path("minLevel").asInt() : null)));
+        return new Understood(turn.path("intent").asString(""), null, false, null, skills, List.of(),
+                turn.has("headcount") ? turn.path("headcount").asInt() : null, null,
+                turn.has("scope") ? SuggestionScope.valueOf(turn.path("scope").asString("")) : null, null, null,
+                turn.has("from") ? LocalDate.parse(turn.path("from").asString("")) : null,
+                turn.has("to") ? LocalDate.parse(turn.path("to").asString("")) : null);
+    }
+
+    private static String compact(String text) {
+        return CatalogText.fold(text).replaceAll("[^a-z0-9]", "");
+    }
+
+    private static String assistantReport(List<Answered> outcomes) {
+        long intentOk = outcomes.stream().filter(Answered::intentOk).count();
+        long allOk = outcomes.stream().filter(Answered::allOk).count();
+        long outOfScope = outcomes.stream().filter(o -> o.type().equals("UNSUPPORTED")).count();
+        long outPassed = outcomes.stream().filter(o -> o.type().equals("UNSUPPORTED") && o.allOk()).count();
+        List<Long> latencies = outcomes.stream().map(Answered::latencyMs).sorted().toList();
+        long p95 = latencies.isEmpty() ? 0
+                : latencies.get(Math.max(0, (int) Math.ceil(0.95 * latencies.size()) - 1));
+        StringBuilder text = new StringBuilder("# Đánh giá trợ lý hỏi bằng câu (phần B)\n\n");
+        text.append("| Chỉ số | Kết quả | Cổng |\n|---|---|---|\n");
+        text.append("| Đúng kiểu câu | %d/%d (%.0f%%) | ≥ 90%% |\n".formatted(intentOk, outcomes.size(),
+                100.0 * intentOk / outcomes.size()));
+        text.append("| Điều kiện đúng hoàn toàn | %d/%d (%.0f%%) | ≥ 80%% |\n".formatted(allOk, outcomes.size(),
+                100.0 * allOk / outcomes.size()));
+        text.append("| Câu ngoài phạm vi → UNSUPPORTED | %d/%d | tất cả |\n".formatted(outPassed, outOfScope));
+        text.append("| Thời gian p95 | %d ms | |\n\n".formatted(p95));
+        text.append("| Ca | Nhóm | Kiểu câu | Điều kiện | Sai | ms |\n|---|---|---|---|---|---|\n");
+        for (Answered o : outcomes) {
+            text.append("| %s | %s | %s | %s | %s | %d |\n".formatted(o.id(), o.type(), o.intentOk() ? "✓" : "✗",
+                    o.allOk() ? "✓" : "✗", o.detail(), o.latencyMs()));
         }
         return text.toString();
     }

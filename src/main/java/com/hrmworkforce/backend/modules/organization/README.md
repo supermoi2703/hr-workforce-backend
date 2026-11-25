@@ -82,6 +82,7 @@ Thuộc tính:      Chức vụ (positions) + cấp bậc (employees.level)
 | `departmentsHeadedBy(employeeId)` | `Set<UUID>` phòng ban người đó đứng đầu | Ai được tạo dự án cho phòng nào (3.1) |
 | `directorId()` | `Optional<UUID>` giám đốc | Quyền của giám đốc trên dự án (3.1) |
 | `departmentRefs(ids)`, `officeRefs(ids)`, `teamRefs(ids)` | `Map<UUID, OrgUnitRefResponse>` mã, tên, kể cả đơn vị đã ngừng dùng | Hiển thị đơn vị ở module khác |
+| `activeOffices()` | `List<OrgUnitRefResponse>` văn phòng đang dùng, theo tên | Trợ lý phân bổ AI khớp "ở Hà Nội" với một văn phòng |
 | `officeExists`, `departmentExists`, `teamExists`, `positionExists` | `boolean` tồn tại và chưa ngừng dùng | Hồ sơ (1.4), điều chuyển (1.9) |
 
 ### Quy tắc chung

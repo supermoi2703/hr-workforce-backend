@@ -11,6 +11,9 @@ import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.TeamLoadResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.TeamLoadRow;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.TeamLoadWeek;
+import com.hrmworkforce.backend.modules.project.entity.Project;
+import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
+import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
 import com.hrmworkforce.backend.modules.project.service.CapacityCalculator.PersonDays;
 import com.hrmworkforce.backend.modules.project.service.WorkloadCalculator.WorkloadWeek;
@@ -58,6 +61,8 @@ public class AllocationTeamService {
     private final EmployeeQueryService employeeQueryService;
     private final OrgQueryService orgQueryService;
     private final WorkloadService workloadService;
+    private final ProjectWorkAccess access;
+    private final ProjectPeople projectPeople;
     private final Clock clock;
 
     public TeamLoadResponse team(UUID officeId, UUID departmentId, UUID teamId, String keyword, LocalDate from,
@@ -68,6 +73,25 @@ public class AllocationTeamService {
         if (people.size() > MAX_PEOPLE) {
             throw new BusinessException(ErrorCode.ALLOCATION_TEAM_TOO_MANY);
         }
+        return build(people, range);
+    }
+
+    /**
+     * Tải theo tuần của người đang làm trong một dự án (PM, thành viên; không có người quan sát), cho trợ lý phân bổ AI
+     * (README mục 7.6). Quyền {@code VIEW_ALLOCATION} của dự án, cùng luật tab Thành viên: ai có quyền này xem tải
+     * của mọi người trong dự án.
+     */
+    public TeamLoadResponse forProject(UUID projectId, LocalDate from, LocalDate to) {
+        Project project = access.load(projectId);
+        access.require(project, ProjectAction.VIEW_ALLOCATION);
+        ProjectTimelineService.Range range = ProjectTimelineService.range(from, to, LocalDate.now(clock));
+        Set<UUID> ids = access.workers(projectId).stream().map(ProjectMember::getEmployeeId)
+                .collect(Collectors.toSet());
+        List<EmployeeSummary> people = projectPeople.summaries(ids).stream().filter(ProjectPeople::isWorking).toList();
+        return build(people, range);
+    }
+
+    private TeamLoadResponse build(List<EmployeeSummary> people, ProjectTimelineService.Range range) {
         Map<UUID, PersonWorkload> loads = workloadService.workload(people, range.from(), range.to());
         Map<UUID, OrgUnitRefResponse> teams = orgQueryService.teamRefs(people.stream().map(EmployeeSummary::teamId)
                 .filter(Objects::nonNull).collect(Collectors.toSet()));

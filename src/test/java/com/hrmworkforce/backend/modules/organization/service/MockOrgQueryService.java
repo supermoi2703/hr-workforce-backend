@@ -10,6 +10,7 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -187,5 +188,10 @@ public class MockOrgQueryService implements OrgQueryService {
         Map<UUID, T> index = new HashMap<>();
         items.forEach(item -> index.put(idOf.apply(item), item));
         return Map.copyOf(index);
+    }
+
+    @Override
+    public List<OrgUnitRefResponse> activeOffices() {
+        return List.of();
     }
 }
