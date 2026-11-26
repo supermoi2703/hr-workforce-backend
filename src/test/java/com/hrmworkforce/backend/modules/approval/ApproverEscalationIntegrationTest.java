@@ -24,6 +24,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
@@ -50,6 +51,8 @@ class ApproverEscalationIntegrationTest extends AbstractIntegrationTest {
     private TestApprovalPeople people;
     @Autowired
     private RolePermissionService rolePermissionService;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private final UUID hanoi = UUID.randomUUID();
     private final UUID danang = UUID.randomUUID();
@@ -58,6 +61,15 @@ class ApproverEscalationIntegrationTest extends AbstractIntegrationTest {
     void setUp() {
         handler.reset();
         rolePermissionService.evictAll();
+        /*
+         Người nhận chuyển cấp là "mọi HR/ADMIN đang hoạt động": tài khoản do test không chạy trong giao dịch để lại làm
+         danh sách dài thêm tùy thứ tự chạy (CI fail ở #70, #73). Vô hiệu chúng trong giao dịch của test này, rollback sau.
+         */
+        jdbc.update("""
+                update users set status = 'DISABLED' where status = 'ACTIVE' and id in (
+                    select ur.user_id from user_roles ur join roles r on r.id = ur.role_id
+                    where r.code in ('HR', 'HR_COMPANY', 'ADMIN'))
+                """);
     }
 
     @AfterEach
