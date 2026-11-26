@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -45,6 +46,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
   CK-05 submit: chỉ một HR_COMPANY thì NO_APPROVER và SINGLE_APPROVER; hai người thì chỉ SINGLE_APPROVER; ba người thì không
   CK-06 đang chờ duyệt: submit và calculate đều có blocker PENDING_APPROVAL
   CK-07 publish: kỳ APPROVED có RECIPIENTS đúng số phiếu (HR văn phòng chỉ đếm phiếu mình); kỳ chưa duyệt có INVALID_STATUS
+  CK-08 (rà soát A1 #4) HR thêm thưởng cho An sau khi tính: submit có blocker INPUTS_CHANGED, gửi duyệt 409
+        PAYROLL_RECALC_REQUIRED; tính lại thì gửi được
+  CK-09 (rà soát A1 #5) văn phòng ĐN chưa khai vùng lương nên Chi không ra phiếu: blocker CALC_ERRORS {count 1}, gửi duyệt
+        409 PAYROLL_CALC_HAS_ERRORS
  */
 @Transactional
 class PayrollChecksIntegrationTest extends AbstractIntegrationTest {
@@ -214,6 +219,52 @@ class PayrollChecksIntegrationTest extends AbstractIntegrationTest {
             JsonNode data = body(as(hrc, get(BASE).param("step", step)).andExpect(status().isOk())).get("data");
             assertThat(codes(data.get("blockers"))).contains("PENDING_APPROVAL");
         }
+    }
+
+    @Test
+    void ck08_inputChangedAfterCalculationNeedsRecalculation() throws Exception {
+        calculatedPeriodWith(staff("an", officeA));
+        UUID an = jdbc.queryForObject("select employee_id from payslips limit 1", UUID.class);
+        as(hrc, post("/api/payroll/periods/2026-10/inputs").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"employeeId\":\"" + an + "\",\"code\":\"BONUS\",\"amount\":1000000,"
+                        + "\"reason\":\"Thuong hoan thanh du an\"}")).andExpect(status().isCreated());
+        entityManager.flush();
+
+        JsonNode data = body(as(hrc, get(BASE).param("step", "submit")).andExpect(status().isOk())).get("data");
+        assertThat(codes(data.get("blockers"))).contains("INPUTS_CHANGED");
+        as(hrc, post("/api/payroll/periods/2026-10/submit")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PAYROLL_RECALC_REQUIRED"));
+
+        as(hrc, post("/api/payroll/periods/2026-10/calculate")).andExpect(status().isOk());
+        entityManager.flush();
+        JsonNode after = body(as(hrc, get(BASE).param("step", "submit")).andExpect(status().isOk())).get("data");
+        assertThat(codes(after.get("blockers"))).doesNotContain("INPUTS_CHANGED");
+        as(hrc, post("/api/payroll/periods/2026-10/submit")).andExpect(status().isOk());
+    }
+
+    @Test
+    void ck09_employeesLeftOutOfTheCalculationBlockSubmission() throws Exception {
+        jdbc.update("update offices set min_wage_region = null where id = ?", officeB);
+        calculatedPeriodWith(staff("an", officeA), staff("chi", officeB));
+
+        JsonNode data = body(as(hrc, get(BASE).param("step", "submit")).andExpect(status().isOk())).get("data");
+        assertThat(countOf(data.get("blockers"), "CALC_ERRORS")).isEqualTo(1);
+        as(hrc, post("/api/payroll/periods/2026-10/submit")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PAYROLL_CALC_HAS_ERRORS"));
+    }
+
+    // Kỳ 10/2026 đã tính qua API (mở, chốt công, khóa, tính) cho các nhân viên đủ tháng; có người duyệt thứ hai.
+    private void calculatedPeriodWith(UUID... staff) throws Exception {
+        as(hrc, post("/api/payroll/periods/2026-10/open")).andExpect(status().isCreated());
+        lockTimesheet();
+        as(hrc, post("/api/payroll/periods/2026-10/lock")).andExpect(status().isOk());
+        for (UUID id : staff) {
+            UUID office = jdbc.queryForObject("select office_id from employees where id = ?", UUID.class, id);
+            fullMonth(id, office);
+        }
+        as(hrc, post("/api/payroll/periods/2026-10/calculate")).andExpect(status().isOk());
+        hrCompany("second");
+        entityManager.flush();
     }
 
     @Test

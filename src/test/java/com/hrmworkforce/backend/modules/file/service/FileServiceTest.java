@@ -54,11 +54,12 @@ class FileServiceTest {
 
     private final UUID ownerId = UUID.randomUUID();
     private final AuthenticatedUser owner = user(ownerId);
+    private final FaceEnrollmentPhotoAccess faceAccess = mock(FaceEnrollmentPhotoAccess.class);
 
     @BeforeEach
     void setUp() {
         service = new FileService(repository, storage, properties, Clock.fixed(NOW, ZoneOffset.UTC),
-                mock(CheckinPhotoAccess.class));
+                mock(CheckinPhotoAccess.class), faceAccess);
         when(repository.save(any(StoredFile.class))).thenAnswer(inv -> {
             StoredFile f = inv.getArgument(0);
             if (f.getId() == null) {
@@ -194,6 +195,30 @@ class FileServiceTest {
         assertThatThrownBy(() -> service.createDownloadUrl(user(UUID.randomUUID()), file.getId()))
                 .extracting(e -> ((BusinessException) e).getErrorCode())
                 .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    // F1-1 (rà soát A1 #1): ảnh mẫu khuôn mặt không mở bằng file:read-all, chỉ theo cổng của module khuôn mặt.
+    @Test
+    void faceEnrollmentPhotoNeedsTheFaceGateEvenWithReadAll() {
+        StoredFile file = new StoredFile();
+        file.setId(UUID.randomUUID());
+        file.setPurpose(FilePurpose.FACE_ENROLLMENT);
+        file.setObjectKey("face/enrollment/2026/11/20/" + UUID.randomUUID() + ".webp");
+        file.setStatus(FileStatus.ACTIVE);
+        file.setOwnerUserId(ownerId);
+        when(repository.findById(file.getId())).thenReturn(Optional.of(file));
+        when(storage.presignDownload(eq(file.getObjectKey()), any())).thenReturn(
+                new ObjectStorage.PresignedDownload(URI.create("http://localhost:9000/x"), NOW.plusSeconds(600)));
+        AuthenticatedUser otherOfficeHr = new AuthenticatedUser(UUID.randomUUID(), "hr@test.com", Set.of("HR"),
+                Set.of(PermissionCodes.FILE_READ_ALL));
+        AuthenticatedUser sameOfficeHr = new AuthenticatedUser(UUID.randomUUID(), "hr2@test.com", Set.of("HR"),
+                Set.of(PermissionCodes.FILE_READ_ALL));
+        when(faceAccess.canRead(sameOfficeHr, file.getId())).thenReturn(true);
+
+        assertThatThrownBy(() -> service.createDownloadUrl(otherOfficeHr, file.getId()))
+                .extracting(e -> ((BusinessException) e).getErrorCode())
+                .isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(service.createDownloadUrl(sameOfficeHr, file.getId()).url()).isNotNull();
     }
 
     @Test

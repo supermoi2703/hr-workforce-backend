@@ -16,6 +16,7 @@ import java.util.List;
   - W > N: cảnh báo và tính lương theo min(1, W/N) (PR-02);
   - OT tính trên lương cơ bản của đoạn lương cuối tháng (hợp đồng hiệu lực ngày cuối kỳ);
   - lương hiệu suất = R(phần biến đổi x hệ số KPI), không nhân W/N; hệ số null thì bằng 0 và có cảnh báo;
+    riêng tháng đầu vào làm: nhân thêm W/N, chưa có hệ số thì dùng 1,0 và cảnh báo KPI_FIRST_MONTH (Trường chốt 25/11);
   - đối tượng miễn BH/thuế: thu nhập chịu thuế và tính thuế bằng 0, không có dòng SI_EMP/PIT.
  */
 public final class PayrollCalculator {
@@ -64,13 +65,24 @@ public final class PayrollCalculator {
 
         BigDecimal perf = BigDecimal.ZERO;
         if (in.performancePotential().signum() > 0) {
-            if (in.kpiFactor() == null) {
+            BigDecimal kpi = in.kpiFactor();
+            if (kpi == null && in.firstMonth()) {
+                kpi = BigDecimal.ONE;
+                warnings.add(PayrollWarning.of(PayrollWarning.KPI_FIRST_MONTH));
+            }
+            BigDecimal rate = kpi;
+            String note = "Lương hiệu suất = phần biến đổi x hệ số KPI";
+            if (kpi == null) {
                 warnings.add(PayrollWarning.of(PayrollWarning.KPI_MISSING));
             } else {
-                perf = round(in.performancePotential().multiply(in.kpiFactor()), p);
+                // Tháng đầu: cùng tỷ lệ công với dòng lương cơ bản (đã chặn W > N).
+                if (in.firstMonth()) {
+                    rate = kpi.multiply(ratio);
+                    note = "Lương hiệu suất tháng đầu = phần biến đổi x hệ số KPI " + plain(kpi) + " x " + ratioText;
+                }
+                perf = round(in.performancePotential().multiply(rate), p);
             }
-            lines.add(new Line("PERFORMANCE", in.performancePotential(), in.kpiFactor(), perf,
-                    "Lương hiệu suất = phần biến đổi x hệ số KPI"));
+            lines.add(new Line("PERFORMANCE", in.performancePotential(), rate, perf, note));
         }
 
         // OT trên lương cơ bản của đoạn cuối: đơn giá giờ = L / (N x giờ/ngày), không làm tròn.

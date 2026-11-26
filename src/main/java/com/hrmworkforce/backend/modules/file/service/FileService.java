@@ -56,6 +56,7 @@ public class FileService {
     private final StorageProperties storageProperties;
     private final Clock clock;
     private final CheckinPhotoAccess checkinPhotoAccess;
+    private final FaceEnrollmentPhotoAccess faceEnrollmentPhotoAccess;
 
     /*
      Backend tự ghi file (vd ảnh chấm công). File ở trạng thái ACTIVE ngay.
@@ -224,6 +225,10 @@ public class FileService {
         StoredFile file = repository.findById(fileId).orElseThrow(FileService::notFound);
         if (file.getPurpose() == FilePurpose.CHECKIN_PHOTO) {
             requireCheckinPhotoAccess(currentUser, file);
+        } else if (file.getPurpose() == FilePurpose.FACE_ENROLLMENT) {
+            if (file.getStatus() == FileStatus.DELETED || !faceEnrollmentPhotoAccess.canRead(currentUser, file.getId())) {
+                throw notFound();
+            }
         } else if (!file.isOwnedBy(currentUser.userId()) && !currentUser.hasPermission(PermissionCodes.FILE_READ_ALL)) {
             throw notFound();
         }

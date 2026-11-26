@@ -9,6 +9,10 @@ import com.hrmworkforce.backend.modules.attendance.entity.AttendancePunch;
 import com.hrmworkforce.backend.modules.attendance.security.KioskDevicePrincipal;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.NewPunch;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.Recorded;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeLevel;
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
+import com.hrmworkforce.backend.modules.employee.enums.EmploymentType;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.face.client.FaceEmbedding;
 import com.hrmworkforce.backend.modules.face.enums.MatchLevel;
@@ -20,6 +24,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
@@ -143,6 +148,22 @@ class FacePunchServiceTest {
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(ErrorCode.FACE_NOT_MATCHED);
         verify(punchService, never()).record(any());
+    }
+
+    // F1-8 (rà soát A1 #8): Chi đã nghỉ việc, mẫu khuôn mặt còn hiệu lực: kiosk không ghi công, không lộ tên.
+    @Test
+    void terminatedEmployeeIsNotRecognizedEvenOnAHighMatch() {
+        when(employees.findById(employeeId)).thenReturn(Optional.of(new EmployeeSummary(employeeId, "NV0099",
+                "Chi", "chi@hrm.local", device.officeId(), null, null, null, EmployeeLevel.JUNIOR,
+                EmploymentType.FULL_TIME, EmployeeStatus.TERMINATED, LocalDate.of(2024, 1, 2),
+                LocalDate.of(2026, 10, 15))));
+        when(recognition.identify(IMAGE, Set.of(employeeId))).thenReturn(recognitionOf(MatchLevel.HIGH, 0.82));
+
+        ScanResponse scan = service.kioskScan(IMAGE, device, IP);
+
+        assertThat(scan.status()).isEqualTo(ScanStatus.NOT_RECOGNIZED);
+        assertThat(scan.employee()).isNull();
+        verify(punchService, never()).recordKiosk(any(), any(), anyBoolean());
     }
 
     private Recognition recognitionOf(MatchLevel level, double score) {

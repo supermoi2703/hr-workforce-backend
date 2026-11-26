@@ -112,7 +112,13 @@ Chi trả ngân hàng, hạch toán, kê khai và quyết toán thuế, tính ng
 | `GET /api/payroll/periods/{m}/checks?step=calculate\|submit\|publish` | `payroll:read` | Hộp kiểm tra chỉ đọc: `{step, blockers[], warnings[]}`, mỗi mục `{code, count, params}` |
 | `GET /api/payroll/periods/{m}/approval-summary` | `payroll:approve` hoặc `payroll:manage` (phạm vi toàn công ty) | Trang người duyệt: tổng, so tháng trước, theo văn phòng, cảnh báo, khoản nhập, `canDecide` |
 
-Mã cảnh báo phiếu: `W_GT_N {w, n}`, `KPI_MISSING`, `KPI_NOT_LOCKED {coefficient}`, `KPI_MANUAL_OVERRIDE {systemCoefficient, kpiStatus}`, `OT_MONTH_CAP {hours, cap}`, `NET_NEGATIVE`, `NET_BELOW_MIN_WAGE`, `REGION_FALLBACK {region}`, `TIMESHEET_PENDING {days}`, `PAID_OUTSIDE_CONTRACT`, `OT_MANUAL_OVERRIDE {systemHours}`. Giao diện dịch theo mã.
+Mã cảnh báo phiếu: `W_GT_N {w, n}`, `KPI_MISSING`, `KPI_NOT_LOCKED {coefficient}`, `KPI_MANUAL_OVERRIDE {systemCoefficient, kpiStatus}`, `OT_MONTH_CAP {hours, cap}`, `NET_NEGATIVE`, `NET_BELOW_MIN_WAGE`, `REGION_FALLBACK {region}`, `TIMESHEET_PENDING {days}`, `PAID_OUTSIDE_CONTRACT`, `OT_MANUAL_OVERRIDE {systemHours}`, `KPI_FIRST_MONTH`. Giao diện dịch theo mã.
+
+Gửi duyệt (`POST .../submit`) và hộp kiểm tra bước `submit` chặn thêm hai trường hợp (rà soát 26/11):
+- `INPUTS_CHANGED` / 409 `PAYROLL_RECALC_REQUIRED`: khoản nhập hiện hành đã thêm, sửa hoặc xóa sau lần tính cuối
+  (so dấu vân tay danh sách id khoản nhập lưu trong `summary.inputsFingerprint`); phải tính lại.
+- `CALC_ERRORS {count}` / 409 `PAYROLL_CALC_HAS_ERRORS`: lần tính cuối có người thuộc diện tính lương nhưng không ra
+  phiếu (thiếu mức lương, vùng, lịch...); sửa dữ liệu rồi tính lại.
 
 ### Lương hiệu suất và KPI
 
@@ -131,7 +137,12 @@ Cả ba API yêu cầu `payroll:config`. Khi tính lương, payroll gọi `KpiQu
 | Có khoản nhập `KPI_COEFFICIENT` | Số nhập tay | `KPI_MANUAL_OVERRIDE` với `systemCoefficient` (có thể null) và `kpiStatus` |
 | `LOCKED` có hệ số | Số đã khóa | |
 | `IN_REVIEW` có hệ số | Số máy | `KPI_NOT_LOCKED` với `coefficient` khi V > 0 |
-| Các trường hợp còn lại | null | `KPI_MISSING` khi V > 0 |
+| Các trường hợp còn lại | null (lương hiệu suất 0) | `KPI_MISSING` khi V > 0 |
+
+**Tháng đầu vào làm** (ngày vào nằm trong kỳ, sau ngày đầu kỳ; Trường chốt 25/11): lương hiệu suất nhân thêm tỷ lệ công
+W/N như dòng lương cơ bản. Chưa có hệ số theo bảng trên thì dùng 1,0 và cảnh báo `KPI_FIRST_MONTH` thay cho `KPI_MISSING`.
+Ví dụ Chi bậc SENIOR (V = 4.500.000) vào ngày 15, đi 11/22 công, chưa có KPI: 4.500.000 x 1,0 x 11/22 = 2.250.000.
+Người cũ không nhân W/N vì KPI đã phản ánh việc làm trong tháng.
 
 ### Giờ làm thêm (đã làm, đề xuất `docs/de-xuat/ot-kpi.md` mục 1.4)
 

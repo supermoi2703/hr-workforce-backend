@@ -8,7 +8,8 @@ import java.util.Map;
  Cảnh báo của một phiếu lương: mã ổn định kèm tham số (không có câu chữ, giao diện tự dịch theo mã).
  Mã: W_GT_N {w, n}, KPI_MISSING, OT_MONTH_CAP {hours, cap}, NET_NEGATIVE, NET_BELOW_MIN_WAGE,
  REGION_FALLBACK {region}, TIMESHEET_PENDING {days}, PAID_OUTSIDE_CONTRACT,
- OT_MANUAL_OVERRIDE {systemHours} (giờ OT nhập tay thay giờ hệ thống tính từ phiếu làm thêm).
+ OT_MANUAL_OVERRIDE {systemHours} (giờ OT nhập tay thay giờ hệ thống tính từ phiếu làm thêm),
+ KPI_FIRST_MONTH (tháng đầu vào làm chưa có KPI: hệ số 1,0 nhân tỷ lệ công).
  */
 public record PayrollWarning(String code, Map<String, Object> params) {
 
@@ -16,6 +17,7 @@ public record PayrollWarning(String code, Map<String, Object> params) {
     public static final String KPI_MISSING = "KPI_MISSING";
     public static final String KPI_NOT_LOCKED = "KPI_NOT_LOCKED";
     public static final String KPI_MANUAL_OVERRIDE = "KPI_MANUAL_OVERRIDE";
+    public static final String KPI_FIRST_MONTH = "KPI_FIRST_MONTH";
     public static final String OT_MONTH_CAP = "OT_MONTH_CAP";
     public static final String NET_NEGATIVE = "NET_NEGATIVE";
     public static final String NET_BELOW_MIN_WAGE = "NET_BELOW_MIN_WAGE";

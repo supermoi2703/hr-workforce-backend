@@ -16,7 +16,7 @@ public interface KpiQueryService {
 }
 
 public record KpiCoefficient(
-    BigDecimal coefficient,   // hệ số đạt, 0..trần (mặc định trần 150%); chưa có thì 1.0 do lương xử lý
+    BigDecimal coefficient,   // hệ số đạt, 0..trần (mặc định trần 150%); chưa có: người cũ lương hiệu suất 0 + KPI_MISSING; tháng đầu vào làm dùng 1.0 x W/N (xem README payroll)
     KpiStatus status,         // NOT_STARTED, IN_REVIEW, LOCKED
     String reason             // lý do: dưới ngưỡng, chưa đánh giá, nhập tay...
 ) {}

@@ -29,7 +29,8 @@ import java.util.UUID;
     vùng lương), INVALID_STATUS (chặn, kỳ không ở LOCKED hoặc CALCULATED), PENDING_APPROVAL (chặn, đang chờ duyệt),
     NO_CONTRACT_WITH_WORK (cảnh báo, người có công hoặc khoản nhập mà không có hợp đồng trong tháng);
   - submit: INVALID_STATUS (chặn, kỳ không ở CALCULATED), PENDING_APPROVAL (chặn), NO_APPROVER (chặn, không còn ai khác
-    duyệt), SINGLE_APPROVER (cảnh báo khi có không quá một người khác duyệt), số phiếu theo từng mã cảnh báo của phiếu;
+    duyệt), SINGLE_APPROVER (cảnh báo khi có không quá một người khác duyệt), số phiếu theo từng mã cảnh báo của phiếu,
+    INPUTS_CHANGED (chặn, khoản nhập đổi sau lần tính), CALC_ERRORS {count} (chặn, lần tính có người lỗi);
   - publish: INVALID_STATUS (chặn, kỳ không ở APPROVED), RECIPIENTS (thông tin: số người sẽ nhận phiếu).
  Số đếm theo phiếu cắt theo phạm vi dữ liệu của người gọi; NO_CONTRACT_WITH_WORK chỉ có với phạm vi toàn công ty.
  Giả định: INVALID_STATUS, NO_APPROVER và TIMESHEET_NOT_LOCKED ở kỳ đã quá bước này là bổ sung ngoài danh sách phiếu.
@@ -44,6 +45,7 @@ public class PayrollCheckService {
     private final PayslipRepository payslipRepository;
     private final PayrollQueryService queryService;
     private final CurrentUserProvider currentUserProvider;
+    private final PayrollResultGuard resultGuard;
     private final JdbcTemplate jdbc;
 
     @Transactional(readOnly = true)
@@ -94,6 +96,8 @@ public class PayrollCheckService {
             blockers.add(new CheckItem("INVALID_STATUS", 1, Map.of("status", period.getStatus().name())));
         } else if (periodRepository.hasPendingApproval(period.getId())) {
             blockers.add(new CheckItem("PENDING_APPROVAL", 1, null));
+        } else {
+            blockers.addAll(resultGuard.problems(period));
         }
         if (!scope.empty()) {
             payslipRepository.warningCounts(period.getId(), scope.allOffices(), scope.officeFilter(),
