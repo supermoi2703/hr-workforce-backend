@@ -226,7 +226,8 @@ public class FileService {
         if (file.getPurpose() == FilePurpose.CHECKIN_PHOTO) {
             requireCheckinPhotoAccess(currentUser, file);
         } else if (file.getPurpose() == FilePurpose.FACE_ENROLLMENT) {
-            if (file.getStatus() == FileStatus.DELETED || !faceEnrollmentPhotoAccess.canRead(currentUser, file.getId())) {
+            if (file.getStatus() == FileStatus.DELETED || !file.isOwnedBy(currentUser.userId())
+                    && !faceEnrollmentPhotoAccess.canRead(currentUser, file.getId())) {
                 throw notFound();
             }
         } else if (!file.isOwnedBy(currentUser.userId()) && !currentUser.hasPermission(PermissionCodes.FILE_READ_ALL)) {

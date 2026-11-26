@@ -30,6 +30,8 @@ public enum ErrorCode {
     KIOSK_CIDR_DUPLICATE("KIOSK_CIDR_DUPLICATE", HttpStatus.CONFLICT, "This office network CIDR already exists"),
     KIOSK_OUTSIDE_OFFICE_NETWORK("KIOSK_OUTSIDE_OFFICE_NETWORK", HttpStatus.FORBIDDEN,
             "This kiosk is outside its configured office network"),
+    KIOSK_OFFICE_NETWORK_NOT_CONFIGURED("KIOSK_OFFICE_NETWORK_NOT_CONFIGURED", HttpStatus.FORBIDDEN,
+            "The office network check is enforced but this office has no network range yet"),
 
     // ===== Auth =====
     TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),

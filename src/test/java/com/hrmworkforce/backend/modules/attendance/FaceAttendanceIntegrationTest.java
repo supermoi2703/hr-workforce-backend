@@ -370,9 +370,19 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void IP_4_enforceAllowsPunchWhenOfficeHasNoRanges() throws Exception {
+    // Rà soát A1 #7: ENFORCE mà văn phòng chưa khai dải IP thì chặn, không cho chấm tự do.
+    void IP_4_enforceBlocksWhenOfficeHasNoRanges() throws Exception {
         setIpMode("ENFORCE");
-        assertNetworkFlag(OUTSIDE, false);
+        String token = deviceToken(createDevice(hanoi, hrToken));
+
+        mockMvc.perform(multipart("/api/kiosk/scans").file(image(AN_PHOTO)).header(DEVICE_HEADER, token)
+                        .with(request -> {
+                            request.setRemoteAddr(OUTSIDE);
+                            return request;
+                        }))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("KIOSK_OFFICE_NETWORK_NOT_CONFIGURED"));
+        assertNoPunches();
     }
 
     @Test
