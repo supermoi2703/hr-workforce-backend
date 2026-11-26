@@ -30,6 +30,8 @@ public enum ErrorCode {
     KIOSK_CIDR_DUPLICATE("KIOSK_CIDR_DUPLICATE", HttpStatus.CONFLICT, "This office network CIDR already exists"),
     KIOSK_OUTSIDE_OFFICE_NETWORK("KIOSK_OUTSIDE_OFFICE_NETWORK", HttpStatus.FORBIDDEN,
             "This kiosk is outside its configured office network"),
+    KIOSK_OFFICE_NETWORK_NOT_CONFIGURED("KIOSK_OFFICE_NETWORK_NOT_CONFIGURED", HttpStatus.FORBIDDEN,
+            "The office network check is enforced but this office has no network range yet"),
 
     // ===== Auth =====
     TOKEN_EXPIRED("TOKEN_EXPIRED", HttpStatus.UNAUTHORIZED, "Access token has expired"),
@@ -510,6 +512,10 @@ public enum ErrorCode {
             "The payroll period cannot move to that status from its current one"),
     PAYROLL_PERIOD_LOCKED_FOR_INPUT("PAYROLL_PERIOD_LOCKED_FOR_INPUT", HttpStatus.CONFLICT,
             "Payroll inputs cannot be changed: the period is approved or waiting for approval"),
+    PAYROLL_RECALC_REQUIRED("PAYROLL_RECALC_REQUIRED", HttpStatus.CONFLICT,
+            "Payroll inputs changed after the last calculation; recalculate before submitting"),
+    PAYROLL_CALC_HAS_ERRORS("PAYROLL_CALC_HAS_ERRORS", HttpStatus.CONFLICT,
+            "Some employees could not be calculated; fix them and recalculate before submitting"),
     PAYROLL_CALC_IN_PROGRESS("PAYROLL_CALC_IN_PROGRESS", HttpStatus.CONFLICT,
             "Someone is already calculating this payroll period"),
     PAYROLL_CLOSE_BLOCKED("PAYROLL_CLOSE_BLOCKED", HttpStatus.CONFLICT,

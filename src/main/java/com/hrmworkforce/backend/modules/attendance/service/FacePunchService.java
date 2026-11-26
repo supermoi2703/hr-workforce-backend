@@ -11,6 +11,8 @@ import com.hrmworkforce.backend.modules.attendance.enums.PunchSource;
 import com.hrmworkforce.backend.modules.attendance.security.KioskDevicePrincipal;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.NewPunch;
 import com.hrmworkforce.backend.modules.attendance.service.AttendancePunchService.Recorded;
+import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.face.enums.MatchLevel;
 import com.hrmworkforce.backend.modules.face.service.FaceRecognitionService;
@@ -27,6 +29,7 @@ import java.util.UUID;
   - Kiosk (1:N): khớp cao → chấm luôn; khớp vừa → hỏi "Đây có phải bạn không?"; khớp thấp → không lưu gì.
   - Cá nhân (1:1, đã đăng nhập): chỉ khớp cao mới chấm; không có xác nhận vì người chấm chính là người được so.
  Ảnh chỉ được lưu khi có lần chấm mới (khớp cao, hoặc khớp vừa đã xác nhận).
+ Người đã nghỉ việc (TERMINATED) coi như không nhận ra, kể cả khi mẫu khuôn mặt còn hiệu lực (rà soát A1 #8).
  */
 @Service
 @RequiredArgsConstructor
@@ -43,8 +46,13 @@ public class FacePunchService {
         long started = System.nanoTime();
         Recognition recognition = recognitionService.identify(image, employeeQueryService.idsInOffice(device.officeId()));
         Map<String, Double> timing = timing(recognition, started);
-        EmployeeRef employee = recognition.level() == MatchLevel.LOW ? null
-                : EmployeeRef.of(employeeQueryService.findById(recognition.employeeId()).orElse(null));
+        EmployeeSummary found = recognition.level() == MatchLevel.LOW ? null
+                : employeeQueryService.findById(recognition.employeeId()).orElse(null);
+        if (hasLeft(found)) {
+            return new ScanResponse(ScanStatus.NOT_RECOGNIZED, null, round(recognition.score()), MatchLevel.LOW,
+                    null, null, null, timing);
+        }
+        EmployeeRef employee = EmployeeRef.of(found);
 
         return switch (recognition.level()) {
             case HIGH -> {
@@ -74,11 +82,16 @@ public class FacePunchService {
             return new ScanResponse(ScanStatus.NOT_RECOGNIZED, null, round(pending.score()), MatchLevel.MEDIUM,
                     null, null, null, Map.of());
         }
+        EmployeeSummary found = employeeQueryService.findById(pending.employeeId()).orElse(null);
+        if (hasLeft(found)) {
+            return new ScanResponse(ScanStatus.NOT_RECOGNIZED, null, round(pending.score()), MatchLevel.MEDIUM,
+                    null, null, null, Map.of());
+        }
         boolean originalOutside = network.outsideNetwork(device.officeId(), pending.clientIp());
         Recorded recorded = punchService.recordKiosk(new NewPunch(pending.employeeId(), PunchSource.KIOSK,
                 pending.score(), MatchLevel.MEDIUM, true, pending.photoWebp(), pending.clientIp(), null), device,
                 outsideNetwork || originalOutside || pending.outsideNetwork());
-        EmployeeRef employee = EmployeeRef.of(employeeQueryService.findById(pending.employeeId()).orElse(null));
+        EmployeeRef employee = EmployeeRef.of(found);
         return recordedResponse(recorded, employee, pending.score(), MatchLevel.MEDIUM,
                 PunchResponse.forKiosk(recorded.punch(), employee), Map.of());
     }
@@ -113,6 +126,10 @@ public class FacePunchService {
         }
         timing.put("backendTotal", Math.round((System.nanoTime() - startedNanos) / 100_000.0) / 10.0);
         return timing;
+    }
+
+    private static boolean hasLeft(EmployeeSummary employee) {
+        return employee != null && employee.status() == EmployeeStatus.TERMINATED;
     }
 
     private static double round(double score) {

@@ -55,6 +55,10 @@ public class KioskNetworkService {
     // Chỉ địa chỉ máy chủ đã xác định từ kết nối hoặc proxy được dùng để so dải.
     boolean outsideNetwork(UUID officeId, String clientIp) {
         Mode mode = ignoreOfficeIp ? Mode.OFF : configuredMode();
+        // ENFORCE mà văn phòng chưa khai dải thì không có gì để so: chặn và báo HR cấu hình mạng trước (Trường chốt 26/11).
+        if (mode == Mode.ENFORCE && ranges.findAll(officeId).isEmpty()) {
+            throw new BusinessException(ErrorCode.KIOSK_OFFICE_NETWORK_NOT_CONFIGURED);
+        }
         if (mode == Mode.OFF || !ranges.outsideConfiguredRanges(officeId, clientIp)) {
             return false;
         }

@@ -210,9 +210,10 @@ public class PayrollCalculationService {
                 continue;
             }
             try {
+                boolean firstMonth = PayrollInput.isFirstMonth(employee.hireDate(), start, end);
                 rows.add(build(id, office, region, n, month, periods, days.getOrDefault(id, Map.of()),
                         dependents.getOrDefault(id, 0), potentials.get(id), inputsOf.getOrDefault(id, List.of()),
-                        coefficients.get(id), overtime.getOrDefault(id, OvertimeMinutes.ZERO), params));
+                        coefficients.get(id), overtime.getOrDefault(id, OvertimeMinutes.ZERO), params, firstMonth));
             } catch (IllegalArgumentException e) {
                 problems.add(new Problem(id, "Invalid payroll input: " + e.getMessage()));
             }
@@ -223,7 +224,9 @@ public class PayrollCalculationService {
             batchWarnings.add(skipped.size() + " employee(s) have timesheet days or payroll inputs but no contract in "
                     + month + "; they were skipped");
         }
-        Result result = write(period, params, rows, problems, skipped, batchWarnings);
+        String fingerprint = PayrollResultGuard.fingerprint(allInputs.stream()
+                .map(com.hrmworkforce.backend.modules.payroll.entity.PayrollInput::getId).toList());
+        Result result = write(period, params, rows, problems, skipped, batchWarnings, fingerprint);
         auditService.record(AuditEvent.of(AuditAction.PAYROLL_CALCULATED)
                 .target(AuditTargetType.PAYROLL_PERIOD, month.toString(), month.toString())
                 .meta("month", month.toString()).meta("payslips", result.payslips())
@@ -236,7 +239,8 @@ public class PayrollCalculationService {
     private Row build(UUID id, UUID office, String region, int n, YearMonth month, List<SalaryPeriod> periods,
                       Map<LocalDate, TimesheetDayView> days, int dependents, BigDecimal potential,
                       List<com.hrmworkforce.backend.modules.payroll.entity.PayrollInput> inputs,
-                      KpiCoefficient systemKpi, OvertimeMinutes overtime, PayrollParams params) {
+                      KpiCoefficient systemKpi, OvertimeMinutes overtime, PayrollParams params,
+                      boolean firstMonth) {
         List<BigDecimal> paid = new ArrayList<>();
         periods.forEach(p -> paid.add(BigDecimal.ZERO));
         BigDecimal outside = BigDecimal.ZERO;
@@ -310,7 +314,7 @@ public class PayrollCalculationService {
         }
         PayrollInput input = new PayrollInput(month, BigDecimal.valueOf(n), segments, last.insuranceSalary(),
                 dependents, kpi, v, otNormal, otWeekly, otHoliday, otNightNormal, otNightWeekly, otNightHoliday,
-                bonus, adjust, exempt);
+                bonus, adjust, exempt, firstMonth);
         PayrollResult result = PayrollCalculator.calculate(input, params);
 
         warnings.addAll(result.warnings());
@@ -357,7 +361,7 @@ public class PayrollCalculationService {
     // ===== ghi: xóa phiếu cũ, batch insert, hoàn tất kỳ =====
 
     private Result write(PayrollPeriod period, PayrollParams params, List<Row> rows, List<Problem> problems,
-                         Set<UUID> skipped, List<String> batchWarnings) {
+                         Set<UUID> skipped, List<String> batchWarnings, String fingerprint) {
         Instant now = clock.instant();
         UUID actor = currentUserProvider.userId();
         String paramsJson = json(params);
@@ -488,6 +492,7 @@ public class PayrollCalculationService {
         List<Map<String, String>> errorList = new ArrayList<>();
         problems.forEach(p -> errorList.add(Map.of("employeeId", p.employeeId().toString(), "reason", p.reason())));
         summary.put("errorList", errorList);
+        summary.put(PayrollResultGuard.FINGERPRINT_KEY, fingerprint);
         periodService.completeCalculation(YearMonth.from(period.getPeriodMonth()), json(summary));
         return new Result(rows.size(), warningCount, problems.size(), skipped.size(), totalGross, totalNet);
     }

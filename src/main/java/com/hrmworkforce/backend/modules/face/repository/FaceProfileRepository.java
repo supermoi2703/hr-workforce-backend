@@ -34,4 +34,8 @@ public interface FaceProfileRepository extends JpaRepository<FaceProfile, UUID> 
     // Nạp sẵn ảnh mẫu: dùng để dựng bộ nhớ đệm so khớp 1:N.
     @EntityGraph(attributePaths = "templates")
     List<FaceProfile> findByStatus(FaceProfileStatus status);
+
+    // Nhân viên sở hữu ảnh mẫu (null nếu file không phải ảnh mẫu).
+    @Query("select t.profile.employeeId from FaceTemplate t where t.photoFileId = :photoId")
+    Optional<UUID> employeeOfTemplatePhoto(UUID photoId);
 }

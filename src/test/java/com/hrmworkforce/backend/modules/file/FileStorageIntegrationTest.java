@@ -105,7 +105,8 @@ class FileStorageIntegrationTest extends AbstractFileStorageIntegrationTest {
     }
 
     @Test
-    void serverStoreIsVisibleToOwnerAndHrButNotOtherEmployees() throws Exception {
+    // Ảnh mẫu khuôn mặt: file:read-all không đủ (rà soát A1 #1); HR cần face:manage trong phạm vi chứa người đó.
+    void serverStoreIsVisibleToOwnerButNotToReadAllHrOrOtherEmployees() throws Exception {
         User employee = users.create("file.emp@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
         User other = users.create("file.other@test.com", UserStatus.ACTIVE, RoleCodes.EMPLOYEE);
         User hr = users.create("file.hr@test.com", UserStatus.ACTIVE, RoleCodes.HR);
@@ -121,7 +122,7 @@ class FileStorageIntegrationTest extends AbstractFileStorageIntegrationTest {
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api/files/{id}/download-url", stored.id())
                         .header(HttpHeaders.AUTHORIZATION, tokens.bearer(hr)))
-                .andExpect(status().isOk());
+                .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/files/{id}/download-url", stored.id())
                         .header(HttpHeaders.AUTHORIZATION, tokens.bearer(other)))
                 .andExpect(status().isNotFound());

@@ -56,6 +56,7 @@ public class PayrollSubmissionService {
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
+    private final PayrollResultGuard resultGuard;
     private final Clock clock;
 
     @Transactional
@@ -78,6 +79,7 @@ public class PayrollSubmissionService {
                     "Only a CALCULATED period can be submitted; this one is %s".formatted(period.getStatus()));
         }
         periodService.assertCalculable(period);
+        resultGuard.assertSubmittable(period);
 
         AuthenticatedUser me = currentUserProvider.require();
         List<UUID> approvers = approverEmployees(me.userId());
