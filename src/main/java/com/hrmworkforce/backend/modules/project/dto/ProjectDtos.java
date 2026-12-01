@@ -320,9 +320,10 @@ public final class ProjectDtos {
     public record SprintResult(String name, Integer committedMinutes, int doneMinutes) {
     }
 
-    public record ProjectMetrics(Double avgCycleHours, Double onTimeRate, Double estimateErrorRate, int reassignCount,
-                                 Map<TaskStatus, Double> avgHoursInStatus, List<WeekCount> throughput,
-                                 List<SprintResult> sprints) {
+    // Chỉ số giao việc trong cửa sổ từ ngày from (thứ Hai, 12 tuần gần nhất tính cả tuần này) tới nay.
+    public record ProjectMetrics(LocalDate from, Double avgCycleHours, Double onTimeRate, Double estimateErrorRate,
+                                 int reassignCount, Map<TaskStatus, Double> avgHoursInStatus,
+                                 List<WeekCount> throughput, List<SprintResult> sprints) {
     }
 
     // Mốc cho KPI (các trường null khi việc chưa từng bắt đầu). canEdit: người xem là PM của dự án hôm nay.
