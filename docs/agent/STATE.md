@@ -9,6 +9,7 @@
 
 | # | Việc | Ai | Phụ thuộc | Phiếu việc / nguồn |
 |---|---|---|---|---|
+| 0.7 | T2 Đính kèm file trong task (Cường yêu cầu 01/12): người giao việc / PM thêm, xóa; người được giao chỉ tải về; 10 MB, 10 file / task; link kèm tên file gốc. BE nhánh `truongnd/feature/task-attachments`; FE + favicon nhánh `truongnd/feature/task-attachments-fe`. Module của Quang: báo Quang trước khi merge | Trường | Kho Supabase trên Render (`APP_STORAGE_*`) | `modules/project/README.md` mục 7.7 |
 | 0.6 | O1 Lịch văn phòng: sửa ngày lễ theo phạm vi (vá A1 #2: HR văn phòng không sửa ngày chung / văn phòng khác), loại `EVENT` chỉ để xem (không đổi loại ngày). BE xong; FE trang `/office-calendar` nhánh `truongnd/feature/office-calendar-fe` | Trường | Không | `modules/calendar/README.md` |
 | 0.5 | Seed local 1.000 hồ sơ gồm hợp đồng/lương, 3 kỳ công đã khóa, OT và KPI. Kiểm tra API T-1 cho 983 phiếu trong 3,443 giây. | Trường | Cây tổ chức và seed 1.000 hồ sơ | `scripts/dev/demo-1000-worktime.sql` |
 | 1 | API lương D1–D4: kỳ và bảng lương, khoản nhập, duyệt (`PAYROLL_APPROVAL` + handler), phát hành, phiếu của tôi, thắc mắc, đóng kỳ. Hạn phiếu lương 29/11. **Đã merge (#46).** | Trường | Không | `docs/agent/tasks/payroll-d-api-approval.md` (mục "Quyết định khi làm") |
