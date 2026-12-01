@@ -7,7 +7,10 @@ import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
+import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
+import com.hrmworkforce.backend.modules.user.repository.UserRepository;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
+import com.hrmworkforce.backend.support.TestApprovalPeople;
 import com.hrmworkforce.backend.support.TestTokens;
 import com.hrmworkforce.backend.support.TestUserFactory;
 import com.jayway.jsonpath.JsonPath;
@@ -46,14 +49,72 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
     private PolicySettings policySettings;
     @Autowired
     private AuditLogRepository auditRepository;
+    @Autowired
+    private TestApprovalPeople people;
+    @Autowired
+    private RoleRepository roleRepository;
+    @Autowired
+    private UserRepository userRepository;
 
     private String hr;
 
     @BeforeEach
     void setUp() {
         policySettings.evict();
+        // HR toàn công ty (HR + HR_COMPANY): sửa được mọi phạm vi
         User hrUser = users.create("policy.hr@test.com", UserStatus.ACTIVE, RoleCodes.HR);
+        hrUser.addRole(roleRepository.findByCode("HR_COMPANY").orElseThrow());
+        userRepository.saveAndFlush(hrUser);
         hr = tokens.bearer(hrUser);
+    }
+
+    @Test
+    void officeHrChangesOnlyValuesOfOwnOffice() throws Exception {
+        UUID ownOffice = UUID.randomUUID();
+        String officeHr = tokens.bearer(people.person("policy.office-hr@test.com", RoleCodes.HR, ownOffice));
+        LocalDate tomorrow = LocalDate.now(BusinessTime.ZONE).plusDays(1);
+
+        mockMvc.perform(get("/api/policies/" + KEY).header(HttpHeaders.AUTHORIZATION, officeHr))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.manageScope.companyWide").value(false))
+                .andExpect(jsonPath("$.data.manageScope.officeId").value(ownOffice.toString()));
+        add(officeHr, KEY, ownOffice, "5", tomorrow).andExpect(status().isCreated());
+        add(officeHr, KEY, null, "5", tomorrow).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("POLICY_OUT_OF_SCOPE"));
+        add(officeHr, KEY, UUID.randomUUID(), "5", tomorrow).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("POLICY_OUT_OF_SCOPE"));
+        assertThat(policySettings.getInt(KEY, null, tomorrow)).isEqualTo(3);
+    }
+
+    @Test
+    void officeHrDeletesOnlyValuesOfOwnOffice() throws Exception {
+        UUID ownOffice = UUID.randomUUID();
+        String officeHr = tokens.bearer(people.person("policy.office-del@test.com", RoleCodes.HR, ownOffice));
+        LocalDate tomorrow = LocalDate.now(BusinessTime.ZONE).plusDays(1);
+        String company = valueId(add(null, "5", tomorrow));
+        String other = valueId(add(UUID.randomUUID(), "6", tomorrow));
+        String own = valueId(add(ownOffice, "7", tomorrow));
+
+        for (String id : new String[]{company, other}) {
+            mockMvc.perform(delete("/api/policies/" + KEY + "/values/" + id)
+                            .header(HttpHeaders.AUTHORIZATION, officeHr))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.code").value("POLICY_OUT_OF_SCOPE"));
+        }
+        mockMvc.perform(delete("/api/policies/" + KEY + "/values/" + own).header(HttpHeaders.AUTHORIZATION, officeHr))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void officeHrWithoutEmployeeProfileChangesNothing() throws Exception {
+        String unlinked = tokens.bearer(users.create("policy.unlinked@test.com", UserStatus.ACTIVE, RoleCodes.HR));
+        LocalDate tomorrow = LocalDate.now(BusinessTime.ZONE).plusDays(1);
+
+        mockMvc.perform(get("/api/policies/" + KEY).header(HttpHeaders.AUTHORIZATION, unlinked))
+                .andExpect(jsonPath("$.data.manageScope.companyWide").value(false))
+                .andExpect(jsonPath("$.data.manageScope.officeId").isEmpty());
+        add(unlinked, KEY, UUID.randomUUID(), "5", tomorrow).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("POLICY_OUT_OF_SCOPE"));
     }
 
     @AfterEach
@@ -177,9 +238,19 @@ class PolicyControllerIntegrationTest extends AbstractIntegrationTest {
     }
 
     private ResultActions add(String key, UUID officeId, String value, LocalDate validFrom) throws Exception {
+        return add(hr, key, officeId, value, validFrom);
+    }
+
+    private static String valueId(ResultActions created) throws Exception {
+        String body = created.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.data.id");
+    }
+
+    private ResultActions add(String bearer, String key, UUID officeId, String value, LocalDate validFrom)
+            throws Exception {
         String office = officeId == null ? "null" : "\"" + officeId + "\"";
         return mockMvc.perform(post("/api/policies/" + key + "/values")
-                .header(HttpHeaders.AUTHORIZATION, hr)
+                .header(HttpHeaders.AUTHORIZATION, bearer)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"officeId\":%s,\"value\":\"%s\",\"validFrom\":\"%s\"}".formatted(office, value, validFrom)));
     }

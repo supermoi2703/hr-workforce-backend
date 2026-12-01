@@ -108,7 +108,19 @@ Các module khác seed khóa trong migration của mình (`face.*`, `attendance.
 - Thêm trùng (khóa, văn phòng, ngày) với một giá trị **chưa tới ngày hiệu lực** thì **cập nhật** giá trị đó, không tạo dòng mới.
 - Mỗi thay đổi ghi audit `POLICY_UPDATED` (kèm giá trị cũ và mới, `validFrom`, `officeId`) hoặc `POLICY_VALUE_DELETED`.
 
-**Quyền:** `policy:read` và `policy:manage` cấp cho **ADMIN và HR**, vì theo `06` HR là người cấu hình phép, lịch làm việc và lương.
+**Quyền:** `policy:read` và `policy:manage` cấp cho **ADMIN và HR** (HR_COMPANY có cùng quyền với HR), vì theo `06` HR là người cấu hình phép, lịch làm việc và lương.
+
+**Phạm vi khi thêm / xóa** (theo `roles.data_scope` của role cấp `policy:manage`):
+
+| Người thao tác | Toàn công ty | Văn phòng mình | Văn phòng khác |
+|---|---|---|---|
+| Phạm vi `ALL` (ADMIN, HR_COMPANY) | Được | Được | Được |
+| Phạm vi `OFFICE` (HR văn phòng) | Không | Được | Không |
+| `TEAM`, `SELF`, hoặc chưa gắn hồ sơ nhân viên | Không | Không | Không |
+
+- Ngoài phạm vi trả `403 POLICY_OUT_OF_SCOPE`. Xem (`policy:read`) không bị giới hạn.
+- `GET /api/policies/{key}` trả thêm `manageScope: {companyWide, officeId}` của người đang xem để frontend ẩn nút.
+- Khóa `payroll.*` vẫn cần thêm `payroll:config`.
 
 ## 5. Lưu ý
 

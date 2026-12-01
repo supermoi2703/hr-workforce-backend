@@ -3,10 +3,14 @@ package com.hrmworkforce.backend.modules.policy.service;
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
+import com.hrmworkforce.backend.common.security.DataScope;
 import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
 import com.hrmworkforce.backend.modules.audit.service.AuditService;
+import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
+import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
+import com.hrmworkforce.backend.modules.policy.dto.PolicyDtos.ManageScope;
 import com.hrmworkforce.backend.modules.policy.dto.PolicyDtos.PolicyDetailResponse;
 import com.hrmworkforce.backend.modules.policy.dto.PolicyDtos.PolicySummaryResponse;
 import com.hrmworkforce.backend.modules.policy.dto.PolicyDtos.PolicyValueResponse;
@@ -15,6 +19,7 @@ import com.hrmworkforce.backend.modules.policy.entity.PolicyValue;
 import com.hrmworkforce.backend.modules.policy.event.PolicyChangedEvent;
 import com.hrmworkforce.backend.modules.policy.repository.PolicyDefinitionRepository;
 import com.hrmworkforce.backend.modules.policy.repository.PolicyValueRepository;
+import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -35,6 +40,8 @@ import java.util.UUID;
  *     <li>Không sửa quá khứ: chỉ thêm giá trị có hiệu lực từ hôm nay trở đi (tính lại tháng cũ vẫn ra kết quả cũ).</li>
  *     <li>Trùng (khóa, văn phòng, ngày) mà ngày đó CHƯA tới → cập nhật; đã tới → 409.</li>
  *     <li>Chỉ xóa được giá trị chưa có hiệu lực.</li>
+ *     <li>Phạm vi dữ liệu của policy:manage: ALL sửa mọi giá trị; OFFICE chỉ sửa giá trị của văn phòng mình; phạm vi
+ *     khác hoặc chưa gắn hồ sơ thì không sửa được. Xem không bị giới hạn.</li>
  *     <li>Mỗi thay đổi ghi audit (trước / sau) chung transaction.</li>
  * </ul>
  */
@@ -50,6 +57,8 @@ public class PolicyAdminService {
     private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final CurrentUserProvider currentUserProvider;
+    private final DataScopeService dataScopeService;
+    private final OrgQueryService orgQueryService;
 
     @Transactional(readOnly = true)
     public List<PolicySummaryResponse> list(String ownerModule) {
@@ -77,12 +86,13 @@ public class PolicyAdminService {
                 .toList();
         return new PolicyDetailResponse(definition.getPolicyKey(), definition.getValueType(),
                 definition.getDescription(), definition.getOwnerModule(), definition.getMinValue(),
-                definition.getMaxValue(), definition.isOfficeOverridable(), values);
+                definition.getMaxValue(), definition.isOfficeOverridable(), values, manageScope());
     }
 
     @Transactional
     public PolicyValueResponse addValue(String key, UUID officeId, String rawValue, LocalDate validFrom) {
         boolean payroll = requirePayrollConfig(key);
+        requireInScope(officeId);
         PolicyDefinition definition = loadDefinition(key);
         if (officeId != null && !definition.isOfficeOverridable()) {
             throw new BusinessException(ErrorCode.INVALID_POLICY_VALUE,
@@ -133,6 +143,7 @@ public class PolicyAdminService {
         PolicyValue value = valueRepository.findById(valueId)
                 .filter(v -> v.getPolicyKey().equals(key))
                 .orElseThrow(() -> new BusinessException(ErrorCode.POLICY_NOT_FOUND, "Policy value not found"));
+        requireInScope(value.getOfficeId());
         if (!value.getValidFrom().isAfter(today())) {
             throw new BusinessException(ErrorCode.POLICY_VALUE_IN_EFFECT);
         }
@@ -156,6 +167,26 @@ public class PolicyAdminService {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         return payroll;
+    }
+
+    /** @param officeId phạm vi của giá trị bị thay đổi; null = toàn công ty */
+    private void requireInScope(UUID officeId) {
+        ManageScope scope = manageScope();
+        if (!scope.companyWide() && (officeId == null || !officeId.equals(scope.officeId()))) {
+            throw new BusinessException(ErrorCode.POLICY_OUT_OF_SCOPE);
+        }
+    }
+
+    private ManageScope manageScope() {
+        Optional<DataScope> scope = dataScopeService.scopeOf(PermissionCodes.POLICY_MANAGE);
+        if (scope.filter(s -> s == DataScope.ALL).isPresent()) {
+            return new ManageScope(true, null);
+        }
+        UUID officeId = scope.filter(s -> s == DataScope.OFFICE)
+                .flatMap(s -> currentUserProvider.employeeId())
+                .flatMap(orgQueryService::officeOf)
+                .orElse(null);
+        return new ManageScope(false, officeId);
     }
 
     /** Kiểm tra kiểu + min/max, trả dạng chuỗi chuẩn để lưu. */
