@@ -82,10 +82,16 @@ public class S3ObjectStorage implements ObjectStorage, AutoCloseable {
 
     @Override
     public PresignedDownload presignDownload(String key, Duration ttl) {
+        return presignDownload(key, ttl, null);
+    }
+
+    @Override
+    public PresignedDownload presignDownload(String key, Duration ttl, String contentDisposition) {
         try {
             var presigned = presigner.presignGetObject(GetObjectPresignRequest.builder()
                     .signatureDuration(ttl)
-                    .getObjectRequest(GetObjectRequest.builder().bucket(bucket).key(key).build())
+                    .getObjectRequest(GetObjectRequest.builder().bucket(bucket).key(key)
+                            .responseContentDisposition(contentDisposition).build())
                     .build());
             return new PresignedDownload(toUri(presigned.url()), presigned.expiration());
         } catch (SdkException ex) {

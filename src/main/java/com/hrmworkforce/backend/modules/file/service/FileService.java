@@ -19,6 +19,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -202,6 +204,40 @@ public class FileService {
      */
     @Transactional(readOnly = true)
     public Map<UUID, String> downloadUrls(Collection<UUID> fileIds) {
+        return sign(fileIds, false);
+    }
+
+    /*
+     Như downloadUrls, link kèm tên file gốc khi lưu: ảnh và PDF mở xem trong trình duyệt (inline), loại khác tải
+     xuống (attachment). Dùng cho file người dùng tải lên có tên, vd đính kèm task.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> namedDownloadUrls(Collection<UUID> fileIds) {
+        return sign(fileIds, true);
+    }
+
+    /*
+     Module khác bỏ file của mình (vd gỡ đính kèm task). Chỉ file đúng mục đích. Kho lỗi vẫn đánh dấu DELETED để file
+     không còn dùng được; object còn trên kho thành mồ côi cho job dọn (mục 6 README).
+     */
+    @Transactional
+    public void discard(UUID fileId, FilePurpose purpose) {
+        StoredFile file = repository.findById(fileId).filter(f -> f.getPurpose() == purpose).orElse(null);
+        if (file == null || file.getStatus() == FileStatus.DELETED) {
+            return;
+        }
+        try {
+            objectStorage.delete(file.getObjectKey());
+        } catch (BusinessException ex) {
+            if (ex.getErrorCode() != ErrorCode.STORAGE_UNAVAILABLE) {
+                throw ex;
+            }
+            log.warn("Could not delete file {} from storage, left for cleanup", file.getId());
+        }
+        file.setStatus(FileStatus.DELETED);
+    }
+
+    private Map<UUID, String> sign(Collection<UUID> fileIds, boolean named) {
         if (fileIds == null || fileIds.isEmpty()) {
             return Map.of();
         }
@@ -211,14 +247,32 @@ public class FileService {
                 continue;
             }
             try {
-                urls.put(file.getId(), objectStorage.presignDownload(file.getObjectKey(),
-                        storageProperties.presignTtl()).url().toString());
+                var presigned = named
+                        ? objectStorage.presignDownload(file.getObjectKey(), storageProperties.presignTtl(),
+                                contentDisposition(file.getOriginalName(), file.getContentType()))
+                        : objectStorage.presignDownload(file.getObjectKey(), storageProperties.presignTtl());
+                urls.put(file.getId(), presigned.url().toString());
             } catch (RuntimeException ex) {
                 log.warn("Cannot sign a download url for file {}: {}", file.getId(), ex.getMessage());
                 return Map.of();
             }
         }
         return urls;
+    }
+
+    /*
+     inline với ảnh và PDF (xem ngay trên trình duyệt), attachment với loại khác. Tên theo RFC 6266: filename là bản
+     ASCII dự phòng, filename* giữ đủ tiếng Việt.
+     */
+    static String contentDisposition(String originalName, String contentType) {
+        boolean inline = contentType != null && (contentType.startsWith("image/") || contentType.equals("application/pdf"));
+        String kind = inline ? "inline" : "attachment";
+        if (originalName == null || originalName.isBlank()) {
+            return kind;
+        }
+        String ascii = originalName.replaceAll("[^\\x20-\\x7E]|[\"\\\\]", "_");
+        String encoded = URLEncoder.encode(originalName, StandardCharsets.UTF_8).replace("+", "%20");
+        return kind + "; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded;
     }
 
     private StoredFile findReadable(AuthenticatedUser currentUser, UUID fileId) {
