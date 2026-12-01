@@ -14,9 +14,10 @@ import java.util.stream.Collectors;
 @Mapper(componentModel = "spring")
 public interface UserMapper {
 
-    UserResponse toResponse(User user);
+    /** avatarUrl lấy từ module employee (tài khoản không có hồ sơ thì null). */
+    UserResponse toResponse(User user, String avatarUrl);
 
-    UserDetailResponse toDetail(User user);
+    UserDetailResponse toDetail(User user, String avatarUrl);
 
     /** Ảnh chụp nội bộ cho module auth (có passwordHash — không bao giờ trả ra API). */
     UserAccount toAccount(User user);

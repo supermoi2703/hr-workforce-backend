@@ -21,7 +21,8 @@ public class UserService {
     @Transactional(readOnly = true)
     public UserResponse getById(UUID id) {
         return userRepository.findWithAuthoritiesById(id)
-                .map(userMapper::toResponse)
+                // Chỉ dùng cho /api/auth/me, không trả ảnh: frontend lấy ảnh của mình qua /api/employees/me/avatar
+                .map(user -> userMapper.toResponse(user, null))
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "User not found"));
     }
 }

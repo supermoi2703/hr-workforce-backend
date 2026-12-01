@@ -25,6 +25,11 @@ employee/
 | `idsInTeam(teamId)`, `idsInOffice(officeId)` | `Set<UUID>` |
 | `exists(id)` | `boolean` |
 
+**Hiện ảnh đại diện:** gọi `EmployeeAvatarService.urlsOf(employeeIds)` **một lần** cho cả trang, nhận `Map<UUID, String>`
+(link xem có hạn ngắn; ai chưa có ảnh hoặc kho đang lỗi thì không có trong map), thêm trường `avatarUrl` vào response của
+mình rồi frontend truyền vào `imageUrl` của `UserAvatar`. Hàm **không kiểm tra quyền**: chỉ truyền những người mà người
+xem đã được phép thấy.
+
 > ⚠️ **`EmployeeQueryService` KHÔNG tự lọc theo phạm vi dữ liệu.** Đây là service nội bộ, coi như module gọi tới được tin cậy. API công khai (ví dụ danh sách đơn nghỉ) phải tự lọc qua `DataScopeService`, xem README `datascope`.
 
 - **Lưu `employee_id`:** module nghiệp vụ lưu `employee_id`, không lưu `user_id`.
@@ -206,6 +211,7 @@ Chạy `scripts/dev/demo-org.sql` → `demo-accounts.sql` → `demo-org-leads.sq
 | GET / PUT | `/api/employees/me` | Có hồ sơ | Nhân viên tự sửa `personal` (thay cả nhóm 5 trường), bắt buộc `version` |
 | GET / PUT | `/api/employees/{id}/sensitive` | `employee:sensitive` | Trong phạm vi. `version` bắt buộc khi đã có dữ liệu |
 | GET | `/api/employees/me/sensitive` | Có hồ sơ | Chỉ xem |
+| GET / PUT / DELETE | `/api/employees/me/avatar` | Có hồ sơ | Ảnh đại diện của mình, trả `{avatarUrl}`. `PUT {fileId}`: file loại `AVATAR` đã tải xong qua `/api/files` bởi chính tài khoản này, sai → `400 EMPLOYEE_AVATAR_INVALID`. Danh sách, chi tiết hồ sơ và tài khoản cũng trả `avatarUrl`. Xóa ảnh không xóa file trên kho |
 | GET | `/api/employees/{id}/history?group=&page&size` | `employee:manage` | Tab Lịch sử, trong phạm vi. Mới nhất trước, `size` ≤ 100. Không có IP, thiết bị |
 | POST | `/api/employees/{id}/account` | `user:create` | Module **user**. Tạo tài khoản (email = `work_email`, OTP kích hoạt), hoặc gắn tài khoản có sẵn chưa gắn hồ sơ cùng email. Role khác EMPLOYEE cần `role:assign` |
 

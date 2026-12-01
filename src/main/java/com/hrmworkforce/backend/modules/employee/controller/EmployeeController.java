@@ -3,10 +3,12 @@ package com.hrmworkforce.backend.modules.employee.controller;
 import com.hrmworkforce.backend.common.response.ApiResponse;
 import com.hrmworkforce.backend.common.response.PageResponse;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
+import com.hrmworkforce.backend.modules.employee.dto.request.AvatarRequest;
 import com.hrmworkforce.backend.modules.employee.dto.request.EmployeeRequest;
 import com.hrmworkforce.backend.modules.employee.dto.request.EmployeeStatusRequest;
 import com.hrmworkforce.backend.modules.employee.dto.request.MyProfileRequest;
 import com.hrmworkforce.backend.modules.employee.dto.request.SensitiveInfoRequest;
+import com.hrmworkforce.backend.modules.employee.dto.response.AvatarResponse;
 import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeDetailResponse;
 import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeHistoryItem;
 import com.hrmworkforce.backend.modules.employee.dto.response.EmployeeListItem;
@@ -15,6 +17,7 @@ import com.hrmworkforce.backend.modules.employee.dto.response.SensitiveInfoRespo
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeHistoryGroup;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeAdminService;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeHistoryService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeSelfService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeSensitiveService;
@@ -29,6 +32,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -51,6 +55,7 @@ public class EmployeeController {
     private final EmployeeSelfService selfService;
     private final EmployeeSensitiveService sensitiveService;
     private final EmployeeHistoryService historyService;
+    private final EmployeeAvatarService avatarService;
 
     // ===== Hồ sơ của tôi =====
 
@@ -73,6 +78,28 @@ public class EmployeeController {
     @GetMapping("/me/sensitive")
     public ApiResponse<SensitiveInfoResponse> mySensitive() {
         return ApiResponse.ok(sensitiveService.mine());
+    }
+
+    @Operation(summary = "My profile photo as a short-lived link; null when there is none")
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/me/avatar")
+    public ApiResponse<AvatarResponse> myAvatar() {
+        return ApiResponse.ok(new AvatarResponse(avatarService.mine()));
+    }
+
+    @Operation(summary = "Use an uploaded AVATAR file as my profile photo")
+    @PreAuthorize("isAuthenticated()")
+    @PutMapping("/me/avatar")
+    public ApiResponse<AvatarResponse> changeMyAvatar(@Valid @RequestBody AvatarRequest request) {
+        return ApiResponse.ok(new AvatarResponse(avatarService.change(request.fileId())));
+    }
+
+    @Operation(summary = "Remove my profile photo")
+    @PreAuthorize("isAuthenticated()")
+    @DeleteMapping("/me/avatar")
+    public ApiResponse<AvatarResponse> removeMyAvatar() {
+        avatarService.remove();
+        return ApiResponse.ok(new AvatarResponse(null));
     }
 
     // ===== HR / Manager (trong phạm vi dữ liệu) =====

@@ -17,6 +17,7 @@ import java.util.UUID;
  * @param personal         null khi người xem không được thấy thông tin cá nhân (vd Manager)
  * @param account           tài khoản đăng nhập gắn hồ sơ; null nếu chưa cấp
  * @param version           gửi lại khi sửa (chống ghi đè)
+ * @param avatarUrl         link ảnh đại diện (có hạn ngắn); null nếu chưa có
  */
 public record EmployeeDetailResponse(
         UUID id,
@@ -37,7 +38,8 @@ public record EmployeeDetailResponse(
         PersonalInfoResponse personal,
         EmployeeAccount account,
         Long version,
-        Instant updatedAt
+        Instant updatedAt,
+        String avatarUrl
 ) {
 
     /** Tham chiếu gọn tới một nhân viên khác (chỉ mã và họ tên). */

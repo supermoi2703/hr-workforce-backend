@@ -9,6 +9,7 @@ import com.hrmworkforce.backend.modules.audit.dto.AuditEvent;
 import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.dto.request.AssignRolesRequest;
@@ -70,6 +71,7 @@ public class UserAdminService {
     private final AuditService auditService;
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUser;
+    private final EmployeeAvatarService avatarService;
 
     /**
      * Danh sách trong phạm vi dữ liệu của user:read: HR văn phòng chỉ thấy tài khoản gắn hồ sơ trong văn phòng mình;
@@ -88,12 +90,15 @@ public class UserAdminService {
                         visible.map(UserSpecifications::employeeIdIn).orElse(null))
                 .filter(Objects::nonNull)
                 .reduce((root, query, cb) -> cb.conjunction(), Specification::and);
-        return userRepository.findAll(spec, pageable).map(userMapper::toResponse);
+        Page<User> page = userRepository.findAll(spec, pageable);
+        // Ảnh của cả trang: một lần hỏi
+        Map<UUID, String> avatars = avatarService.urlsOf(page.getContent().stream().map(User::getEmployeeId).toList());
+        return page.map(user -> userMapper.toResponse(user, avatars.get(user.getEmployeeId())));
     }
 
     @Transactional(readOnly = true)
     public UserDetailResponse getDetail(UUID userId) {
-        return userMapper.toDetail(loadUser(userId, PermissionCodes.USER_READ));
+        return detail(loadUser(userId, PermissionCodes.USER_READ));
     }
 
     /**
@@ -147,7 +152,7 @@ public class UserAdminService {
                 .meta("roles", new TreeSet<>(roleCodes))
                 .meta("employeeId", employeeId == null ? null : employeeId.toString()));
         eventPublisher.publishEvent(new UserInvitedEvent(saved.getId()));
-        return userMapper.toDetail(saved);
+        return detail(saved);
     }
 
     @Transactional
@@ -156,7 +161,7 @@ public class UserAdminService {
         ensureCanManageAdmin(actor, user);
         String previous = user.getDisplayName();
         user.setDisplayName(request.displayName().trim());
-        UserDetailResponse response = userMapper.toDetail(userRepository.save(user));
+        UserDetailResponse response = detail(userRepository.save(user));
         if (!previous.equals(user.getDisplayName())) {
             auditService.record(AuditEvent.of(AuditAction.USER_UPDATED).actor(actor)
                     .targetUser(userId, user.getEmail())
@@ -203,7 +208,7 @@ public class UserAdminService {
         Set<String> previous = userMapper.toRoleCodes(user.getRoles());
         user.setRoles(new HashSet<>(resolveRoles(requested)));
         log.info("User {} changed roles of user {} to {}", actor.userId(), userId, new TreeSet<>(requested));
-        UserDetailResponse response = userMapper.toDetail(userRepository.save(user));
+        UserDetailResponse response = detail(userRepository.save(user));
         auditService.record(AuditEvent.of(AuditAction.USER_ROLES_CHANGED).actor(actor)
                 .targetUser(userId, user.getEmail()).subjectEmployee(user.getEmployeeId())
                 .meta("from", previous).meta("to", new TreeSet<>(requested)));
@@ -291,7 +296,7 @@ public class UserAdminService {
                     "An account with this email is linked to another employee");
         }
         user.setEmployeeId(employeeId);
-        UserDetailResponse response = userMapper.toDetail(userRepository.saveAndFlush(user));
+        UserDetailResponse response = detail(userRepository.saveAndFlush(user));
         auditService.record(AuditEvent.of(AuditAction.USER_LINKED_TO_EMPLOYEE).actor(actor)
                 .targetUser(userId, user.getEmail()).subjectEmployee(employeeId)
                 .meta("employeeId", employeeId.toString()));
@@ -310,7 +315,7 @@ public class UserAdminService {
 
         UserStatus previous = user.getStatus();
         user.setStatus(target);
-        UserDetailResponse response = userMapper.toDetail(userRepository.saveAndFlush(user));
+        UserDetailResponse response = detail(userRepository.saveAndFlush(user));
         log.info("User {} changed status of user {}: {} -> {}", actor.userId(), userId, previous, target);
         auditService.record(AuditEvent.of(auditAction).actor(actor).targetUser(userId, user.getEmail())
                 .subjectEmployee(user.getEmployeeId()).meta("from", previous.name()).meta("to", target.name()));
@@ -347,6 +352,10 @@ public class UserAdminService {
     private boolean inScope(User user, String permission) {
         Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(permission);
         return visible.isEmpty() || (user.getEmployeeId() != null && visible.get().contains(user.getEmployeeId()));
+    }
+
+    private UserDetailResponse detail(User user) {
+        return userMapper.toDetail(user, avatarService.urlOf(user.getEmployeeId()));
     }
 
     private void ensureNotSelf(AuthenticatedUser actor, User user) {

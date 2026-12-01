@@ -7,7 +7,11 @@ import com.hrmworkforce.backend.modules.employee.enums.EmploymentType;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Một dòng ở danh sách hồ sơ: chỉ thông tin tổ chức / công việc, không có thông tin cá nhân. */
+/**
+ * Một dòng ở danh sách hồ sơ: chỉ thông tin tổ chức / công việc, không có thông tin cá nhân.
+ *
+ * @param avatarUrl link ảnh đại diện (có hạn ngắn); null nếu chưa có
+ */
 public record EmployeeListItem(
         UUID id,
         String employeeCode,
@@ -22,6 +26,7 @@ public record EmployeeListItem(
         EmployeeStatus status,
         LocalDate hireDate,
         LocalDate terminationDate,
-        boolean hasAccount
+        boolean hasAccount,
+        String avatarUrl
 ) {
 }

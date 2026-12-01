@@ -247,6 +247,8 @@ public enum ErrorCode {
             "National id or tax code is already used by another employee"),
     EMPLOYEE_ALREADY_HAS_ACCOUNT("EMPLOYEE_ALREADY_HAS_ACCOUNT", HttpStatus.CONFLICT,
             "This employee already has an account"),
+    EMPLOYEE_AVATAR_INVALID("EMPLOYEE_AVATAR_INVALID", HttpStatus.BAD_REQUEST,
+            "The photo is not a finished avatar upload of yours"),
     EMPLOYEE_TERMINATED("EMPLOYEE_TERMINATED", HttpStatus.CONFLICT, "The employee has left the company"),
     EMPLOYEE_UNIT_CHANGE_REQUIRES_TRANSFER("EMPLOYEE_UNIT_CHANGE_REQUIRES_TRANSFER", HttpStatus.CONFLICT,
             "Office, department, team and position of a working employee change through a transfer proposal"),

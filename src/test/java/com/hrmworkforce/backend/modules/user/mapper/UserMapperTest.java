@@ -45,7 +45,7 @@ class UserMapperTest {
 
     @Test
     void responseDoesNotExposePasswordHash() {
-        assertThat(mapper.toResponse(user()).toString()).doesNotContain("{bcrypt}hash");
+        assertThat(mapper.toResponse(user(), null).toString()).doesNotContain("{bcrypt}hash");
     }
 
     private static User user() {

@@ -6,12 +6,14 @@ import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
 
+/** @param avatarUrl link ảnh đại diện của hồ sơ gắn tài khoản (có hạn ngắn); null nếu không có */
 public record UserResponse(
         UUID id,
         String email,
         String displayName,
         UserStatus status,
         Set<String> roles,
-        Instant lastLoginAt
+        Instant lastLoginAt,
+        String avatarUrl
 ) {
 }

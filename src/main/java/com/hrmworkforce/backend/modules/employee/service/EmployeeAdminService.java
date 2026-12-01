@@ -74,6 +74,7 @@ public class EmployeeAdminService {
     private final CurrentUserProvider currentUser;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
+    private final EmployeeAvatarService avatarService;
 
     @Transactional(readOnly = true)
     public Page<EmployeeListItem> list(EmployeeSearchCriteria criteria, Pageable pageable) {
@@ -91,13 +92,14 @@ public class EmployeeAdminService {
                 .filter(Objects::nonNull)
                 .reduce((root, query, cb) -> cb.conjunction(), Specification::and);
         Page<Employee> page = employeeRepository.findAll(spec, pageable);
-        // Tài khoản của cả trang: một truy vấn
-        Set<UUID> withAccount = accountDirectory.accountsOf(page.getContent().stream().map(Employee::getId).toList())
-                .keySet();
+        // Tài khoản và ảnh của cả trang: mỗi thứ một lần hỏi
+        List<UUID> pageIds = page.getContent().stream().map(Employee::getId).toList();
+        Set<UUID> withAccount = accountDirectory.accountsOf(pageIds).keySet();
+        Map<UUID, String> avatars = avatarService.urlsOf(pageIds);
         return page.map(e -> new EmployeeListItem(e.getId(), e.getEmployeeCode(), e.getFullName(), e.getWorkEmail(),
                 e.getOfficeId(), e.getDepartmentId(), e.getTeamId(), e.getPositionId(), e.getLevel(),
                 e.getEmploymentType(), e.getStatus(), e.getHireDate(), e.getTerminationDate(),
-                withAccount.contains(e.getId())));
+                withAccount.contains(e.getId()), avatars.get(e.getId())));
     }
 
     @Transactional(readOnly = true)
