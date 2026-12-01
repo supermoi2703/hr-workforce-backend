@@ -26,6 +26,10 @@ public enum FilePurpose {
     // và chỉ ký link xem cho người thuộc đối tượng nhận của bài.
     ANNOUNCEMENT_COVER("announcement/covers", true, Set.of("image/webp", "image/jpeg", "image/png"), 5 * Sizes.MB),
 
+    // Ảnh đại diện (module employee). Frontend cắt vuông và thu nhỏ còn 256px trước khi tải; ai xem được hồ sơ thì
+    // module employee ký link xem.
+    AVATAR("employee/avatars", true, Set.of("image/webp", "image/jpeg", "image/png"), Sizes.MB),
+
     // File đính kèm của task (module project). Trình duyệt tải lên; module project kiểm tra người gắn file và chỉ ký
     // link xem cho người xem được task. Windows báo zip là application/x-zip-compressed nên nhận cả hai.
     TASK_ATTACHMENT("project/attachments", true, Set.of(

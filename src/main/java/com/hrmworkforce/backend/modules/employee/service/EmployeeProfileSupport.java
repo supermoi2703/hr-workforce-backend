@@ -38,6 +38,7 @@ class EmployeeProfileSupport {
     private final CurrentUserProvider currentUser;
     private final OrgQueryService orgQueryService;
     private final EmployeeAccountDirectory accountDirectory;
+    private final EmployeeAvatarService avatarService;
     private final Clock clock;
 
     Employee load(UUID id) {
@@ -77,7 +78,8 @@ class EmployeeProfileSupport {
                 e.getOfficeId(), e.getDepartmentId(), e.getTeamId(), e.getPositionId(), e.getLevel(),
                 e.getEmploymentType(), e.getStatus(), e.getHireDate(), e.getTerminationDate(),
                 managerId, manager, personal,
-                accountDirectory.accountsOf(List.of(e.getId())).get(e.getId()), e.getVersion(), e.getUpdatedAt());
+                accountDirectory.accountsOf(List.of(e.getId())).get(e.getId()), e.getVersion(), e.getUpdatedAt(),
+                avatarService.urlOf(e.getId()));
     }
 
     /** Chống ghi đè: version gửi lên phải khớp lần đọc trước. */

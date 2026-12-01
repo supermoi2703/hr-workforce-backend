@@ -87,4 +87,8 @@ public class Employee extends BaseEntity {
 
     @Column(name = "address")
     private String address;
+
+    /** Ảnh đại diện (stored_files, loại AVATAR); null = chưa có. */
+    @Column(name = "avatar_file_id")
+    private UUID avatarFileId;
 }
