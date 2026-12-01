@@ -52,6 +52,7 @@ class OAuth2LoginFlowIntegrationTest extends AbstractIntegrationTest {
         assertThat(params.getFirst("code_challenge")).isNotBlank();
         assertThat(params.getFirst("code_challenge_method")).isEqualTo("S256");
         assertThat(params.getFirst("nonce")).isNotBlank();
+        assertThat(params.getFirst("prompt")).isEqualTo("select_account");
 
         String state = decode(params.getFirst("state"));
         assertThat(redis.hasKey("oauth2:authreq:" + state)).isTrue();
