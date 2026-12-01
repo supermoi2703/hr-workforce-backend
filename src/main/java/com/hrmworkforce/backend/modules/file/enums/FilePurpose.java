@@ -24,13 +24,33 @@ public enum FilePurpose {
 
     // Ảnh bìa của bài bảng tin (module announcement). Trình duyệt tải lên; module announcement kiểm tra người đăng
     // và chỉ ký link xem cho người thuộc đối tượng nhận của bài.
-    ANNOUNCEMENT_COVER("announcement/covers", true, Set.of("image/webp", "image/jpeg", "image/png"), 5 * Sizes.MB);
+    ANNOUNCEMENT_COVER("announcement/covers", true, Set.of("image/webp", "image/jpeg", "image/png"), 5 * Sizes.MB),
 
-    private static final Map<String, String> EXTENSIONS = Map.of(
-            "image/webp", "webp",
-            "image/jpeg", "jpg",
-            "image/png", "png",
-            "application/pdf", "pdf");
+    // File đính kèm của task (module project). Trình duyệt tải lên; module project kiểm tra người gắn file và chỉ ký
+    // link xem cho người xem được task. Windows báo zip là application/x-zip-compressed nên nhận cả hai.
+    TASK_ATTACHMENT("project/attachments", true, Set.of(
+            "image/png", "image/jpeg", "image/webp", "image/gif", "application/pdf",
+            "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "text/plain", "text/csv", "application/zip", "application/x-zip-compressed"), 10 * Sizes.MB);
+
+    private static final Map<String, String> EXTENSIONS = Map.ofEntries(
+            Map.entry("image/webp", "webp"),
+            Map.entry("image/jpeg", "jpg"),
+            Map.entry("image/png", "png"),
+            Map.entry("image/gif", "gif"),
+            Map.entry("application/pdf", "pdf"),
+            Map.entry("application/msword", "doc"),
+            Map.entry("application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"),
+            Map.entry("application/vnd.ms-excel", "xls"),
+            Map.entry("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+            Map.entry("application/vnd.ms-powerpoint", "ppt"),
+            Map.entry("application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx"),
+            Map.entry("text/plain", "txt"),
+            Map.entry("text/csv", "csv"),
+            Map.entry("application/zip", "zip"),
+            Map.entry("application/x-zip-compressed", "zip"));
 
     // Tiền tố khóa object, không có dấu "/" ở cuối.
     private final String keyPrefix;

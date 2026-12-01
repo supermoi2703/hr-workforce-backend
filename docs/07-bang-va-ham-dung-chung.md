@@ -316,6 +316,7 @@ erDiagram
     work_items ||--o{ work_item_links : "blocker, blocked"
     work_items ||--o{ work_item_skills : "work_item_id"
     work_items ||--o{ work_item_comments : "work_item_id"
+    work_items ||--o{ work_item_attachments : "work_item_id"
     work_items ||--o{ work_item_history : "work_item_id"
     work_items ||--o{ worklogs : "work_item_id"
     work_categories |o--o{ work_items : "work_category_id"
@@ -374,6 +375,14 @@ erDiagram
         uuid work_item_id FK
         uuid author_employee_id FK
         text body
+    }
+    work_item_attachments {
+        uuid work_item_id FK
+        uuid file_id FK "stored_files, UNIQUE"
+        uuid uploaded_by_employee_id FK
+        varchar file_name
+        varchar content_type
+        bigint size_bytes
     }
     work_item_history {
         uuid work_item_id FK

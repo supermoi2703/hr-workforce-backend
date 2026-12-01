@@ -443,6 +443,32 @@ Lỗi và giới hạn:
 - **Gửi ra ngoài:** câu hỏi, ngày, tên văn phòng, điều kiện đã hiểu (tên kỹ năng, mã việc). Không gửi tên, tải hay lịch
   của nhân viên. Log chỉ ghi kiểu câu, token, thời gian.
 
+### 7.7. File đính kèm của task (T2)
+
+Bảng `work_item_attachments` nối task với `stored_files` (module `file`, loại `TASK_ATTACHMENT`), chép sẵn tên, loại,
+dung lượng để hiện danh sách. Code: `TaskAttachmentService`, `TaskAttachmentController`.
+
+| Ai | Xem / tải | Thêm / xóa |
+|---|---|---|
+| Người tạo task (người giao việc), còn trong dự án | Có | Có |
+| PM / người có `EDIT_ANY_TASK` | Có | Có |
+| Người được giao, thành viên khác, người quan sát | Có | Không (403) |
+| Không xem được task | 404 như API task khác | 404 |
+
+- Dự án đã đóng: chỉ xem (409 `PROJECT_CLOSED`). Tối đa **10 file / task**, **10 MB / file** (giới hạn kiểm ở bước xin URL).
+- Chỉ gắn file `ACTIVE` đúng loại do chính người gọi tải lên (`TASK_ATTACHMENT_INVALID`); mỗi file gắn một lần.
+- Xóa liên kết thì file bị `discard` (xóa trên kho, `DELETED`). Lịch sử ghi `ATTACHMENT_ADDED` / `ATTACHMENT_REMOVED`
+  với tên file.
+- Link xem ký 10 phút sau khi đã kiểm người xem, kèm tên file gốc; kho lỗi thì danh sách vẫn mở, `url = null`.
+
+| Method | Đường dẫn | Kết quả |
+|---|---|---|
+| GET | `/api/tasks/{id}/attachments` | `{canManage, maxFiles, maxSizeBytes, items[]}` |
+| POST | `/api/tasks/{id}/attachments` `{fileId}` | 201 file vừa gắn |
+| DELETE | `/api/tasks/{id}/attachments/{attachmentId}` | 200 |
+
+Test: `TaskAttachmentIntegrationTest` (kịch bản A-1..A-12 ở `tools/cards/T2-task-attachments.md`).
+
 ---
 
 ## 8. Phân bổ có duyệt (3.4)

@@ -26,6 +26,14 @@ public interface ObjectStorage {
     // URL để trình duyệt tải (hoặc hiển thị) file trong thời hạn ngắn.
     PresignedDownload presignDownload(String key, Duration ttl);
 
+    /*
+     Như trên, kho trả thêm header Content-Disposition đã ký trong URL: tên file khi lưu, mở xem (inline) hay tải xuống
+     (attachment). Kho không hỗ trợ thì bỏ qua và dùng mặc định.
+     */
+    default PresignedDownload presignDownload(String key, Duration ttl, String contentDisposition) {
+        return presignDownload(key, ttl);
+    }
+
     // Thông tin object nếu có; rỗng nếu chưa tồn tại (vd trình duyệt chưa tải lên xong).
     Optional<ObjectInfo> head(String key);
 
