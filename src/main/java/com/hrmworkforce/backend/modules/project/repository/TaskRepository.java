@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +19,9 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
     Optional<Task> findByTaskKey(String taskKey);
 
     List<Task> findByProjectId(UUID projectId);
+
+    /** Việc xong từ {@code since}: chỉ số giao việc tính trong cửa sổ, không tải mọi việc từng xong của dự án. */
+    List<Task> findByProjectIdAndStatusAndCompletedAtGreaterThanEqual(UUID projectId, TaskStatus status, Instant since);
 
     List<Task> findByParentId(UUID parentId);
 

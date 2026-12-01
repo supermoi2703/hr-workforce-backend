@@ -294,6 +294,35 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void metricsCountOnlyTheLastTwelveWeeks() throws Exception {
+        // Việc xong hôm nay, đúng hạn: được tính.
+        ResultActions recent = task(lanToken, ",\"dueDate\": \"%s\"".formatted(today.plusDays(5)));
+        String recentId = id3(recent);
+        move(lanToken, recentId, "DONE", version(move(lanToken, recentId, "IN_PROGRESS", version(recent))));
+        // Việc xong 120 ngày trước, trễ hạn: ngoài cửa sổ 12 tuần nên không làm tỉ lệ đúng hạn giảm.
+        ResultActions old = task(lanToken, ",\"dueDate\": \"%s\"".formatted(today.minusDays(200)));
+        String oldId = id3(old);
+        move(lanToken, oldId, "DONE", version(move(lanToken, oldId, "IN_PROGRESS", version(old))));
+        jdbc.update("update work_items set started_at = now() - interval '130 days', completed_at = now() - interval '120 days'"
+                + " where id = ?::uuid", oldId);
+        // Hai lần đổi người: một lần trong cửa sổ, một lần 120 ngày trước.
+        String history = "insert into work_item_history (work_item_id, project_id, kind, from_value, to_value, occurred_at)"
+                + " values (?::uuid, ?, 'ASSIGNEE_CHANGED', 'A', 'B', now() - ?::interval)";
+        jdbc.update(history, recentId, project, "1 day");
+        jdbc.update(history, oldId, project, "120 days");
+
+        LocalDate from = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(11);
+        send(get("/api/projects/" + project + "/metrics"), lanToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.from").value(from.toString()))
+                .andExpect(jsonPath("$.data.onTimeRate").value(1.0))
+                .andExpect(jsonPath("$.data.reassignCount").value(1))
+                .andExpect(jsonPath("$.data.avgHoursInStatus.TODO").exists())
+                .andExpect(jsonPath("$.data.avgHoursInStatus.IN_PROGRESS").exists())
+                .andExpect(jsonPath("$.data.throughput.length()").value(8));
+    }
+
+    @Test
     void t12_linkCycleIsRejected() throws Exception {
         ResultActions a = task(lanToken, "");
         String keyB = key(task(lanToken, ""));

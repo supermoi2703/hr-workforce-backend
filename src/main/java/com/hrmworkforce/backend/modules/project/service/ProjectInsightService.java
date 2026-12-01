@@ -13,7 +13,6 @@ import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WorkloadRow;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.entity.Task;
-import com.hrmworkforce.backend.modules.project.entity.TaskEvent;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.RiskCode;
 import com.hrmworkforce.backend.modules.project.enums.SprintStatus;
@@ -38,7 +37,6 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -51,6 +49,9 @@ public class ProjectInsightService {
 
     private static final int RECENT_EVENTS = 12;
     private static final int THROUGHPUT_WEEKS = 8;
+    // Chỉ số giao việc tính trong 12 tuần gần nhất (tính cả tuần này): đủ dài để có ý nghĩa, và không đọc hết lịch sử của
+    // dự án chạy nhiều năm. Biểu đồ việc xong mỗi tuần (8 tuần) nằm trong cửa sổ này.
+    static final int METRICS_WEEKS = 12;
     private static final int RISK_WINDOW_DAYS = 120;
     private static final Set<TaskPriority> HIGH = Set.of(TaskPriority.HIGH, TaskPriority.URGENT);
 
@@ -115,9 +116,10 @@ public class ProjectInsightService {
     public ProjectMetrics metrics(UUID projectId) {
         Project project = access.load(projectId);
         access.require(project, ProjectAction.VIEW_TASK_CONTENT);
-        List<Task> tasks = taskRepository.findByProjectId(projectId);
-        List<Task> done = tasks.stream().filter(t -> t.getStatus() == TaskStatus.DONE && t.getCompletedAt() != null).toList();
-        List<TaskEvent> events = eventRepository.findByProjectIdOrderByOccurredAtAsc(projectId);
+        LocalDate thisWeek = CapacityCalculator.mondayOf(LocalDate.now(clock));
+        LocalDate from = thisWeek.minusWeeks(METRICS_WEEKS - 1L);
+        Instant since = from.atStartOfDay(BusinessTime.ZONE).toInstant();
+        List<Task> done = taskRepository.findByProjectIdAndStatusAndCompletedAtGreaterThanEqual(projectId, TaskStatus.DONE, since);
 
         Double cycle = done.stream().filter(t -> t.getStartedAt() != null)
                 .mapToDouble(t -> hours(t.getStartedAt(), t.getCompletedAt())).average().stream().boxed().findFirst().orElse(null);
@@ -129,10 +131,12 @@ public class ProjectInsightService {
         int estimated = measured.stream().mapToInt(Task::getEstimateMinutes).sum();
         Double estimateError = estimated == 0 ? null
                 : (measured.stream().mapToInt(Task::getLoggedMinutes).sum() - estimated) / (double) estimated;
-        int reassigned = (int) events.stream()
-                .filter(e -> e.getKind() == TaskEventKind.ASSIGNEE_CHANGED && e.getFromValue() != null).count();
+        int reassigned = (int) eventRepository.countByProjectIdAndKindAndFromValueIsNotNullAndOccurredAtGreaterThanEqual(
+                projectId, TaskEventKind.ASSIGNEE_CHANGED, since);
+        Map<TaskStatus, Double> hoursInStatus = new EnumMap<>(TaskStatus.class);
+        eventRepository.averageHoursInStatus(projectId, since).stream().filter(row -> row.getHours() != null)
+                .forEach(row -> hoursInStatus.put(TaskStatus.valueOf(row.getStatus()), row.getHours()));
 
-        LocalDate thisWeek = CapacityCalculator.mondayOf(LocalDate.now(clock));
         Map<LocalDate, Long> completedByWeek = done.stream()
                 .collect(Collectors.groupingBy(t -> CapacityCalculator.mondayOf(date(t.getCompletedAt())), Collectors.counting()));
         List<WeekCount> throughput = new ArrayList<>();
@@ -144,7 +148,7 @@ public class ProjectInsightService {
                 ? sprintService.list(projectId).stream().filter(s -> s.status() != SprintStatus.PLANNED)
                 .map(s -> new SprintResult(s.name(), s.committedMinutes(), s.doneMinutes())).toList()
                 : List.of();
-        return new ProjectMetrics(cycle, onTime, estimateError, reassigned, hoursInStatus(events), throughput, sprints);
+        return new ProjectMetrics(from, cycle, onTime, estimateError, reassigned, hoursInStatus, throughput, sprints);
     }
 
     private List<RiskItem> riskRows(Project project, List<Task> open) {
@@ -184,28 +188,6 @@ public class ProjectInsightService {
         rows.sort(Comparator.comparing(RiskItem::high).reversed()
                 .thenComparing(RiskItem::dueDate, Comparator.nullsLast(Comparator.naturalOrder())));
         return rows;
-    }
-
-    // Thời gian trung bình một lần ở mỗi trạng thái, đọc từ chuỗi sự kiện của từng việc.
-    private static Map<TaskStatus, Double> hoursInStatus(List<TaskEvent> events) {
-        Map<UUID, Instant> enteredAt = new HashMap<>();
-        Map<TaskStatus, List<Double>> spans = new EnumMap<>(TaskStatus.class);
-        for (TaskEvent event : events) {
-            if (event.getKind() == TaskEventKind.CREATED) {
-                enteredAt.put(event.getTaskId(), event.getOccurredAt());
-            } else if (event.getKind() == TaskEventKind.STATUS_CHANGED && event.getFromValue() != null) {
-                Instant since = enteredAt.get(event.getTaskId());
-                if (since != null) {
-                    spans.computeIfAbsent(TaskStatus.valueOf(event.getFromValue()), k -> new ArrayList<>())
-                            .add(hours(since, event.getOccurredAt()));
-                }
-                enteredAt.put(event.getTaskId(), event.getOccurredAt());
-            }
-        }
-        Map<TaskStatus, Double> average = new EnumMap<>(TaskStatus.class);
-        spans.forEach((status, values) -> average.put(status,
-                values.stream().filter(Objects::nonNull).mapToDouble(Double::doubleValue).average().orElse(0)));
-        return average;
     }
 
     private static double hours(Instant from, Instant to) {
