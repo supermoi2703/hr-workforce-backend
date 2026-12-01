@@ -50,6 +50,15 @@ public final class PolicyDtos {
     ) {
     }
 
+    /**
+     * Phạm vi người đang xem được thêm / xóa giá trị.
+     *
+     * @param companyWide true = mọi phạm vi (toàn công ty và mọi văn phòng)
+     * @param officeId    khi không toàn công ty: văn phòng duy nhất được sửa; null = không được sửa phạm vi nào
+     */
+    public record ManageScope(boolean companyWide, UUID officeId) {
+    }
+
     /** Định nghĩa + toàn bộ lịch sử giá trị (mới nhất trước). */
     public record PolicyDetailResponse(
             String key,
@@ -59,7 +68,8 @@ public final class PolicyDtos {
             BigDecimal minValue,
             BigDecimal maxValue,
             boolean officeOverridable,
-            List<PolicyValueResponse> values
+            List<PolicyValueResponse> values,
+            ManageScope manageScope
     ) {
     }
 }

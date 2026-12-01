@@ -82,6 +82,8 @@ public enum ErrorCode {
     INVALID_POLICY_VALUE("INVALID_POLICY_VALUE", HttpStatus.BAD_REQUEST, "Invalid policy value"),
     POLICY_VALUE_IN_EFFECT("POLICY_VALUE_IN_EFFECT", HttpStatus.CONFLICT,
             "Policy values already in effect cannot be changed, add a new value with a future date"),
+    POLICY_OUT_OF_SCOPE("POLICY_OUT_OF_SCOPE", HttpStatus.FORBIDDEN,
+            "You can only change policy values of your own office"),
 
     // ===== Approval =====
     APPROVAL_NOT_FOUND("APPROVAL_NOT_FOUND", HttpStatus.NOT_FOUND, "Approval request not found"),

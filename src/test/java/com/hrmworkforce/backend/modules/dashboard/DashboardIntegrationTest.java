@@ -370,13 +370,16 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void officeHrCountsTheirOfficeIncludingPeopleWhoLeft() throws Exception {
+        // Tuấn nghỉ 3 ngày trước (setUp): 3 ngày đầu tháng thì lượt nghỉ thuộc tháng trước
+        int leftMonth = today.minusDays(3).getMonth() == today.getMonth() ? 11 : 10;
+
         send(get("/api/dashboard/hr"), hrToken)
                 .andExpect(status().isOk())
                 // Hà Nội: Chi, Bình, An, Minh, Lan, Hà; Tuấn đã nghỉ, Khoa ở HCM
                 .andExpect(jsonPath("$.data.headcount").value(6))
                 .andExpect(jsonPath("$.data.terminations12Months").value(1))
                 .andExpect(jsonPath("$.data.months", hasSize(12)))
-                .andExpect(jsonPath("$.data.months[11].terminations").value(1))
+                .andExpect(jsonPath("$.data.months[%d].terminations".formatted(leftMonth)).value(1))
                 .andExpect(jsonPath("$.data.departments[*].headcount", contains(3, 3)))
                 .andExpect(jsonPath("$.data.payroll").value(nullValue()))
                 // Chưa ai chấm công: 6 người chưa chấm vào ngày làm việc, không có số vào ngày nghỉ
