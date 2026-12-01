@@ -79,6 +79,8 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
     void weekOfPunchesBecomesTimesheet() throws Exception {
         addSpecialDay(hrToken, monday.plusDays(4), "HOLIDAY", "Nghỉ lễ thử").andExpect(status().isOk());
         addSpecialDay(hrToken, monday.plusDays(5), "WORKDAY", "Làm bù thử").andExpect(status().isOk());
+        // O-9: sự kiện chỉ để xem, ngày thứ Ba vẫn tính đi muộn như thường.
+        addSpecialDay(hrToken, monday.plusDays(1), "EVENT", "Khám sức khỏe (sáng)").andExpect(status().isOk());
 
         punch(monday, "08:25:00");
         punch(monday, "17:35:00");
@@ -170,12 +172,13 @@ class TimesheetIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    // Ngày riêng của văn phòng HN: HR văn phòng không được thêm ngày chung (O1).
     private ResultActions addSpecialDay(String token, LocalDate day, String kind, String name) throws Exception {
         return mockMvc.perform(post("/api/calendar/special-days")
                 .header("Authorization", token)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"day":"%s","kind":"%s","name":"%s"}""".formatted(day, kind, name)));
+                        {"officeId":"%s","day":"%s","kind":"%s","name":"%s"}""".formatted(hanoi, day, kind, name)));
     }
 
     private void punch(LocalDate day, String time) {

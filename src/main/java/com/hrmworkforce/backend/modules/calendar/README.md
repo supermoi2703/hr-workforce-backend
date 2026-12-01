@@ -1,8 +1,20 @@
 # Module `calendar` — Lịch làm việc văn phòng
 
 Module này giữ **luật thời gian của từng văn phòng**: giờ làm mặc định sáng/chiều, ngày nghỉ hằng tuần, ngày lễ, dải IP
-văn phòng, múi giờ. Chủ sở hữu: Quang (việc 2.1). Người dùng chính: chấm công (2.2), bảng công (2.3), đơn nghỉ (2.5)
-của Trường.
+văn phòng, múi giờ. Phần giờ làm và ngày lễ: Trường (#16, việc 2.1); dải IP văn phòng: chấm công B1. Người dùng chính:
+chấm công (2.2), bảng công (2.3), đơn nghỉ (2.5).
+
+> **01/12 (O1): ngày đặc biệt và quyền sửa**
+>
+> | Loại (`kind`) | Nghĩa | Ảnh hưởng công / lương |
+> |---|---|---|
+> | `HOLIDAY` | Ngày lễ, nghỉ bù: không làm, vẫn hưởng lương | Có (`DayType.HOLIDAY`) |
+> | `WORKDAY` | Ngày làm bù (vd thứ Bảy) | Có (`DayType.WORKING_DAY`) |
+> | `EVENT` | Sự kiện chỉ để xem (vd "Khám sức khỏe (sáng)") | **Không**: bị bỏ qua khi tính loại ngày, không đè lễ chung |
+>
+> Xem: mọi người đã đăng nhập. Sửa (`calendar:manage`): phạm vi `ALL` (HR_COMPANY, ADMIN) sửa mọi dòng; phạm vi `OFFICE`
+> (HR văn phòng) chỉ dòng của văn phòng mình, không sửa dòng chung (`officeId` null). Trang FE: `/office-calendar`.
+> Nghỉ nửa ngày chưa hỗ trợ (hướng phát triển); buổi đó HR điều chỉnh công.
 
 > **Trạng thái (30/10/2026): đã có bản thật phần giờ làm và ngày lễ** (`OfficeCalendarServiceImpl`, Trường làm theo
 > thống nhất với Quang; nhánh `feature/work-schedule`). Bản giả lập chuyển sang `src/test`. IP văn phòng vẫn hoãn:
