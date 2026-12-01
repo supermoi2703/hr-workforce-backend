@@ -76,6 +76,20 @@ class OfficeCalendarServiceImplTest extends AbstractIntegrationTest {
                 .isEqualTo(DayType.WORKING_DAY);
     }
 
+    // O-6, O-7, O-8: sự kiện không đổi loại ngày và không đè lễ chung.
+    @Test
+    void eventsNeverChangeTheDayType() {
+        specialDay(hanoi, MON.plusDays(1), "EVENT");
+        specialDay(null, MON.plusDays(2), "HOLIDAY");
+        specialDay(hanoi, MON.plusDays(2), "EVENT");
+        specialDay(hanoi, MON.plusDays(5), "EVENT");
+
+        assertThat(calendar.scheduleOf(hanoi, MON.plusDays(1)).orElseThrow().dayType()).isEqualTo(DayType.WORKING_DAY);
+        assertThat(calendar.scheduleOf(hanoi, MON.plusDays(2)).orElseThrow().dayType()).isEqualTo(DayType.HOLIDAY);
+        assertThat(calendar.isHoliday(hanoi, MON.plusDays(2))).isTrue();
+        assertThat(calendar.scheduleOf(hanoi, MON.plusDays(5)).orElseThrow().dayType()).isEqualTo(DayType.WEEKLY_OFF);
+    }
+
     @Test
     void officeStartTimeHasAnEffectiveDate() {
         jdbcTemplate.update("insert into policy_values (policy_key, office_id, value, valid_from) values (?, ?, ?, ?)",

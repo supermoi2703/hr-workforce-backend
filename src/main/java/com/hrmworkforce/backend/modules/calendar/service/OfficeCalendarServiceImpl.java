@@ -98,9 +98,11 @@ public class OfficeCalendarServiceImpl implements OfficeCalendarService {
         return orgQueryService.officeExists(officeId) ? Optional.of(ZONE) : Optional.empty();
     }
 
-    // Dòng của văn phòng đè dòng chung cùng ngày.
+    // Dòng của văn phòng đè dòng chung cùng ngày. Bỏ EVENT trước: sự kiện của văn phòng không được đè lễ chung.
     private Map<LocalDate, SpecialDayKind> specialDays(UUID officeId, LocalDate from, LocalDate to) {
-        List<CalendarSpecialDay> rows = specialDayRepository.findApplicable(officeId, from, to);
+        List<CalendarSpecialDay> rows = specialDayRepository.findApplicable(officeId, from, to).stream()
+                .filter(d -> d.getKind() != SpecialDayKind.EVENT)
+                .toList();
         Map<LocalDate, SpecialDayKind> result = new HashMap<>();
         rows.stream().filter(d -> d.getOfficeId() == null).forEach(d -> result.put(d.getDay(), d.getKind()));
         rows.stream().filter(d -> d.getOfficeId() != null).forEach(d -> result.put(d.getDay(), d.getKind()));

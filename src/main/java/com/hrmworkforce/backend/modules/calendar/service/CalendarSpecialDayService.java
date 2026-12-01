@@ -2,6 +2,10 @@ package com.hrmworkforce.backend.modules.calendar.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.CurrentUserProvider;
+import com.hrmworkforce.backend.common.security.DataScope;
+import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
+import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.calendar.dto.SpecialDayDtos.SpecialDayRequest;
 import com.hrmworkforce.backend.modules.calendar.dto.SpecialDayDtos.SpecialDayResponse;
 import com.hrmworkforce.backend.modules.calendar.entity.CalendarSpecialDay;
@@ -27,6 +31,8 @@ public class CalendarSpecialDayService {
 
     private final CalendarSpecialDayRepository repository;
     private final OrgQueryService orgQueryService;
+    private final DataScopeService dataScopeService;
+    private final CurrentUserProvider currentUser;
 
     @Transactional(readOnly = true)
     public List<SpecialDayResponse> search(UUID officeId, LocalDate from, LocalDate to) {
@@ -39,6 +45,7 @@ public class CalendarSpecialDayService {
 
     @Transactional
     public SpecialDayResponse create(SpecialDayRequest request) {
+        requireScope(request.officeId());
         if (request.officeId() != null && !orgQueryService.officeExists(request.officeId())) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Office does not exist");
         }
@@ -60,6 +67,28 @@ public class CalendarSpecialDayService {
     public void delete(UUID id) {
         CalendarSpecialDay day = repository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Special day not found"));
+        requireScope(day.getOfficeId());
         repository.delete(day);
+    }
+
+    /*
+     Phạm vi của calendar:manage: ALL (HR toàn công ty, ADMIN) sửa mọi dòng; OFFICE (HR văn phòng) chỉ dòng của
+     văn phòng mình, không sửa dòng chung (officeId null) vì dòng chung áp cho mọi văn phòng.
+     */
+    private void requireScope(UUID officeId) {
+        DataScope scope = dataScopeService.scopeOf(PermissionCodes.CALENDAR_MANAGE).orElseThrow(this::forbidden);
+        if (scope == DataScope.ALL) {
+            return;
+        }
+        UUID ownOffice = scope == DataScope.OFFICE
+                ? currentUser.employeeId().flatMap(orgQueryService::officeOf).orElse(null)
+                : null;
+        if (ownOffice == null || !ownOffice.equals(officeId)) {
+            throw forbidden();
+        }
+    }
+
+    private BusinessException forbidden() {
+        return new BusinessException(ErrorCode.FORBIDDEN);
     }
 }
