@@ -722,6 +722,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void ck60and61_employeesAndManagersCannotUseThePeriodApis() {
+        Map<String, Object> before = period();
         for (User user : new User[]{an, binh}) {
             people.login(user);
             assertThatThrownBy(() -> periodService.list(MONTH.getYear())).isInstanceOf(BusinessException.class)
@@ -731,7 +732,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
             assertThatThrownBy(() -> periodService.lock(MONTH.toString())).isInstanceOf(BusinessException.class)
                     .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.FORBIDDEN);
         }
-        assertThat(period()).isNull();
+        assertPeriodUntouched(before);
     }
 
     @Test
@@ -748,11 +749,12 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ck62_anOfficeHrCannotLockAndNothingIsClaimed() {
         people.login(chi);
+        Map<String, Object> before = period();
 
         assertThatThrownBy(() -> periodService.lock(MONTH.toString())).isInstanceOf(BusinessException.class)
                 .extracting(e -> ((BusinessException) e).getErrorCode()).isEqualTo(ErrorCode.PERIOD_LOCK_SCOPE);
 
-        assertThat(period()).isNull();
+        assertPeriodUntouched(before);
     }
 
     @Test
@@ -885,6 +887,15 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         return jdbc.queryForMap("""
                 select status, paid_units, paid_units_source, decision_id, late_minutes, version
                 from timesheet_days where employee_id = ? and work_date = ?""", employee.getEmployeeId(), day);
+    }
+
+    /**
+     * Lệnh bị từ chối không được tạo, bắt đầu khoá hay khoá kỳ tháng trước: dòng kỳ y như trước khi gọi. Không đòi "chưa có
+     * dòng" vì các lớp test khác dùng chung DB có thể đã tạo kỳ cho tháng trước (vd chạy vào ngày đầu tháng, tháng trước
+     * của test trùng tháng các test lương / KPI dùng), làm test hỏng tuỳ ngày và thứ tự chạy.
+     */
+    private void assertPeriodUntouched(Map<String, Object> before) {
+        assertThat(period()).isEqualTo(before);
     }
 
     private Map<String, Object> period() {
