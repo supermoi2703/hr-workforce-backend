@@ -3,7 +3,7 @@
 HR đăng thông báo chung (đổi chính sách, khám sức khỏe, du lịch công ty), nhân viên đọc ở một chỗ có lưu lại, thay cho email và nhóm chat. Đề xuất: [docs/de-xuat/announcement.md](../../../../../../../../docs/de-xuat/announcement.md). Tính năng **ngoài `docs/04`** (mức "nên có").
 
 > **Trạng thái: xong phần đăng, đọc, loại bài tạo được, ảnh bìa và trang chủ bảng tin kiểu thẻ.** Giao diện: `/announcements` (trang chủ), `/announcements/all` (danh sách đầy đủ), `/announcements/[id]` (chi tiết). Migration `V20261115_1__create_announcements.sql`, `V20261115_2__announcement_categories_and_cover.sql`. Giao diện: `/announcements` (đọc), `/announcements/manage` (HR).
-> **Chưa làm:** thông báo cho người nhận khi có bài mới, chờ module `notification` (1.7, Quang). Event đã phát sẵn, xem mục 5.
+> **Thông báo khi đăng bài:** đã nối ở module `notification`, xem mục 5.
 
 ## 1. Luồng
 
@@ -134,7 +134,6 @@ Audit (target `ANNOUNCEMENT`): `ANNOUNCEMENT_CREATED`, `ANNOUNCEMENT_UPDATED` (m
 
 ## 7. Giới hạn đã biết
 
-- **Chưa có thông báo** khi đăng bài (mục 5).
 - **Ảnh bỏ dở:** ảnh tải lên rồi không lưu bài, hoặc bị thay bằng ảnh khác, vẫn nằm trên kho. Cùng việc "job dọn file mồ côi" còn treo ở module `file` (README `file` mục 6).
 - **Không cắt / xoay ảnh**, không có thư viện chọn lại ảnh cũ, không có ảnh trong nội dung bài.
 - **Không hẹn giờ đăng**, không theo dõi ai đã đọc, không bình luận, không gửi email.
