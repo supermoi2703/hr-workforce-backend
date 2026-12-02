@@ -365,10 +365,29 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
         rolesByEmail.put("hr.company@demo.local", List.of("HR", "HR_COMPANY"));
         rolesByEmail.put("hr.approver@demo.local", List.of("HR", "HR_COMPANY"));
         rolesByEmail.put("admin@demo.local", List.of("ADMIN"));
+        // Mọi hồ sơ đang làm có đúng một tài khoản (18 tài khoản demo + tài khoản theo email công việc), cộng ADMIN.
         assertThat(count("""
                 select count(*) from users where status = 'ACTIVE' and email_verified_at is not null
                     and (employee_id is null) = (email = 'admin@demo.local')
-                """)).isEqualTo(rolesByEmail.size());
+                """)).isEqualTo(count("""
+                select count(*) from employees where status in ('ACTIVE', 'ONBOARDING', 'ON_LEAVE')
+                """) + 1);
+        assertThat(count("""
+                select count(*) from employees e
+                where e.status in ('ACTIVE', 'ONBOARDING', 'ON_LEAVE')
+                  and not exists (select 1 from users u where u.employee_id = e.id)
+                """)).isZero();
+        // bui.anh.10 là PM (chức vụ CL-PM), ngo.vy.13 ở phòng Hành chính Nhân sự, ho.phuc.12 là nhân viên vận hành.
+        for (var expected : Map.of("bui.anh.10@demo.local", "MANAGER", "ngo.vy.13@demo.local", "HR",
+                "ho.phuc.12@demo.local", "EMPLOYEE").entrySet()) {
+            assertThat(jdbc.queryForList("""
+                    select r.code from users u join user_roles ur on ur.user_id = u.id join roles r on r.id = ur.role_id
+                    where u.email = ?
+                    """, String.class, expected.getKey())).as(expected.getKey()).containsExactly(expected.getValue());
+        }
+        String staffHash = jdbc.queryForObject("select password_hash from users where email = 'bui.anh.10@demo.local'",
+                String.class);
+        assertThat(encoder.matches(PASSWORD, staffHash)).isTrue();
 
         for (String office : List.of("hn", "hcm", "dn")) {
             assertThat(count("""

@@ -11,7 +11,7 @@
 -- f00a hợp đồng, f00b lương hợp đồng, f00c công ngày, f00d đơn phép, f00e đơn WFH, f00f kỳ công,
 -- f010 OT, f011 kỳ KPI, f012 đánh giá KPI, f013 lượt chấm công, f014 công việc,
 -- f015 lịch sử việc, f016 worklog, f017 yêu cầu duyệt, f018 bước duyệt, f019 người duyệt, f01a dòng thời gian duyệt,
--- f01b đơn phép chờ, f01c đơn WFH chờ, f01d OT chờ, f01e bảng tin, f01f việc trễ chặn việc khác, f020 phụ thuộc việc.
+-- f01b đơn phép chờ, f01c đơn WFH chờ, f01d OT chờ, f01e bảng tin, f01f việc trễ chặn việc khác, f020 phụ thuộc việc, f021 tài khoản của các hồ sơ còn lại.
 --
 -- DỌN SEED: sao chép khối A ở dưới và bỏ dấu comment. Dọn dữ liệu do người dùng/API
 -- tạo trong buổi demo trước (ví dụ phiên đăng nhập, kỳ lương, phiếu lương, thông báo).
@@ -39,8 +39,8 @@
 -- DELETE FROM projects WHERE id::text LIKE '00000000-0000-0000-f008-%';
 -- DELETE FROM employee_skills WHERE id::text LIKE '00000000-0000-0000-f007-%';
 -- DELETE FROM skills WHERE id::text LIKE '00000000-0000-0000-f006-%';
--- DELETE FROM user_roles WHERE user_id::text LIKE '00000000-0000-0000-f002-%';
--- DELETE FROM users WHERE id::text LIKE '00000000-0000-0000-f002-%';
+-- DELETE FROM user_roles WHERE user_id::text LIKE '00000000-0000-0000-f002-%' OR user_id::text LIKE '00000000-0000-0000-f021-%';
+-- DELETE FROM users WHERE id::text LIKE '00000000-0000-0000-f002-%' OR id::text LIKE '00000000-0000-0000-f021-%';
 -- UPDATE departments SET head_employee_id = NULL
 -- WHERE id::text LIKE '00000000-0000-0000-f003-%'
 --   AND head_employee_id::text LIKE '00000000-0000-0000-f001-%';
@@ -405,6 +405,36 @@ SELECT u.id, r.id
 FROM inserted u
 JOIN cloud_accounts a ON a.id = u.id
 JOIN roles r ON r.code = ANY (a.roles)
+ON CONFLICT DO NOTHING;
+
+-- Mọi hồ sơ đang làm còn lại cũng có tài khoản, cùng mật khẩu demo, email đăng nhập = email công việc (vd
+-- bui.anh.10@demo.local). Vai trò: phòng Hành chính Nhân sự → HR; giám đốc, trưởng phòng, trưởng team, PM → MANAGER;
+-- còn lại EMPLOYEE. Người đã có tài khoản (theo hồ sơ hoặc email) giữ nguyên. Người đã nghỉ việc không có tài khoản.
+CREATE TEMP TABLE cloud_staff_accounts ON COMMIT DROP AS
+SELECT ('00000000-0000-0000-f021-' || lpad(p.n::text, 12, '0'))::uuid AS id, lower(p.work_email) AS email,
+       p.id AS employee_id, p.full_name,
+       CASE WHEN p.department_code = 'HCNS' THEN 'HR'
+            WHEN pos.code IN ('GD', 'PGD', 'TP', 'TN', 'CL-PM')
+                 OR EXISTS (SELECT 1 FROM departments d WHERE d.head_employee_id = p.id)
+                 OR EXISTS (SELECT 1 FROM teams t WHERE t.lead_employee_id = p.id) THEN 'MANAGER'
+            ELSE 'EMPLOYEE' END AS role
+FROM cloud_people p
+JOIN positions pos ON pos.id = p.position_id
+WHERE p.status IN ('ACTIVE', 'ONBOARDING', 'ON_LEAVE')
+  AND NOT EXISTS (SELECT 1 FROM users u WHERE u.employee_id = p.id OR u.email = lower(p.work_email));
+
+WITH inserted AS (
+    INSERT INTO users (id, email, password_hash, display_name, status, email_verified_at, password_changed_at, employee_id)
+    SELECT a.id, a.email, pw.staff, a.full_name, 'ACTIVE', now(), now(), a.employee_id
+    FROM cloud_staff_accounts a CROSS JOIN demo_pw pw
+    ON CONFLICT DO NOTHING
+    RETURNING id
+)
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id
+FROM inserted u
+JOIN cloud_staff_accounts a ON a.id = u.id
+JOIN roles r ON r.code = a.role
 ON CONFLICT DO NOTHING;
 
 -- Danh mục từ demo-skills.sql. Chỉ tạo mã chưa có.

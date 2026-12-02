@@ -3,6 +3,8 @@
 .idea/
 target/
 docs/
+# Tài liệu chính sách được pom.xml đóng gói vào classpath policies/ cho trợ lý hỏi đáp (AI-2)
+!docs/policies/
 src/test/
 src/main/resources/application.yaml
 src/main/resources/application.yml
