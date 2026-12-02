@@ -46,6 +46,14 @@ thành `SELECT coalesce(DATE '2026-12-27', current_date) AS today;`. Chỉ giả
 công và không mở lại việc đã DONE, nên sau khi chạy ngày giả mà muốn quay lại hôm nay thì phải dọn toàn bộ và seed lại.
 Ngày 26/12/2026 là thứ Bảy nên công có tới thứ Sáu 25/12.
 
+## Tài khoản của mọi nhân viên
+
+Ngoài 18 tài khoản demo, **mọi hồ sơ đang làm** (ACTIVE, ONBOARDING, ON_LEAVE) đều có tài khoản, đăng nhập bằng email
+công việc của hồ sơ (vd `bui.anh.10@demo.local`) và cùng mật khẩu **Password123**. Vai trò: phòng Hành chính Nhân sự là
+HR; giám đốc, trưởng phòng, trưởng team, PM là MANAGER; còn lại EMPLOYEE. Người đã nghỉ việc không có tài khoản.
+Vì quản lý trực tiếp giờ có tài khoản, đơn chờ do refresh tạo về sau đi tới đúng quản lý trực tiếp thay vì dồn lên
+`manager.hn`.
+
 ## 6 tài khoản chính cho kịch bản demo
 
 Mật khẩu chung **Password123**. Số liệu đo ngày 02/12/2026.
