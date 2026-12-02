@@ -1,13 +1,17 @@
--- C1 | Dữ liệu demo HR Workforce cho staging.
--- Thứ tự: Flyway đến V20261201.2 → chạy toàn bộ file này. Có thể đã chạy demo-org-chart.sql.
--- Chạy lại cùng tháng giữ các dòng hiện có. Ngày báo cáo tính theo giờ Việt Nam.
+-- C1 + C2 | Dữ liệu demo HR Workforce cho staging.
+-- Thứ tự: Flyway đến V20261201.2 → file này → demo-cloud-refresh.sql NGAY SAU (cùng ngày) → demo-cloud-payroll.ps1.
+-- File này dựng phần cố định: tổ chức, hồ sơ vào / nghỉ 12 tháng, tài khoản, kỹ năng, dự án theo giai đoạn, thành viên,
+-- chuỗi việc, phụ thuộc, hợp đồng, bảng tin. Phần đổi theo ngày (công, OT, KPI, trạng thái việc, lịch sử, worklog, đơn chờ)
+-- chỉ nằm ở demo-cloud-refresh.sql để không viết logic hai lần. Có thể dán cả hai file vào cùng một lần Run.
+-- Chạy lại không nhân đôi. Ngày tính theo giờ Việt Nam. Ngày dự án và việc là ngày tuyệt đối.
 -- ID có dạng 00000000-0000-0000-XXXX-…; XXXX:
 -- 00c1–00c5: văn phòng, phòng ban, team, chức vụ, hồ sơ gốc theo demo-org-chart.sql.
 -- f001 hồ sơ mới, f002 tài khoản, f003 phòng ban, f004 team, f005 chức vụ,
 -- f006 danh mục kỹ năng, f007 kỹ năng nhân viên, f008 dự án, f009 thành viên dự án,
--- f00a hợp đồng, f00b lương hợp đồng, f00c công ngày, f00d đơn phép,
--- f00e đơn WFH, f00f kỳ công, f010 OT, f011 kỳ KPI, f012 đánh giá KPI,
--- f013 lượt chấm công, f014 công việc.
+-- f00a hợp đồng, f00b lương hợp đồng, f00c công ngày, f00d đơn phép, f00e đơn WFH, f00f kỳ công,
+-- f010 OT, f011 kỳ KPI, f012 đánh giá KPI, f013 lượt chấm công, f014 công việc,
+-- f015 lịch sử việc, f016 worklog, f017 yêu cầu duyệt, f018 bước duyệt, f019 người duyệt, f01a dòng thời gian duyệt,
+-- f01b đơn phép chờ, f01c đơn WFH chờ, f01d OT chờ, f01e bảng tin, f01f việc trễ chặn việc khác, f020 phụ thuộc việc.
 --
 -- DỌN SEED: sao chép khối A ở dưới và bỏ dấu comment. Dọn dữ liệu do người dùng/API
 -- tạo trong buổi demo trước (ví dụ phiên đăng nhập, kỳ lương, phiếu lương, thông báo).
@@ -17,16 +21,19 @@
 --
 -- A
 -- BEGIN;
+-- DELETE FROM approval_requests WHERE id::text LIKE '00000000-0000-0000-f017-%';
+-- DELETE FROM announcements WHERE id::text LIKE '00000000-0000-0000-f01e-%';
 -- DELETE FROM kpi_reviews WHERE id::text LIKE '00000000-0000-0000-f012-%';
 -- DELETE FROM kpi_periods WHERE id::text LIKE '00000000-0000-0000-f011-%';
--- DELETE FROM overtime_requests WHERE id::text LIKE '00000000-0000-0000-f010-%';
+-- DELETE FROM overtime_requests WHERE id::text LIKE '00000000-0000-0000-f010-%' OR id::text LIKE '00000000-0000-0000-f01d-%';
 -- DELETE FROM timesheet_periods WHERE id::text LIKE '00000000-0000-0000-f00f-%';
--- DELETE FROM remote_work_requests WHERE id::text LIKE '00000000-0000-0000-f00e-%';
--- DELETE FROM leave_requests WHERE id::text LIKE '00000000-0000-0000-f00d-%';
+-- DELETE FROM remote_work_requests WHERE id::text LIKE '00000000-0000-0000-f00e-%' OR id::text LIKE '00000000-0000-0000-f01c-%';
+-- DELETE FROM leave_requests WHERE id::text LIKE '00000000-0000-0000-f00d-%' OR id::text LIKE '00000000-0000-0000-f01b-%';
 -- DELETE FROM attendance_punches WHERE id::text LIKE '00000000-0000-0000-f013-%';
 -- DELETE FROM timesheet_days WHERE id::text LIKE '00000000-0000-0000-f00c-%';
 -- DELETE FROM contract_salaries WHERE id::text LIKE '00000000-0000-0000-f00b-%';
 -- DELETE FROM employment_contracts WHERE id::text LIKE '00000000-0000-0000-f00a-%';
+-- DELETE FROM worklogs WHERE work_item_id::text LIKE '00000000-0000-0000-f014-%';
 -- DELETE FROM work_items WHERE id::text LIKE '00000000-0000-0000-f014-%';
 -- DELETE FROM project_members WHERE id::text LIKE '00000000-0000-0000-f009-%';
 -- DELETE FROM projects WHERE id::text LIKE '00000000-0000-0000-f008-%';
@@ -70,12 +77,21 @@ SET LOCAL TIME ZONE 'Asia/Ho_Chi_Minh';
 
 SELECT pg_advisory_xact_lock(hashtext('demo-cloud.sql'));
 
-CREATE TEMP TABLE cloud_months ON COMMIT DROP AS
-SELECT bounds.month_start, (bounds.month_start + interval '1 month')::date - 1 AS month_end, age
-FROM generate_series(0, 3) AS ages(age)
-CROSS JOIN LATERAL (
-    SELECT (date_trunc('month', current_date) - make_interval(months => age))::date AS month_start
-) bounds;
+CREATE TEMP TABLE cloud_clock ON COMMIT DROP AS
+SELECT current_date AS today;
+
+-- 12 tháng gần nhất (T-11..T-0): số người vào và nghỉ mỗi tháng. T-8 đợt fresher, T-2 đợt thực tập.
+-- T-1 giữ đúng 4 người vào giữa tháng cho luật KPI_FIRST_MONTH.
+CREATE TEMP TABLE cloud_month_plan ON COMMIT DROP AS
+SELECT v.age, (date_trunc('month', clock.today) - make_interval(months => v.age))::date AS month_start,
+       v.hires, v.leavers,
+       coalesce(sum(v.hires) FILTER (WHERE v.age <> 1) OVER (ORDER BY v.age DESC
+           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS hires_before,
+       coalesce(sum(v.leavers) OVER (ORDER BY v.age DESC
+           ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS leavers_before
+FROM (VALUES (11, 4, 1), (10, 3, 2), (9, 4, 2), (8, 7, 1), (7, 3, 2), (6, 3, 1),
+             (5, 5, 3), (4, 3, 2), (3, 3, 2), (2, 6, 2), (1, 4, 2), (0, 3, 0)) AS v(age, hires, leavers)
+CROSS JOIN cloud_clock clock;
 
 -- Chỉ gán trưởng đơn vị cho các dòng tổ chức được tạo trong lần chạy này.
 CREATE TEMP TABLE cloud_new_departments (id uuid PRIMARY KEY) ON COMMIT DROP;
@@ -205,22 +221,12 @@ WHERE NOT EXISTS (SELECT 1 FROM employees existing
                   WHERE existing.id = ('00000000-0000-0000-00c5-' || lpad(p.n::text, 12, '0'))::uuid)
 ON CONFLICT DO NOTHING;
 
-
--- 110 hồ sơ mới. Dùng cùng chỉ số để tên, email và ID ổn định giữa các lần chạy.
+-- 110 hồ sơ đang làm (số 1–110) và 17 hồ sơ đã nghỉ trong năm (số 111–127). Cùng chỉ số cho tên, email và ID.
+CREATE TEMP TABLE cloud_roster ON COMMIT DROP AS
 WITH offices_plan(code, first_no, headcount, sales_team) AS (
     VALUES ('HN', 1, 42, 'KD-MB'), ('HCM', 43, 42, 'KD-MN'), ('DN', 85, 26, 'KD-MT')
-), names AS (
-    SELECT ARRAY['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan', 'Vũ', 'Võ', 'Đặng', 'Bùi',
-                 'Đỗ', 'Hồ', 'Ngô', 'Dương', 'Lý', 'Đinh', 'Trịnh', 'Mai'] AS surnames,
-           ARRAY['nguyen', 'tran', 'le', 'pham', 'hoang', 'huynh', 'phan', 'vu', 'vo', 'dang', 'bui',
-                 'do', 'ho', 'ngo', 'duong', 'ly', 'dinh', 'trinh', 'mai'] AS surname_slugs,
-           ARRAY['Minh', 'Ngọc', 'Thanh', 'Gia', 'Khánh', 'Bảo', 'Hoài', 'Hải'] AS middles,
-           ARRAY['An', 'Anh', 'Bình', 'Châu', 'Duy', 'Giang', 'Hà', 'Hân', 'Huy', 'Khôi', 'Lan', 'Linh',
-                 'Mai', 'Nam', 'Như', 'Phúc', 'Quân', 'Quỳnh', 'Tâm', 'Thảo', 'Trang', 'Tuấn', 'Vy'] AS given_names,
-           ARRAY['an', 'anh', 'binh', 'chau', 'duy', 'giang', 'ha', 'han', 'huy', 'khoi', 'lan', 'linh',
-                 'mai', 'nam', 'nhu', 'phuc', 'quan', 'quynh', 'tam', 'thao', 'trang', 'tuan', 'vy'] AS given_slugs
 ), roster AS (
-    SELECT plan.*, seq.local_no, plan.first_no + seq.local_no - 1 AS n,
+    SELECT plan.code, plan.sales_team, seq.local_no, plan.first_no + seq.local_no - 1 AS n,
            CASE WHEN seq.local_no = 1 OR (plan.code = 'HN' AND seq.local_no IN (6, 7))
                      OR seq.local_no % 13 = 0 THEN 'HCNS'
                 WHEN seq.local_no = 6 AND plan.code = 'DN' THEN 'CL-OPS'
@@ -231,7 +237,7 @@ WITH offices_plan(code, first_no, headcount, sales_team) AS (
     FROM offices_plan plan
     CROSS JOIN LATERAL generate_series(1, plan.headcount) AS seq(local_no)
 ), profiles AS (
-    SELECT r.*,
+    SELECT r.code, r.local_no, r.n, r.department_code,
            CASE department_code WHEN 'KD' THEN sales_team WHEN 'CL-OPS' THEN 'CL-OPS'
                 WHEN 'KT' THEN 'CL-FIN'
                 WHEN 'PTPM' THEN (ARRAY['BACKEND', 'FRONTEND', 'MOBILE', 'QA'])[1 + r.local_no % 4] END AS team_code,
@@ -248,8 +254,62 @@ WITH offices_plan(code, first_no, headcount, sales_team) AS (
                 WHEN r.local_no = 14 THEN 'INTERN'
                 WHEN r.local_no = 15 THEN 'PRINCIPAL'
                 ELSE (ARRAY['INTERN', 'FRESHER', 'JUNIOR', 'MIDDLE', 'SENIOR', 'LEAD', 'PRINCIPAL'])
-                         [1 + (r.local_no - 1) % 7] END AS level
+                         [1 + (r.local_no - 1) % 7] END AS level,
+           r.local_no = 17 AS leaver
     FROM roster r
+), leavers AS (
+    SELECT (ARRAY['HN', 'HCM', 'DN'])[1 + i % 3] AS code, NULL::integer AS local_no, 110 + i AS n,
+           CASE WHEN i % 5 = 0 THEN 'KD' ELSE 'PTPM' END AS department_code,
+           CASE WHEN i % 5 = 0 THEN (ARRAY['KD-MB', 'KD-MN', 'KD-MT'])[1 + i % 3]
+                ELSE (ARRAY['BACKEND', 'FRONTEND', 'MOBILE', 'QA'])[1 + i % 4] END AS team_code,
+           CASE WHEN i % 5 = 0 THEN 'SALE' WHEN i % 4 = 3 THEN 'QA' ELSE 'DEV' END AS position_code,
+           (ARRAY['JUNIOR', 'MIDDLE', 'SENIOR', 'FRESHER'])[1 + i % 4] AS level,
+           true AS leaver
+    FROM generate_series(1, 17) AS s(i)
+)
+SELECT * FROM profiles UNION ALL SELECT * FROM leavers;
+
+-- Ngày vào / nghỉ. Người có tài khoản, PM, trưởng đơn vị và bậc cao giữ ngày vào trước 12 tháng để đủ dữ liệu.
+CREATE TEMP TABLE cloud_hr_plan ON COMMIT DROP AS
+WITH pool AS (
+    SELECT r.n, row_number() OVER (ORDER BY md5('hire' || r.n)) AS rank
+    FROM cloud_roster r
+    WHERE NOT r.leaver AND r.level IN ('INTERN', 'FRESHER', 'JUNIOR', 'MIDDLE', 'SENIOR')
+      AND r.local_no NOT IN (11, 16) AND r.n <> 12
+      AND r.n + 40 NOT IN (41, 42, 43, 44, 46, 47, 48, 49, 50, 62, 83, 84, 85, 86, 90, 91, 92,
+                           125, 126, 127, 128, 130, 131, 132, 133, 134)
+), out_pool AS (
+    SELECT r.n, row_number() OVER (ORDER BY r.n) AS rank FROM cloud_roster r WHERE r.leaver
+)
+SELECT r.n,
+       CASE WHEN r.local_no = 11 OR r.n = 12 THEN prior.month_start + 14 + r.n % 3
+            WHEN hired.month_start IS NOT NULL
+                THEN hired.month_start + CASE WHEN hired.age = 0 THEN 0 ELSE (r.n * 7) % 20 END
+            WHEN quit.month_start IS NOT NULL THEN quit.month_start - 200 - (r.n * 13) % 500
+            ELSE oldest.month_start - 20 - (r.n + 40) * 6 END AS hire_date,
+       CASE WHEN quit.month_start IS NOT NULL THEN quit.month_start + 5 + (r.n * 3) % 18 END AS termination_date,
+       CASE WHEN r.leaver THEN 'TERMINATED' WHEN r.local_no = 11 THEN 'ONBOARDING'
+            WHEN r.local_no = 16 THEN 'ON_LEAVE' ELSE 'ACTIVE' END AS status
+FROM cloud_roster r
+JOIN cloud_month_plan prior ON prior.age = 1
+JOIN cloud_month_plan oldest ON oldest.age = 11
+LEFT JOIN pool ON pool.n = r.n
+LEFT JOIN cloud_month_plan hired ON hired.age <> 1 AND pool.rank > hired.hires_before
+    AND pool.rank <= hired.hires_before + hired.hires
+LEFT JOIN out_pool ON out_pool.n = r.n
+LEFT JOIN cloud_month_plan quit ON out_pool.rank > quit.leavers_before
+    AND out_pool.rank <= quit.leavers_before + quit.leavers;
+
+WITH names AS (
+    SELECT ARRAY['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan', 'Vũ', 'Võ', 'Đặng', 'Bùi',
+                 'Đỗ', 'Hồ', 'Ngô', 'Dương', 'Lý', 'Đinh', 'Trịnh', 'Mai'] AS surnames,
+           ARRAY['nguyen', 'tran', 'le', 'pham', 'hoang', 'huynh', 'phan', 'vu', 'vo', 'dang', 'bui',
+                 'do', 'ho', 'ngo', 'duong', 'ly', 'dinh', 'trinh', 'mai'] AS surname_slugs,
+           ARRAY['Minh', 'Ngọc', 'Thanh', 'Gia', 'Khánh', 'Bảo', 'Hoài', 'Hải'] AS middles,
+           ARRAY['An', 'Anh', 'Bình', 'Châu', 'Duy', 'Giang', 'Hà', 'Hân', 'Huy', 'Khôi', 'Lan', 'Linh',
+                 'Mai', 'Nam', 'Như', 'Phúc', 'Quân', 'Quỳnh', 'Tâm', 'Thảo', 'Trang', 'Tuấn', 'Vy'] AS given_names,
+           ARRAY['an', 'anh', 'binh', 'chau', 'duy', 'giang', 'ha', 'han', 'huy', 'khoi', 'lan', 'linh',
+                 'mai', 'nam', 'nhu', 'phuc', 'quan', 'quynh', 'tam', 'thao', 'trang', 'tuan', 'vy'] AS given_slugs
 )
 INSERT INTO employees (id, full_name, work_email, office_id, department_id, team_id, position_id, level,
                        employment_type, status, hire_date, termination_date)
@@ -257,13 +317,10 @@ SELECT ('00000000-0000-0000-f001-' || lpad(p.n::text, 12, '0'))::uuid,
        concat_ws(' ', names.surnames[idx.surname], names.middles[idx.middle], names.given_names[idx.given_name]),
        concat_ws('.', names.surname_slugs[idx.surname], names.given_slugs[idx.given_name], p.n) || '@demo.local',
        o.id, d.id, t.id, pos.id, p.level, CASE WHEN p.level = 'INTERN' THEN 'INTERN' ELSE 'FULL_TIME' END,
-       CASE p.local_no WHEN 11 THEN 'ONBOARDING' WHEN 16 THEN 'ON_LEAVE' WHEN 17 THEN 'TERMINATED' ELSE 'ACTIVE' END,
-       CASE WHEN p.local_no = 11 OR p.n = 12 THEN prior.month_start + 14 + p.n % 3
-            ELSE prior.month_start - 150 - p.n * 5 END,
-       CASE WHEN p.local_no = 17 THEN prior.month_start + 4 + p.n % 5 END
-FROM profiles p
+       hr.status, hr.hire_date, hr.termination_date
+FROM cloud_roster p
+JOIN cloud_hr_plan hr ON hr.n = p.n
 CROSS JOIN names
-JOIN cloud_months prior ON prior.age = 1
 CROSS JOIN LATERAL (
     SELECT 1 + p.n % 19 AS surname, 1 + (p.n / 3) % 8 AS middle, 1 + (p.n * 7) % 23 AS given_name
 ) idx
@@ -432,85 +489,257 @@ JOIN skills s ON s.code = chosen.code
 WHERE chosen.ordinality <= 2 + p.n % 3
 ON CONFLICT DO NOTHING;
 
--- 4 dự án/văn phòng. PM là vai trò trong project_members, tài khoản PM đăng nhập bằng MANAGER.
+-- 4 dự án/văn phòng ở các giai đoạn khác nhau, ngày tuyệt đối. PM là vai trò trong project_members,
+-- tài khoản PM đăng nhập bằng MANAGER. Việc của dự án đang chạy kéo tới ít nhất 05/03/2027.
 CREATE TEMP TABLE cloud_project_plan ON COMMIT DROP AS
 SELECT ('00000000-0000-0000-f008-' || lpad(v.n::text, 12, '0'))::uuid AS id, v.*, o.id AS office_id,
        d.id AS department_id, lead.id AS pm_id, d.head_employee_id,
-       bounds.month_start AS start_date
+       CASE WHEN v.phase = 'CLOSED' THEN v.end_date ELSE greatest(v.end_date, DATE '2027-03-05') END AS chain_end
 FROM (VALUES
-    (1,  'CLVINAPAY', 'Cổng thanh toán VinaPay', 'HN', 'PRODUCT', 42),
-    (2,  'CLKYC',     'Định danh khách hàng trực tuyến', 'HN', 'FIXED_PRICE', 48),
-    (3,  'CLHR',      'Cổng dịch vụ nhân sự nội bộ', 'HN', 'INTERNAL', 49),
-    (4,  'CLLEDGER',  'Sổ đối soát giao dịch', 'HN', 'ODC', 50),
-    (5,  'CLDELIVERY','Ứng dụng giao hàng nội bộ', 'HCM', 'INTERNAL', 84),
-    (6,  'CLMARKET',  'Nền tảng bán lẻ đa kênh', 'HCM', 'PRODUCT', 90),
-    (7,  'CLSTOCK',   'Quản lý tồn kho cửa hàng', 'HCM', 'FIXED_PRICE', 91),
-    (8,  'CLLOYALTY', 'Chương trình khách hàng thân thiết', 'HCM', 'TIME_AND_MATERIAL', 92),
-    (9,  'CLBOOKING', 'Cổng đặt lịch khám An Tâm', 'DN', 'PRODUCT', 126),
-    (10, 'CLFLEET',   'Điều phối đội xe miền Trung', 'DN', 'FIXED_PRICE', 132),
-    (11, 'CLENERGY',  'Giám sát năng lượng tòa nhà', 'DN', 'ODC', 133),
-    (12, 'CLSUPPORT', 'Trung tâm hỗ trợ khách hàng', 'DN', 'INTERNAL', 134)
-) AS v(n, code, name, office_code, type, pm_no)
+    (1,  'CLVINAPAY', 'Cổng thanh toán VinaPay', 'HN', 'PRODUCT', 42, 'ON_TRACK',
+         DATE '2026-08-03', DATE '2027-03-26', NULL::date),
+    (2,  'CLKYC',     'Định danh khách hàng trực tuyến', 'HN', 'FIXED_PRICE', 48, 'AT_RISK',
+         DATE '2026-09-07', DATE '2026-12-31', NULL),
+    (3,  'CLHR',      'Cổng dịch vụ nhân sự nội bộ', 'HN', 'INTERNAL', 49, 'CLOSED',
+         DATE '2026-06-01', DATE '2026-10-30', DATE '2026-10-30'),
+    (4,  'CLLEDGER',  'Sổ đối soát giao dịch', 'HN', 'ODC', 50, 'ON_TRACK',
+         DATE '2026-09-14', DATE '2027-03-12', NULL),
+    (5,  'CLDELIVERY','Ứng dụng giao hàng nội bộ', 'HCM', 'INTERNAL', 84, 'ON_TRACK',
+         DATE '2026-08-17', DATE '2027-03-05', NULL),
+    (6,  'CLMARKET',  'Nền tảng bán lẻ đa kênh', 'HCM', 'PRODUCT', 90, 'ON_TRACK',
+         DATE '2026-10-05', DATE '2027-03-31', NULL),
+    (7,  'CLSTOCK',   'Quản lý tồn kho cửa hàng', 'HCM', 'FIXED_PRICE', 91, 'CLOSED',
+         DATE '2026-07-06', DATE '2026-11-13', DATE '2026-11-13'),
+    (8,  'CLLOYALTY', 'Chương trình khách hàng thân thiết', 'HCM', 'TIME_AND_MATERIAL', 92, 'NEW',
+         DATE '2026-11-16', DATE '2027-04-16', NULL),
+    (9,  'CLBOOKING', 'Cổng đặt lịch khám An Tâm', 'DN', 'PRODUCT', 126, 'ON_TRACK',
+         DATE '2026-08-10', DATE '2027-03-12', NULL),
+    (10, 'CLFLEET',   'Điều phối đội xe miền Trung', 'DN', 'FIXED_PRICE', 132, 'ON_TRACK',
+         DATE '2026-10-12', DATE '2027-03-19', NULL),
+    (11, 'CLENERGY',  'Giám sát năng lượng tòa nhà', 'DN', 'ODC', 133, 'AT_RISK',
+         DATE '2026-09-21', DATE '2027-01-22', NULL),
+    (12, 'CLSUPPORT', 'Trung tâm hỗ trợ khách hàng', 'DN', 'INTERNAL', 134, 'NEW',
+         DATE '2026-12-01', DATE '2027-04-30', NULL)
+) AS v(n, code, name, office_code, type, pm_no, phase, start_date, end_date, closed_on)
 JOIN offices o ON o.code = v.office_code
 JOIN departments d ON d.code = 'PTPM'
-JOIN cloud_people lead ON lead.n = v.pm_no AND lead.office_id = o.id
-JOIN cloud_months bounds ON bounds.age = 3;
+JOIN cloud_people lead ON lead.n = v.pm_no AND lead.office_id = o.id;
 
-INSERT INTO projects (id, code, name, type, billable, owner_department_id, office_id, start_date, appointed_by_employee_id, next_task_no)
+INSERT INTO projects (id, code, name, type, billable, owner_department_id, office_id, start_date, end_date, status,
+                      closed_on, appointed_by_employee_id, next_task_no, created_at)
 SELECT id, code, name, type, type IN ('FIXED_PRICE', 'ODC', 'TIME_AND_MATERIAL'),
-       department_id, office_id, start_date, head_employee_id, 150
+       department_id, office_id, start_date, end_date, CASE WHEN phase = 'CLOSED' THEN 'CLOSED' ELSE 'ACTIVE' END,
+       closed_on, head_employee_id, 0, (start_date - 14 + time '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
 FROM cloud_project_plan
 ON CONFLICT DO NOTHING;
 
-WITH assignments AS (
-    SELECT plan.id AS project_id, p.id AS employee_id, 'PM' AS role,
-           50 AS allocation_percent, greatest(plan.start_date, p.hire_date) AS from_date
+-- Thành viên vào ra ở các thời điểm khác nhau: người của dự án đã đóng chuyển sang dự án khác, người của dự án mới
+-- làm ở dự án cũ tới trước ngày mở, người nghỉ việc rời dự án đúng ngày nghỉ. Ba nhân viên có tài khoản được xếp vào
+-- dự án của PM có tài khoản để PM duyệt được OT. Intensity = tỉ lệ ngày làm dành cho việc ở dự án đó.
+CREATE TEMP TABLE cloud_member_plan ON COMMIT DROP AS
+WITH people AS (
+    SELECT p.id, p.n, p.hire_date, p.termination_date, coalesce(ov.project_no, home.n) AS home_no
+    FROM cloud_people p
+    LEFT JOIN (VALUES (43, 1), (85, 5), (127, 9)) AS ov(person_no, project_no) ON ov.person_no = p.n
+    LEFT JOIN cloud_project_plan home ON home.office_id = p.office_id AND (home.n - 1) % 4 = p.n % 4
+    WHERE p.status IN ('ACTIVE', 'ON_LEAVE', 'TERMINATED') AND p.n % 11 <> 0
+      AND NOT EXISTS (SELECT 1 FROM cloud_project_plan pm WHERE pm.pm_id = p.id)
+), stints AS (
+    SELECT p.id AS employee_id, p.n, p.hire_date, p.termination_date, h.n AS project_no, 'MEMBER' AS role,
+           h.start_date + 7 * CASE WHEN h.phase = 'NEW' THEN p.n % 3 ELSE p.n % 5 END AS from_date,
+           h.closed_on AS to_date, 30 + 5 * (p.n % 15) AS allocation_percent,
+           CASE WHEN p.n % 13 = 5 THEN 1.10 ELSE 0.60 + 0.05 * (p.n % 7) END AS intensity
+    FROM people p JOIN cloud_project_plan h ON h.n = p.home_no
+
+    UNION ALL
+
+    SELECT p.id, p.n, p.hire_date, p.termination_date, s.n, 'MEMBER', h.closed_on + 3, NULL,
+           30 + 5 * (p.n % 15), CASE WHEN p.n % 13 = 5 THEN 1.10 ELSE 0.60 + 0.05 * (p.n % 7) END
+    FROM people p
+    JOIN cloud_project_plan h ON h.n = p.home_no AND h.phase = 'CLOSED'
+    JOIN cloud_project_plan s ON s.n = CASE WHEN h.n = 3 THEN 4 WHEN p.n % 2 = 0 THEN 8 ELSE 5 END
+
+    UNION ALL
+
+    SELECT p.id, p.n, p.hire_date, p.termination_date, q.n, 'MEMBER', q.start_date + 7 * (p.n % 5),
+           h.start_date - 3, 30 + 5 * (p.n % 15),
+           CASE WHEN p.n % 13 = 5 THEN 1.10 ELSE 0.60 + 0.05 * (p.n % 7) END
+    FROM people p
+    JOIN cloud_project_plan h ON h.n = p.home_no AND h.phase = 'NEW'
+    JOIN cloud_project_plan q ON q.n = CASE WHEN h.n = 8 THEN 5 + p.n % 2 ELSE 9 + p.n % 2 END
+
+    UNION ALL
+
+    SELECT p.id, p.n, p.hire_date, p.termination_date, plan.n, 'PM', plan.start_date, plan.closed_on, 50,
+           CASE WHEN p.n IN (42, 84) THEN 0.70 ELSE 0.50 END
     FROM cloud_project_plan plan JOIN cloud_people p ON p.id = plan.pm_id
 
     UNION ALL
 
-    SELECT plan.id, p.id, 'MEMBER', 30 + 5 * (p.n % 15), greatest(plan.start_date, p.hire_date)
-    FROM cloud_people p
-    JOIN cloud_project_plan plan ON plan.office_id = p.office_id AND (plan.n - 1) % 4 = p.n % 4
-    WHERE p.status IN ('ACTIVE', 'ON_LEAVE') AND p.n % 11 <> 0
-      AND NOT EXISTS (SELECT 1 FROM cloud_project_plan pm WHERE pm.pm_id = p.id)
-
-    UNION ALL
-
-    -- Hai PM có thêm phân bổ 70% để màn hình nguồn lực có ca vượt 100%.
-    SELECT plan.id, p.id, 'MEMBER', 70, greatest(plan.start_date, p.hire_date)
+    -- Hai PM nhận thêm việc ở dự án thứ hai: tải vượt 130% (vùng đỏ) như C1.
+    SELECT p.id, p.n, p.hire_date, p.termination_date, plan.n, 'MEMBER', plan.start_date, NULL, 70, 0.70
     FROM (VALUES (2, 42), (6, 84)) AS extra(project_no, person_no)
     JOIN cloud_project_plan plan ON plan.n = extra.project_no
     JOIN cloud_people p ON p.n = extra.person_no
 )
-INSERT INTO project_members (id, project_id, employee_id, role, allocation_percent, from_date)
-SELECT ('00000000-0000-0000-f009-' || left(md5(a.project_id::text || a.employee_id::text), 12))::uuid,
-       a.project_id, a.employee_id, a.role, a.allocation_percent, a.from_date
-FROM assignments a
-JOIN cloud_project_plan plan ON plan.id = a.project_id
-JOIN projects p ON p.id = plan.id AND p.code = plan.code
+SELECT ('00000000-0000-0000-f009-' || left(md5(plan.id::text || s.employee_id::text || s.from_date), 12))::uuid
+           AS member_id,
+       plan.id AS project_id, s.employee_id, s.n, s.project_no, s.role, s.allocation_percent, s.intensity,
+       greatest(s.from_date, s.hire_date) AS from_date,
+       CASE WHEN s.termination_date IS NOT NULL AND (s.to_date IS NULL OR s.termination_date < s.to_date)
+            THEN s.termination_date ELSE s.to_date END AS to_date
+FROM stints s
+JOIN cloud_project_plan plan ON plan.n = s.project_no
+WHERE greatest(s.from_date, s.hire_date) <= coalesce(least(s.to_date, s.termination_date), DATE '9999-12-31');
+
+INSERT INTO project_members (id, project_id, employee_id, role, allocation_percent, from_date, to_date)
+SELECT m.member_id, m.project_id, m.employee_id, m.role, m.allocation_percent, m.from_date, m.to_date
+FROM cloud_member_plan m
+JOIN projects p ON p.id = m.project_id
 ON CONFLICT DO NOTHING;
 
--- Dashboard nguồn lực tính từ việc còn lại. Giữ số task seed dưới next_task_no của dự án.
-INSERT INTO work_items (id, project_id, number, task_key, title, status, assignee_employee_id,
-                        reporter_employee_id, planned_start_date, due_date, estimate_minutes, remaining_minutes,
-                        work_category_id)
-SELECT ('00000000-0000-0000-f014-' || left(md5(pm.id::text), 12))::uuid,
-       plan.id, p.n, plan.code || '-' || p.n,
-       CASE WHEN load.overbooked THEN 'Tích hợp và chạy thử luồng nghiệp vụ'
-            WHEN pm.role = 'PM' THEN 'Rà soát yêu cầu và kế hoạch bàn giao'
-            ELSE (ARRAY['Rà soát luồng nghiệp vụ', 'Bổ sung API báo cáo', 'Chuẩn hóa màn hình tra cứu',
-                        'Kiểm thử luồng bàn giao'])[1 + p.n % 4] END,
-       'TODO', p.id, plan.pm_id, week.monday,
-       week.monday + CASE WHEN load.overbooked THEN 0 ELSE 4 END, load.minutes, load.minutes, category.id
-FROM cloud_project_plan plan
-JOIN project_members pm ON pm.project_id = plan.id AND pm.id::text LIKE '00000000-0000-0000-f009-%'
-JOIN cloud_people p ON p.id = pm.employee_id AND p.status = 'ACTIVE'
-CROSS JOIN LATERAL (SELECT date_trunc('week', current_date)::date + 7 AS monday) week
-CROSS JOIN LATERAL (
-    SELECT p.n IN (42, 84) AS overbooked, CASE WHEN p.n IN (42, 84) THEN 600 ELSE 240 + 30 * (p.n % 10) END AS minutes
-) load
-LEFT JOIN work_categories category ON category.code = CASE WHEN pm.role = 'PM' THEN 'REQUIREMENT' ELSE 'API' END
+-- Chuỗi việc nối nhau của từng dòng thành viên: mỗi việc 1–2 tuần, bắt đầu cùng thứ trong tuần (theo người) để có việc
+-- xong ở mọi ngày. Ước lượng = intensity × 8 giờ × số ngày làm. Trạng thái để TODO, demo-cloud-refresh.sql tính theo ngày.
+CREATE TEMP TABLE cloud_task_plan ON COMMIT DROP AS
+WITH rows AS (
+    SELECT m.*, plan.code, plan.phase, plan.pm_id,
+           least(coalesce(m.to_date, DATE '9999-12-31'), plan.chain_end) AS chain_end,
+           1 + m.n % 5 AS wd,
+           m.from_date + ((1 + m.n % 5) - extract(isodow FROM m.from_date)::integer + 7) % 7 AS c0
+    FROM cloud_member_plan m
+    JOIN cloud_project_plan plan ON plan.n = m.project_no
+    JOIN cloud_people p ON p.id = m.employee_id AND p.status <> 'ON_LEAVE'
+), seq AS (
+    SELECT r.*, i.i, CASE WHEN abs(hashtext(r.member_id::text || ':' || i.i)) % 2 = 0 THEN 1 ELSE 2 END AS weeks
+    FROM rows r CROSS JOIN generate_series(0, 50) AS i(i)
+), cum AS (
+    SELECT s.*, coalesce(sum(s.weeks) OVER (PARTITION BY s.member_id ORDER BY s.i
+               ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::integer AS weeks_before
+    FROM seq s
+), dated AS (
+    SELECT c.*, c.c0 + 7 * c.weeks_before AS s,
+           c.c0 + 7 * (c.weeks_before + c.weeks) - CASE WHEN c.wd = 1 THEN 3 ELSE 1 END AS due
+    FROM cum c
+)
+SELECT ('00000000-0000-0000-f014-' || left(md5(d.member_id::text || ':' || d.i), 12))::uuid AS id,
+       d.project_id, d.project_no, d.code, d.phase, d.pm_id, d.employee_id, d.n, d.role, d.i, d.s, d.due,
+       (round(d.intensity * 480 * 5 * d.weeks / 30) * 30)::integer AS estimate,
+       abs(hashtext(d.member_id::text || ':' || d.i || ':title')) AS pick
+FROM dated d
+WHERE d.due <= d.chain_end;
+
+-- Việc cha (STORY) theo tháng của mỗi dự án, giao cho PM; việc lá là con của đợt có ngày bắt đầu.
+CREATE TEMP TABLE cloud_story_plan ON COMMIT DROP AS
+SELECT ('00000000-0000-0000-f014-' || left(md5(t.project_id::text || ':story:' || month), 12))::uuid AS id,
+       t.project_id, t.code, t.pm_id, month, min(t.s) AS s, max(t.due) AS due
+FROM (SELECT t.*, date_trunc('month', t.s)::date AS month FROM cloud_task_plan t) t
+GROUP BY t.project_id, t.code, t.pm_id, month;
+
+CREATE TEMP TABLE cloud_items ON COMMIT DROP AS
+WITH leaf AS (
+    SELECT t.id, t.project_id, t.code, t.pm_id, t.employee_id AS assignee, t.s, t.due, t.estimate, t.n, t.i,
+           story.id AS parent_id, 2 AS kind_rank,
+           CASE WHEN t.role = 'PM' THEN 'REQUIREMENT'
+                ELSE (ARRAY['REQUIREMENT', 'UI_DESIGN', 'TECH_DESIGN', 'API', 'SCREEN', 'REPORT', 'INTEGRATION',
+                            'TESTING', 'BUG_FIX', 'DEPLOYMENT'])[1 + t.pick % 10] END AS category,
+           CASE WHEN t.role = 'PM'
+                THEN (ARRAY['Lập kế hoạch đợt', 'Rà soát yêu cầu với khách hàng', 'Báo cáo tiến độ tuần',
+                            'Họp nghiệm thu', 'Quản lý rủi ro dự án'])[1 + t.pick % 5]
+                ELSE (ARRAY['Phân tích yêu cầu', 'Thiết kế giao diện', 'Thiết kế kỹ thuật', 'API', 'Màn hình',
+                            'Báo cáo', 'Tích hợp', 'Kiểm thử', 'Sửa lỗi', 'Triển khai'])[1 + t.pick % 10] END
+               || ': ' || (ARRAY['đăng nhập', 'thanh toán', 'đối soát', 'thông báo', 'báo cáo doanh thu',
+                                 'quản lý người dùng', 'tra cứu giao dịch', 'phân quyền', 'nhập liệu Excel',
+                                 'lịch hẹn', 'cấu hình hệ thống', 'xuất hóa đơn'])[1 + (t.pick / 10) % 12] AS title,
+           (ARRAY['LOW', 'MEDIUM', 'MEDIUM', 'HIGH'])[1 + (t.pick / 7) % 4] AS priority
+    FROM cloud_task_plan t
+    JOIN cloud_story_plan story ON story.project_id = t.project_id AND story.month = date_trunc('month', t.s)::date
+), story AS (
+    SELECT s.id, s.project_id, s.code, s.pm_id, s.pm_id, s.s, s.due, NULL::integer, 0, 0, NULL::uuid, 1, 'REQUIREMENT',
+           'Đợt ' || to_char(s.month, 'MM/YYYY') || ': ' || (ARRAY['khảo sát và thiết kế', 'xây dựng chức năng chính',
+               'hoàn thiện và tích hợp', 'kiểm thử và bàn giao'])[1 + extract(month FROM s.month)::integer % 4],
+           'MEDIUM'
+    FROM cloud_story_plan s
+), loose AS (
+    -- Mỗi dự án còn chạy có một việc chưa giao người.
+    SELECT ('00000000-0000-0000-f014-' || left(md5(p.id::text || ':unassigned'), 12))::uuid, p.id, p.code, p.pm_id,
+           NULL::uuid, DATE '2027-01-11', DATE '2027-01-22', 960, 0, 0, NULL::uuid, 3, 'DEPLOYMENT',
+           'Chuẩn bị tài liệu hướng dẫn sử dụng', 'MEDIUM'
+    FROM cloud_project_plan p WHERE p.phase <> 'CLOSED'
+)
+SELECT x.*, row_number() OVER (PARTITION BY x.project_id ORDER BY x.s, x.kind_rank, x.n, x.i, x.id) AS number
+FROM (SELECT * FROM story UNION ALL SELECT * FROM leaf UNION ALL SELECT * FROM loose)
+    AS x(id, project_id, code, pm_id, assignee, s, due, estimate, n, i, parent_id, kind_rank, category, title, priority);
+
+-- Việc trễ của dự án rủi ro: priority URGENT là dấu hiệu demo-cloud-refresh.sql đọc để giữ việc mở quá hạn.
+UPDATE cloud_items i
+SET priority = 'URGENT'
+FROM (
+    SELECT t.id, row_number() OVER (PARTITION BY t.project_id ORDER BY md5(t.id::text)) AS rank
+    FROM cloud_items t JOIN cloud_project_plan p ON p.id = t.project_id AND p.phase = 'AT_RISK'
+    WHERE t.kind_rank = 2 AND t.due BETWEEN DATE '2026-11-23' AND DATE '2026-12-01'
+) late
+WHERE late.id = i.id AND late.rank <= 2;
+
+INSERT INTO work_items (id, project_id, number, task_key, parent_id, type, title, description, status, priority,
+                        assignee_employee_id, reporter_employee_id, planned_start_date, due_date, estimate_minutes,
+                        remaining_minutes, logged_minutes, work_category_id, created_at)
+SELECT i.id, i.project_id, i.number, i.code || '-' || i.number, i.parent_id,
+       CASE WHEN i.kind_rank = 1 THEN 'STORY' WHEN i.category = 'BUG_FIX' THEN 'BUG' ELSE 'TASK' END,
+       i.title,
+       CASE WHEN i.priority = 'URGENT' THEN 'Đang chờ khách hàng gửi dữ liệu kiểm thử, việc đã quá hạn.' END,
+       'TODO', i.priority, i.assignee, i.pm_id, i.s, i.due, i.estimate, i.estimate, 0,
+       CASE WHEN i.kind_rank = 1 THEN NULL ELSE category.id END,
+       (greatest(i.s - 7, p.start_date - 2) + time '10:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+FROM cloud_items i
+JOIN cloud_project_plan p ON p.id = i.project_id
+LEFT JOIN work_categories category ON category.code = i.category
+ORDER BY i.kind_rank
+ON CONFLICT DO NOTHING;
+
+UPDATE projects p
+SET next_task_no = used.max_no + 1
+FROM (SELECT project_id, max(number) AS max_no FROM work_items GROUP BY project_id) used
+WHERE p.id = used.project_id AND p.id::text LIKE '00000000-0000-0000-f008-%' AND p.next_task_no <= used.max_no;
+
+-- Việc trễ chặn việc kế tiếp của người khác trong dự án (một cặp mỗi dự án rủi ro).
+INSERT INTO work_item_links (id, blocker_work_item_id, blocked_work_item_id, created_at)
+SELECT ('00000000-0000-0000-f01f-' || left(md5(pair.blocker::text || pair.blocked::text), 12))::uuid,
+       pair.blocker, pair.blocked, now()
+FROM (
+    SELECT late.id AS blocker, next.id AS blocked,
+           row_number() OVER (PARTITION BY late.project_id ORDER BY md5(late.id::text)) AS rank
+    FROM cloud_items late
+    CROSS JOIN LATERAL (
+        SELECT t.id FROM cloud_items t
+        WHERE t.project_id = late.project_id AND t.kind_rank = 2 AND t.assignee <> late.assignee
+          AND t.s BETWEEN late.due + 1 AND late.due + 21
+        ORDER BY t.s, t.id LIMIT 1
+    ) next
+    WHERE late.priority = 'URGENT'
+) pair
+JOIN work_items blocker ON blocker.id = pair.blocker
+JOIN work_items blocked ON blocked.id = pair.blocked
+WHERE pair.rank = 1
+ON CONFLICT DO NOTHING;
+
+-- Phụ thuộc đã xong trong quá khứ: trong mỗi đợt, việc đầu chặn việc cuối của người khác (chỉ các đợt trước 11/2026).
+INSERT INTO work_item_links (id, blocker_work_item_id, blocked_work_item_id, created_at)
+SELECT ('00000000-0000-0000-f020-' || left(md5(pair.blocker::text || pair.blocked::text), 12))::uuid,
+       pair.blocker, pair.blocked, now()
+FROM (
+    SELECT (array_agg(t.id ORDER BY t.s, t.id))[1] AS blocker,
+           (array_agg(t.id ORDER BY t.s DESC, t.id))[1] AS blocked,
+           (array_agg(t.assignee ORDER BY t.s, t.id))[1] AS first_person,
+           (array_agg(t.assignee ORDER BY t.s DESC, t.id))[1] AS last_person,
+           (array_agg(t.due ORDER BY t.s, t.id))[1] AS first_due,
+           max(t.s) AS last_start
+    FROM cloud_items t
+    WHERE t.kind_rank = 2 AND t.s < DATE '2026-11-01'
+    GROUP BY t.parent_id
+) pair
+JOIN work_items blocker ON blocker.id = pair.blocker
+JOIN work_items blocked ON blocked.id = pair.blocked
+WHERE pair.first_person <> pair.last_person AND pair.first_due < pair.last_start
 ON CONFLICT DO NOTHING;
 
 -- Phủ các khoảng làm việc chưa có hợp đồng. Hợp đồng đã có giữ nguyên.
@@ -545,208 +774,56 @@ WHERE c.id::text LIKE '00000000-0000-0000-f00a-%'
   AND NOT EXISTS (SELECT 1 FROM contract_salaries s WHERE s.contract_id = c.id)
 ON CONFLICT DO NOTHING;
 
--- Lịch giống dịch vụ calendar. Bỏ EVENT khi xét ngày nghỉ, ưu tiên cấu hình riêng của văn phòng.
-CREATE TEMP TABLE cloud_calendar ON COMMIT DROP AS
-SELECT o.id AS office_id, o.timezone, days.day::date AS work_date, m.month_start, m.age,
-       policy.value::time AS starts_at
-FROM offices o
-CROSS JOIN cloud_months m
-CROSS JOIN LATERAL generate_series(m.month_start, m.month_end, interval '1 day') AS days(day)
-CROSS JOIN LATERAL (
-    SELECT value FROM policy_values
-    WHERE policy_key = 'calendar.work_start' AND valid_from <= days.day::date
-      AND (office_id = o.id OR office_id IS NULL)
-    ORDER BY (office_id IS NOT NULL) DESC, valid_from DESC
-    LIMIT 1
-) policy
-LEFT JOIN LATERAL (
-    SELECT kind FROM calendar_special_days
-    WHERE day = days.day::date AND kind IN ('HOLIDAY', 'WORKDAY')
-      AND (office_id = o.id OR office_id IS NULL)
-    ORDER BY (office_id IS NOT NULL) DESC
-    LIMIT 1
-) special ON true
-WHERE o.code IN ('HN', 'HCM', 'DN')
-  AND coalesce(special.kind = 'WORKDAY', extract(isodow FROM days.day) BETWEEN 1 AND 5);
-
-CREATE TEMP TABLE cloud_days ON COMMIT DROP AS
-SELECT p.id AS employee_id, p.n, c.office_id, c.timezone, c.work_date, c.month_start, c.age,
-       coalesce(shift.start_time, c.starts_at) AS starts_at,
-       coalesce(shift.start_time, c.starts_at) + interval '9 hours' AS ends_at,
-       to_char(c.work_date, 'YYYYMMDD') || lpad(p.n::text, 4, '0') AS day_key,
-       CASE WHEN mix.slot < 5 THEN 'LATE'
-            WHEN mix.slot < 7 THEN 'MISSING_OUT'
-            WHEN mix.slot < 10 THEN CASE WHEN p.n % 4 = 0 THEN 'LEAVE_UNPAID' ELSE 'LEAVE_PAID' END
-            WHEN mix.slot < 15 AND p.employment_type = 'FULL_TIME' THEN 'REMOTE'
-            ELSE 'WORK' END AS status
-FROM cloud_people p
-JOIN cloud_calendar c ON c.office_id = p.office_id AND c.work_date >= p.hire_date
-    AND (p.termination_date IS NULL OR c.work_date <= p.termination_date)
-LEFT JOIN LATERAL (
-    SELECT s.start_time FROM employee_work_schedules s
-    WHERE s.employee_id = p.id AND s.office_id = c.office_id AND s.effective_from <= c.work_date
-      AND (s.effective_to IS NULL OR s.effective_to > c.work_date)
-    ORDER BY s.effective_from DESC LIMIT 1
-) shift ON true
-CROSS JOIN LATERAL (
-    SELECT (hashtext(p.id::text || to_char(c.work_date, 'YYYYMMDD'))::bigint & 2147483647) % 100 AS slot
-) mix
-WHERE c.work_date < current_date;
-
-CREATE TEMP TABLE cloud_overtime ON COMMIT DROP AS
-WITH candidates AS (
-    SELECT d.*, row_number() OVER (PARTITION BY d.employee_id ORDER BY d.work_date) AS day_rank
-    FROM cloud_days d WHERE d.age = 1 AND d.status = 'WORK' AND d.n % 9 = 0
-)
-SELECT c.day_key, c.employee_id, c.work_date, hours.minutes,
-       (c.work_date + c.ends_at) AT TIME ZONE c.timezone AS start_at,
-       (c.work_date + c.ends_at + make_interval(mins => hours.minutes)) AT TIME ZONE c.timezone AS end_at
-FROM candidates c
-CROSS JOIN LATERAL (SELECT 60 + 30 * ((c.n + c.day_rank)::integer % 3) AS minutes) hours
-WHERE c.day_rank <= 1 + (c.n / 9) % 3;
-
-INSERT INTO timesheet_days (id, employee_id, work_date, office_id, day_type, status, scheduled_start, scheduled_end,
-                            first_in, last_out, late_minutes, worked_minutes, paid_units, paid_units_source,
-                            computed_at, leave_part, leave_type_code, remote_part, outside_office)
-SELECT ('00000000-0000-0000-f00c-' || d.day_key)::uuid, d.employee_id, d.work_date,
-       d.office_id, 'WORKING_DAY', d.status,
-       CASE WHEN d.status NOT IN ('LEAVE_PAID', 'LEAVE_UNPAID') THEN d.starts_at END,
-       CASE WHEN d.status NOT IN ('LEAVE_PAID', 'LEAVE_UNPAID') THEN d.ends_at END,
-       CASE WHEN d.status NOT IN ('LEAVE_PAID', 'LEAVE_UNPAID')
-            THEN (d.work_date + d.starts_at + make_interval(mins => late.minutes)) AT TIME ZONE d.timezone END,
-       CASE WHEN d.status IN ('WORK', 'LATE', 'REMOTE')
-            THEN coalesce(ot.end_at, (d.work_date + d.ends_at) AT TIME ZONE d.timezone) END,
-       late.minutes,
-       CASE WHEN d.status IN ('WORK', 'LATE', 'REMOTE') THEN 480 - late.minutes + coalesce(ot.minutes, 0) ELSE 0 END,
-       CASE d.status WHEN 'MISSING_OUT' THEN NULL WHEN 'LEAVE_UNPAID' THEN 0
-            WHEN 'LATE' THEN round((480 - late.minutes) / 480.0, 1) ELSE 1 END,
-       'SCAN', now(),
-       CASE WHEN d.status IN ('LEAVE_PAID', 'LEAVE_UNPAID') THEN 'FULL_DAY' END,
-       CASE d.status WHEN 'LEAVE_PAID' THEN 'PERSONAL_PAID' WHEN 'LEAVE_UNPAID' THEN 'UNPAID' END,
-       CASE WHEN d.status = 'REMOTE' THEN 'FULL_DAY' END, false
-FROM cloud_days d
-LEFT JOIN cloud_overtime ot ON ot.day_key = d.day_key
-CROSS JOIN LATERAL (
-    SELECT CASE WHEN d.status = 'LATE' THEN 5 + (d.n + extract(day FROM d.work_date)::integer) % 41 ELSE 0 END
-           AS minutes
-) late
-ON CONFLICT DO NOTHING;
-
--- Kỳ OPEN tính lại công từ lượt quét và đơn đã duyệt khi mở giao diện.
-INSERT INTO attendance_punches (id, employee_id, office_id, work_date, punched_at, source, created_at)
-SELECT ('00000000-0000-0000-f013-' || left(md5(t.id::text || punch.slot), 12))::uuid,
-       t.employee_id, t.office_id, t.work_date, punch.occurred_at,
-       CASE WHEN t.status = 'REMOTE' THEN 'WEB' ELSE 'KIOSK' END, punch.occurred_at
-FROM cloud_days d JOIN timesheet_days t ON t.id = ('00000000-0000-0000-f00c-' || d.day_key)::uuid
-CROSS JOIN LATERAL (VALUES ('IN', t.first_in), ('OUT', t.last_out)) AS punch(slot, occurred_at)
-WHERE punch.occurred_at IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM attendance_punches existing
-                  WHERE existing.employee_id = t.employee_id AND existing.work_date = t.work_date
-                    AND existing.id::text NOT LIKE '00000000-0000-0000-f013-%')
-ON CONFLICT DO NOTHING;
-
-INSERT INTO leave_requests (id, employee_id, leave_type_code, start_date, end_date, part, days, reason,
-                            status, decided_at, created_at)
-SELECT ('00000000-0000-0000-f00d-' || d.day_key)::uuid, t.employee_id, t.leave_type_code,
-       t.work_date, t.work_date, 'FULL_DAY', 1, 'Việc cá nhân', 'APPROVED',
-       (t.work_date - 1 + time '15:00') AT TIME ZONE d.timezone,
-       (t.work_date - 3 + time '09:00') AT TIME ZONE d.timezone
-FROM cloud_days d JOIN timesheet_days t ON t.id = ('00000000-0000-0000-f00c-' || d.day_key)::uuid
-WHERE t.status IN ('LEAVE_PAID', 'LEAVE_UNPAID')
-  AND NOT EXISTS (
-      SELECT 1 FROM leave_requests l WHERE l.employee_id = t.employee_id AND l.status = 'APPROVED'
-      AND t.work_date BETWEEN l.start_date AND l.end_date
-  )
-ON CONFLICT DO NOTHING;
-
-INSERT INTO remote_work_requests (id, employee_id, work_date, part, reason_code, detail, status, decided_at, created_at)
-SELECT ('00000000-0000-0000-f00e-' || d.day_key)::uuid, t.employee_id, t.work_date, 'FULL_DAY', 'WORK_REQUIRED',
-       'Làm việc từ xa theo kế hoạch của nhóm', 'APPROVED',
-       (t.work_date - 1 + time '15:00') AT TIME ZONE d.timezone,
-       (t.work_date - 3 + time '09:00') AT TIME ZONE d.timezone
-FROM cloud_days d JOIN timesheet_days t ON t.id = ('00000000-0000-0000-f00c-' || d.day_key)::uuid
-WHERE t.status = 'REMOTE'
-  AND NOT EXISTS (
-      SELECT 1 FROM remote_work_requests r WHERE r.employee_id = t.employee_id AND r.work_date = t.work_date
-      AND r.status = 'APPROVED'
-  )
-ON CONFLICT DO NOTHING;
-
--- Schema có một kỳ công chung cho mỗi tháng. Chỉ thêm tháng chưa có.
-CREATE TEMP TABLE cloud_period_actor ON COMMIT DROP AS
-SELECT u.id
-FROM cloud_accounts a
-JOIN users u ON u.id = a.id AND u.email = a.email AND u.employee_id = a.employee_id
-JOIN user_roles ur ON ur.user_id = u.id
-JOIN roles r ON r.id = ur.role_id AND r.code = 'HR_COMPANY'
-WHERE a.email IN ('hr.company@demo.local', 'hr.approver@demo.local') AND u.status = 'ACTIVE'
-ORDER BY a.id
-LIMIT 1;
-
-INSERT INTO timesheet_periods (id, period_month, start_date, end_date, status, locked_at, locked_by, lock_summary)
-SELECT ('00000000-0000-0000-f00f-' || to_char(m.month_start, 'YYYYMMDD') || '0000')::uuid,
-       m.month_start, m.month_start, m.month_end,
-       CASE WHEN m.age = 0 THEN 'OPEN' ELSE 'LOCKED' END,
-       CASE WHEN m.age <> 0 THEN now() END, CASE WHEN m.age <> 0 THEN actor.id END,
-       CASE WHEN m.age <> 0 THEN '{"source":"demo-cloud.sql"}'::jsonb END
-FROM cloud_months m
-LEFT JOIN cloud_period_actor actor ON true
-WHERE m.age = 0 OR actor.id IS NOT NULL
-ON CONFLICT DO NOTHING;
-
--- SETTLED là OT đã duyệt và chốt phút được trả, dùng được khi tính lương.
-INSERT INTO overtime_requests (id, employee_id, work_date, start_at, end_at, kind, status, reason,
-                               requested_by_employee_id, responded_at, paid_minutes_normal,
-                               day_type, settled_at, created_at)
-SELECT ('00000000-0000-0000-f010-' || ot.day_key)::uuid, ot.employee_id, ot.work_date,
-       ot.start_at, ot.end_at, 'CLAIMED', 'SETTLED', 'Hoàn tất công việc theo tiến độ dự án',
-       ot.employee_id, ot.end_at + interval '30 minutes', ot.minutes,
-       'WORKING_DAY', ot.end_at + interval '1 hour', ot.end_at
-FROM cloud_overtime ot
-JOIN timesheet_days t ON t.id = ('00000000-0000-0000-f00c-' || ot.day_key)::uuid AND t.last_out = ot.end_at
-WHERE NOT EXISTS (
-    SELECT 1 FROM overtime_requests existing WHERE existing.employee_id = ot.employee_id
-      AND existing.work_date = ot.work_date
-)
-ON CONFLICT DO NOTHING;
-
-INSERT INTO kpi_periods (id, period_month, status, review_started_at, review_started_by, computed_at)
-SELECT ('00000000-0000-0000-f011-' || to_char(m.month_start, 'YYYYMMDD') || '0000')::uuid,
-       m.month_start, 'REVIEW', now(), actor.id, now()
-FROM cloud_months m CROSS JOIN cloud_period_actor actor
-WHERE m.age = 1
-ON CONFLICT DO NOTHING;
-
-WITH attendance AS (
-    SELECT p.id, p.n, p.office_id, m.month_start, p.hire_date >= m.month_start AS first_month,
-           sum(t.paid_units) AS paid_units,
-           (SELECT count(*) FROM cloud_calendar c WHERE c.office_id = p.office_id AND c.age = 1) AS standard_days,
-           coalesce(nullif(tl.lead_employee_id, p.id), nullif(dp.head_employee_id, p.id)) AS manager_id
-    FROM cloud_people p
-    JOIN cloud_months m ON m.age = 1
-    JOIN timesheet_days t ON t.employee_id = p.id AND t.work_date BETWEEN m.month_start AND m.month_end
-        AND t.day_type = 'WORKING_DAY'
-    JOIN departments dp ON dp.id = p.department_id
-    LEFT JOIN teams tl ON tl.id = p.team_id
-    GROUP BY p.id, p.n, p.office_id, p.hire_date, m.month_start, tl.lead_employee_id, dp.head_employee_id
-), ranked AS (
-    SELECT a.*,
-           row_number() OVER (PARTITION BY office_id ORDER BY first_month, md5('kpi' || id::text)) AS kpi_rank,
-           count(*) OVER (PARTITION BY office_id) AS office_size
-    FROM attendance a
-)
-INSERT INTO kpi_reviews (id, period_id, employee_id, office_id, status, paid_units, standard_days, attendance_ratio,
-                         machine_coefficient, computed_at, locked_by_employee_id, locked_at)
-SELECT ('00000000-0000-0000-f012-' || to_char(p.month_start, 'YYYYMMDD') || lpad(p.n::text, 4, '0'))::uuid,
-       k.id, p.id, p.office_id, CASE WHEN flags.locked THEN 'LOCKED' ELSE 'IN_REVIEW' END,
-       coalesce(p.paid_units, 0), p.standard_days, coalesce(p.paid_units, 0) / nullif(p.standard_days, 0),
-       (80 + (p.n * 17) % 41) / 100.0, now(),
-       CASE WHEN flags.locked THEN p.manager_id END, CASE WHEN flags.locked THEN now() END
-FROM ranked p
-JOIN kpi_periods k ON k.period_month = p.month_start
-    AND k.id = ('00000000-0000-0000-f011-' || to_char(p.month_start, 'YYYYMMDD') || '0000')::uuid
-CROSS JOIN LATERAL (SELECT p.kpi_rank <= round(p.office_size * 0.6) AS locked) flags
-WHERE NOT p.first_month AND p.kpi_rank <= round(p.office_size * 0.9)
+-- Bảng tin (theo demo-announcements.sql): rải trong 3 tháng, đủ đối tượng, 1 bài ghim, 1 bài nháp.
+INSERT INTO announcements (id, title, content, category_id, status, pinned, audience_type, office_id, department_id,
+                           published_at, published_by, created_at)
+SELECT ('00000000-0000-0000-f01e-' || lpad(v.n::text, 12, '0'))::uuid, v.title, v.content,
+       CASE v.category
+           WHEN 'POLICY' THEN '00000000-0000-0000-0000-00000000c001'::uuid
+           WHEN 'EVENT' THEN '00000000-0000-0000-0000-00000000c002'::uuid
+           WHEN 'HEALTH' THEN '00000000-0000-0000-0000-00000000c003'::uuid
+           ELSE '00000000-0000-0000-0000-00000000c004'::uuid END,
+       v.status, v.pinned, v.audience_type, o.id, d.id,
+       CASE WHEN v.status = 'PUBLISHED' THEN (clock.today - v.age + time '09:30') AT TIME ZONE 'Asia/Ho_Chi_Minh' END,
+       CASE WHEN v.status = 'PUBLISHED' THEN publisher.id END,
+       (clock.today - v.age + time '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+FROM (VALUES
+    (1, 'Lịch nghỉ Tết Dương lịch 2027',
+        E'Công ty nghỉ Tết Dương lịch từ **01/01/2027 đến 03/01/2027**.\n\n- Ngày 04/01/2027 làm việc bình thường.\n- Đơn phép nối kỳ nghỉ gửi trước 25/12.',
+        'POLICY', 'PUBLISHED', true, 'COMPANY', NULL, NULL, 4),
+    (2, 'Tiệc tất niên 2026',
+        E'Tiệc tất niên toàn công ty tổ chức tối **thứ Sáu cuối tháng 12** tại từng văn phòng.\n\nĐăng ký món ăn với HR văn phòng trước ngày 20/12.',
+        'EVENT', 'PUBLISHED', false, 'COMPANY', NULL, NULL, 11),
+    (3, 'Kết quả khảo sát gắn kết quý III',
+        E'Cảm ơn 92% nhân viên đã tham gia khảo sát. Điểm gắn kết đạt **4,1/5**, tăng 0,3 so với quý trước.',
+        'OTHER', 'PUBLISHED', false, 'COMPANY', NULL, NULL, 38),
+    (4, 'Khám sức khỏe định kỳ văn phòng Hà Nội',
+        E'Văn phòng Hà Nội khám sức khỏe định kỳ vào sáng thứ Bảy tuần sau.\n\n1. Nhịn ăn từ 22h hôm trước.\n2. Mang theo CCCD.',
+        'HEALTH', 'PUBLISHED', false, 'OFFICE', 'HN', NULL, 19),
+    (5, 'Team building văn phòng Hồ Chí Minh',
+        E'Chuyến team building Vũng Tàu dành cho văn phòng Hồ Chí Minh. Xe khởi hành 6h30 tại sảnh tòa nhà.',
+        'EVENT', 'PUBLISHED', false, 'OFFICE', 'HCM', NULL, 54),
+    (6, 'Bảo trì điện tòa nhà Đà Nẵng',
+        E'Tòa nhà cắt điện từ 13h đến 15h thứ Bảy. Đề nghị tắt máy tính và thiết bị trước khi về.',
+        'OTHER', 'PUBLISHED', false, 'OFFICE', 'DN', NULL, 7),
+    (7, 'Quy trình review code mới',
+        E'Từ tuần sau mỗi pull request cần **hai người duyệt**, trong đó một người khác team.\n\nTrưởng team cập nhật danh sách người duyệt trên repo.',
+        'POLICY', 'PUBLISHED', false, 'DEPARTMENT', NULL, 'PTPM', 29),
+    (8, 'Chỉ tiêu kinh doanh quý IV',
+        E'Phòng Kinh doanh họp chốt chỉ tiêu quý IV vào 9h sáng thứ Hai. Mỗi miền chuẩn bị báo cáo pipeline.',
+        'OTHER', 'PUBLISHED', false, 'DEPARTMENT', NULL, 'KD', 73),
+    (9, 'Cập nhật quy chế chấm công bằng khuôn mặt',
+        E'Từ tháng này chấm công tại kiosk bằng khuôn mặt. Ảnh chấm công được giữ theo chính sách lưu trữ của công ty.',
+        'POLICY', 'PUBLISHED', false, 'COMPANY', NULL, NULL, 84),
+    (10, 'Chính sách làm việc từ xa 2027',
+        E'Bản nháp: số ngày làm từ xa mỗi tháng và quy trình xin duyệt năm 2027.',
+        'POLICY', 'DRAFT', false, 'COMPANY', NULL, NULL, 1)
+) AS v(n, title, content, category, status, pinned, audience_type, office_code, department_code, age)
+CROSS JOIN cloud_clock clock
+LEFT JOIN offices o ON o.code = v.office_code
+LEFT JOIN departments d ON d.code = v.department_code
+LEFT JOIN users publisher ON publisher.email = 'hr.company@demo.local'
+WHERE (v.office_code IS NULL OR o.id IS NOT NULL) AND (v.department_code IS NULL OR d.id IS NOT NULL)
 ON CONFLICT DO NOTHING;
 
 COMMIT;
