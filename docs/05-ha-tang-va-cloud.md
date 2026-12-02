@@ -235,8 +235,10 @@ code Java**. `application-cloud.yaml` giữ các giá trị không bí mật (TT
 | `SPRING_DATASOURCE_PASSWORD` | `spring.datasource.password` | Lấy từ Supabase, mỗi môi trường một mật khẩu riêng |
 | `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | `spring.data.redis.*` | Lấy từ Upstash |
 | `SPRING_DATA_REDIS_SSL_ENABLED` | `spring.data.redis.ssl.enabled` | `true` (Upstash bắt buộc TLS) |
-| `SPRING_MAIL_USERNAME` / `_PASSWORD` | `spring.mail.*` | Gmail + App Password (xem rủi ro SMTP ở mục 11) |
-| `APP_MAIL_FROM` | `app.mail.from` | `"HR Workforce <...@gmail.com>"` |
+| `SPRING_MAIL_HOST` / `_PORT` | `spring.mail.host` / `.port` | Render free chặn cổng 25/465/587 (mục 11) nên dùng Brevo SMTP relay: `smtp-relay.brevo.com` / `2525` |
+| `SPRING_MAIL_USERNAME` / `_PASSWORD` | `spring.mail.*` | Brevo → SMTP & API: login dạng `...@smtp-brevo.com` và SMTP key (không phải mật khẩu Gmail) |
+| `APP_MAIL_FROM` | `app.mail.from` | `"HRM Workforce <gmail nhóm>"`; Gmail nhóm phải được xác nhận là sender trên Brevo |
+| `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_GOOGLE_CLIENT_ID` / `_CLIENT_SECRET` | `spring.security.oauth2.client.registration.google.*` | Google Cloud → Google Auth Platform → Clients (Web application). Redirect URI: `https://<fe-vercel>/login/oauth2/code/google`; app ở chế độ Testing thì thêm Gmail vào Test users |
 | `APP_JWT_SECRET` | `app.jwt.secret` | `openssl rand -base64 48`, mỗi môi trường khác nhau |
 | `APP_OTP_SECRET` | `app.otp.secret` | Như trên, **khác** `APP_JWT_SECRET` |
 | `APP_CORS_ALLOWED_ORIGINS` | `app.cors.allowed-origins` | URL Vercel của môi trường đó (nhiều giá trị cách nhau bằng dấu phẩy) |
@@ -407,9 +409,9 @@ Triển khai gợi ý: Bucket4j kết hợp Redis (Lettuce), hoặc tự viết 
 | Dịch vụ | Giới hạn | Dễ vượt vì | Cách tránh |
 |---|---|---|---|
 | Render | 750 giờ/workspace/tháng; ngủ sau 15 phút không có request, dậy mất khoảng 1 phút; 5 GB băng thông; RAM 512 MB | Giữ nhiều service thức 24/7; file đi xuyên qua backend; JVM vượt RAM | Chỉ giữ thức trong tuần demo; dùng presigned URL; `-XX:MaxRAMPercentage=75` |
-| Render (SMTP) | Có thể chặn cổng SMTP gửi ra ở gói free (chưa xác minh) | OTP qua Gmail không gửi được | Thử ngay ở staging lần đầu; nếu bị chặn thì chuyển sang API gửi mail qua HTTPS |
+| Render (SMTP) | **Đã xác minh 02/12/2026**: gói free chặn cổng 25, 465, 587 (từ 26/09/2025) | OTP, mail kích hoạt qua Gmail SMTP không gửi được | Gửi qua Brevo SMTP relay cổng 2525 (300 mail/ngày, không đổi code); chuyển BE sang host khác thì dùng lại Gmail |
 | Supabase | DB 500 MB, Storage 1 GB, băng thông 5 GB, 2 project, tạm dừng sau 7 ngày | Ghi log mọi request vào DB; lưu ảnh không nén, không tự xóa | `security_events` chỉ ghi sự kiện bảo mật; nén ảnh + tự xóa; workflow giữ project hoạt động |
-| Upstash | 500.000 lệnh/tháng | Health check gọi Redis; load test | Tắt health check Redis; load test ở local |
+| Upstash | 500.000 lệnh/tháng; DB free để lâu không dùng có thể bị xóa (02/12/2026 DB cũ mất, phải tạo lại) | Health check gọi Redis; load test | Tắt health check Redis; load test ở local; ping BE hằng ngày (cron-job.org) để giữ Supabase, Upstash hoạt động |
 | Vercel Hobby | 100 GB băng thông, 100.000 lượt gọi function | Ít khả năng vượt | |
 | GitHub Actions | Repo public không tính phút | | Giữ repo public |
 
