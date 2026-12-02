@@ -160,6 +160,10 @@ app:
       fallback-chat-models:
         - gemini-3.5-flash-lite
         - gemini-3.1-flash-lite
+      # Chỉ đặt khi máy chủ ở vùng Google chặn Gemini (vd Render Singapore): gọi qua route /llm-proxy của frontend.
+      # Local để trống = gọi thẳng Google. proxy-secret lấy từ biến môi trường, trùng LLM_PROXY_SECRET bên Vercel.
+      # base-url: https://hrm-workforce-navi.vercel.app/llm-proxy
+      # proxy-secret: <APP_AI_LLM_PROXY_SECRET>
     policy-qa:
       enabled: true
     # Trợ lý phân bổ AI (workload bước 6, README module project mục 7.6): đoán kỹ năng từ mô tả việc, hỏi bằng câu.

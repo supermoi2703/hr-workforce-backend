@@ -18,10 +18,16 @@ import java.util.List;
  @param timeout         thời gian chờ tối đa một lần gọi
  @param maxOutputTokens số token tối đa của một câu trả lời (giới hạn chi phí)
  @param thinkingBudget  ngân sách "suy nghĩ" của Gemini 2.5; 0 = tắt (nhanh hơn, rẻ hơn), null hoặc âm = mặc định của mô hình
+ @param baseUrl         địa chỉ trạm trung chuyển thay cho Google (APP_AI_LLM_BASE_URL). Trống = gọi thẳng Google. Dùng khi máy
+                        chủ ở vùng Gemini chặn (Render Singapore bị "User location is not supported"), vd
+                        https://hrm-workforce-navi.vercel.app/llm-proxy
+ @param proxySecret     khóa riêng gửi kèm header x-proxy-secret để trạm trung chuyển chỉ nhận lệnh của backend
+                        (APP_AI_LLM_PROXY_SECRET, trùng LLM_PROXY_SECRET bên Vercel). Không ghi vào file cấu hình
 */
 @ConfigurationProperties("app.ai.llm")
 public record AiProperties(String apiKey, String chatModel, List<String> fallbackChatModels, String embeddingModel,
-                           Duration timeout, Integer maxOutputTokens, Integer thinkingBudget) {
+                           Duration timeout, Integer maxOutputTokens, Integer thinkingBudget, String baseUrl,
+                           String proxySecret) {
 
     public static final String DEFAULT_CHAT_MODEL = "gemini-3.8-flash";
     public static final String DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
@@ -48,9 +54,15 @@ public record AiProperties(String apiKey, String chatModel, List<String> fallbac
         if (thinkingBudget == null) {
             thinkingBudget = 0;
         }
+        baseUrl = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+        proxySecret = proxySecret == null ? "" : proxySecret.trim();
     }
 
     public boolean hasApiKey() {
         return !apiKey.isEmpty();
+    }
+
+    public boolean hasBaseUrl() {
+        return !baseUrl.isEmpty();
     }
 }

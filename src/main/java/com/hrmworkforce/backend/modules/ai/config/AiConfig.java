@@ -23,8 +23,10 @@ import org.springframework.core.env.Environment;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Tạo cổng LLM. Không dùng starter của Spring AI: starter đòi khóa API ngay lúc khởi động, làm app và CI không có khóa
@@ -43,6 +45,9 @@ public class AiConfig {
     /** Nghỉ ngắn trước khi thử lại một mô hình đang quá tải. */
     private static final long RETRY_DELAY_MILLIS = 800;
 
+    // Header mang khóa riêng của trạm trung chuyển LLM, khớp route /llm-proxy bên frontend.
+    static final String PROXY_SECRET_HEADER = "x-proxy-secret";
+
     @Bean
     public ChatGateway chatGateway(AiProperties properties, Environment environment) {
         String apiKey = apiKey(properties, environment);
@@ -55,6 +60,10 @@ public class AiConfig {
         models.add(geminiChat(client, properties, properties.chatModel()));
         properties.fallbackChatModels().forEach(name -> models.add(geminiChat(client, properties, name)));
         log.info("Chat models in order: {}", models.stream().map(ChatGateway::modelName).toList());
+        if (properties.hasBaseUrl()) {
+            // Chỉ ghi host, không ghi khóa
+            log.info("LLM calls go through relay host {}", URI.create(properties.baseUrl()).getHost());
+        }
         // Tổng thời gian chờ tối đa = 2 lần timeout của một lần gọi
         return new FailoverChatGateway(models, properties.timeout().multipliedBy(2), RETRY_DELAY_MILLIS);
     }
@@ -100,13 +109,21 @@ public class AiConfig {
         return fallback == null ? "" : fallback.trim();
     }
 
-    private static Client client(AiProperties properties, String apiKey) {
+    static Client client(AiProperties properties, String apiKey) {
+        HttpOptions.Builder http = HttpOptions.builder()
+                .timeout((int) properties.timeout().toMillis())
+                .retryOptions(HttpRetryOptions.builder().attempts(1).build());
+        // Gọi qua trạm trung chuyển (vd route Vercel ở Mỹ) khi Google chặn vùng của máy chủ. Khóa API vẫn đi trong
+        // header x-goog-api-key như gọi thẳng; trạm chỉ chuyển tiếp.
+        if (properties.hasBaseUrl()) {
+            http.baseUrl(properties.baseUrl());
+            if (!properties.proxySecret().isEmpty()) {
+                http.headers(Map.of(PROXY_SECRET_HEADER, properties.proxySecret()));
+            }
+        }
         return Client.builder()
                 .apiKey(apiKey)
-                .httpOptions(HttpOptions.builder()
-                        .timeout((int) properties.timeout().toMillis())
-                        .retryOptions(HttpRetryOptions.builder().attempts(1).build())
-                        .build())
+                .httpOptions(http.build())
                 .build();
     }
 
