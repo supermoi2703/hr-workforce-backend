@@ -5,7 +5,10 @@ COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
 RUN chmod +x mvnw && ./mvnw -B -ntp dependency:go-offline
 COPY src/ src/
-RUN ./mvnw -B -ntp package -Dmaven.test.skip=true
+# Hỏi đáp chính sách đọc tài liệu từ classpath policies/ (pom.xml lấy từ docs/policies). Thiếu thì trợ lý ở NOT_READY.
+COPY docs/policies/ docs/policies/
+RUN ./mvnw -B -ntp package -Dmaven.test.skip=true \
+ && jar tf target/backend-*.jar | grep -q "BOOT-INF/classes/policies/leave.md"
 
 # Runtime: chỉ JRE, user không phải root
 FROM eclipse-temurin:21-jre-alpine
