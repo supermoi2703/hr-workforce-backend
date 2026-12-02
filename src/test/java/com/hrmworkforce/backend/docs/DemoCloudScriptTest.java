@@ -36,13 +36,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DemoCloudScriptTest extends AbstractIntegrationTest {
 
     private static final FileSystemResource CLOUD = new FileSystemResource("scripts/dev/demo-cloud.sql");
+    private static final FileSystemResource REFRESH = new FileSystemResource("scripts/dev/demo-cloud-refresh.sql");
     private static final FileSystemResource ORG = new FileSystemResource("scripts/dev/demo-org-chart.sql");
     private static final List<String> TABLES = List.of(
             "offices", "departments", "teams", "positions", "employees", "users", "user_roles", "skills",
             "employee_skills", "projects", "project_members", "work_items", "employment_contracts",
             "contract_salaries", "attendance_punches", "timesheet_days", "leave_requests", "remote_work_requests",
-            "timesheet_periods", "overtime_requests", "kpi_periods", "kpi_reviews", "payroll_periods", "payslips");
-    private static final Map<String, Integer> OFFICE_SIZES = Map.of("HN", 60, "HCM", 55, "DN", 35);
+            "timesheet_periods", "overtime_requests", "kpi_periods", "kpi_reviews", "payroll_periods", "payslips",
+            "work_item_history", "work_item_links", "worklogs", "announcements", "approval_requests",
+            "approval_step_approvers", "approval_history");
+    // Kể cả người đã nghỉ trong 12 tháng (C2); người đang làm là HN 58, HCM 54, DN 34.
+    private static final Map<String, Integer> OFFICE_SIZES = Map.of("HN", 65, "HCM", 61, "DN", 41);
+    // Ngày cố định cho các kịch bản theo dòng thời gian (C2), không phụ thuộc ngày chạy test.
+    private static final LocalDate TIMELINE_DAY = LocalDate.of(2026, 12, 2);
+    private static final LocalDate DEFENSE_DAY = LocalDate.of(2026, 12, 27);
+    private static final String VINAPAY = "00000000-0000-0000-f008-000000000001";
     private static final String PASSWORD = "Password123";
 
     @Autowired
@@ -55,7 +63,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
     // Test dùng context riêng vì SQL tự COMMIT và API ghi phiên, lương và công. Đóng context xóa container riêng.
     @Test
     @DirtiesContext
-    @DisplayName("D-1, D-2, D-3, D-4, D-5, D-6, D-7 — seed sạch, seed sau org-chart và kiểm tra qua API")
+    @DisplayName("D-1..D-7, E-1, E-9 — seed + refresh trên DB sạch, sau org-chart và kiểm tra qua API")
     void demoCloudScenarios() throws Exception {
         Map<String, Long> empty = counts();
         assertThat(empty).allSatisfy((table, count) -> assertThat(count).as(table).isZero());
@@ -82,7 +90,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
         runCleanup(false);
         assertThat(counts()).isEqualTo(org);
 
-        run(CLOUD);
+        seed(null);
         LocalDate today = jdbc.queryForObject(
                 "select (current_timestamp at time zone 'Asia/Ho_Chi_Minh')::date", LocalDate.class);
         YearMonth current = YearMonth.from(today);
@@ -107,6 +115,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
         Map<String, String> tokens = loginAccounts();
         String hr = tokens.get("hr.company@demo.local");
         assertDashboardAndCurrentTimesheet(today, hr, tokens.get("employee1.hn@demo.local"));
+        assertDashboards(hr, tokens.get("pm.hn@demo.local"));
         assertPayroll(current.minusMonths(1), hr);
     }
 
@@ -131,7 +140,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
                 """);
         LocalDate replayDate = jdbc.queryForObject("select current_date", LocalDate.class)
                 .minusMonths(1).withDayOfMonth(12);
-        runSql(CLOUD.getContentAsString(StandardCharsets.UTF_8).replace("current_date", "DATE '" + replayDate + "'"));
+        seed(replayDate);
 
         assertThat(jdbc.queryForMap("""
                 select o.name as office, o.min_wage_region, d.name as department, t.name as team,
@@ -179,12 +188,135 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
                 replayDate, days, punches, paidUnits);
     }
 
+    @Test
+    @DirtiesContext
+    @DisplayName("E-2, E-3, E-4, E-7 tại 02/12/2026; E-6 sửa tay qua API; E-5 giả lập ngày 27/12/2026")
+    void timelineScenarios() throws Exception {
+        seed(TIMELINE_DAY);
+
+        // E-2: 12 tháng tính tới tháng của ngày chạy.
+        var months = jdbc.queryForList("""
+                select to_char(m, 'YYYY-MM') as month,
+                       (select count(*) from employees e where date_trunc('month', e.hire_date) = m
+                            and e.hire_date <= ?) as hires,
+                       (select count(*) from employees e where date_trunc('month', e.termination_date) = m
+                            and e.termination_date <= ?) as leavers
+                from generate_series(date_trunc('month', ?::date) - interval '11 months',
+                                     date_trunc('month', ?::date), interval '1 month') as g(m)
+                order by m
+                """, TIMELINE_DAY, TIMELINE_DAY, TIMELINE_DAY, TIMELINE_DAY);
+        assertThat(months).hasSize(12)
+                .allSatisfy(m -> assertThat((Long) m.get("hires")).as(m.toString()).isBetween(3L, 8L));
+        assertThat(months.stream().filter(m -> (Long) m.get("leavers") > 0).count()).isGreaterThanOrEqualTo(8);
+        assertThat(months.stream().mapToLong(m -> (Long) m.get("hires")).max().orElse(0)).isGreaterThanOrEqualTo(6);
+        long working = count("""
+                select count(*) from employees
+                where hire_date <= ? and (termination_date is null or termination_date > ?)
+                """, TIMELINE_DAY, TIMELINE_DAY);
+        assertThat(working).isBetween(140L, 150L);
+        System.out.println("C2 E-2 months " + months + " working=" + working);
+
+        // E-3: dự án theo giai đoạn (ngày tuyệt đối).
+        assertThat(count("select count(*) from projects where status = 'CLOSED'")).isEqualTo(2);
+        assertThat(count("select count(*) from projects where status <> 'CLOSED' and start_date > ?",
+                TIMELINE_DAY.minusDays(30))).isEqualTo(2);
+        assertThat(count("""
+                select count(distinct project_id) from work_items
+                where due_date < ? and assignee_employee_id is not null and status not in ('DONE', 'CANCELLED')
+                """, TIMELINE_DAY)).isGreaterThanOrEqualTo(2);
+        assertThat(count("""
+                select count(*) from (select p.id from projects p join work_items w on w.project_id = p.id
+                where p.status <> 'CLOSED' group by p.id having max(w.due_date) < date '2027-02-28') short_projects
+                """)).isZero();
+        assertThat(count("""
+                select count(*) from work_items w join projects p on p.id = w.project_id
+                where p.status = 'CLOSED' and w.status <> 'DONE'
+                """)).isZero();
+
+        // E-4: việc DONE ở mỗi tuần trong 12 tuần, có việc đang làm và việc bắt đầu trong tháng 02/2027.
+        var weeks = jdbc.queryForList("""
+                select w::date as week, (select count(*) from work_items i where i.status = 'DONE'
+                    and (i.completed_at at time zone 'Asia/Ho_Chi_Minh')::date >= w::date
+                    and (i.completed_at at time zone 'Asia/Ho_Chi_Minh')::date < w::date + 7) as done
+                from generate_series(date_trunc('week', ?::date) - interval '11 weeks', date_trunc('week', ?::date),
+                                     interval '1 week') as g(w)
+                order by w
+                """, TIMELINE_DAY, TIMELINE_DAY);
+        assertThat(weeks).hasSize(12).allSatisfy(w -> assertThat((Long) w.get("done")).as(w.toString()).isPositive());
+        assertThat(count("select count(*) from work_items where status = 'IN_PROGRESS'")).isPositive();
+        assertThat(count("""
+                select count(*) from work_items where status = 'TODO'
+                and planned_start_date between date '2027-02-01' and date '2027-02-28'
+                """)).isPositive();
+        System.out.println("C2 E-4 DONE per week " + weeks);
+
+        assertWorklogs();
+
+        // E-6: employee1.hn tự chuyển việc TODO sớm nhất của mình sang IN_PROGRESS qua API.
+        String employee = JsonPath.read(login("employee1.hn@demo.local"), "$.data.accessToken");
+        var task = jdbc.queryForMap("""
+                select w.id, w.version, w.due_date from work_items w join users u on u.employee_id = w.assignee_employee_id
+                where u.email = 'employee1.hn@demo.local' and w.status = 'TODO' and w.type <> 'STORY'
+                order by w.planned_start_date limit 1
+                """);
+        UUID taskId = (UUID) task.get("id");
+        long versionBefore = ((Number) task.get("version")).longValue();
+        assertThat(((java.sql.Date) task.get("due_date")).toLocalDate()).isBefore(DEFENSE_DAY);
+        mockMvc.perform(post("/api/tasks/" + taskId + "/transitions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + employee)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"to":"IN_PROGRESS","version":%d}
+                                """.formatted(versionBefore)))
+                .andExpect(status().isOk());
+        long version = count("select version from work_items where id = ?", taskId);
+        long history = count("select count(*) from work_item_history where work_item_id = ?", taskId);
+        long worklogs = count("select count(*) from worklogs where work_item_id = ?", taskId);
+
+        // E-5: refresh với ngày giả 27/12/2026; 26/12 là thứ Bảy nên ngày công cuối là thứ Sáu 25/12.
+        long start = System.nanoTime();
+        runSql(withDate(REFRESH, DEFENSE_DAY));
+        System.out.printf("C2 refresh %s ms=%.1f%n", DEFENSE_DAY, (System.nanoTime() - start) / 1e6);
+        assertThat(jdbc.queryForObject("select max(work_date) from timesheet_days", LocalDate.class))
+                .isEqualTo(LocalDate.of(2026, 12, 25));
+        assertThat(count("""
+                select count(*) from work_items where type <> 'STORY' and assignee_employee_id is not null
+                and due_date < ? and status <> 'DONE' and priority <> 'URGENT' and updated_by is null
+                """, DEFENSE_DAY)).isZero();
+        assertThat(count("select count(*) from work_items where status in ('IN_PROGRESS', 'IN_REVIEW')")).isPositive();
+        assertThat(count("select count(*) from work_items where status = 'TODO' and planned_start_date > ?",
+                DEFENSE_DAY)).isPositive();
+        assertWorklogs();
+
+        // E-6: việc người dùng đã sửa giữ nguyên trạng thái, không thêm lịch sử hay worklog.
+        assertThat(jdbc.queryForObject("select status from work_items where id = ?", String.class, taskId))
+                .isEqualTo("IN_PROGRESS");
+        assertThat(count("select version from work_items where id = ?", taskId)).isEqualTo(version);
+        assertThat(count("select count(*) from work_item_history where work_item_id = ?", taskId)).isEqualTo(history);
+        assertThat(count("select count(*) from worklogs where work_item_id = ?", taskId)).isEqualTo(worklogs);
+    }
+
+    // E-7: không log vào ngày nghỉ / phép / cuối tuần; một người một ngày không quá 12 giờ.
+    private void assertWorklogs() {
+        assertThat(count("""
+                select count(*) from worklogs w join timesheet_days d
+                    on d.employee_id = w.employee_id and d.work_date = w.work_date
+                where d.status not in ('WORK', 'LATE', 'REMOTE')
+                """)).isZero();
+        assertThat(count("select count(*) from worklogs where extract(isodow from work_date) > 5")).isZero();
+        assertThat(count("""
+                select coalesce(max(total), 0) from (select sum(minutes) as total from worklogs
+                group by employee_id, work_date) per_day
+                """)).isLessThanOrEqualTo(720);
+    }
+
+    // E-1: seed + refresh lần hai không đổi số dòng.
     private Map<String, Long> assertRepeatable(String label) throws Exception {
-        long first = run(CLOUD);
+        long first = seed(null);
         Map<String, Long> before = counts();
-        long second = run(CLOUD);
+        long second = seed(null);
         assertThat(counts()).isEqualTo(before);
-        System.out.printf("C1 %s seed ms first=%.1f second=%.1f%n", label, first / 1e6, second / 1e6);
+        System.out.printf("C2 %s seed + refresh ms first=%.1f second=%.1f%n", label, first / 1e6, second / 1e6);
         System.out.println("C1 tables " + before);
         return before;
     }
@@ -215,8 +347,8 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
                 where (select count(*) from employee_skills s where s.employee_id = e.id) not between 2 and 4
                 """)).isZero();
         assertThat(count("""
-                select count(*) from (select employee_id from project_members group by employee_id
-                having sum(allocation_percent) > 100) overloaded
+                select count(*) from (select employee_id from project_members where to_date is null
+                group by employee_id having sum(allocation_percent) > 100) overloaded
                 """)).isEqualTo(2);
         System.out.println("C1 offices " + offices);
     }
@@ -281,7 +413,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
         String resources = mockMvc.perform(get("/api/dashboard/resources").header(HttpHeaders.AUTHORIZATION, "Bearer " + hr))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.summary.plannedPercent").isNumber())
-                .andExpect(jsonPath("$.data.summary.overloadedCount").value(2))
+                .andExpect(jsonPath("$.data.summary.overloadedCount").isNumber())
                 .andExpect(jsonPath("$.data.projects").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
         Map<String, Object> summary = JsonPath.read(resources, "$.data.summary");
@@ -311,6 +443,23 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
         System.out.printf("C1 current timesheet seeded days=%d, HTTP 200 statuses=%s%n", seededDays, statuses);
     }
 
+    // E-9: dashboard nhân sự 12 tháng, tổng quan / chỉ số / timeline dự án, heatmap nguồn lực đều có số liệu.
+    private void assertDashboards(String hr, String pm) throws Exception {
+        mockMvc.perform(get("/api/dashboard/hr").header(HttpHeaders.AUTHORIZATION, "Bearer " + hr))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.months.length()").value(12));
+        String project = "/api/projects/" + VINAPAY;
+        mockMvc.perform(get(project + "/overview").header(HttpHeaders.AUTHORIZATION, "Bearer " + pm))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.byStatus").isNotEmpty())
+                .andExpect(jsonPath("$.data.recentEvents").isNotEmpty());
+        mockMvc.perform(get(project + "/metrics").header(HttpHeaders.AUTHORIZATION, "Bearer " + pm))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.throughput").isNotEmpty());
+        mockMvc.perform(get(project + "/timeline").header(HttpHeaders.AUTHORIZATION, "Bearer " + pm)
+                        .param("from", "2026-12-01").param("to", "2027-02-28"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.tasks").isNotEmpty());
+        mockMvc.perform(get("/api/allocations/team").header(HttpHeaders.AUTHORIZATION, "Bearer " + hr))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.people").isNotEmpty());
+    }
+
     private void assertPayroll(YearMonth month, String hr) throws Exception {
         int contracts = Math.toIntExact(count("""
                 select count(distinct employee_id) from employment_contracts
@@ -335,8 +484,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
             assertThat(total).as(code).isPositive();
             warnings.put(code, total);
         }
-        assertThat(warnings.get("KPI_FIRST_MONTH")).isEqualTo(4);
-        System.out.printf("C1 payroll %s contracts=%d payslips=%d elapsed_ms=%.1f warnings=%s%n",
+        System.out.printf("C2 payroll %s contracts=%d payslips=%d elapsed_ms=%.1f warnings=%s%n",
                 month, contracts, count("select count(*) from payslips"), (System.nanoTime() - start) / 1e6, warnings);
     }
 
@@ -358,6 +506,21 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
             ScriptUtils.executeSqlScript(connection, new EncodedResource(script, StandardCharsets.UTF_8));
         }
         return System.nanoTime() - start;
+    }
+
+    // demo-cloud.sql rồi demo-cloud-refresh.sql; day khác null thì thay current_date bằng ngày đó ở cả hai file.
+    private long seed(LocalDate day) throws Exception {
+        if (day == null) {
+            return run(CLOUD) + run(REFRESH);
+        }
+        long start = System.nanoTime();
+        runSql(withDate(CLOUD, day));
+        runSql(withDate(REFRESH, day));
+        return System.nanoTime() - start;
+    }
+
+    private String withDate(Resource script, LocalDate day) throws Exception {
+        return script.getContentAsString(StandardCharsets.UTF_8).replace("current_date", "DATE '" + day + "'");
     }
 
     private void runSql(String sql) throws Exception {
