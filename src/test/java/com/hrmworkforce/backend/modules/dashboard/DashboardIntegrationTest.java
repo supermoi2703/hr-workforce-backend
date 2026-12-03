@@ -397,6 +397,45 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.headcount").value(3));
     }
 
+    @Test
+    void payrollFundAndLatestPayslipComeFromPublishedPeriodsOnly() throws Exception {
+        java.time.YearMonth thisMonth = java.time.YearMonth.from(today);
+        java.time.YearMonth lastMonth = thisMonth.minusMonths(1);
+        UUID published = payrollPeriod(lastMonth, "PUBLISHED");
+        UUID calculated = payrollPeriod(thisMonth, "CALCULATED");
+        payslip(published, an, hn, 1_000_000, 900_000);
+        payslip(published, tuan, hn, 2_000_000, 1_800_000);   // Tuấn đã nghỉ: phiếu tháng trước vẫn vào quỹ
+        payslip(published, khoa, null, 5_000_000, 4_500_000); // HCM: ngoài phạm vi của HR Hà Nội
+        payslip(calculated, an, hn, 7_000_000, 6_300_000);    // kỳ chưa phát hành: không tính
+
+        send(get("/api/dashboard/hr"), hrToken)
+                .andExpect(jsonPath("$.data.payroll", hasSize(1)))
+                .andExpect(jsonPath("$.data.payroll[0].month").value(lastMonth.toString()))
+                .andExpect(jsonPath("$.data.payroll[0].amount").value(3_000_000));
+        send(get("/api/dashboard/hr"), companyHrToken)
+                .andExpect(jsonPath("$.data.payroll[0].amount").value(8_000_000));
+        send(get("/api/dashboard/me"), anToken)
+                .andExpect(jsonPath("$.data.payslip.month").value(lastMonth.toString()))
+                .andExpect(jsonPath("$.data.payslip.netAmount").value(900_000));
+    }
+
+    private UUID payrollPeriod(java.time.YearMonth month, String status) {
+        UUID actor = jdbc.queryForObject("select id from users where email = 'company.hr@dash.test'", UUID.class);
+        return jdbc.queryForObject("""
+                insert into payroll_periods (period_month, start_date, end_date, status, locked_at, locked_by,
+                    calculated_at, calculated_by, approved_at, approved_by, published_at, published_by)
+                values (?, ?, ?, ?, now(), ?, now(), ?, now(), ?, now(), ?)
+                on conflict (period_month) do update set status = excluded.status returning id
+                """, UUID.class, month.atDay(1), month.atDay(1), month.atEndOfMonth(), status, actor, actor, actor, actor);
+    }
+
+    private void payslip(UUID periodId, UUID employeeId, UUID officeId, long gross, long net) {
+        jdbc.update("""
+                insert into payslips (period_id, employee_id, office_id, standard_days, paid_days, gross, net, warnings,
+                    calculated_at) values (?, ?, ?, 22, 22, ?, ?, '[]'::jsonb, now())
+                """, periodId, employeeId, officeId, gross, net);
+    }
+
     // ===== Của tôi =====
 
     @Test
