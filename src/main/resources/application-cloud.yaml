@@ -45,6 +45,11 @@ spring:
 
 server:
   port: ${PORT:8080}               # Render truyền PORT
+  tomcat:
+    threads:
+      max: 20                      # Pool DB chỉ 5 kết nối; 200 luồng mặc định chỉ tốn stack trên máy 512 MB
+      min-spare: 4
+    accept-count: 50
   forward-headers-strategy: native # Tomcat lấy IP sau proxy Render cho rate limit và kiểm IP kiosk.
   error:
     include-stacktrace: never
