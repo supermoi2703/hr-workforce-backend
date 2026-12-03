@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.notification.realtime;
 
 import com.hrmworkforce.backend.modules.auth.security.JwtToUserAuthenticationConverter;
 import com.hrmworkforce.backend.modules.user.service.RolePermissionService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessagingException;
@@ -20,8 +21,8 @@ import org.springframework.stereotype.Component;
  * (SecurityConfig) và kiểm ở frame CONNECT: header {@code Authorization: Bearer <access token>}, kiểm y như REST
  * (chữ ký, hạn, issuer, audience). Principal của phiên = tài khoản (tên = userId).
  *
- * <p>Client chỉ được SUBSCRIBE kênh của chính mình ({@value #USER_QUEUE}) và không được SEND gì: đây là kênh một
- * chiều server → client. Token chỉ kiểm lúc nối; hết hạn giữa chừng không cắt (kênh chỉ mang số đếm, dữ liệu vẫn qua
+ * <p>Client chỉ được SUBSCRIBE kênh của chính mình ({@value #USER_QUEUE}) hoặc đích mà một {@link StompSubscriptionGuard}
+ * cho phép, và không được SEND gì: đây là kênh một chiều server → client. Token chỉ kiểm lúc nối; hết hạn giữa chừng không cắt (kênh chỉ mang số đếm, dữ liệu vẫn qua
  * REST), lần nối lại phải có token mới.
  */
 @Component
@@ -33,9 +34,13 @@ public class StompAuthInterceptor implements ChannelInterceptor {
 
     private final JwtDecoder jwtDecoder;
     private final JwtToUserAuthenticationConverter converter;
+    private final ObjectProvider<StompSubscriptionGuard> guards;
 
-    public StompAuthInterceptor(JwtDecoder jwtDecoder, RolePermissionService rolePermissionService) {
+    // Guard lấy lười (lúc có người subscribe) để config WebSocket không kéo cả các module cài guard vào lúc khởi động
+    public StompAuthInterceptor(JwtDecoder jwtDecoder, RolePermissionService rolePermissionService,
+                                ObjectProvider<StompSubscriptionGuard> guards) {
         this.jwtDecoder = jwtDecoder;
+        this.guards = guards;
         this.converter = new JwtToUserAuthenticationConverter(rolePermissionService);
     }
 
@@ -49,7 +54,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         switch (command) {
             case CONNECT, STOMP -> accessor.setUser(authenticate(accessor.getFirstNativeHeader("Authorization")));
             case SUBSCRIBE -> {
-                if (accessor.getUser() == null || !USER_QUEUE.equals(accessor.getDestination())) {
+                if (!subscriptionAllowed(accessor)) {
                     throw new MessagingException("Subscription not allowed: " + accessor.getDestination());
                 }
             }
@@ -58,6 +63,17 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             }
         }
         return message;
+    }
+
+    private boolean subscriptionAllowed(StompHeaderAccessor accessor) {
+        if (!(accessor.getUser() instanceof Authentication user) || accessor.getDestination() == null) {
+            return false;
+        }
+        String destination = accessor.getDestination();
+        if (USER_QUEUE.equals(destination)) {
+            return true;
+        }
+        return guards.orderedStream().anyMatch(guard -> guard.supports(destination) && guard.allowed(user, destination));
     }
 
     private Authentication authenticate(String header) {
