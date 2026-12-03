@@ -63,7 +63,8 @@ per-project permissions, allocation requests with approval and the 100% cap;
 `ProjectQueryService`, `ProjectAccessService`, `AllocationQueryService`;
 tasks, sprints, capacity, risks) and
 `worklog` (time logged on tasks) and `notification` (in-app notifications; public
-`NotificationService`, STOMP/WebSocket signal at `/ws`). See each module's
+`NotificationService`, STOMP/WebSocket signal at `/ws`; other modules add
+channels through `StompSubscriptionGuard`, e.g. the project board). See each module's
 `README.md`; inject the service interface, never a `Mock*` class. Planned
 (names may change, see `docs/01-...md` §2 for owners): `payroll`,
 `dashboard`, `ai`.

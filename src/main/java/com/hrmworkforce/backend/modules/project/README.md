@@ -480,6 +480,30 @@ Test: `TaskAttachmentIntegrationTest` (kịch bản A-1..A-12 ở `tools/cards/T
 - `ProjectBoardSubscriptionGuard` chỉ cho subscribe người có `VIEW_TASK_CONTENT` (đúng quyền của `GET /api/projects/{id}/board`);
   UUID sai định dạng thì từ chối. Guard cài qua `StompSubscriptionGuard` của module notification.
 - Giới hạn như kênh thông báo: broker trong bộ nhớ, một instance. Quyền chỉ kiểm lúc subscribe.
+- FE (`use-project-live-updates.ts`): gộp tín hiệu trong 300 ms rồi chỉ tải lại query công việc của dự án đó; bỏ qua query đã mới
+  hơn tín hiệu (người vừa kéo thẻ đã tự tải lại). Polling chỉ còn dự phòng: 60 giây khi đang nối, 15/30 giây khi mất kết nối.
+- Đo trên staging 03/12/2026 (board 136 thẻ): người khác thấy thẻ đổi cột sau khoảng 2,4 giây; một tab để yên còn khoảng
+  2 request mỗi phút thay vì khoảng 32 (polling 3 giây/5 giây cũ). Mỗi `GET /board` khoảng 50 KB, khoảng 20 truy vấn DB.
+
+```mermaid
+sequenceDiagram
+    actor Lan as Lan (PM)
+    actor An
+    participant FE as FE (trình duyệt của An)
+    participant P as project (REST)
+    participant B as WebSocket broker
+    FE->>B: SUBSCRIBE /topic/projects/{id}/board
+    B->>P: An có VIEW_TASK_CONTENT?
+    P-->>B: có, cho subscribe
+    Lan->>P: POST /api/tasks/{id}/transitions (kèm version)
+    P->>P: lưu việc + TaskEventRecorder
+    P-->>Lan: 200
+    P->>B: sau commit: {"projectId"}
+    B-->>FE: tín hiệu
+    FE->>P: GET /board, /overview (một lần, gộp 300 ms)
+    P-->>FE: dữ liệu mới
+    Note over FE: mất kết nối: tự tải lại 15/30 giây; nối lại: tải lại một lần
+```
 
 ---
 
