@@ -107,8 +107,9 @@ public class HrDashboardService {
                         .thenComparing(count -> count.department() == null ? "" : count.department().name()))
                 .toList();
         int onboarding = (int) everyone.stream().filter(e -> e.status() == EmployeeStatus.ONBOARDING).count();
-        List<UUID> currentIds = current.stream().map(EmployeeSummary::id).toList();
-        List<MonthAmount> payroll = payrollSource.monthlyFund(currentIds, firstMonth, thisMonth).orElse(null);
+        // Quỹ các tháng trước gồm cả người đã nghỉ sau đó: họ vẫn có phiếu của những tháng đó.
+        List<UUID> payrollIds = everyone.stream().map(EmployeeSummary::id).toList();
+        List<MonthAmount> payroll = payrollSource.monthlyFund(payrollIds, firstMonth, thisMonth).orElse(null);
         return new HrDashboard(current.size(), onboarding, hires, terminations, turnover, months, departments,
                 contracts(everyone, refs, today),
                 timesheetSource.attendanceToday(current, today).orElse(null), missingOut(everyone, today), payroll,

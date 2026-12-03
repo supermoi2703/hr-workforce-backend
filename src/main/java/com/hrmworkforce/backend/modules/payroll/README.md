@@ -97,7 +97,7 @@ Audit khi xem bảng lương, tổng quỹ, phiếu người khác, đọc hoặ
 | `ApprovalService` (Cường) | Duyệt bảng lương | Cần loại `PAYROLL_APPROVAL` |
 | `MailService` | Gửi phiếu (W7) | Mặc định mail kèm link + tóm tắt |
 | `KpiQueryService` (sau) | Hệ số KPI đã khóa | Xem file đề xuất cổng KPI |
-| `PayrollQueryService` (Trường) | Quỹ lương cho dashboard, chỉ tổng hợp theo đơn vị | Không trả từng người |
+| `PayrollFundQueryService` (Trường) | Quỹ lương theo tháng và Net phiếu gần nhất cho dashboard, chỉ kỳ đã phát hành | Không tự kiểm quyền: dashboard kiểm `payroll:read` |
 
 ## 7. Ngoài phạm vi
 
