@@ -101,6 +101,32 @@ public interface PayslipRepository extends JpaRepository<Payslip, UUID> {
             """, nativeQuery = true)
     List<OfficeTotals> officeTotals(UUID periodId);
 
+    // Tổng Gross theo tháng của các kỳ đã phát hành (PUBLISHED, CLOSED), chỉ tính phiếu của các nhân viên được truyền vào.
+    @Query(value = """
+            select to_char(pp.period_month, 'YYYY-MM') as month, sum(p.gross) as amount
+            from payslips p join payroll_periods pp on pp.id = p.period_id
+            where pp.status in ('PUBLISHED', 'CLOSED') and pp.period_month between :from and :to
+              and p.employee_id in (:employeeIds)
+            group by pp.period_month
+            """, nativeQuery = true)
+    List<MonthAmount> publishedGrossByMonth(Collection<UUID> employeeIds, java.time.LocalDate from,
+                                            java.time.LocalDate to);
+
+    // Net của phiếu mới nhất trong các kỳ đã phát hành (phiếu chưa phát hành thì chủ phiếu chưa được thấy).
+    @Query(value = """
+            select to_char(pp.period_month, 'YYYY-MM') as month, p.net as amount
+            from payslips p join payroll_periods pp on pp.id = p.period_id
+            where p.employee_id = :employeeId and pp.status in ('PUBLISHED', 'CLOSED')
+            order by pp.period_month desc limit 1
+            """, nativeQuery = true)
+    Optional<MonthAmount> latestPublishedNet(UUID employeeId);
+
+    interface MonthAmount {
+        String getMonth();
+
+        java.math.BigDecimal getAmount();
+    }
+
     interface OfficeTotals {
         UUID getOffice();
 

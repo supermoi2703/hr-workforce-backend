@@ -128,14 +128,18 @@ hơn) và `unscheduledMinutes`: giờ việc chưa lên lịch (không có hạn
   - Chỉ có khi người xem có `attendance:manage`; người tính là người của khối (gồm cả người đã nghỉ, vì ngày của họ vẫn
     phải quyết) giao với phạm vi của quyền đó. Không có quyền thì `null`.
 
+- **Lương** (`PayrollQuerySource` qua `PayrollFundQueryService`): chỉ đọc kỳ đã phát hành (`PUBLISHED`, `CLOSED`).
+  - Quỹ lương (khối HR) = tổng Gross từng tháng trong 12 tháng của người trong khối, **gồm cả người đã nghỉ** (họ vẫn có
+    phiếu tháng cũ). Cần `payroll:read`; không có quyền hoặc chưa có kỳ nào phát hành trong khoảng thì `null`.
+  - Phiếu gần nhất (khối Của tôi) = Net của phiếu mới nhất đã phát hành, không cần quyền vì là phiếu của chính mình.
+
 **Chưa có:**
 
 | Interface | Cần cho | Chờ |
 |---|---|---|
 | `WorklogSource` | Utilization thực tế | `WorklogQueryService` (module `worklog`, Trường) |
-| `PayrollSource` | Phiếu lương gần nhất, quỹ lương theo tháng | Module lương (2.7) |
 
-Bản hiện tại của hai nguồn này là `PendingSources`, mọi hàm trả rỗng, nên API trả `null` và frontend hiện "Chờ dữ liệu".
+Bản hiện tại của nguồn này là `PendingSources`, mọi hàm trả rỗng, nên API trả `null` và frontend hiện "Chờ dữ liệu".
 Khi module kia có service đọc thì làm như sau:
 
 1. Viết một `@Component` cài đặt interface tương ứng, đặt trong `dashboard/spi`.

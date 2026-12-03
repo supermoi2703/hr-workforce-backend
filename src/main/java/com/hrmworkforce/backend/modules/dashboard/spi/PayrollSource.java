@@ -9,12 +9,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Lương cho dashboard (3.6). Chưa có module lương: bản hiện tại là {@link PendingSources}. */
+// Lương cho dashboard (3.6), cài đặt bởi PayrollQuerySource: chỉ đọc kỳ đã phát hành.
 public interface PayrollSource {
 
-    /** Phiếu lương gần nhất đã chốt; rỗng = chưa có nguồn hoặc chưa có phiếu. */
+    // Phiếu lương gần nhất đã phát hành; rỗng = chưa có phiếu.
     Optional<Payslip> latestPayslip(UUID employeeId);
 
-    /** Tổng quỹ lương từng tháng trong [from, to]; rỗng = chưa có nguồn. */
+    // Tổng Gross từng tháng trong [from, to]; rỗng = không có quyền payroll:read hoặc chưa có kỳ đã phát hành.
     Optional<List<MonthAmount>> monthlyFund(Collection<UUID> employeeIds, YearMonth from, YearMonth to);
 }
