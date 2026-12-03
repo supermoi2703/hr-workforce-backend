@@ -276,10 +276,11 @@ Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), `AI_SER
 
 Frontend gọi `/api/*` trên chính domain của nó; `next.config.ts` có rewrite chuyển tiếp sang `BACKEND_URL`. Nhờ vậy không cần CORS, và cookie refresh token là cookie cùng site.
 
-Riêng chuông thông báo (1.7) dùng WebSocket ở `/ws`, mà rewrite của Vercel không chuyển tiếp WebSocket, nên trình duyệt
-nối **thẳng** tới backend qua `NEXT_PUBLIC_WS_URL`. Backend chỉ nhận Origin trong `APP_CORS_ALLOWED_ORIGINS`, nên biến đó
+Chuông thông báo (1.7) và bảng việc của dự án (kênh `/topic/projects/{id}/board`) dùng chung một kết nối WebSocket ở
+`/ws`, mà rewrite của Vercel không chuyển tiếp WebSocket, nên trình duyệt nối **thẳng** tới backend qua `NEXT_PUBLIC_WS_URL`. Backend chỉ nhận Origin trong `APP_CORS_ALLOWED_ORIGINS`, nên biến đó
 phải có URL Vercel của môi trường. Render bản free ngủ sau 15 phút không có request: kiểm trên staging xem kết nối đang
-mở có giữ máy thức không. Để trống biến thì không nối, chuông vẫn chạy bằng cách hỏi lại mỗi 30 giây.
+mở có giữ máy thức không. Để trống biến thì không nối: chuông hỏi lại mỗi 30 giây, board 15 giây, tổng quan dự án 30 giây.
+Khi deploy, backend có kênh mới phải lên **trước** frontend: SUBSCRIBE bị từ chối làm đóng cả phiên STOMP, chuông sẽ nối lại liên tục.
 
 ### GitHub Environments
 

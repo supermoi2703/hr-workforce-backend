@@ -115,7 +115,7 @@ Bảng trên theo **tư cách trên dự án**, không theo role. Cách tư các
 | US3 | PM | Bớt thành viên | Việc đang mở của người đó về "chưa giao" |
 | US4 | PM, thành viên | Tạo, sửa việc | Mã tăng dần theo dự án, không trùng khi tạo đồng thời |
 | US5 | Nhân viên | Xem việc của tôi trên mọi dự án | Gom quá hạn, tuần này, sau đó, không có hạn |
-| US6 | Thành viên | Kéo việc trên Board | Trình duyệt khác thấy sau tối đa 3 giây. Sửa cùng lúc thì người sau nhận 409 |
+| US6 | Thành viên | Kéo việc trên Board | Trình duyệt khác thấy sau khoảng 1–3 giây (tín hiệu WebSocket, `project/README.md` mục 7.8); mất kết nối thì tối đa 15 giây. Sửa cùng lúc thì người sau nhận 409 |
 | US7 | Thành viên | Bình luận, xem lịch sử | Mọi thay đổi có người, thời điểm, giá trị cũ và mới |
 | US8 | PM | Bật sprint, lập kế hoạch theo năng lực | Thanh năng lực trừ ngày nghỉ. Mỗi dự án 1 sprint đang chạy |
 | US9 | PM | Xem tổng quan | 4 thẻ: chưa giao, ưu tiên cao, trễ hạn, bị chặn |
@@ -151,7 +151,8 @@ sequenceDiagram
     participant P as project
     An->>L: Xin nghỉ 12–13/11
     Binh->>L: Duyệt ở /approvals
-    Lan->>P: Mở Tổng quan (tự tải lại)
+    Lan->>P: Mở Tổng quan
+    Note over Lan,P: Trang mở sẵn từ trước: cảnh báo hiện sau tối đa 60 giây<br/>(duyệt đơn nghỉ không phát tín hiệu realtime của bảng việc)
     P->>L: approvedLeaveDays(người làm)
     P-->>Lan: Cảnh báo HRM-12 hạn 12/11 trùng ngày nghỉ của An
     Lan->>P: Xem gợi ý thay thế
@@ -363,7 +364,7 @@ Frontend một feature `src/features/projects`. File của Quang giữ nguyên t
 | Danh sách, tạo dự án | `/projects` | Của Quang, thêm lựa chọn dùng sprint |
 | Tổng quan | `/projects/HRM?tab=overview` | 4 thẻ, tiến độ, cảnh báo có nút Giao lại, tải theo người, metric, hoạt động |
 | Việc | `?tab=list` | Bảng lọc, đổi trạng thái trên dòng |
-| Board | `?tab=board` | 4 cột, kéo thả, lọc theo người và sprint, tự tải lại 3 giây |
+| Board | `?tab=board` | 4 cột, kéo thả, lọc theo người và sprint, cập nhật tức thì qua WebSocket (mất kết nối thì tự tải lại 15 giây) |
 | Sprint | `?tab=sprint` | Sprint đang chạy, kế hoạch, backlog, thanh năng lực |
 | Năng lực | `?tab=capacity` | Người × 6 tuần |
 | Người tham gia | `?tab=members` | Của Quang, thêm nút Thêm thành viên |
