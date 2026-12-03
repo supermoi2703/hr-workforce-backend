@@ -17,5 +17,8 @@ WORKDIR /app
 COPY --from=build /app/target/backend-*.jar app.jar
 USER app
 EXPOSE 8080
-ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+UseSerialGC"
+# Render free 512 MB: heap 50% (256 MB), metaspace + code cache + stack + direct memory đều có trần
+# để tổng RSS không chạm 512 MB. C1-only (TieredStopAtLevel=1) bớt RAM và CPU biên dịch trên 0,1 CPU.
+# Hết heap thì thoát hẳn để Render khởi động lại, không treo nửa sống nửa chết.
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:MaxMetaspaceSize=220m -XX:ReservedCodeCacheSize=64m  -XX:MaxDirectMemorySize=64m -Djdk.nio.maxCachedBufferSize=262144 -Xss512k -XX:TieredStopAtLevel=1  -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError -Djdk.tls.client.protocols=TLSv1.2"
 ENTRYPOINT ["java", "-jar", "app.jar"]

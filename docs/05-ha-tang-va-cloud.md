@@ -246,7 +246,7 @@ code Java**. `application-cloud.yaml` giữ các giá trị không bí mật (TT
 | `APP_STORAGE_ENABLED` | `app.storage.enabled` | `true` khi đã tạo bucket `hrm-files` (private) trên Supabase Storage; chưa đặt thì API file trả 503 |
 | `APP_STORAGE_ENDPOINT` / `_REGION` | `app.storage.endpoint` / `.region` | Supabase → Storage → Settings → S3 Connection (`https://<ref>.storage.supabase.co/storage/v1/s3`) |
 | `APP_STORAGE_ACCESS_KEY` / `_SECRET_KEY` | `app.storage.access-key` / `.secret-key` | Tạo ở cùng trang; toàn quyền mọi bucket, chỉ để ở backend (`modules/file/README.md` mục 5.2) |
-| `JAVA_TOOL_OPTIONS` | | `-XX:MaxRAMPercentage=75` (Render free 512 MB) |
+| `JAVA_TOOL_OPTIONS` | | Không đặt: Dockerfile đã có sẵn (heap 50%, trần metaspace/code cache/direct memory, `-Xss512k`, SerialGC). Chỉ đặt khi cần thử cấu hình khác; biến này ghi đè toàn bộ dòng trong Dockerfile |
 | `APP_AI_LLM_API_KEY` | `app.ai.llm.api-key` | Khóa Gemini (Google AI Studio). Trống thì tính năng AI tắt, app vẫn chạy |
 | `APP_AI_LLM_CHAT_MODEL` / `_FALLBACK_CHAT_MODELS` | `app.ai.llm.chat-model` / `.fallback-chat-models` | Mô hình chính và dự phòng, cách nhau bằng dấu phẩy |
 | `APP_AI_LLM_BASE_URL` | `app.ai.llm.base-url` | `https://<fe-vercel>/llm-proxy`. Google chặn Gemini từ Render Singapore (`400 User location is not supported`), nên backend gọi qua route `/llm-proxy` của frontend, chạy ở vùng Mỹ trên Vercel. Trống = gọi thẳng Google (local) |
@@ -413,7 +413,7 @@ Triển khai gợi ý: Bucket4j kết hợp Redis (Lettuce), hoặc tự viết 
 
 | Dịch vụ | Giới hạn | Dễ vượt vì | Cách tránh |
 |---|---|---|---|
-| Render | 750 giờ/workspace/tháng; ngủ sau 15 phút không có request, dậy mất khoảng 1 phút; 5 GB băng thông; RAM 512 MB | Giữ nhiều service thức 24/7; file đi xuyên qua backend; JVM vượt RAM | Chỉ giữ thức trong tuần demo; dùng presigned URL; `-XX:MaxRAMPercentage=75` |
+| Render | 750 giờ/workspace/tháng; ngủ sau 15 phút không có request, dậy mất khoảng 1 phút; 5 GB băng thông; RAM 512 MB | Giữ nhiều service thức 24/7; file đi xuyên qua backend; JVM vượt RAM | Chỉ giữ thức trong tuần demo; dùng presigned URL; JVM heap 50% + trần các vùng ngoài heap, Tomcat tối đa 20 luồng |
 | Render (SMTP) | **Đã xác minh 02/12/2026**: gói free chặn cổng 25, 465, 587 (từ 26/09/2025) | OTP, mail kích hoạt qua Gmail SMTP không gửi được | Gửi qua Brevo SMTP relay cổng 2525 (300 mail/ngày, không đổi code); chuyển BE sang host khác thì dùng lại Gmail |
 | Supabase | DB 500 MB, Storage 1 GB, băng thông 5 GB, 2 project, tạm dừng sau 7 ngày | Ghi log mọi request vào DB; lưu ảnh không nén, không tự xóa | `security_events` chỉ ghi sự kiện bảo mật; nén ảnh + tự xóa; workflow giữ project hoạt động |
 | Upstash | 500.000 lệnh/tháng; DB free để lâu không dùng có thể bị xóa (02/12/2026 DB cũ mất, phải tạo lại) | Health check gọi Redis; load test | Tắt health check Redis; load test ở local; ping BE hằng ngày (cron-job.org) để giữ Supabase, Upstash hoạt động |
