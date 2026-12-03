@@ -26,7 +26,8 @@ project/
 ├── dto/request, dto/response
 ├── entity/                     Project, ProjectMember, AllocationRequest (3.4)
 ├── enums/                      ProjectType, ProjectStatus, ProjectRole, ProjectAction, AllocationRequestStatus
-├── event/                      ProjectDetailsChangedEvent, ProjectManagerChangedEvent, AllocationChangedEvent: cho 1.7
+├── event/                      ProjectDetailsChangedEvent, ProjectManagerChangedEvent, AllocationChangedEvent: cho 1.7; TaskBoardChangedEvent: cho realtime
+├── realtime/                   ProjectBoardPushListener, ProjectBoardSubscriptionGuard: kênh WebSocket của bảng việc (mục 7.8)
 ├── repository/
 └── service/
     ├── ProjectQueryService, AllocationQueryService, ProjectAccessService   service public (mục 4)
@@ -468,6 +469,17 @@ dung lượng để hiện danh sách. Code: `TaskAttachmentService`, `TaskAttac
 | DELETE | `/api/tasks/{id}/attachments/{attachmentId}` | 200 |
 
 Test: `TaskAttachmentIntegrationTest` (kịch bản A-1..A-12 ở `tools/cards/T2-task-attachments.md`).
+
+---
+
+### 7.8. Realtime của bảng việc
+
+- Kênh `/topic/projects/{projectId}/board`, nội dung `{"projectId": "<uuid>"}`. Chỉ là tín hiệu "có thay đổi": FE nhận thì tải lại bảng qua REST.
+- `TaskEventRecorder.record` (mọi thay đổi việc đều qua đây) phát `TaskBoardChangedEvent`; `ProjectBoardPushListener` gom theo
+  dự án trong một transaction và gửi **một lần sau commit** (rollback thì không gửi; lỗi gửi chỉ ghi log).
+- `ProjectBoardSubscriptionGuard` chỉ cho subscribe người có `VIEW_TASK_CONTENT` (đúng quyền của `GET /api/projects/{id}/board`);
+  UUID sai định dạng thì từ chối. Guard cài qua `StompSubscriptionGuard` của module notification.
+- Giới hạn như kênh thông báo: broker trong bộ nhớ, một instance. Quyền chỉ kiểm lúc subscribe.
 
 ---
 

@@ -18,7 +18,7 @@ notification/
 ├── service/NotificationParams     ghép tham số (nhận null)
 ├── listener/                      Approval-, Skill-, ProjectNotificationListener
 ├── job/                           ContractExpiryReminderJob, MissingCheckoutReminderJob (08:00), NotificationCleanupJob (03:45)
-├── realtime/                      WebSocketConfig (/ws), StompAuthInterceptor, NotificationPushListener
+├── realtime/                      WebSocketConfig (/ws), StompAuthInterceptor, StompSubscriptionGuard, NotificationPushListener
 ├── event/NotificationsCreatedEvent
 └── controller/NotificationController   /api/notifications
 ```
@@ -71,6 +71,9 @@ Module khác gọi `NotificationService` **trong transaction của mình** thì 
 - Endpoint `/ws` (WebSocket thuần, không SockJS). Trình duyệt không gửi được header khi bắt tay nên handshake để mở ở
   `SecurityConfig`; xác thực ở frame `CONNECT` bằng header `Authorization: Bearer <access token>`, kiểm y như REST.
 - Client chỉ được `SUBSCRIBE /user/queue/notifications`, không được `SEND`. Đích khác → server trả ERROR, đóng phiên.
+- Module khác mở thêm kênh bằng cách cài `StompSubscriptionGuard` (`supports(đích)`, `allowed(user, đích)`); không guard nào
+  cho phép thì từ chối như trên. Broker có thêm tiền tố `/topic` cho loại kênh này. Hiện có một kênh:
+  `/topic/projects/{id}/board` (bảng việc, module project, xem `project/README.md` mục 7.8).
 - Chỉ nhận Origin trong `app.cors.allowed-origins`. Frontend nối **thẳng** tới backend (biến `NEXT_PUBLIC_WS_URL`),
   vì Vercel không chuyển tiếp WebSocket.
 - Heartbeat 25 giây hai chiều để proxy (Render) không cắt kết nối đang im.

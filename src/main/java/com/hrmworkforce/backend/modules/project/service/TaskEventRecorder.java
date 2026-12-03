@@ -3,9 +3,11 @@ package com.hrmworkforce.backend.modules.project.service;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.project.entity.Task;
 import com.hrmworkforce.backend.modules.project.entity.TaskEvent;
+import com.hrmworkforce.backend.modules.project.event.TaskBoardChangedEvent;
 import com.hrmworkforce.backend.modules.project.enums.TaskEventKind;
 import com.hrmworkforce.backend.modules.project.repository.TaskEventRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
@@ -18,6 +20,7 @@ class TaskEventRecorder {
     private final TaskEventRepository repository;
     private final CurrentUserProvider currentUser;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     void record(Task task, TaskEventKind kind, String from, String to) {
         record(task, kind, from, to, null);
@@ -34,5 +37,7 @@ class TaskEventRecorder {
         event.setOccurredAt(clock.instant());
         event.setNote(note);
         repository.save(event);
+        // Báo bảng của dự án đã đổi; listener gộp và chỉ đẩy sau commit
+        events.publishEvent(new TaskBoardChangedEvent(task.getProjectId()));
     }
 }
