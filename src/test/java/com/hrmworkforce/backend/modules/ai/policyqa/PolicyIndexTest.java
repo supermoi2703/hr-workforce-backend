@@ -46,8 +46,88 @@ class PolicyIndexTest {
 
         assertThat(index.mode()).isEqualTo(Mode.HYBRID);
         assertThat(result.relevant()).isTrue();
-        assertThat(result.chunks()).hasSize(5);
+        assertThat(result.chunks()).hasSizeGreaterThanOrEqualTo(properties.topK());
         assertThat(result.chunks().get(0).chunk().file()).isEqualTo("remote-work.md");
+    }
+
+    // Các câu hỏi thật từng bị từ chối (04/12/2026): chỉ dùng từ khóa để kết quả không phụ thuộc embedding.
+
+    @Test
+    void anAbbreviatedLeaveQuestionFindsTheAnnualLeaveAllowance() {
+        PolicyIndex index = index(new DisabledGateways.Embedding());
+        index.rebuild();
+
+        SearchResult result = index.search("mỗi người đc nghỉ phép bao nhiêu ngày");
+
+        assertThat(result.relevant()).isTrue();
+        assertThat(result.chunks().get(0).chunk().text()).contains("12 ngày phép năm");
+    }
+
+    @Test
+    void askingHowManyDaysOffWithoutSayingLeaveStillFindsTheAnnualLeaveAllowance() {
+        PolicyIndex index = index(new DisabledGateways.Embedding());
+        index.rebuild();
+
+        SearchResult result = index.search("mỗi nhân viên được nghỉ bao nhiêu ngày");
+
+        assertThat(result.relevant()).isTrue();
+        assertThat(result.chunks().subList(0, 3)).anyMatch(c -> c.chunk().text().contains("12 ngày phép năm"));
+    }
+
+    @Test
+    void aSalaryFormulaQuestionGetsTheWholeFormulaSection() {
+        PolicyIndex index = index(new DisabledGateways.Embedding());
+        index.rebuild();
+
+        SearchResult result = index.search("công thức tính lương như thế nào");
+
+        assertThat(result.relevant()).isTrue();
+        List<String> sections = result.chunks().stream().map(c -> c.chunk().section()).toList();
+        assertThat(sections.stream().filter(s -> s.endsWith("› 3. Công thức")).count()).isEqualTo(2);
+    }
+
+    @Test
+    void aMultiPartSectionIsGivenWholeWithItsPartsInDocumentOrder() {
+        List<PolicyChunk> all = loader.load();
+        int second = indexOf(all, "payroll-formula#4");
+
+        List<Integer> chosen = PolicyIndex.withSiblings(all, List.of(second));
+
+        assertThat(chosen).containsExactly(second, indexOf(all, "payroll-formula#3"));
+    }
+
+    @Test
+    void askingWhatCanBeAskedPutsTheCatalogOfEveryPolicyFirst() {
+        PolicyIndex index = index(new DisabledGateways.Embedding());
+        index.rebuild();
+
+        SearchResult result = index.search("tôi có thể hỏi về những gì");
+
+        assertThat(result.relevant()).isTrue();
+        PolicyChunk catalog = result.chunks().get(0).chunk();
+        assertThat(catalog.file()).isEqualTo(PolicyDocumentLoader.CATALOG_FILE);
+        assertThat(catalog.text()).contains("Quy định nghỉ phép", "Quy tắc ứng xử",
+                "Quy định cấp phát, mượn và trả thiết bị", "Chính sách phúc lợi và đào tạo");
+    }
+
+    @Test
+    void theCatalogIsNeverReturnedForAnOrdinaryQuestionAndIsNotCountedAsADocument() {
+        PolicyIndex index = index(embeddings);
+        index.rebuild();
+
+        SearchResult result = index.search("Quy định nghỉ phép năm và chính sách phúc lợi");
+
+        assertThat(result.chunks()).noneMatch(c -> c.chunk().file().equals(PolicyDocumentLoader.CATALOG_FILE));
+        assertThat(index.documentCount()).isEqualTo(15);
+    }
+
+    private static int indexOf(List<PolicyChunk> chunks, String id) {
+        for (int i = 0; i < chunks.size(); i++) {
+            if (chunks.get(i).id().equals(id)) {
+                return i;
+            }
+        }
+        throw new AssertionError("no chunk " + id);
     }
 
     @Test

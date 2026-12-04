@@ -10,9 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -29,6 +31,11 @@ import java.util.regex.Pattern;
 public class PolicyDocumentLoader {
 
     static final String LOCATION = "classpath*:policies/*.md";
+    /** Tên "file" của đoạn danh mục tự sinh; không có file thật nào trùng tên này. */
+    public static final String CATALOG_FILE = "catalog.md";
+    static final String CATALOG_TITLE = "Danh mục chính sách";
+    /** Số thứ tự đầu tiêu đề mục, vd "2. ", "2.2a. ". */
+    private static final Pattern NUMBERING = Pattern.compile("^[0-9][0-9.]*[a-z]?\\.?\\s+");
 
     /** Khóa tham số trong dấu backtick, vd `leave.annual_days`. Tên file (`leave.md`) bị loại ở {@link #keysIn}. */
     private static final Pattern KEY = Pattern.compile("`([a-z][a-z0-9_]*\\.[a-z][a-z0-9_.]*)`");
@@ -52,7 +59,38 @@ public class PolicyDocumentLoader {
         } catch (IOException e) {
             log.warn("Cannot read the policy documents: {}", e.getMessage());
         }
+        if (!chunks.isEmpty()) {
+            chunks.add(catalog(chunks));
+        }
         return chunks;
+    }
+
+    /**
+     * Đoạn "Danh mục chính sách" dựng từ tên tài liệu và các mục cấp 2 đã nạp (đã bỏ mục chưa chốt), để trả lời câu
+     * "tôi hỏi được gì" đầy đủ mà vẫn có nguồn hợp lệ. Không tham gia xếp hạng thường ({@link PolicyIndex}).
+     */
+    static PolicyChunk catalog(List<PolicyChunk> chunks) {
+        Map<String, String> titles = new LinkedHashMap<>();
+        Map<String, Set<String>> sections = new LinkedHashMap<>();
+        for (PolicyChunk chunk : chunks) {
+            String[] parts = chunk.section().split(" › ");
+            titles.putIfAbsent(chunk.file(), parts[0]);
+            Set<String> list = sections.computeIfAbsent(chunk.file(), f -> new LinkedHashSet<>());
+            if (parts.length > 1) {
+                list.add(NUMBERING.matcher(parts[1]).replaceFirst(""));
+            }
+        }
+        StringBuilder text = new StringBuilder("Trợ lý hỏi đáp chính sách trả lời câu hỏi về các tài liệu chính sách "
+                + "sau của công ty. Bạn có thể hỏi về các chủ đề:\n");
+        titles.forEach((file, title) -> {
+            text.append("\n- **").append(title).append("**");
+            Set<String> list = sections.get(file);
+            if (!list.isEmpty()) {
+                text.append(": ").append(String.join("; ", list));
+            }
+        });
+        return new PolicyChunk(CATALOG_FILE.replace(".md", "") + "#1", CATALOG_FILE, CATALOG_TITLE,
+                text.toString(), List.of());
     }
 
     static List<PolicyChunk> parse(String file, String markdown, int maxChars) {

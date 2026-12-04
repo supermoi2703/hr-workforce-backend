@@ -4,7 +4,10 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+
+import static java.util.Map.entry;
 
 /** Chuẩn hóa văn bản để tìm từ khóa: bỏ dấu tiếng Việt, hạ chữ thường, tách từ, bỏ từ thông dụng. */
 final class TextNormalizer {
@@ -17,6 +20,27 @@ final class TextNormalizer {
             "ai", "nhung", "neu",
             "a", "an", "is", "are", "of", "to", "in", "for", "how", "many", "much", "what", "can", "i", "do", "does",
             "my", "and", "or", "on", "be", "at", "by", "with", "it", "that", "this", "me", "we", "you"));
+
+    /**
+     * Viết tắt hay gặp khi gõ nhanh (đã bỏ dấu) → từ đầy đủ như trong tài liệu. Chỉ áp cho câu hỏi; từ đầy đủ là từ
+     * thông dụng (được, không) thì sau đó bị bỏ như mọi từ thông dụng khác.
+     */
+    private static final Map<String, List<String>> ABBREVIATIONS = Map.ofEntries(
+            entry("dc", List.of("duoc")), entry("dk", List.of("duoc")), entry("ko", List.of("khong")),
+            entry("k", List.of("khong")), entry("kh", List.of("khong")), entry("hok", List.of("khong")),
+            entry("nv", List.of("nhan", "vien")), entry("cty", List.of("cong", "ty")),
+            entry("hd", List.of("hop", "dong")), entry("bh", List.of("bao", "hiem")),
+            entry("bhxh", List.of("bao", "hiem", "xa", "hoi")), entry("bhyt", List.of("bao", "hiem", "te")),
+            entry("pc", List.of("phu", "cap")), entry("tk", List.of("tai", "khoan")),
+            entry("mk", List.of("mat", "khau")), entry("sep", List.of("quan", "ly")),
+            entry("ot", List.of("ot", "lam", "them", "gio")), entry("wfh", List.of("wfh", "lam", "xa")));
+
+    /** Câu hỏi về phạm vi của trợ lý ("hỏi được gì", "có những chính sách nào"), đã bỏ dấu. */
+    private static final List<String> TOPIC_QUESTIONS = List.of(
+            "hoi ve nhung gi", "hoi nhung gi", "hoi gi", "hoi ve gi", "hoi duoc gi", "ho tro nhung gi",
+            "nhung chinh sach nao", "co nhung chinh sach", "cac chinh sach nao", "danh sach chinh sach",
+            "nhung chu de", "chu de nao",
+            "what can i ask", "what can you answer", "which policies", "what policies", "what topics", "which topics");
 
     private TextNormalizer() {
     }
@@ -31,14 +55,42 @@ final class TextNormalizer {
     static List<String> tokens(String text) {
         List<String> result = new ArrayList<>();
         for (String token : fold(text).split("[^a-z0-9]+")) {
-            if (token.isEmpty() || STOP_WORDS.contains(token)) {
-                continue;
-            }
-            if (token.length() < 2 && !Character.isDigit(token.charAt(0))) {
-                continue;
-            }
-            result.add(token);
+            addIfMeaningful(result, token);
         }
         return result;
+    }
+
+    /**
+     * Từ của câu hỏi: như {@link #tokens} nhưng mở rộng từ viết tắt, và thêm "phép" khi hỏi "nghỉ … ngày" mà không
+     * nói loại nghỉ (người hỏi gần như luôn muốn biết phép năm).
+     */
+    static List<String> queryTokens(String text) {
+        List<String> result = new ArrayList<>();
+        for (String token : fold(text).split("[^a-z0-9]+")) {
+            for (String expanded : ABBREVIATIONS.getOrDefault(token, List.of(token))) {
+                addIfMeaningful(result, expanded);
+            }
+        }
+        if (result.contains("nghi") && result.contains("ngay") && !result.contains("phep")
+                && !result.contains("viec") && !result.contains("om") && !result.contains("le")) {
+            result.add("phep");
+        }
+        return result;
+    }
+
+    /** Câu hỏi về việc trợ lý trả lời được những gì. */
+    static boolean asksForTopics(String text) {
+        String folded = " " + String.join(" ", fold(text).split("[^a-z0-9]+")) + " ";
+        return TOPIC_QUESTIONS.stream().anyMatch(phrase -> folded.contains(" " + phrase + " "));
+    }
+
+    private static void addIfMeaningful(List<String> result, String token) {
+        if (token.isEmpty() || STOP_WORDS.contains(token)) {
+            return;
+        }
+        if (token.length() < 2 && !Character.isDigit(token.charAt(0))) {
+            return;
+        }
+        result.add(token);
     }
 }

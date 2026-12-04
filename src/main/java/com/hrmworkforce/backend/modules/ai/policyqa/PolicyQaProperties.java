@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  enabled=false (mặc định) → API trả FEATURE_DISABLED, phần còn lại của app chạy bình thường.
 
  @param enabled                 bật tính năng. Bật mà chưa có khóa LLM thì API vẫn trả FEATURE_DISABLED
- @param topK                    số đoạn tài liệu đưa cho LLM
+ @param topK                    số đoạn tìm được đưa cho LLM (chưa kể đoạn cùng mục kéo theo, xem PolicyIndex)
  @param minCosine               độ giống vector tối thiểu để coi là có đoạn liên quan (chế độ có embedding); chỉnh ở cổng đánh giá
  @param minKeywordCoverage      tỷ lệ từ của câu hỏi phải xuất hiện trong đoạn (chế độ chỉ từ khóa)
  @param maxQuestionLength       độ dài tối đa của câu hỏi
@@ -24,7 +24,7 @@ public record PolicyQaProperties(boolean enabled, Integer topK, Double minCosine
                                  Integer indexRetryAfterSeconds) {
 
     public PolicyQaProperties {
-        topK = positive(topK, 5);
+        topK = positive(topK, 8);
         minCosine = minCosine == null ? 0.55 : minCosine;
         minKeywordCoverage = minKeywordCoverage == null ? 0.5 : minKeywordCoverage;
         maxQuestionLength = positive(maxQuestionLength, 500);

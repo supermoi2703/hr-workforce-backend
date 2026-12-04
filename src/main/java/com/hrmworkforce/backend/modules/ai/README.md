@@ -21,7 +21,10 @@ hội thoại (client giữ, gửi lại vài lượt gần nhất).
 ```
 POST /api/ai/policy-qa {question, history}
   → kiểm tra độ dài → bật/tắt (FEATURE_DISABLED) → giới hạn tần suất (429)
-  → tìm đoạn: BM25 từ khóa + vector (cosine), ghép bằng RRF
+  → câu nối tiếp ("thì sao", "thế còn", quá ít từ) mới ghép câu hỏi trước; câu độc lập tìm bằng chính nó
+  → tìm đoạn: BM25 từ khóa (mở rộng viết tắt: đc, ko, nv, wfh, ot...) + vector (cosine), ghép bằng RRF
+  → lấy top-k đoạn, kéo thêm các đoạn cùng mục ## (một mục dài bị cắt) trong giới hạn ~9.000 ký tự
+  → hỏi "hỏi được gì / có chính sách nào" → thêm đoạn "Danh mục chính sách" tự sinh lên đầu
   → không đoạn nào đủ liên quan → từ chối, KHÔNG gọi LLM
   → tham số chính sách hiện hành của đoạn tìm được (PolicySettings, theo văn phòng người hỏi)
   → LLM trả JSON {answered, answer, sourceIds}
@@ -36,6 +39,12 @@ POST /api/ai/policy-qa {question, history}
 - **Danh sách trắng** (`PolicyParameterWhitelist`): chỉ quy định mà nhân viên được biết (phép, WFH, giờ làm, ngưỡng duyệt,
   tham số lương theo luật). Không bao giờ có `face.*`, cửa sổ chống chấm trùng, tham số chốt công, KPI... Là hằng số
   trong code, có test; thêm khóa phải qua review.
+- **Trả lời một phần thay vì từ chối:** tài liệu chỉ có một phần câu trả lời thì LLM trả lời phần đó và nói phần nào
+  chưa quy định; chỉ từ chối khi không đoạn nào liên quan. Câu hỏi rộng (công thức, quy trình) trả lời dạng danh sách.
+- **Tìm từ khóa không dùng tên tài liệu:** tên tài liệu lặp ở mọi đoạn của file (vd "Quy chế tính lương") nên chỉ đưa
+  vào vector, không vào BM25 (`PolicyChunk.keywordText`).
+- **Đoạn danh mục** (`catalog.md`, tự sinh từ tên tài liệu và các mục ##): không tham gia xếp hạng thường, không tính
+  vào số tài liệu ở `/status`.
 - **Chống bịa nguồn:** LLM chỉ trả id đoạn, server tự dựng nguồn từ id hợp lệ.
 - **Chống chèn lệnh:** câu hỏi, lịch sử, tài liệu đều là dữ liệu đặt trong thẻ; LLM không có dữ liệu nhạy cảm nào để
   lộ vì hệ thống chỉ đưa các đoạn đã chọn và giá trị trong danh sách trắng.
@@ -73,7 +82,7 @@ Khi chia đoạn bỏ: khối `>` ngay sau tiêu đề file (ghi chú cho nhóm)
 | `app.ai.llm.max-output-tokens` | `1024` | Giới hạn độ dài câu trả lời |
 | `app.ai.llm.thinking-budget` | `0` | 0 = tắt "suy nghĩ" (nhanh, rẻ); âm = mặc định của mô hình |
 | `app.ai.policy-qa.enabled` | `false` | Bật trợ lý hỏi đáp |
-| `app.ai.policy-qa.top-k` | `5` | Số đoạn đưa cho LLM |
+| `app.ai.policy-qa.top-k` | `8` | Số đoạn tìm được đưa cho LLM (chưa kể đoạn cùng mục kéo theo) |
 | `app.ai.policy-qa.min-cosine` | `0.55` | Ngưỡng "đủ liên quan" (có embedding); chỉnh ở cổng đánh giá |
 | `app.ai.policy-qa.min-keyword-coverage` | `0.5` | Ngưỡng khi chỉ có từ khóa |
 | `app.ai.policy-qa.max-question-length` | `500` | Độ dài câu hỏi |

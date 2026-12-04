@@ -22,7 +22,7 @@ final class KeywordIndex {
     KeywordIndex(List<PolicyChunk> chunks) {
         long total = 0;
         for (PolicyChunk chunk : chunks) {
-            List<String> tokens = TextNormalizer.tokens(chunk.searchableText());
+            List<String> tokens = TextNormalizer.tokens(chunk.keywordText());
             Map<String, Integer> counts = new HashMap<>();
             for (String token : tokens) {
                 counts.merge(token, 1, Integer::sum);
@@ -43,7 +43,7 @@ final class KeywordIndex {
 
     /** Các đoạn có ít nhất một từ trùng, điểm cao trước. */
     List<Hit> search(String query) {
-        Set<String> terms = new HashSet<>(TextNormalizer.tokens(query));
+        Set<String> terms = new HashSet<>(TextNormalizer.queryTokens(query));
         if (terms.isEmpty()) {
             return List.of();
         }

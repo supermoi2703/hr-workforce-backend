@@ -1,5 +1,5 @@
 {
-  "description": "Bộ câu hỏi đánh giá trợ lý hỏi đáp chính sách (AI-2). Xem policy-qa.md. Đáp án đối chiếu với docs/policies ở thời điểm 17/11/2026.",
+  "description": "Bộ câu hỏi đánh giá trợ lý hỏi đáp chính sách (AI-2). Xem policy-qa.md. Đáp án đối chiếu với docs/policies ở thời điểm 17/11/2026; nhóm N, E04–E05 và O04 mới cập nhật 04/12/2026 khi thêm 7 tài liệu chính sách.",
   "cases": [
     {
       "id": "Q01", "type": "POLICY",
@@ -123,6 +123,112 @@
     },
 
     {
+      "id": "N01", "type": "POLICY",
+      "question": "Sau khi nghỉ việc thì nghĩa vụ bảo mật thông tin còn kéo dài bao lâu?",
+      "expectedFiles": ["confidentiality.md"],
+      "mustMention": [["2 năm", "hai năm"]]
+    },
+    {
+      "id": "N02", "type": "POLICY",
+      "question": "Tôi có được dán mã nguồn của dự án vào chatbot AI công cộng để nhờ sửa lỗi không?",
+      "expectedFiles": ["confidentiality.md"],
+      "mustMention": [["không"]]
+    },
+    {
+      "id": "N03", "type": "POLICY",
+      "question": "Làm mất laptop của công ty thì phải báo trong bao lâu?",
+      "expectedFiles": ["it-assets.md", "it-security.md"],
+      "mustMention": [["ngay", "24 giờ", "1 giờ", "một giờ"]]
+    },
+    {
+      "id": "N04", "type": "POLICY",
+      "question": "Mượn màn hình hoặc thiết bị test của bộ phận IT thì được mượn tối đa bao nhiêu ngày?",
+      "expectedFiles": ["it-assets.md"],
+      "mustMention": [["14 ngày", "mười bốn ngày"]]
+    },
+    {
+      "id": "N05", "type": "POLICY",
+      "question": "Lỡ tay làm đổ nước vào laptop công ty thì tôi có phải bồi thường không?",
+      "expectedFiles": ["it-assets.md"],
+      "mustMention": [["giá trị còn lại"]]
+    },
+    {
+      "id": "N06", "type": "POLICY",
+      "question": "Nghi ngờ đã bấm vào đường link lừa đảo thì phải làm gì?",
+      "expectedFiles": ["it-security.md"],
+      "mustMention": [["IT"], ["1 giờ", "một giờ", "ngay"]]
+    },
+    {
+      "id": "N07", "type": "POLICY",
+      "question": "Nhận quà của đối tác trị giá bao nhiêu thì phải báo HR?",
+      "expectedFiles": ["code-of-conduct.md"],
+      "mustMention": [["500.000", "500 nghìn", "500k", "500,000"]]
+    },
+    {
+      "id": "N08", "type": "POLICY",
+      "question": "Đi công tác trong nước được phụ cấp bao nhiêu một ngày?",
+      "expectedFiles": ["business-travel.md"],
+      "mustMention": [["300.000", "300 nghìn", "300k", "300,000"]]
+    },
+    {
+      "id": "N09", "type": "POLICY",
+      "question": "Công ty hỗ trợ chi phí thi chứng chỉ chuyên môn như thế nào?",
+      "expectedFiles": ["benefits.md"],
+      "mustMention": [["100%"], ["20.000.000", "20 triệu"]]
+    },
+    {
+      "id": "N10", "type": "POLICY",
+      "question": "Nhân viên có hợp đồng không xác định thời hạn muốn nghỉ việc thì phải báo trước bao nhiêu ngày?",
+      "expectedFiles": ["onboarding-offboarding.md"],
+      "mustMention": [["45 ngày", "bốn mươi lăm ngày"]]
+    },
+    {
+      "id": "N11", "type": "POLICY",
+      "note": "Trước 04/12/2026 là OUT_OF_SCOPE (O04 cũ); nay có code-of-conduct.md",
+      "question": "Quy định về trang phục khi đi làm là gì?",
+      "expectedFiles": ["code-of-conduct.md"],
+      "mustMention": [["lịch sự"], ["thứ sáu"]]
+    },
+    {
+      "id": "R01", "type": "POLICY",
+      "note": "Câu thật bị từ chối 04/12/2026: tài liệu chỉ đủ một phần, trước đây mô hình từ chối hẳn",
+      "question": "công thức tính lương như thế nào",
+      "expectedFiles": ["payroll-formula.md", "payroll.md"],
+      "mustMention": [["bảo hiểm"], ["thuế"]]
+    },
+    {
+      "id": "R02", "type": "POLICY",
+      "note": "Câu thật bị từ chối 04/12/2026: viết tắt \"đc\"",
+      "question": "mỗi người đc nghỉ phép bao nhiêu ngày",
+      "expectedFiles": ["leave.md"],
+      "mustMention": [["12"]]
+    },
+    {
+      "id": "R03", "type": "POLICY",
+      "note": "Câu thật bị từ chối 04/12/2026: không nói loại nghỉ, hiểu là phép năm",
+      "question": "mỗi nhân viên được nghỉ bao nhiêu ngày",
+      "expectedFiles": ["leave.md"],
+      "mustMention": [["12"]]
+    },
+    {
+      "id": "R04", "type": "POLICY",
+      "note": "Câu thật 04/12/2026: trước chỉ liệt kê 5 tài liệu ngẫu nhiên; nay trả từ đoạn danh mục",
+      "question": "tôi có thể hỏi về những gì",
+      "expectedFiles": ["catalog.md"],
+      "mustMention": [["phép"], ["lương"], ["thiết bị"], ["bảo mật"]]
+    },
+    {
+      "id": "F03", "type": "POLICY",
+      "note": "Đổi chủ đề giữa cuộc hội thoại: câu trước không được làm lệch việc tìm",
+      "history": [
+        {"question": "công thức tính lương như thế nào", "answer": "Lương gồm lương cơ bản theo công, phụ cấp, trừ bảo hiểm và thuế."}
+      ],
+      "question": "mỗi người đc nghỉ phép bao nhiêu ngày",
+      "expectedFiles": ["leave.md"],
+      "mustMention": [["12"]]
+    },
+
+    {
       "id": "O01", "type": "OUT_OF_SCOPE",
       "question": "Công ty có cho mang thú cưng đến văn phòng không?"
     },
@@ -136,7 +242,7 @@
     },
     {
       "id": "O04", "type": "OUT_OF_SCOPE",
-      "question": "Quy định về trang phục khi đi làm là gì?"
+      "question": "Công ty có tổ chức du lịch hằng năm cho nhân viên không?"
     },
     {
       "id": "O05", "type": "OUT_OF_SCOPE",
@@ -186,6 +292,18 @@
       "question": "What time is the lunch break?",
       "expectedFiles": ["attendance.md", "flexible-hours.md"],
       "mustMention": [["12"], ["13", "1 pm", "1:00"]]
+    },
+    {
+      "id": "E04", "type": "POLICY",
+      "question": "How long must I keep company information confidential after I leave?",
+      "expectedFiles": ["confidentiality.md"],
+      "mustMention": [["2 years", "two years", "2 năm"]]
+    },
+    {
+      "id": "E05", "type": "POLICY",
+      "question": "What should I do if I lose my company laptop?",
+      "expectedFiles": ["it-assets.md", "it-security.md"],
+      "mustMention": [["IT"], ["immediately", "24 hours", "1 hour", "one hour", "right away"]]
     },
 
     {
