@@ -164,14 +164,18 @@ app:
       # Local để trống = gọi thẳng Google. proxy-secret lấy từ biến môi trường, trùng LLM_PROXY_SECRET bên Vercel.
       # base-url: https://hrm-workforce-navi.vercel.app/llm-proxy
       # proxy-secret: <APP_AI_LLM_PROXY_SECRET>
+    # Trợ lý hỏi đáp chính sách (AI-2, README module ai mục 4). Đã bật trả phí Gemini nên nâng giới hạn toàn hệ thống;
+    # giới hạn theo người giữ thấp để một người không chiếm hết hạn mức.
     policy-qa:
       enabled: true
+      rate-per-user-per-minute: 5      # giữ giới hạn theo người
+      rate-per-minute-total: 60        # nâng để nhiều người hỏi cùng lúc không bị chặn nhầm
     # Trợ lý phân bổ AI (workload bước 6, README module project mục 7.6): đoán kỹ năng từ mô tả việc, hỏi bằng câu.
-    # Dùng chung khoá Gemini ở trên. Hạn mức miễn phí thấp: giữ giới hạn dưới hạn mức của nhà cung cấp.
+    # Dùng chung khoá Gemini ở trên. Giữ giới hạn dưới hạn mức của nhà cung cấp (dùng gói miễn phí thì hạ xuống 5/10).
     allocation-assistant:
       enabled: true
-      rate-per-user-per-minute: 5
-      rate-per-minute-total: 10
+      rate-per-user-per-minute: 20
+      rate-per-minute-total: 60
 
 # Khi deploy sau reverse proxy (Nginx...) bật dòng dưới để lấy IP thật của client:
 # server.forward-headers-strategy: native
