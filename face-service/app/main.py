@@ -37,6 +37,21 @@ def create_app(settings: Settings | None = None, pipeline: FacePipeline | None =
     if pipeline:
         app.state.pipeline = pipeline
 
+    @app.middleware("http")
+    async def reject_early(request: Request, call_next):
+        # Service mở ra internet (Funnel): chặn request lạ TRƯỚC khi FastAPI đọc multipart, để người không có khóa
+        # không đẩy được file lớn vào máy. Kiểm lại khóa ở require_key vẫn giữ cho test và cho route khác.
+        if request.url.path.startswith("/v1/"):
+            expected = request.app.state.settings.internal_key
+            given = request.headers.get("x-internal-key") or ""
+            if not given or not hmac.compare_digest(given, expected):
+                return JSONResponse(status_code=401, content={"code": "UNAUTHORIZED", "message": "Missing or wrong X-Internal-Key"})
+            length = request.headers.get("content-length")
+            limit = request.app.state.settings.max_image_bytes + 64 * 1024  # thêm phần đầu multipart
+            if length and length.isdigit() and int(length) > limit:
+                return JSONResponse(status_code=413, content={"code": "IMAGE_TOO_LARGE", "message": "Image is too large"})
+        return await call_next(request)
+
     def require_key(request: Request, x_internal_key: str | None = Header(default=None)) -> None:
         expected = request.app.state.settings.internal_key
         if not x_internal_key or not hmac.compare_digest(x_internal_key, expected):
