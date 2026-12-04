@@ -17,7 +17,7 @@ Việc 2.2, AI-1, 2.10.2 (`docs/04`); nghiệp vụ `docs/06` B1. Chủ sở h�
 ```
 face/
 ├── client/FaceServiceClient      gọi POST /v1/embeddings (multipart nhị phân), map lỗi 422 → ErrorCode
-├── config/FaceProperties         app.ai.face.* (enabled, url, internal-key, timeout)
+├── config/FaceProperties         app.ai.face.* (enabled, url, fallback-url, internal-key, timeout, fallback-timeout)
 ├── entity/FaceProfile, FaceTemplate   bảng face_profiles, face_templates (embedding real[512] + ảnh mẫu)
 ├── service/FaceEnrollmentService HR đăng ký 3–5 ảnh, kiểm tra cùng một người, gỡ
 ├── service/FaceConsentService     nhân viên tự xác nhận bản hiện hành, gửi yêu cầu rút lại

@@ -102,7 +102,7 @@ volumes:
 - Container Redis cũ `hr-redis` (nếu có) phải dừng trước (`docker stop hr-redis`) vì trùng cổng 6379.
 - Service `api` (cách B) có trong `docker-compose.yml`, xem file để biết biến môi trường.
 - **Kho file local:** service `minio` (image `bitnamilegacy/minio`, bản cuối 07/2025 vì MinIO đã ngừng phát hành image cộng đồng); dự phòng `rustfs` (profile `rustfs`). Chi tiết: `modules/file/README.md`
-  khi bắt đầu module file; `ai-service` khi có `face-service/`.
+  khi bắt đầu module file; `face-service` khi có thư mục `face-service/`.
 
 ### 3.3. Quản lý DB local
 
@@ -142,7 +142,7 @@ Backend (đã chạy từ 14/10): `.github/workflows/ci.yml`, job `build-test`.
 |---|---|---|---|
 | backend | `pull_request` và `push` vào `main` | checkout → Java 21 (Temurin, cache Maven) → `./mvnw -B -ntp verify` (Testcontainers dựng Postgres + Redis) → lỗi thì tải `target/*-reports/` | khoảng 2 phút |
 | frontend | (chưa làm) | checkout → Node 22 → `npm ci` → lint → `tsc --noEmit` → test → build | < 5 phút |
-| ai-service | (chưa làm) | checkout → Python → lint (ruff) → pytest → `docker build` | < 5 phút |
+| face-service | (chưa làm) | checkout → Python → lint (ruff) → pytest → `docker build` | < 5 phút |
 
 Khi có `Dockerfile`: thêm bước `docker build` (chỉ kiểm tra, không đẩy). Khi có nhánh `production`:
 thêm trigger cho nhánh đó.
@@ -262,8 +262,7 @@ trái. Giới hạn `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` theo IP proxy đã
 kiosk qua ingress đó. Trước khi bật `ENFORCE`, kiểm tra trên staging rằng IP qua proxy khớp IP văn phòng.
 [Tomcat RemoteIpValve](https://tomcat.apache.org/tomcat-10.1-doc/api/org/apache/catalina/valves/RemoteIpValve.html)
 
-Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), `AI_SERVICE_BASE_URL`,
-`AI_SERVICE_INTERNAL_KEY`, tiền tố khóa Redis theo môi trường (`stg:`, `prod:`).
+Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), tiền tố khóa Redis theo môi trường (`stg:`, `prod:`).
 
 ### Frontend (Vercel)
 
@@ -344,7 +343,7 @@ Triển khai gợi ý: Bucket4j kết hợp Redis (Lettuce), hoặc tự viết 
 | Bucket | Nội dung | Ai đọc | Thời gian giữ |
 |---|---|---|---|
 | `avatars` | Ảnh đại diện (đã thu nhỏ còn 256 px) | Người đã đăng nhập | Lâu dài |
-| `face-enroll` | Ảnh đăng ký khuôn mặt, 3–5 ảnh/người | Chỉ backend và ai-service | Đến khi nhân viên nghỉ việc |
+| `face-enroll` | Ảnh đăng ký khuôn mặt, 3–5 ảnh/người | Chỉ backend và face-service | Đến khi nhân viên nghỉ việc |
 | `checkin-photos` | Ảnh vùng mặt mỗi lần check-in (160–224 px, WebP) | HR, quản lý trực tiếp | 60–90 ngày rồi tự xóa; riêng các lần nhận diện thất bại hoặc tin cậy thấp thì giữ lâu hơn |
 | `documents` | Scan hợp đồng, giấy tờ (PDF) | HR | Lâu dài |
 
@@ -379,34 +378,40 @@ Triển khai gợi ý: Bucket4j kết hợp Redis (Lettuce), hoặc tự viết 
 
 ---
 
-## 10. AI service (Python)
+## 10. face-service (Python)
 
 ### 10.1. Vai trò
 
-- Nhận diện khuôn mặt cho check-in (2.10): tách embedding từ ảnh, so sánh với embedding đã đăng ký, trả về `match`, `confidence`.
-- Có thể thêm các tác vụ AI khác nếu cần. Gọi LLM (3.10, 3.11) thì có thể đặt luôn trong backend Java, vì chỉ là gọi HTTP ra ngoài.
+- Nhận diện khuôn mặt cho check-in (2.10): face-service chỉ **tìm mặt, tính embedding 512 số và cắt ảnh mặt**. So khớp
+  với khuôn mặt đã đăng ký, quyết định ghi công và lưu ảnh đều ở backend Java. Gọi LLM (3.10, 3.11) nằm luôn trong backend.
 
 ### 10.2. Giao tiếp
 
-- Backend gọi ai-service qua HTTPS công khai (service free của Render không nhận kết nối nội bộ), kèm header `X-Internal-Key: <AI_SERVICE_INTERNAL_KEY>`. ai-service từ chối mọi request thiếu header này.
-- **Trình duyệt không gọi trực tiếp ai-service.** Luồng: trình duyệt → backend (kiểm tra quyền, rate limit) → ai-service.
-- Timeout từ backend tới ai-service khoảng 30 giây, vì ai-service có thể đang ngủ và cần thời gian khởi động.
+- Backend gọi face-service qua HTTPS công khai, kèm header `X-Internal-Key` (biến `FACE_SERVICE_KEY` bên face-service,
+  `APP_AI_FACE_INTERNAL_KEY` bên backend). face-service từ chối mọi request thiếu khóa (401).
+- **Trình duyệt và điện thoại kiosk không gọi trực tiếp face-service.** Luồng: kiosk → backend (kiểm IP văn phòng,
+  quyền) → face-service.
+- Backend có bản chính (`app.ai.face.url`, timeout ngắn) và bản dự phòng (`app.ai.face.fallback-url`, timeout 30 giây
+  vì có thể phải khởi động). Bản chính lỗi thì gọi bản dự phòng và bỏ qua bản chính 60 giây. Lỗi ảnh (422) không gọi lại.
 
-### 10.3. RAM
+### 10.3. Nơi chạy (chốt 04/12/2026)
 
-- RAM khi chạy = **RAM nền** (Python, thư viện, **trọng số mô hình đã nạp**, nằm thường trực suốt thời gian chạy) cộng **RAM tăng thêm khi có request** (giải mã ảnh, suy luận, thường vài chục MB). Không phải chỉ khi có request mới tốn RAM: mô hình nạp xong là chiếm RAM cho tới khi tắt.
-- Nếu RAM nền vượt 512 MB (giới hạn Render free) thì service bị kill ngay lúc khởi động. Thiếu RAM không làm nhận diện sai đi; nó làm service sập hoặc chậm. **Độ chính xác phụ thuộc vào mô hình được chọn.**
-- Quy trình:
-  1. Làm ở local với mô hình mình muốn; đo độ chính xác trên bộ ảnh của nhóm (ảnh đúng người, sai người, ánh sáng yếu).
-  2. Đo RAM bằng `docker stats` lúc nghỉ và lúc xử lý request.
-  3. Nếu vượt khoảng 450 MB thì thử mô hình nhẹ hơn (ví dụ YuNet + SFace của OpenCV dạng ONNX, vài chục MB), rồi so sánh lại độ chính xác.
-  4. Chọn dựa trên số đo thật, không đoán.
-- Nếu không có mô hình nào vừa 512 MB mà vẫn đủ chính xác: chạy ai-service trên máy local khi demo, hoặc dùng nền tảng khác có nhiều RAM hơn (cần xem xét lúc đó).
+| Bản | Nơi chạy | Ghi chú |
+|---|---|---|
+| Chính | Máy phụ Ubuntu của nhóm (i5-5200U, 7 GB RAM), `face-service/deploy/compose.yaml`, nghe ở `127.0.0.1:8000` | Ra internet qua **Tailscale Funnel** cổng 8443 (không cần tên miền, IP tĩnh hay mở cổng router). Đo 30 ảnh LFW: p50 0,33 s, p95 0,36 s; RAM 390–440 MB |
+| Dự phòng | Google Cloud Run (1 GiB, scale về 0) | Dùng khi máy phụ mất điện/mạng. Lần gọi đầu sau lúc rảnh chờ nạp model |
 
-### 10.4. Hạn mức Render
+- Hai bản dùng **cùng một Dockerfile**: model `buffalo_l` đóng sẵn trong image và kiểm SHA-256, `FACE_DET_SIZE=320`
+  (kích thước đã dùng khi chốt ngưỡng). Model hoặc kích thước khác nhau thì khuôn mặt đăng ký ở bản này so sai ở bản kia.
+- Đã loại: Render free (512 MB, 0,1 CPU: không đủ cho `buffalo_l`), Hugging Face Spaces (mục 13).
+- Rủi ro IP động **không** nằm ở face-service (backend gọi qua địa chỉ `*.ts.net` cố định) mà ở điện thoại kiosk khi
+  kiểm dải IP văn phòng: xem `modules/attendance/README.md` (chế độ OFF/AUDIT/ENFORCE).
 
-- 750 giờ/tháng tính cho cả workspace. Khi các service đều ngủ thì không vượt.
-- Tuần demo cần giữ thức cả `hrm-api-prod` lẫn ai-service, tốn 2 × 730 giờ, vượt hạn mức. Cách xử lý: đặt ai-service ở **tài khoản Render thứ 2**.
+### 10.4. RAM
+
+- RAM khi chạy = RAM nền (Python, thư viện, trọng số mô hình đã nạp, thường trực) cộng RAM tăng thêm khi có request
+  (giải mã ảnh, suy luận, vài chục MB). Thiếu RAM không làm nhận diện sai đi mà làm service sập hoặc chậm.
+- `compose.yaml` giới hạn 1,5 GB; Cloud Run đặt 1 GiB.
 
 ---
 
@@ -447,7 +452,7 @@ Mỗi thứ Hai, xem trang Usage của Render, Supabase và Upstash (khoảng 2 
 | DB dev dùng chung trên cloud | Xung đột Flyway giữa các nhánh; Supabase free chỉ có 2 project |
 | MinIO làm storage trên cloud | Render free không có ổ đĩa lưu lâu dài; MinIO bản cộng đồng không còn phát hành image và bản vá |
 | Supabase Auth | Đã có auth riêng; đổi lúc này là làm lại từ đầu |
-| Hugging Face Spaces cho ai-service | Từ 07/2026, tài khoản free mới không tạo được Space Docker |
+| Hugging Face Spaces cho face-service | Từ 07/2026, tài khoản free mới không tạo được Space Docker |
 | Koyeb, Fly.io, Railway | Không còn gói free dùng lâu dài |
 | Render Postgres free | Tự hết hạn sau 30 ngày |
 
@@ -456,8 +461,7 @@ Mỗi thứ Hai, xem trang Usage của Render, Supabase và Upstash (khoảng 2 
 ## 14. Việc còn mở
 
 - [ ] Thư viện rate limit: Bucket4j hay tự viết bằng Lua script.
-- [ ] Ai-service: `04` đang ghi để chung repo backend (thư mục `face-service/`); xác nhận lại trước P4.
-- [ ] Mô hình nhận diện khuôn mặt, chọn theo số đo độ chính xác và RAM (mục 10.3).
+- [x] face-service: chung repo backend (thư mục `face-service/`); model `buffalo_l`, chạy ở máy phụ + Cloud Run (mục 10.3).
 - [ ] Sao lưu DB prod: thêm bước `pg_dump` vào CD (làm ở P3 hoặc P5).
 - [ ] Xác minh: presigned PUT/GET với endpoint S3 của Supabase; cú pháp SeaweedFS local; R2 có bắt buộc thẻ không.
 - [x] Cập nhật schema chấm công: `attendance_punches` (mỗi lần quẹt một dòng, đã có 28/10). Bảng theo ngày đổi tên thành `timesheet_days`, làm ở việc 2.3 (bảng công).
