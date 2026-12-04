@@ -10,8 +10,10 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Chỉ mục tìm đoạn tài liệu trong bộ nhớ: từ khóa (BM25) và vector (cosine), ghép bằng RRF.
@@ -20,6 +22,9 @@ import java.util.Map;
  * khoảng), NOT_READY (chưa nạp được tài liệu nào).
  * Vector chỉ nằm trong bộ nhớ và được tính lại mỗi lần khởi động (~150 đoạn, vài lần gọi theo lô), nên đổi mô hình
  * embedding không để lại vector cũ.
+ * <p>
+ * Đoạn danh mục ({@link PolicyDocumentLoader#CATALOG_FILE}) không tham gia xếp hạng; nó chỉ được đưa vào (đứng đầu)
+ * khi câu hỏi hỏi về phạm vi của trợ lý ({@link TextNormalizer#asksForTopics}).
  */
 @Slf4j
 @Component
@@ -38,6 +43,8 @@ public class PolicyIndex {
     private static final int RRF_K = 60;
     /** Phủ từ khóa rất cao thì coi là liên quan dù embedding không đồng ý (bắt đúng thuật ngữ, tên tham số). */
     private static final double STRONG_COVERAGE = 0.8;
+    /** Giới hạn tổng độ dài các đoạn đưa cho LLM khi kéo thêm đoạn cùng mục (khoảng 3.000 token tiếng Việt). */
+    static final int MAX_CONTEXT_CHARS = 9000;
 
     private final PolicyDocumentLoader loader;
     private final EmbeddingGateway embeddings;
@@ -106,8 +113,9 @@ public class PolicyIndex {
         return snapshot.chunks().size();
     }
 
+    /** Số tài liệu thật, không tính đoạn danh mục tự sinh. */
     public int documentCount() {
-        return (int) snapshot.chunks().stream().map(PolicyChunk::file).distinct().count();
+        return (int) snapshot.chunks().stream().filter(c -> !isCatalog(c)).map(PolicyChunk::file).distinct().count();
     }
 
     public String embeddingModel() {
@@ -122,7 +130,9 @@ public class PolicyIndex {
         if (current.mode() == Mode.NOT_READY) {
             return new SearchResult(List.of(), false, Mode.NOT_READY);
         }
-        List<KeywordIndex.Hit> keywordHits = current.keywords().search(query);
+        List<PolicyChunk> all = current.chunks();
+        List<KeywordIndex.Hit> keywordHits = current.keywords().search(query).stream()
+                .filter(hit -> !isCatalog(all.get(hit.index()))).toList();
         float[] queryVector = null;
         if (current.mode() == Mode.HYBRID) {
             try {
@@ -139,7 +149,9 @@ public class PolicyIndex {
         if (queryVector != null) {
             for (int i = 0; i < total; i++) {
                 cosines[i] = dot(queryVector, current.vectors()[i]);
-                vectorOrder.add(i);
+                if (!isCatalog(all.get(i))) {
+                    vectorOrder.add(i);
+                }
             }
             vectorOrder.sort(Comparator.comparingDouble((Integer i) -> cosines[i]).reversed());
         }
@@ -156,10 +168,19 @@ public class PolicyIndex {
 
         List<Integer> ranked = new ArrayList<>(rrf.keySet());
         ranked.sort(Comparator.comparingDouble((Integer i) -> rrf.get(i)).reversed());
+        boolean asksForTopics = TextNormalizer.asksForTopics(query);
+        List<Integer> chosen = new ArrayList<>();
+        if (asksForTopics) {
+            for (int i = 0; i < total; i++) {
+                if (isCatalog(all.get(i))) {
+                    chosen.add(i);
+                }
+            }
+        }
+        chosen.addAll(withSiblings(all, ranked.subList(0, Math.min(properties.topK(), ranked.size()))));
         List<ScoredChunk> top = new ArrayList<>();
-        for (int i = 0; i < ranked.size() && top.size() < properties.topK(); i++) {
-            int index = ranked.get(i);
-            top.add(new ScoredChunk(current.chunks().get(index), cosines[index], coverage.getOrDefault(index, 0.0)));
+        for (int index : chosen) {
+            top.add(new ScoredChunk(all.get(index), cosines[index], coverage.getOrDefault(index, 0.0)));
         }
 
         boolean relevant;
@@ -172,7 +193,42 @@ public class PolicyIndex {
             relevant = !keywordHits.isEmpty() && keywordHits.stream()
                     .mapToDouble(KeywordIndex.Hit::coverage).max().orElse(0) >= properties.minKeywordCoverage();
         }
+        relevant |= asksForTopics;
         return new SearchResult(top, relevant, queryVector != null ? Mode.HYBRID : Mode.KEYWORD_ONLY);
+    }
+
+    /**
+     * Các đoạn đã chọn, mỗi đoạn kèm ngay sau nó các đoạn khác cùng mục cấp 2 (một mục dài bị cắt thành nhiều đoạn,
+     * vd hai nửa của "3. Công thức"), theo thứ tự trong tài liệu. Đoạn đã chọn luôn được giữ; đoạn kèm theo chỉ thêm
+     * khi tổng độ dài còn dưới {@link #MAX_CONTEXT_CHARS}.
+     */
+    static List<Integer> withSiblings(List<PolicyChunk> all, List<Integer> picked) {
+        Set<Integer> taken = new LinkedHashSet<>();
+        int length = picked.stream().mapToInt(i -> all.get(i).text().length()).sum();
+        for (int index : picked) {
+            taken.add(index);
+            PolicyChunk chunk = all.get(index);
+            if (chunk.topSection().isEmpty()) {
+                continue;
+            }
+            for (int other = 0; other < all.size(); other++) {
+                PolicyChunk sibling = all.get(other);
+                if (taken.contains(other) || picked.contains(other) || !sibling.file().equals(chunk.file())
+                        || !sibling.topSection().equals(chunk.topSection())) {
+                    continue;
+                }
+                if (length + sibling.text().length() > MAX_CONTEXT_CHARS) {
+                    continue;
+                }
+                taken.add(other);
+                length += sibling.text().length();
+            }
+        }
+        return new ArrayList<>(taken);
+    }
+
+    private static boolean isCatalog(PolicyChunk chunk) {
+        return PolicyDocumentLoader.CATALOG_FILE.equals(chunk.file());
     }
 
     private static float[] normalize(float[] vector) {

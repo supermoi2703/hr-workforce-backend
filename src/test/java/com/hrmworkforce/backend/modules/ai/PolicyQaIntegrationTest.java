@@ -238,7 +238,7 @@ class PolicyQaIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.enabled").value(true))
                 .andExpect(jsonPath("$.data.mode").value("HYBRID"))
-                .andExpect(jsonPath("$.data.documents").value(8))
+                .andExpect(jsonPath("$.data.documents").value(15))
                 .andExpect(jsonPath("$.data.chunks").isNumber());
     }
 

@@ -46,6 +46,10 @@ public class PolicyQaService {
 
     /** Hỏi nối tiếp: tìm đoạn theo cả câu hỏi trước đó, vì "thế thử việc thì sao?" một mình không đủ nghĩa. */
     private static final int HISTORY_CHARS_FOR_SEARCH = 300;
+    private static final int MIN_STANDALONE_TOKENS = 3;
+    private static final List<String> FOLLOW_UP_MARKERS = List.of(
+            "thi sao", "the con", "vay con", "con thi", "the thi", "truong hop do", "nhu vay", "cai do", "vu do",
+            "what about", "how about", "and if", "in that case");
 
     private final PolicyQaProperties properties;
     private final ChatGateway chat;
@@ -155,8 +159,12 @@ public class PolicyQaService {
         return new ArrayList<>(history.subList(from, history.size()));
     }
 
-    private static String searchText(String question, List<Turn> history) {
-        if (history.isEmpty()) {
+    /**
+     * Câu hỏi độc lập thì tìm bằng chính nó: ghép câu trước vào làm lệch kết quả khi người dùng đổi chủ đề (hỏi lương
+     * xong hỏi phép). Chỉ ghép khi câu hiện tại là câu nối tiếp.
+     */
+    static String searchText(String question, List<Turn> history) {
+        if (history.isEmpty() || !isFollowUp(question)) {
             return question;
         }
         String previous = history.get(history.size() - 1).question().strip();
@@ -164,6 +172,15 @@ public class PolicyQaService {
             previous = previous.substring(0, HISTORY_CHARS_FOR_SEARCH);
         }
         return previous + " " + question;
+    }
+
+    /** Câu nối tiếp: quá ít từ có nghĩa để tự đứng, hoặc có dấu hiệu hỏi tiếp ("thì sao", "thế còn", "what about"). */
+    static boolean isFollowUp(String question) {
+        if (TextNormalizer.queryTokens(question).size() < MIN_STANDALONE_TOKENS) {
+            return true;
+        }
+        String folded = " " + String.join(" ", TextNormalizer.fold(question).split("[^a-z0-9]+")).strip() + " ";
+        return folded.startsWith(" con ") || FOLLOW_UP_MARKERS.stream().anyMatch(marker -> folded.contains(" " + marker + " "));
     }
 
     record Verdict(boolean answered, String answer, List<String> sourceIds) {

@@ -228,6 +228,39 @@ class PolicyQaServiceTest {
     }
 
     @Test
+    void aStandaloneQuestionAfterAnotherTopicIsSearchedOnItsOwn() {
+        AnswerResponse response = service.ask(ask("mỗi người đc nghỉ phép bao nhiêu ngày",
+                new Turn("công thức tính lương như thế nào", "Lương gồm lương cơ bản, phụ cấp...")));
+
+        assertThat(response.answered()).isTrue();
+        assertThat(response.sources().get(0).file()).isEqualTo("leave.md");
+        assertThat(response.sources().get(0).excerpt()).contains("12 ngày phép năm");
+    }
+
+    @Test
+    void onlyShortOrLinkedQuestionsAreTreatedAsFollowUps() {
+        assertThat(PolicyQaService.isFollowUp("thế thử việc thì sao?")).isTrue();
+        assertThat(PolicyQaService.isFollowUp("Còn phép chưa dùng hết?")).isTrue();
+        assertThat(PolicyQaService.isFollowUp("what about interns?")).isTrue();
+        assertThat(PolicyQaService.isFollowUp("mỗi người đc nghỉ phép bao nhiêu ngày")).isFalse();
+        assertThat(PolicyQaService.isFollowUp("công thức tính lương như thế nào")).isFalse();
+
+        List<Turn> history = List.of(new Turn("công thức tính lương", "..."));
+        assertThat(PolicyQaService.searchText("mỗi người đc nghỉ phép bao nhiêu ngày", history))
+                .isEqualTo("mỗi người đc nghỉ phép bao nhiêu ngày");
+        assertThat(PolicyQaService.searchText("thế thử việc thì sao?", history))
+                .isEqualTo("công thức tính lương thế thử việc thì sao?");
+    }
+
+    @Test
+    void theInstructionsAskForAPartialAnswerRatherThanARefusal() {
+        assertThat(PolicyQaPromptBuilder.SYSTEM_PROMPT)
+                .contains("If they answer only part of it, answer that part")
+                .contains("only when no excerpt is relevant")
+                .contains("Danh mục chính sách");
+    }
+
+    @Test
     void currentValuesAreAskedForTheCallersOfficeAndShownOnlyForTheSourcesUsed() {
         ParameterValue weekly = new ParameterValue("remote.max_personal_days_per_week", "3", "4",
                 LocalDate.of(2026, 12, 1));
