@@ -6,3 +6,6 @@ eval/data/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Khóa nội bộ khi chạy bằng compose
+deploy/.env

@@ -1,2 +1,4 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+# face-service chạy trong container Linux: giữ LF để Dockerfile và script sh không vỡ khi checkout trên Windows
+/face-service/** text eol=lf

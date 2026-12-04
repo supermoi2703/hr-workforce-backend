@@ -48,7 +48,8 @@ Backend: `app.ai.face.enabled=true`, `url=http://localhost:8000`, `internal-key`
 | `FACE_THREADS` | `4` | Số luồng onnxruntime; nhiều hơn chưa chắc nhanh hơn (đo trên i5-13500H: 4 nhanh nhất) |
 | `FACE_MIN_FACE_PX` | `60` | |
 
-Docker: `docker build -t face-service .` rồi chạy với `-v <thư mục model>:/models/buffalo_l -e FACE_SERVICE_KEY=...`.
+Docker: `docker build -t face-service .` (model `buffalo_l` tải và kiểm SHA-256 ngay lúc build, `FACE_DET_SIZE=320`),
+chạy với `-e FACE_SERVICE_KEY=...`. Mọi nơi chạy phải dùng cùng image để embedding so khớp được với nhau.
 
 ## Đo độ chính xác (cổng AI-1)
 
@@ -68,7 +69,16 @@ set LFW_DATA_HOME=D:/DevCache/scikit_learn_data
 python -m pytest
 ```
 
-## RAM (đo 28/10 trên Windows)
+## Deploy (chốt 04/12/2026)
 
-Khoảng 270 MB lúc rảnh, khoảng 400 MB sau vài request. Render free (512 MB, 0,1 CPU) **không đủ** cho
-`buffalo_l` với tốc độ dưới 1 giây; phương án deploy xem `research_notes/checkin-cau-hoi-can-chot.md` mục D.
+- **Máy phụ Ubuntu (bản chính):** chép thư mục này sang máy, tạo `deploy/.env` chứa `FACE_SERVICE_KEY=<chuỗi ngẫu nhiên>`
+  (quyền 600), rồi `cd deploy && docker compose up -d --build`. Service chỉ nghe ở `127.0.0.1:8000`; ra internet bằng
+  `sudo tailscale funnel --bg --https=8443 http://127.0.0.1:8000`.
+- **Cloud Run (bản dự phòng):** cùng Dockerfile, 1 GiB RAM, cùng `FACE_SERVICE_KEY`.
+- Backend: `app.ai.face.url` = bản chính, `fallback-url` = bản dự phòng (xem `docs/05` mục 10).
+
+## RAM và tốc độ
+
+- Windows (28/10): khoảng 270 MB lúc rảnh, 400 MB sau vài request.
+- Máy phụ i5-5200U (04/12, 30 ảnh LFW, qua Docker): 390–440 MB; p50 0,33 s, p95 0,36 s mỗi ảnh.
+- Render free (512 MB, 0,1 CPU) không đủ cho `buffalo_l` với tốc độ dưới 1 giây.

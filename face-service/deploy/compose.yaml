@@ -1,0 +1,13 @@
+# Chạy face-service trên máy phụ (Ubuntu): chỉ nghe ở 127.0.0.1, ra internet qua Tailscale Funnel cổng 8443.
+# Khóa nội bộ nằm ở deploy/.env (FACE_SERVICE_KEY=...), không commit.
+services:
+  face-service:
+    build: ..
+    image: face-service:local
+    container_name: face-service
+    restart: always
+    env_file: .env
+    ports:
+      - "127.0.0.1:8000:8000"
+    mem_limit: 1500m
+    cpus: "3.0"   # chừa 1 luồng CPU cho các service khác trên máy phụ

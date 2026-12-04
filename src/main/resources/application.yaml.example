@@ -154,6 +154,10 @@ app:
       url: http://localhost:8000
       internal-key: dev-face-key     # trùng biến FACE_SERVICE_KEY khi chạy face-service
       timeout: 10s
+      # Bản dự phòng (vd Cloud Run), cùng model và cùng khóa. Bản chính lỗi thì gọi sang đây và bỏ qua bản chính 60s.
+      # Trên cloud: url = máy phụ qua Funnel, timeout 5s; fallback-url = Cloud Run, fallback-timeout 30s (khởi động).
+      # fallback-url:
+      fallback-timeout: 30s
     llm:
       api-key: api-key
       chat-model: gemini-3.1-flash-lite

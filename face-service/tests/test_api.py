@@ -47,6 +47,19 @@ def test_embeddings_require_the_internal_key(client):
     assert client.post("/v1/embeddings", files=files, headers={"X-Internal-Key": "wrong"}).status_code == 401
 
 
+def test_oversized_upload_is_rejected_before_reading(client):
+    big = b"x" * (5 * 1024 * 1024 + 100 * 1024)
+    files = {"image": ("a.jpg", big, "image/jpeg")}
+    response = client.post("/v1/embeddings", files=files, headers={"X-Internal-Key": KEY})
+    assert response.status_code == 413
+    assert response.json()["code"] == "IMAGE_TOO_LARGE"
+
+
+def test_wrong_key_is_rejected_even_with_a_huge_upload(client):
+    files = {"image": ("a.jpg", b"x" * (6 * 1024 * 1024), "image/jpeg")}
+    assert client.post("/v1/embeddings", files=files, headers={"X-Internal-Key": "wrong"}).status_code == 401
+
+
 def test_embeddings_return_a_512_vector(client):
     response = client.post("/v1/embeddings", files={"image": ("a.jpg", b"img", "image/jpeg")},
                            headers={"X-Internal-Key": KEY})
