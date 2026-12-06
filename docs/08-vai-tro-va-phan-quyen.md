@@ -167,7 +167,7 @@ Nút "Tạo dự án" hiện theo `GET /api/projects/create-scope`. API chặn l
 
 | Việc | PM | Trưởng phòng chủ quản | Giám đốc | Admin | Thành viên, HR, người ngoài |
 |---|---|---|---|---|---|
-| Thêm, bớt thành viên, đổi % | Có | Có | Có | Có | Không |
+| Thêm, bớt thành viên | Có | Có | Có | Có | Không |
 | Thêm, bớt người quan sát | Có | Có | Có | Có | Không |
 | Đổi PM | Không | Có | Có | Có | Không |
 

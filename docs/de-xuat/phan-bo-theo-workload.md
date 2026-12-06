@@ -2,7 +2,8 @@
 
 > Viết cho: Trường, Quang, Cường. Bản nháp 18/11/2026, viết lại sau buổi báo cáo với thầy hướng dẫn và thảo luận trong nhóm.
 >
-> **Trạng thái: đang phân tích, chưa code.** Trường đang lập plan trên nhánh `truongnd/feature/workload-allocation`.
+> **Trạng thái (07/12/2026): đã code theo [`goi-y-nhan-su-theo-task.md`](goi-y-nhan-su-theo-task.md)** và README module
+> `project`. Chỗ hai file nói khác nhau thì theo hai tài liệu đó. File này giữ làm bối cảnh (góp ý của thầy, hướng AI).
 > Ai có câu hỏi về phần này, xem [mục 8](#8-điểm-còn-mở) trước rồi ghi thêm vào đó, đừng hỏi lại từ đầu.
 >
 > Liên quan: [`dieu-phoi-cong-viec.md`](dieu-phoi-cong-viec.md) (việc, năng lực, gợi ý giao lại),

@@ -120,7 +120,8 @@ là quyền dùng chức năng). Manager không làm trưởng đơn vị nào t
 
 - Manager, HR, Admin xem kỹ năng của bất kỳ ai và tìm trên **toàn công ty** (kỹ năng không phải dữ liệu nhạy cảm;
   trưởng phòng cần tìm người ở team khác). Nhân viên chỉ xem của mình.
-- **PM là Employee** chưa tìm được: chốt ở 3.4 (hướng: PM của dự án còn hoạt động).
+- **PM là Employee** không tìm toàn công ty. PM tìm người cho task bằng "Gợi ý người" trong dự án (workload bước 4,
+  README module `project` mục 8).
 - Tìm: nhân viên **đang làm việc** đạt **mọi** yêu cầu, mặc định tính cả mức chưa xác nhận (`confirmedOnly=false`). Kỹ
   năng đã ngừng dùng vẫn tìm được khi chọn đích danh.
 
