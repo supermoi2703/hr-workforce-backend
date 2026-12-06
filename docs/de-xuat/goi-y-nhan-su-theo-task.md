@@ -5,8 +5,9 @@
 > **Trạng thái: đã chốt, đang làm.** Các quyết định ở mục 9. Code làm theo thứ tự mục 8, mỗi bước một PR. Đổi luật hay
 > con số nào thì sửa file này trong PR đó.
 >
-> File này **bổ sung** cho đề xuất gốc `docs/de-xuat/phan-bo-theo-workload.md` của Trường (ở nhánh
-> `truongnd/feature/workload-allocation`, chưa merge). Khái niệm workload, nhóm công việc (loại task), AI học giữ như đề
+> File này **bổ sung** cho đề xuất gốc `docs/de-xuat/phan-bo-theo-workload.md` của Trường (đã ở
+> `main`). Hai file nói khác nhau ở vài chỗ: **code làm theo file này** và README module `project`. Khái niệm
+> workload, nhóm công việc (loại task), AI học giữ như đề
 > xuất gốc. File này chỉ thêm ba phần: **hướng bài toán**, **luật tính tải cụ thể** và **trả lời mục 9** của đề xuất gốc.
 >
 > Liên quan: README module `project` mục 7, 8 (đặc biệt 8.6), [`dieu-phoi-cong-viec.md`](dieu-phoi-cong-viec.md).

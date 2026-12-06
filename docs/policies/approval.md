@@ -51,7 +51,9 @@ Mỗi yêu cầu có thể gồm **một hoặc nhiều bước duyệt**, làm 
 - Các lần điều chuyển được giữ lại làm **lịch sử công tác** của nhân viên.
 
 ### 2.3. Người theo dõi
-Một yêu cầu có thể có **người theo dõi**, ví dụ PM được báo khi nhân viên trong dự án xin nghỉ. Người theo dõi nhận thông báo và xem được yêu cầu, nhưng **không duyệt**.
+Một yêu cầu có thể có **người theo dõi**. Người theo dõi nhận thông báo và xem được yêu cầu, nhưng **không duyệt**.
+
+Hiện chỉ **đề xuất phân bổ** vào dự án có người theo dõi: nhân viên được đề xuất và sếp trực tiếp của họ. Đơn nghỉ, WFH, điều chuyển chưa có người theo dõi (PM chưa được báo khi người trong dự án xin nghỉ).
 
 ## 3. Không ai tự duyệt yêu cầu của chính mình
 

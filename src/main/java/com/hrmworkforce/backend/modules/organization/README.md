@@ -5,8 +5,8 @@ mỗi đơn vị, và các quan hệ suy ra từ đó (sếp trực tiếp, cấ
 
 > **Trạng thái (03/11/2026): bản thật.** Bảng tổ chức, API quản trị và gán trưởng đơn vị (mục 9); `OrgQueryService` đọc
 > dữ liệu thật (`OrgQueryServiceImpl`); bộ máy duyệt tìm sếp theo sơ đồ thật (`ApprovalOrgDirectory`, mục 5); API cây tổ
-> chức chỉ đọc cho màn hình `/organization` (mục 11). Còn lại: khóa ngoại `employees` → bảng tổ chức, dùng lại đơn vị
-> đã ngừng dùng trên giao diện, ảnh đại diện (mục 8).
+> chức chỉ đọc cho màn hình `/organization` (mục 11). Khóa ngoại `employees` → bảng
+> tổ chức đã có (05/11, `V20261105_1`). Còn lại: dùng lại đơn vị đã ngừng dùng trên giao diện, ảnh đại diện (mục 8).
 >
 > - Lý do các luật mới (Ban Giám đốc, bỏ qua người vắng dài, chặn ngừng dùng đơn vị còn người, lịch sử trưởng đơn vị) và
 >   đề xuất cho module khác: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../../../docs/de-xuat/to-chuc-va-luat-duyet.md).

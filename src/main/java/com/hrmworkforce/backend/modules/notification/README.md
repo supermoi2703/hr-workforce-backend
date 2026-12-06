@@ -35,7 +35,7 @@ Lưu **loại + tham số** (`params` jsonb), không lưu câu đã dịch: fron
 | `APPROVAL_COMPLETED` | `ApprovalCompletedEvent` | người tạo + người theo dõi, **trừ người vừa thao tác** | + status, comment | như trên |
 | `SKILL_DECLARED` | `EmployeeSkillDeclaredEvent` | **một nhóm**, theo chuỗi dự phòng: quản lý trực tiếp (`OrgQueryService.managerOf`); không có quản lý thì HR văn phòng (`hrOf`); văn phòng chưa có HR thì HR toàn công ty (role `HR_COMPANY`). Không gồm người khai. Có quản lý mà tài khoản bị khóa thì không chuyển sang HR | employeeId, employeeName, skillCode, level | `/skills?tab=pending` |
 | `SKILL_CONFIRMED` | `EmployeeSkillConfirmedEvent` | nhân viên (trừ khi tự mình) | skillCode, selfLevel, confirmedLevel, note | `/skills?tab=mine` |
-| `ALLOCATION_ENDED` | `AllocationChangedEvent` với percent 0 | người được phân bổ | projectCode, lastDay | `/projects/{code}?tab=members` |
+| `ALLOCATION_ENDED` | `AllocationChangedEvent` có `ended = true` | người được phân bổ | projectCode, lastDay | `/projects/{code}?tab=members` |
 | `PROJECT_MANAGER_ASSIGNED` / `_REMOVED` | `ProjectManagerChangedEvent` | PM mới / PM cũ | projectCode, effectiveFrom | `/projects/{code}` |
 | `CONTRACT_EXPIRING` | job 08:00 | HR văn phòng (`OrgQueryService.hrOf`) | contractId, employeeId, employeeName, contractNumber, endDate | `/contracts` |
 | `MISSING_CHECKOUT` | job 08:00 | nhân viên còn dòng công chưa kết thúc trong 7 ngày gần nhất (trừ hôm nay) | workDate | `/timesheets` |
