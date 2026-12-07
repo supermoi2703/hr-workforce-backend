@@ -127,4 +127,24 @@ class UtilizationCalculatorTest {
         assertThat(UtilizationCalculator.average(7, 2)).isEqualTo(4);
         assertThat(UtilizationCalculator.average(5, 0)).isZero();
     }
+
+    @Test
+    void actualPeriodIsTheFourFullWeeksBeforeThisWeek() {
+        UtilizationCalculator.Period expected = new UtilizationCalculator.Period(LocalDate.of(2026, 11, 9),
+                LocalDate.of(2026, 12, 6));
+        // Thứ Hai, giữa tuần, Chủ nhật của cùng tuần: cùng một kỳ
+        assertThat(UtilizationCalculator.actualPeriod(LocalDate.of(2026, 12, 7))).isEqualTo(expected);
+        assertThat(UtilizationCalculator.actualPeriod(LocalDate.of(2026, 12, 10))).isEqualTo(expected);
+        assertThat(UtilizationCalculator.actualPeriod(LocalDate.of(2026, 12, 13))).isEqualTo(expected);
+        assertThat(UtilizationCalculator.actualPeriod(LocalDate.of(2026, 12, 14)).from())
+                .isEqualTo(LocalDate.of(2026, 11, 16));
+    }
+
+    @Test
+    void actualPercentIsLoggedOverCapacityAndMayPassOneHundred() {
+        assertThat(UtilizationCalculator.actualPercent(9600, 9600)).isEqualTo(100);
+        assertThat(UtilizationCalculator.actualPercent(1000, 3000)).isEqualTo(33);
+        assertThat(UtilizationCalculator.actualPercent(4800, 3840)).isEqualTo(125);
+        assertThat(UtilizationCalculator.actualPercent(480, 0)).isZero();
+    }
 }

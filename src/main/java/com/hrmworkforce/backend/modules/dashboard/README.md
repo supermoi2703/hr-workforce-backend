@@ -26,10 +26,10 @@ về. API của khối không được xem trả `403 FORBIDDEN`.
 
 | Khối | API | Ai thấy | Nội dung |
 |---|---|---|---|
-| `ME` | `GET /me` | Mọi người | Đơn của tôi đang chờ, phép năm còn lại, dự án hôm nay và tổng %, chấm công hôm nay, phiếu lương |
+| `ME` | `GET /me` | Mọi người | Đơn của tôi đang chờ, phép năm (cả năm, đã cộng tới nay, đã dùng, đang giữ, còn lại), tải của tôi theo tuần (4 tuần qua theo giờ log, 8 tuần từ tuần này theo kế hoạch), dự án hôm nay và tổng %, chấm công hôm nay, phiếu lương |
 | `TEAM` | `GET /team` | Người có cấp dưới trên sơ đồ tổ chức (trưởng team, trưởng phòng, giám đốc), role nào cũng được | Đơn chờ tôi duyệt, ai nghỉ / WFH tuần này, kế hoạch 4 tuần của từng người, tỉ lệ đi muộn |
 | `HR` | `GET /hr?officeId=&departmentId=` | `employee:read` phạm vi văn phòng hoặc cả công ty (HR văn phòng, HR toàn công ty, Admin) | Số người, người vào / nghỉ 12 tháng, tỉ lệ nghỉ việc, cơ cấu theo phòng, loại nhân sự, thâm niên, cấp bậc, văn phòng, hợp đồng hết hạn 60 ngày tới (cần thêm `contract:read`), tỉ lệ đi làm hôm nay, quỹ lương |
-| `RESOURCES` | `GET /resources?officeId=&departmentId=&from=&to=` | Người xem được lịch phân bổ của ai đó ngoài mình (`AllocationScopeQuery`, cùng luật với `/allocations`) | Utilization kế hoạch / thực tế, bench, tính phí, quá tải, heatmap phòng × tuần, xu hướng theo tuần, top 8 dự án theo FTE |
+| `RESOURCES` | `GET /resources?officeId=&departmentId=&from=&to=` | Người xem được lịch phân bổ của ai đó ngoài mình (`AllocationScopeQuery`, cùng luật với `/allocations`) | Tỷ lệ sử dụng (utilization) kế hoạch / thực tế 4 tuần qua, bench, tính phí, quá tải, heatmap phòng × tuần, xu hướng theo tuần, top 8 dự án theo FTE |
 | | `GET /resources/export` | Như trên | File `.xlsx`, một dòng mỗi người, cùng phạm vi và bộ lọc |
 
 Phạm vi xem:
@@ -47,7 +47,7 @@ Bộ lọc `officeId` / `departmentId` chỉ thu hẹp trong phạm vi, không m
 
 ## 3. Luật tính
 
-**Utilization theo kế hoạch** (`UtilizationCalculator`):
+**Tỷ lệ sử dụng theo kế hoạch** (utilization kế hoạch, `UtilizationCalculator`):
 
 - **Ngày tính:** ngày làm việc theo lịch văn phòng (`CapacityService.availability`).
 - **% một ngày:** tổng % các dòng phân bổ phủ ngày đó, lấy từ `AllocationQueryService`. Từ workload bước 3 (README module
@@ -63,8 +63,15 @@ Bộ lọc `officeId` / `departmentId` chỉ thu hẹp trong phạm vi, không m
 - **Phần tính phí:** phần % nằm ở dự án có cờ `billable`.
 - **Khoảng xem:** mặc định 8 tuần từ thứ Hai tuần này, tối đa 182 ngày.
 
-**Utilization thực tế:** giờ log ÷ năng lực, tức ngày làm việc trừ nghỉ đã duyệt, mỗi ngày 8 giờ. Hiện là `null` vì chưa có
-nguồn (mục 4).
+**Tỷ lệ sử dụng thực tế** (utilization thực tế, `actualPercent`): giờ log ÷ năng lực, tức ngày làm việc trừ nghỉ đã duyệt,
+mỗi ngày 8 giờ, chỉ tính ngày người đó còn ở công ty.
+
+- **Kỳ: 4 tuần trọn đã qua** (thứ Hai cách đây 4 tuần → Chủ nhật tuần trước, `UtilizationCalculator.actualPeriod`), trả
+  ở `actualFrom`, `actualTo`. **Không** theo `[from, to]`: khoảng xem mặc định là các tuần tới, mà giờ log chỉ có ở ngày đã
+  qua, nên tính trên đúng khoảng đó thì người log đủ vẫn ra vài phần trăm.
+- Kế hoạch (các tuần đang xem) và thực tế (4 tuần qua) vì vậy là **hai kỳ khác nhau**; giao diện ghi rõ kỳ của thực tế.
+- Tính mọi dòng log (chưa có nộp / duyệt tuần, 3.15). Log vượt giờ chuẩn (làm thêm) làm số vượt 100%.
+- Số tổng hợp: trung bình cộng từng người, như kế hoạch. Khối Đội có số từng người; file Excel cột "Thực tế 4 tuần qua (%)".
 
 **Bench:** người không có giờ task đã lên lịch nào trong khoảng. Khối hiện kèm 3 kỹ năng (đã xác nhận trước, rồi mức cao
 hơn) và `unscheduledMinutes`: giờ việc chưa lên lịch (không có hạn, không trong sprint), để không kết luận vội là rảnh.
@@ -133,18 +140,11 @@ hơn) và `unscheduledMinutes`: giờ việc chưa lên lịch (không có hạn
     phiếu tháng cũ). Cần `payroll:read`; không có quyền hoặc chưa có kỳ nào phát hành trong khoảng thì `null`.
   - Phiếu gần nhất (khối Của tôi) = Net của phiếu mới nhất đã phát hành, không cần quyền vì là phiếu của chính mình.
 
-**Chưa có:**
+- **Giờ log** (`WorklogQuerySource` qua `WorklogQueryService` của module `worklog`): tổng phút log của từng người trong
+  kỳ thực tế, đọc một lần cho cả tập người. Tập người đã lọc theo quyền xem của khối nên không kiểm quyền thêm.
 
-| Interface | Cần cho | Chờ |
-|---|---|---|
-| `WorklogSource` | Utilization thực tế | `WorklogQueryService` (module `worklog`, Trường) |
-
-Bản hiện tại của nguồn này là `PendingSources`, mọi hàm trả rỗng, nên API trả `null` và frontend hiện "Chờ dữ liệu".
-Khi module kia có service đọc thì làm như sau:
-
-1. Viết một `@Component` cài đặt interface tương ứng, đặt trong `dashboard/spi`.
-2. Bỏ interface đó khỏi `PendingSources`.
-3. Không phải sửa service của dashboard.
+Mọi nguồn đã có bản thật; không còn ô "Chờ dữ liệu" do thiếu nguồn. Thêm nguồn mới thì viết một `@Component` cài đặt
+interface trong `dashboard/spi`, không phải sửa service của dashboard.
 
 Thẻ "chấm công hôm nay" của chính mình gọi thẳng `TimesheetService.of(me, hôm nay, hôm nay)`: chỉ một người, giống khi mở
 trang bảng công.

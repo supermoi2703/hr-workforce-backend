@@ -22,7 +22,27 @@ import java.util.UUID;
  */
 final class UtilizationCalculator {
 
+    /** Số tuần trọn đã qua dùng cho tỷ lệ sử dụng thực tế. */
+    static final int ACTUAL_WEEKS = 4;
+
     private UtilizationCalculator() {
+    }
+
+    /**
+     * Kỳ của tỷ lệ sử dụng thực tế: {@link #ACTUAL_WEEKS} tuần trọn trước tuần chứa {@code today} (thứ Hai → Chủ nhật).
+     * Giờ log chỉ có ở ngày đã qua, nên thực tế không tính trên khoảng đang xem (mặc định là các tuần tới).
+     */
+    static Period actualPeriod(LocalDate today) {
+        LocalDate thisMonday = today.minusDays(today.getDayOfWeek().getValue() - 1L);
+        return new Period(thisMonday.minusWeeks(ACTUAL_WEEKS), thisMonday.minusDays(1));
+    }
+
+    /** Giờ log ÷ năng lực, làm tròn; không có năng lực thì 0. Làm thêm giờ có thể vượt 100. */
+    static int actualPercent(int loggedMinutes, int capacityMinutes) {
+        return capacityMinutes <= 0 ? 0 : (int) Math.round(100.0 * loggedMinutes / capacityMinutes);
+    }
+
+    record Period(LocalDate from, LocalDate to) {
     }
 
     /**

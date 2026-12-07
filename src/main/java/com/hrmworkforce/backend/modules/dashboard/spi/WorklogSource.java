@@ -7,8 +7,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Giờ log thực tế cho utilization thực tế (3.6). Module {@code worklog} chưa có service public: bản hiện tại là
- * {@link PendingSources}, trả rỗng. Khi có {@code WorklogQueryService} thì thay bản cài đặt, không đổi dashboard.
+ * Giờ log cho tỷ lệ sử dụng thực tế (3.6). Bản cài đặt: {@link WorklogQuerySource}, đọc qua
+ * {@code WorklogQueryService} của module {@code worklog}.
  */
 public interface WorklogSource {
 

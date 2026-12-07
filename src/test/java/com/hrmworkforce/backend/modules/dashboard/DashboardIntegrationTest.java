@@ -179,7 +179,7 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.summary.people").value(6))
                 .andExpect(jsonPath("$.data.bench[*].person.fullName", hasItem("Binh")))
                 .andExpect(jsonPath("$.data.bench[*].person.fullName", not(hasItem("Khoa"))))
-                .andExpect(jsonPath("$.data.summary.actualPercent").value(nullValue()));
+                .andExpect(jsonPath("$.data.summary.actualPercent").value(0));
         resources(companyHrToken).andExpect(jsonPath("$.data.bench[*].person.fullName", hasItem("Khoa")));
         // Trưởng team thấy mình và cấp dưới
         resources(binhToken)
@@ -280,6 +280,25 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         // Trưởng phòng: mọi cấp dưới, kể cả qua trưởng team
         send(get("/api/dashboard/team"), chiToken)
                 .andExpect(jsonPath("$.data.members[*].person.fullName", containsInAnyOrder("An", "Binh")));
+    }
+
+    @Test
+    void actualUtilizationCountsLogsOfTheLastFourFullWeeksOnly() throws Exception {
+        LocalDate thisMonday = CapacityCalculator.mondayOf(today);
+        // Log tuần này (ngoài kỳ) không tính
+        worklog(an, today, 8 * 60);
+        send(get("/api/dashboard/team"), binhToken)
+                .andExpect(jsonPath("$.data.members[0].actualPercent").value(0));
+        resources(chiToken)
+                .andExpect(jsonPath("$.data.actualFrom").value(thisMonday.minusWeeks(4).toString()))
+                .andExpect(jsonPath("$.data.actualTo").value(thisMonday.minusDays(1).toString()));
+
+        worklog(an, thisMonday.minusDays(3), 8 * 60);
+        worklog(an, thisMonday.minusWeeks(4), 8 * 60);
+        worklog(an, thisMonday.minusWeeks(4).minusDays(1), 8 * 60);
+        // 2 ngày trong kỳ (16 giờ) ÷ 20 ngày làm việc × 8 giờ = 10%; ngày trước kỳ và tuần này không tính
+        send(get("/api/dashboard/team"), binhToken)
+                .andExpect(jsonPath("$.data.members[0].actualPercent").value(10));
     }
 
     // ===== HR =====
@@ -446,11 +465,18 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.allocatedPercent").value(0))
                 .andExpect(jsonPath("$.data.projects[*].code", containsInAnyOrder("DBCRM", "DBHRM")))
                 .andExpect(jsonPath("$.data.leave.year").value(today.getYear()))
+                .andExpect(jsonPath("$.data.leave.accrued").exists())
+                .andExpect(jsonPath("$.data.leave.held").exists())
+                // 4 tuần đã qua (thực tế) + 8 tuần từ tuần này (kế hoạch)
+                .andExpect(jsonPath("$.data.weeks", hasSize(12)))
+                .andExpect(jsonPath("$.data.weeks[0].plannedPercent").value(nullValue()))
+                .andExpect(jsonPath("$.data.weeks[4].actualPercent").value(nullValue()))
                 .andExpect(jsonPath("$.data.payslip").value(nullValue()));
         // Tài khoản không gắn hồ sơ: không có phần cá nhân
         send(get("/api/dashboard/me"), companyHrToken)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.leave").value(nullValue()))
+                .andExpect(jsonPath("$.data.weeks", hasSize(0)))
                 .andExpect(jsonPath("$.data.projects", hasSize(0)));
     }
 
@@ -477,6 +503,13 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
         Employee employee = employeeRepository.findById(employeeId).orElseThrow();
         employee.setTerminationDate(day);
         employeeRepository.saveAndFlush(employee);
+    }
+
+    private void worklog(UUID employeeId, LocalDate day, int minutes) {
+        jdbc.update("""
+                insert into worklogs (work_item_id, project_id, employee_id, work_date, minutes)
+                select id, project_id, ?, ?, ? from work_items where assignee_employee_id = ? limit 1
+                """, employeeId, day, minutes, employeeId);
     }
 
     private void terminate(UUID employeeId, LocalDate day) {
