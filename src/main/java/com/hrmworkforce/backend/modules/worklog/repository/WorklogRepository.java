@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,4 +19,19 @@ public interface WorklogRepository extends JpaRepository<Worklog, UUID> {
 
     @Query("select coalesce(sum(w.minutes), 0) from Worklog w where w.employeeId = :employeeId and w.workDate = :day")
     int sumMinutes(@Param("employeeId") UUID employeeId, @Param("day") LocalDate day);
+
+    // Tổng phút log của từng người trong [from, to] (WorklogQueryService). Người không log thì không có dòng.
+    @Query("""
+            select w.employeeId as employeeId, sum(w.minutes) as minutes from Worklog w
+            where w.employeeId in :employeeIds and w.workDate between :from and :to
+            group by w.employeeId
+            """)
+    List<EmployeeMinutes> sumMinutesByEmployee(@Param("employeeIds") Collection<UUID> employeeIds,
+                                               @Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    interface EmployeeMinutes {
+        UUID getEmployeeId();
+
+        Long getMinutes();
+    }
 }
