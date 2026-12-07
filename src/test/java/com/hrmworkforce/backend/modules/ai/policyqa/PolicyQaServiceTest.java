@@ -61,6 +61,7 @@ class PolicyQaServiceTest {
     void setUp() {
         chat = new FakeChatGateway();
         announcements = mock(AnnouncementIndex.class);
+        when(announcements.search(any(), any(), any())).thenReturn(AnnouncementIndex.NewsResult.NONE);
         index = new PolicyIndex(new PolicyDocumentLoader(properties), new FakeEmbeddingGateway(), properties, clock);
         index.rebuild();
         resolver = mock(PolicyParameterResolver.class);
@@ -261,6 +262,16 @@ class PolicyQaServiceTest {
                 .contains("If they answer only part of it, answer that part")
                 .contains("only when no excerpt is relevant")
                 .contains("Danh mục chính sách");
+    }
+
+    @Test
+    void aQuestionThatLostItsTopicAlsoGetsExcerptsFoundWithThePreviousQuestions() {
+        service.ask(ask("đăng ký trước ngày nào?", new Turn(REMOTE_QUESTION, "...")));
+
+        assertThat(chat.lastUserPrompt()).contains("remote-work.md");
+        assertThat(PolicyQaService.contextText("chi phí ai chịu?",
+                List.of(new Turn("câu một", "a"), new Turn("câu hai", "b"), new Turn("câu ba", "c"))))
+                .isEqualTo("câu hai câu ba chi phí ai chịu?");
     }
 
     @Test

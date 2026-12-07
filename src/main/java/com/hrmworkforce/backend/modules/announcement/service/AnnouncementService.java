@@ -54,6 +54,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Bảng tin nội bộ. Người đọc chỉ thấy bài ĐÃ ĐĂNG thuộc đối tượng nhận của mình; bài ngoài đối tượng nhận, nháp và bài
@@ -165,9 +166,15 @@ public class AnnouncementService {
         Specification<Announcement> spec = visibleTo(viewer()).and((root, query, cb) -> cb.or(
                 cb.isTrue(root.get("pinned")),
                 cb.greaterThanOrEqualTo(root.<Instant>get("publishedAt"), since)));
-        return repository.findAll(spec, PageRequest.of(0, limit, READ_ORDER)).stream()
-                .map(a -> new SearchableAnnouncement(a.getId(), a.getTitle(), a.getContent(), a.getPublishedAt()))
-                .toList();
+        List<Announcement> posts = repository.findAll(spec, PageRequest.of(0, limit, READ_ORDER)).getContent();
+        Map<UUID, CategoryRef> categories = categoryService.refs(posts.stream()
+                .map(Announcement::getCategoryId).collect(Collectors.toSet()));
+        return posts.stream().map(a -> {
+            CategoryRef category = categories.get(a.getCategoryId());
+            return new SearchableAnnouncement(a.getId(), a.getTitle(), a.getContent(),
+                    category == null ? null : category.name(), category == null ? null : category.nameEn(),
+                    a.getPublishedAt());
+        }).toList();
     }
 
     public Page<AnnouncementItem> listManage(AnnouncementStatus status, String q, Pageable pageable) {

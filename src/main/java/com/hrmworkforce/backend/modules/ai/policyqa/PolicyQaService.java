@@ -6,6 +6,7 @@ import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.ai.llm.ChatGateway;
 import com.hrmworkforce.backend.modules.ai.llm.ChatGateway.ChatReply;
 import com.hrmworkforce.backend.modules.ai.policyqa.AnnouncementIndex.NewsChunk;
+import com.hrmworkforce.backend.modules.ai.policyqa.AnnouncementIndex.NewsResult;
 import com.hrmworkforce.backend.modules.ai.policyqa.PolicyIndex.ScoredChunk;
 import com.hrmworkforce.backend.modules.ai.policyqa.PolicyIndex.SearchResult;
 import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.AnswerResponse;
@@ -51,6 +52,9 @@ public class PolicyQaService {
     /** Hỏi nối tiếp: tìm đoạn theo cả câu hỏi trước đó, vì "thế thử việc thì sao?" một mình không đủ nghĩa. */
     private static final int HISTORY_CHARS_FOR_SEARCH = 300;
     private static final int MIN_STANDALONE_TOKENS = 3;
+    /** Tìm thêm theo mạch trò chuyện: số câu hỏi trước được ghép và số đoạn được nối thêm cho mỗi nguồn. */
+    private static final int CONTEXT_QUESTIONS = 2;
+    private static final int CONTEXT_EXTRA_CHUNKS = 2;
     private static final List<String> FOLLOW_UP_MARKERS = List.of(
             "thi sao", "the con", "vay con", "con thi", "the thi", "truong hop do", "nhu vay", "cai do", "vu do",
             "what about", "how about", "and if", "in that case");
@@ -110,12 +114,18 @@ public class PolicyQaService {
         String text = searchText(question, history);
         float[] queryVector = index.embedQuery(text);
         SearchResult found = index.search(text, queryVector);
-        List<NewsChunk> news = properties.announcementsEnabled()
-                ? announcements.search(question, text, queryVector) : List.of();
-        if (!found.relevant() && news.isEmpty()) {
+        NewsResult board = searchBoard(question, text, queryVector);
+        List<ScoredChunk> policy = new ArrayList<>(found.relevant() ? found.chunks() : List.of());
+        List<NewsChunk> news = new ArrayList<>(board.chunks());
+        if (board.boardOnly() && !news.isEmpty()) {
+            // "Cho tôi xem thông báo": đoạn chính sách chỉ trùng chữ, đưa vào chỉ làm mô hình trả lời lạc
+            policy.clear();
+        } else {
+            addFromConversation(question, text, history, board.listing(), policy, news);
+        }
+        if (policy.isEmpty() && news.isEmpty()) {
             return refused(start, found, "no relevant excerpt");
         }
-        List<ScoredChunk> policy = found.relevant() ? found.chunks() : List.of();
 
         LocalDate today = LocalDate.now(clock);
         UUID officeId = currentUser.employeeId().flatMap(orgQuery::officeOf).orElse(null);
@@ -124,7 +134,7 @@ public class PolicyQaService {
 
         Instant llmStart = clock.instant();
         ChatReply reply = chat.completeJson(promptBuilder.system(),
-                promptBuilder.user(today, policy, news, parameters, history, question));
+                promptBuilder.user(today, policy, news, board.incomplete(), parameters, history, question));
         long searchMs = java.time.Duration.between(start, llmStart).toMillis();
         long llmMs = elapsed(llmStart);
         Verdict verdict = parse(reply.text());
@@ -144,6 +154,48 @@ public class PolicyQaService {
         List<SourceRef> sources = used.stream().map(c -> source(c, newsById.get(c.id()))).toList();
         log(start, found, reply, true, used.size(), searchMs, llmMs);
         return new AnswerResponse(true, verdict.answer().strip(), sources, shown, elapsed(start));
+    }
+
+    private NewsResult searchBoard(String question, String text, float[] queryVector) {
+        return properties.announcementsEnabled()
+                ? announcements.search(question, text, queryVector) : NewsResult.NONE;
+    }
+
+    /**
+     * Câu như "đăng ký trước ngày nào?" đủ từ để tìm riêng nhưng chủ đề nằm ở câu trước. Tìm thêm một lượt kèm các câu
+     * hỏi gần nhất và nối vài đoạn mới vào SAU kết quả chính, để đổi chủ đề thì kết quả chính vẫn đứng đầu.
+     */
+    private void addFromConversation(String question, String text, List<Turn> history, boolean listing,
+                                     List<ScoredChunk> policy, List<NewsChunk> news) {
+        if (history.isEmpty()) {
+            return;
+        }
+        String context = contextText(question, history);
+        if (context.equals(text)) {
+            return;
+        }
+        float[] vector = index.embedQuery(context);
+        SearchResult found = index.search(context, vector);
+        if (found.relevant()) {
+            Set<String> have = policy.stream().map(s -> s.chunk().id()).collect(Collectors.toSet());
+            found.chunks().stream().filter(s -> !have.contains(s.chunk().id())).limit(CONTEXT_EXTRA_CHUNKS)
+                    .forEach(policy::add);
+        }
+        // Đang trả danh sách thì không trộn thêm: mã đoạn của danh sách đánh theo thứ tự riêng
+        if (!listing) {
+            Set<String> have = news.stream().map(n -> n.chunk().id()).collect(Collectors.toSet());
+            searchBoard(question, context, vector).chunks().stream()
+                    .filter(n -> !have.contains(n.chunk().id())).limit(CONTEXT_EXTRA_CHUNKS).forEach(news::add);
+        }
+    }
+
+    static String contextText(String question, List<Turn> history) {
+        StringBuilder text = new StringBuilder();
+        for (Turn turn : history.subList(Math.max(0, history.size() - CONTEXT_QUESTIONS), history.size())) {
+            String previous = turn.question().strip();
+            text.append(previous, 0, Math.min(previous.length(), HISTORY_CHARS_FOR_SEARCH)).append(' ');
+        }
+        return text.append(question).toString();
     }
 
     private static SourceRef source(PolicyChunk chunk, NewsChunk news) {

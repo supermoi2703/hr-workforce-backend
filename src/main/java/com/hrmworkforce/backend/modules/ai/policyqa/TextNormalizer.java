@@ -39,15 +39,15 @@ final class TextNormalizer {
     private static final List<String> TOPIC_QUESTIONS = List.of(
             "hoi ve nhung gi", "hoi nhung gi", "hoi gi", "hoi ve gi", "hoi duoc gi", "ho tro nhung gi",
             "nhung chinh sach nao", "co nhung chinh sach", "cac chinh sach nao", "danh sach chinh sach",
-            "nhung chu de", "chu de nao",
-            "what can i ask", "what can you answer", "which policies", "what policies", "what topics", "which topics");
+            "nhung chu de", "chu de nao", "hoi duoc nhung gi", "giup duoc gi", "giup duoc nhung gi", "giup gi duoc",
+            "ban giup gi", "ban lam duoc gi", "ban lam duoc nhung gi", "ban la ai",
+            "what can i ask", "what can you answer", "which policies", "what policies", "what topics", "which topics",
+            "what can you do", "who are you", "how can you help");
 
-    /** Câu hỏi xin tin mới trên bảng tin ("có thông báo gì mới"), đã bỏ dấu. */
-    private static final List<String> NEWS_QUESTIONS = List.of(
-            "thong bao moi", "thong bao gi moi", "co gi moi", "tin moi", "tin gi moi", "bai dang moi",
-            "thong bao gan day", "bang tin co gi", "co thong bao gi", "co thong bao nao",
-            "latest news", "latest announcements", "recent announcements", "new announcements", "any news",
-            "what is new", "what s new");
+    /** Lời chào đứng một mình ("xin chào bạn") cũng là lúc nên giới thiệu trợ lý hỏi được gì. */
+    private static final Set<String> GREETINGS = Set.of("chao", "hello", "hi", "hey", "alo");
+    private static final Set<String> GREETING_WORDS = Set.of(
+            "chao", "hello", "hi", "hey", "alo", "xin", "ban", "bot", "ad", "em", "anh", "chi", "oi", "a", "nhe", "there");
 
     private TextNormalizer() {
     }
@@ -85,22 +85,17 @@ final class TextNormalizer {
         return result;
     }
 
-    /** Câu hỏi về việc trợ lý trả lời được những gì. */
+    /** Câu hỏi về việc trợ lý trả lời được những gì, hoặc chỉ là lời chào. */
     static boolean asksForTopics(String text) {
-        return containsAny(text, TOPIC_QUESTIONS);
+        String folded = " " + String.join(" ", fold(text).split("[^a-z0-9]+")).strip() + " ";
+        List<String> words = List.of(folded.strip().split(" "));
+        boolean greeting = words.stream().anyMatch(GREETINGS::contains) && GREETING_WORDS.containsAll(words);
+        return greeting || TOPIC_QUESTIONS.stream().anyMatch(phrase -> folded.contains(" " + phrase + " "));
     }
 
-    /** Câu hỏi xin tin mới: không có từ khóa nào để tìm, phải đưa các bài mới nhất. */
-    static boolean asksForNews(String text) {
-        return containsAny(text, NEWS_QUESTIONS);
-    }
-
-    private static boolean containsAny(String text, List<String> phrases) {
-        String folded = " " + String.join(" ", fold(text).split("[^a-z0-9]+")) + " ";
-        return phrases.stream().anyMatch(phrase -> folded.contains(" " + phrase + " "));
-    }
-
-    private static void addIfMeaningful(List<String> result, String token) {
+    private static void addIfMeaningful(List<String> result, String raw) {
+        // Số bỏ số 0 đầu để "tháng 6" khớp "12/06"
+        String token = raw.matches("0+[0-9]+") ? raw.replaceFirst("^0+(?=[0-9])", "") : raw;
         if (token.isEmpty() || STOP_WORDS.contains(token)) {
             return;
         }

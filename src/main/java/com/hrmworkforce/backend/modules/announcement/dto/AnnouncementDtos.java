@@ -26,7 +26,8 @@ public final class AnnouncementDtos {
     }
 
     /** Bài đã đăng mà người đang đăng nhập được xem, cho module khác đọc nội dung (trợ lý hỏi đáp). */
-    public record SearchableAnnouncement(UUID id, String title, String content, Instant publishedAt) {
+    public record SearchableAnnouncement(UUID id, String title, String content, String category, String categoryEn,
+                                         Instant publishedAt) {
     }
 
     /**

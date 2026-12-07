@@ -44,7 +44,7 @@ public class PolicyIndex {
     /** Phủ từ khóa rất cao thì coi là liên quan dù embedding không đồng ý (bắt đúng thuật ngữ, tên tham số). */
     static final double STRONG_COVERAGE = 0.8;
     /** Giới hạn tổng độ dài các đoạn đưa cho LLM khi kéo thêm đoạn cùng mục (khoảng 3.000 token tiếng Việt). */
-    static final int MAX_CONTEXT_CHARS = 9000;
+    static final int MAX_CONTEXT_CHARS = 10000;
 
     private final PolicyDocumentLoader loader;
     private final EmbeddingGateway embeddings;
