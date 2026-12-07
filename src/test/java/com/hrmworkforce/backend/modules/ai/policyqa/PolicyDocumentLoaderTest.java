@@ -117,4 +117,14 @@ class PolicyDocumentLoaderTest {
         assertThat(chunks).noneMatch(c -> c.text().contains("Chính sách giả định của công ty cho đồ án"));
         assertThat(chunks).hasSizeBetween(60, 400);
     }
+
+    /** Giá trị hiện hành chỉ được lấy khi đoạn tìm được ghi tên tham số: thiếu tên thì HR đổi mà trợ lý không biết. */
+    @Test
+    void everyAllowedParameterIsNamedInSomeDocument() {
+        List<String> named = new PolicyDocumentLoader(
+                new PolicyQaProperties(true, null, null, null, null, null, null, null, null, null, null, null, null))
+                .load().stream().flatMap(chunk -> chunk.parameterKeys().stream()).toList();
+
+        assertThat(named).containsAll(PolicyParameterWhitelist.keys());
+    }
 }

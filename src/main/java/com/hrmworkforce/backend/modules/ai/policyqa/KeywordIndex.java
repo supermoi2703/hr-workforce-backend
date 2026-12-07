@@ -43,7 +43,11 @@ final class KeywordIndex {
 
     /** Các đoạn có ít nhất một từ trùng, điểm cao trước. */
     List<Hit> search(String query) {
-        Set<String> terms = new HashSet<>(TextNormalizer.queryTokens(query));
+        return search(new HashSet<>(TextNormalizer.queryTokens(query)));
+    }
+
+    /** Như {@link #search(String)} với bộ từ đã tách sẵn. */
+    List<Hit> search(Set<String> terms) {
         if (terms.isEmpty()) {
             return List.of();
         }

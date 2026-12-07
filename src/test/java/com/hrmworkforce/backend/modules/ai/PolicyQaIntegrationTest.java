@@ -154,6 +154,18 @@ class PolicyQaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void changedPayrollAndApprovalSettingsReachTheModelToo() throws Exception {
+        setPolicy("payroll.personal_deduction", null, "17000000", LocalDate.now(clock));
+        setPolicy("approval.leave_hr_step_min_days", null, "5", LocalDate.now(clock));
+
+        ask(hr, "Mức giảm trừ cho bản thân khi tính thuế thu nhập cá nhân là bao nhiêu?").andExpect(status().isOk());
+        assertThat(chat.lastUserPrompt()).contains("payroll.personal_deduction = 17000000");
+
+        ask(hr, "Đơn nghỉ phép từ bao nhiêu ngày thì cần HR duyệt thêm?").andExpect(status().isOk());
+        assertThat(chat.lastUserPrompt()).contains("approval.leave_hr_step_min_days = 5");
+    }
+
+    @Test
     void aChangeScheduledForLaterIsAnnouncedWithItsDate() throws Exception {
         LocalDate later = LocalDate.now(clock).plusDays(10);
         setPolicy(WEEKLY_KEY, null, "2", later);
@@ -324,6 +336,35 @@ class PolicyQaIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.answered").value(true));
 
         assertThat(chat.lastUserPrompt()).contains("ZETA-77");
+    }
+
+    @Test
+    void askingWhichEventsAreComingListsThePostsOfThatCategory() throws Exception {
+        article("PUBLISHED", "COMPANY", null, null, 2, false, NEWS_CONTENT);
+
+        ask(an, "Sắp tới có sự kiện gì?").andExpect(status().isOk());
+
+        assertThat(chat.lastUserPrompt()).contains("ZETA-77");
+    }
+
+    @Test
+    void askingToSeeTheBoardSendsOnlyPostsWithTheirCategory() throws Exception {
+        article("PUBLISHED", "COMPANY", null, null, 2, false, NEWS_CONTENT);
+
+        ask(an, "Tôi hỏi gì được về bảng tin?").andExpect(status().isOk());
+
+        assertThat(chat.lastUserPrompt()).contains("ZETA-77", "category Sự kiện")
+                .doesNotContain("Danh mục chính sách", ".md ›");
+    }
+
+    @Test
+    void askingWhatTheAssistantDoesSendsBothThePolicyCatalogAndThePosts() throws Exception {
+        article("PUBLISHED", "COMPANY", null, null, 2, false, NEWS_CONTENT);
+
+        ask(an, "Bạn giúp được gì?").andExpect(status().isOk());
+
+        assertThat(chat.lastUserPrompt()).contains("Danh mục chính sách", "ZETA-77");
+        assertThat(chat.lastSystemPrompt()).contains("You cannot see the employee's own records");
     }
 
     // ===== Công cụ =====

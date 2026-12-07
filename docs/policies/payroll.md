@@ -38,7 +38,7 @@ Giải thích các đại lượng:
 - **Ngày công chuẩn** = số ngày làm việc của tháng theo lịch văn phòng (thứ Hai đến thứ Sáu, kể cả ngày lễ). Tham số `payroll.standard_days_mode`.
 - Ngày nghỉ không lương và ngày vắng không có trong ngày công hưởng lương.
 - **Đi muộn, về sớm không bị trừ lương** (`attendance.md` mục 4).
-- **Đơn giá giờ** = lương cơ bản / (ngày công chuẩn × 8).
+- **Đơn giá giờ** = lương cơ bản / (ngày công chuẩn × 8). Tham số `payroll.hours_per_day`.
 
 ### 2.1. Tháng có thay đổi lương
 
@@ -46,6 +46,7 @@ Tăng lương, hết thử việc hay đổi hợp đồng **giữa tháng** th�
 
 ## 3. Bảo hiểm bắt buộc
 
+Tham số `payroll.rate_social`, `payroll.rate_health`, `payroll.rate_unemployment`, `payroll.insurance_cap_multiple`, `payroll.base_salary`, `payroll.region_min_wage`.
 | | Người lao động | Công ty |
 |---|---|---|
 | Bảo hiểm xã hội | 8% | 17,5% |
@@ -65,6 +66,9 @@ Tăng lương, hết thử việc hay đổi hợp đồng **giữa tháng** th�
 - **Thu nhập tính thuế** = thu nhập chịu thuế − giảm trừ bản thân − giảm trừ người phụ thuộc − bảo hiểm người lao động đóng. Nhỏ hơn 0 thì bằng 0.
 - **Thuế** tính lũy tiến từng phần theo biểu 5 bậc:
 
+Tham số `payroll.personal_deduction`, `payroll.dependent_deduction`, `payroll.lunch_exempt_cap`.
+Tham số `payroll.tax_bracket_1_upto`, `payroll.tax_bracket_2_upto`, `payroll.tax_bracket_3_upto`, `payroll.tax_bracket_4_upto`.
+Tham số `payroll.tax_bracket_1_rate`, `payroll.tax_bracket_2_rate`, `payroll.tax_bracket_3_rate`, `payroll.tax_bracket_4_rate`, `payroll.tax_bracket_5_rate`.
 | Bậc | Thu nhập tính thuế mỗi tháng | Thuế suất |
 |---|---|---|
 | 1 | Đến 10 triệu | 5% |
@@ -80,10 +84,11 @@ Tăng lương, hết thử việc hay đổi hợp đồng **giữa tháng** th�
 
 - Chỉ tính giờ làm thêm có **đơn đã duyệt**.
 - Hệ số: ngày thường **150%**, ngày nghỉ hằng tuần **200%**, ngày lễ **300%**.
-- Giới hạn: không quá **40 giờ/tháng** và **200 giờ/năm** (Bộ luật Lao động 2019, Điều 107). Đơn vượt giới hạn bị chặn khi gửi.
+- Giới hạn: không quá **40 giờ/tháng** và **200 giờ/năm** (Bộ luật Lao động 2019, Điều 107). Đơn vượt giới hạn bị chặn khi gửi. Tham số `payroll.ot_rate_normal`, `payroll.ot_rate_weekly_off`, `payroll.ot_rate_holiday`, `payroll.ot_monthly_hour_cap`, `payroll.ot_yearly_hour_cap`.
 
 ## 6. Tham số có ngày hiệu lực
 
+Tham số `payroll.region_min_wage`, `payroll.base_salary`, `payroll.insurance_cap_multiple`, `payroll.personal_deduction`, `payroll.dependent_deduction`, `payroll.lunch_exempt_cap`.
 | Tham số | Giá trị | Hiệu lực từ | Căn cứ |
 |---|---|---|---|
 | Lương tối thiểu vùng I / II / III / IV | 5.310.000 / 4.730.000 / 4.140.000 / 3.700.000 đ | 01/01/2026 | NĐ 293/2025/NĐ-CP |

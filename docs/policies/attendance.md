@@ -9,7 +9,7 @@
 
 ## 1. Giờ làm việc
 
-- Mỗi văn phòng có **giờ làm mặc định**. Mặc định công ty: thứ Hai đến thứ Sáu, 8:30–17:30.
+- Mỗi văn phòng có **giờ làm mặc định**. Mặc định công ty: thứ Hai đến thứ Sáu, 8:30–17:30. Tham số `calendar.work_start` (giờ bắt đầu).
 - **Nghỉ trưa cố định 12:00–13:00** cho mọi người, mọi văn phòng. Một ngày làm việc là **8 giờ** (chưa tính nghỉ trưa).
 - Nhân viên có thể **đăng ký giờ làm riêng** (ví dụ 9:00–18:00), có duyệt. Từ ngày hiệu lực, giờ đã đăng ký thay giờ mặc định của văn phòng. Xem `flexible-hours.md`.
 - **Giờ làm áp dụng** cho một ngày = giờ đã đăng ký đang có hiệu lực, nếu không có thì giờ mặc định của văn phòng.
@@ -74,6 +74,7 @@ Công ty chấm công **bằng khuôn mặt**. Có hai cách:
 | Máy không nhận ra mặt | Thiếu lần chấm | Gửi giải trình |
 | Đi công tác, làm ở khách hàng mà chưa có đơn | Vắng | Gửi giải trình |
 
+- Ngày làm tại văn phòng: giờ vào và giờ ra phải cách nhau ít nhất **một nửa khung giờ phải làm**, không đủ thì tính là thiếu giờ ra. Tham số `attendance.min_span_percent` (mặc định 50).
 - **Giải trình** là một yêu cầu có duyệt (`approval.md`): ghi ngày, giờ vào/ra thực tế và lý do. Duyệt xong thì bảng công ngày đó được tính lại theo giờ giải trình.
 - Giải trình phải gửi **trước khi HR chốt công** của tháng đó. Sau khi chốt, xem [mục 9](#9-sau-khi-chốt-công).
 - HR có thể **sửa công** trực tiếp, nhưng bắt buộc ghi lý do. Mọi lần sửa đều được lưu vết.

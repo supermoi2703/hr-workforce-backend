@@ -22,9 +22,10 @@ hội thoại (client giữ, gửi lại vài lượt gần nhất).
 ```
 POST /api/ai/policy-qa {question, history}
   → kiểm tra độ dài → bật/tắt (FEATURE_DISABLED) → giới hạn tần suất (429)
-  → câu nối tiếp ("thì sao", "thế còn", quá ít từ) mới ghép câu hỏi trước; câu độc lập tìm bằng chính nó
+  → câu nối tiếp ("thì sao", "thế còn", quá ít từ) mới ghép câu hỏi trước; câu độc lập tìm bằng chính nó, và nếu có
+    lịch sử thì tìm thêm một lượt kèm 2 câu hỏi trước, nối thêm tối đa 2 đoạn mỗi nguồn vào sau kết quả chính
   → tìm đoạn: BM25 từ khóa (mở rộng viết tắt: đc, ko, nv, wfh, ot...) + vector (cosine), ghép bằng RRF
-  → lấy top-k đoạn, kéo thêm các đoạn cùng mục ## (một mục dài bị cắt) trong giới hạn ~9.000 ký tự
+  → lấy top-k đoạn, kéo thêm các đoạn cùng mục ## (một mục dài bị cắt) trong giới hạn ~10.000 ký tự
   → hỏi "hỏi được gì / có chính sách nào" → thêm đoạn "Danh mục chính sách" tự sinh lên đầu
   → tìm thêm trong bảng tin (xem mục 2.1)
   → cả hai nguồn không có đoạn đủ liên quan → từ chối, KHÔNG gọi LLM
@@ -38,9 +39,13 @@ POST /api/ai/policy-qa {question, history}
   `PolicySettings.findRaw` (theo văn phòng người hỏi, ngày hôm nay) và thay đổi đã lên lịch qua
   `PolicySettings.nextChange` ("từ ngày X là Y"). Khóa chưa có trong DB (`attendance.photo_retention_days`,
   `leave.carry_over_max_days`, `leave.carry_over_expiry`, `payroll.standard_days_mode`) thì dùng số trong tài liệu.
+- **Viết tài liệu:** mọi khóa trong danh sách trắng phải được nhắc tên (câu "Tham số `...`.") ngay tại đoạn ghi con số,
+  không cách dòng trống. Thiếu thì HR đổi giá trị mà trợ lý vẫn đọc số cũ; `PolicyDocumentLoaderTest` kiểm tra việc này.
 - **Danh sách trắng** (`PolicyParameterWhitelist`): chỉ quy định mà nhân viên được biết (phép, WFH, giờ làm, ngưỡng duyệt,
   tham số lương theo luật). Không bao giờ có `face.*`, cửa sổ chống chấm trùng, tham số chốt công, KPI... Là hằng số
   trong code, có test; thêm khóa phải qua review.
+- **Số liệu cá nhân:** trợ lý không xem được phép còn lại, lương, chấm công của người hỏi; prompt dặn nói rõ điều đó
+  và chỉ trang để xem, rồi mới nêu quy định chung.
 - **Trả lời một phần thay vì từ chối:** tài liệu chỉ có một phần câu trả lời thì LLM trả lời phần đó và nói phần nào
   chưa quy định; chỉ từ chối khi không đoạn nào liên quan. Câu hỏi rộng (công thức, quy trình) trả lời dạng danh sách.
 - **Tìm từ khóa không dùng tên tài liệu:** tên tài liệu lặp ở mọi đoạn của file (vd "Quy chế tính lương") nên chỉ đưa
@@ -57,7 +62,17 @@ POST /api/ai/policy-qa {question, history}
   trang bảng tin) rồi mới tìm, nên người hỏi không bao giờ nhận đoạn của bài mình không được xem, và bài vừa sửa / gỡ có
   hiệu lực ngay. Chỉ vector được giữ trong bộ nhớ, tính lại khi nội dung bài đổi.
 - Bài đăng trong 24 tháng gần đây (bài ghim không tính tuổi), tối đa 200 bài; đưa tối đa 3 đoạn, mỗi đoạn phải tự đủ
-  liên quan. Hỏi "có thông báo gì mới" thì đưa 5 bài mới nhất.
+  liên quan.
+- **Hiểu câu hỏi (`NewsQuery`)**, chỉ ảnh hưởng cách tìm:
+  - Nhắc bảng tin / thông báo / bài đăng / sự kiện mà không nêu chủ đề thì trả danh sách ("cho tôi xem thông báo",
+    "tháng 6 có hoạt động nào"): tối đa 10 bài mới nhất, lọc theo loại bài và tháng / năm, không kèm đoạn chính sách. Còn
+    bài thì dặn mô hình nói danh sách chưa đủ.
+  - Hỏi trợ lý làm được gì, "bạn là ai" hoặc chỉ chào: đưa 5 bài mới nhất cùng danh mục chính sách; câu có nhắc bảng tin
+    thì chỉ đưa bài.
+  - Từ chỉ thời gian và từ chung ("cuối năm nay", "lịch", "thông báo") không tính vào tỷ lệ trùng; năm, tháng cụ thể chỉ
+    dùng để xếp thứ tự.
+  - Danh sách từ đồng nghĩa nhỏ (tất niên, du lịch, khám sức khỏe), thêm khi gặp từ mới. Gõ sai chính tả không được sửa.
+  - Tìm được cả theo tên loại bài và ngày đăng.
 - Đoạn gửi kèm **ngày đăng**. Tài liệu chính sách là quy định chính; hỏi về một thời điểm ("năm ngoái") thì mô hình chọn
   theo ngày ghi trong bài. Không lọc cứng theo năm đăng.
 - Bài đăng không mang khóa tham số. Chữ nằm trong ảnh bìa không đọc được.
@@ -76,6 +91,7 @@ ai/
     ├── PolicyDocumentLoader   đọc classpath policies/*.md, bỏ khối ghi chú và mục chưa chốt, cắt đoạn theo tiêu đề
     ├── PolicyIndex, KeywordIndex, TextNormalizer   tìm đoạn (bỏ dấu tiếng Việt), chế độ dự phòng
     ├── AnnouncementIndex      tìm đoạn trong bài bảng tin người hỏi được xem
+    ├── NewsQuery              hiểu câu hỏi về bảng tin: danh sách, thời gian, từ đồng nghĩa
     ├── PolicyParameterResolver, PolicyParameterWhitelist
     ├── PolicyQaPromptBuilder, PolicyQaService, PolicyQaRateLimiter, PolicyQaStartup
     └── dto/PolicyQaDtos

@@ -54,6 +54,8 @@ Net không làm tròn thêm; âm hoặc nhỏ hơn lương tối thiểu vùng t
 
 ## 4. Bảng tham số có ngày hiệu lực
 
+Tham số `payroll.region_min_wage`, `payroll.base_salary`, `payroll.insurance_cap_multiple`, `payroll.rate_social`, `payroll.rate_health`, `payroll.rate_unemployment`.
+Tham số `payroll.personal_deduction`, `payroll.dependent_deduction`, `payroll.lunch_exempt_cap`, `payroll.ot_rate_normal`, `payroll.ot_rate_weekly_off`, `payroll.ot_rate_holiday`, `payroll.ot_monthly_hour_cap`, `payroll.ot_yearly_hour_cap`.
 | Tham số | Giá trị | Hiệu lực từ | Ghi chú |
 |---|---|---|---|
 | Lương tối thiểu vùng I | 5.310.000 | 01/01/2026 | Nguồn thứ cấp (NĐ 293/2025) |

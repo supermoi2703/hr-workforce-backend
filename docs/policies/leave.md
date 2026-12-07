@@ -51,7 +51,7 @@ Nghỉ lễ, Tết theo lịch văn phòng, không cần xin và không trừ ph
 
 ## 5. Duyệt đơn
 
-- Đơn nghỉ đi qua quy trình phê duyệt ở `approval.md`: quản lý trực tiếp duyệt. Đơn **từ 3 ngày trở lên** thêm bước HR văn phòng.
+- Đơn nghỉ đi qua quy trình phê duyệt ở `approval.md`: quản lý trực tiếp duyệt. Đơn **từ 3 ngày trở lên** thêm bước HR văn phòng. Tham số `approval.leave_hr_step_min_days`.
 - Trong lúc đơn chờ duyệt, số ngày phép xin nghỉ bị **tạm giữ**: chưa trừ hẳn, nhưng không dùng cho đơn khác được.
 - Đơn được duyệt: trừ phép chính thức, và ngày đó trên bảng công chuyển thành "nghỉ có lương" hoặc "nghỉ không lương".
 - Đơn bị từ chối hoặc nhân viên rút đơn: số ngày tạm giữ được **trả lại**.
