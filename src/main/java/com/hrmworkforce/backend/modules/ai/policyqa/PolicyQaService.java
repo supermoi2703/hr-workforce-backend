@@ -5,12 +5,14 @@ import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.ai.llm.ChatGateway;
 import com.hrmworkforce.backend.modules.ai.llm.ChatGateway.ChatReply;
+import com.hrmworkforce.backend.modules.ai.policyqa.AnnouncementIndex.NewsChunk;
 import com.hrmworkforce.backend.modules.ai.policyqa.PolicyIndex.ScoredChunk;
 import com.hrmworkforce.backend.modules.ai.policyqa.PolicyIndex.SearchResult;
 import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.AnswerResponse;
 import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.AskRequest;
 import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.ParameterValue;
 import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.SourceRef;
+import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.SourceType;
 import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.StatusResponse;
 import com.hrmworkforce.backend.modules.ai.policyqa.dto.PolicyQaDtos.Turn;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
@@ -30,11 +32,13 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * Hỏi đáp chính sách (AI-2): tìm đoạn liên quan, ghép giá trị tham số hiện hành, nhờ LLM trả lời CHỈ từ đó.
+ * Hỏi đáp chính sách (AI-2): tìm đoạn liên quan trong tài liệu và bài bảng tin người hỏi được xem, ghép giá trị tham số
+ * hiện hành, nhờ LLM trả lời CHỈ từ đó.
  * <p>
- * Luồng: kiểm tra → bật/tắt → giới hạn tần suất → tìm đoạn → (không có đoạn đủ liên quan: từ chối, KHÔNG gọi LLM) →
+ * Luồng: kiểm tra → bật/tắt → giới hạn tần suất → tìm đoạn → (cả hai nguồn không liên quan: từ chối, KHÔNG gọi LLM) →
  * tham số hiện hành → LLM trả JSON → kiểm tra id nguồn → trả lời.
  * <p>
  * Nguồn do server dựng từ id LLM nêu, id lạ bị bỏ; không còn nguồn hợp lệ thì coi như không trả lời được, nên LLM
@@ -54,6 +58,7 @@ public class PolicyQaService {
     private final PolicyQaProperties properties;
     private final ChatGateway chat;
     private final PolicyIndex index;
+    private final AnnouncementIndex announcements;
     private final PolicyParameterResolver parameterResolver;
     private final PolicyQaPromptBuilder promptBuilder;
     private final PolicyQaRateLimiter rateLimiter;
@@ -63,12 +68,13 @@ public class PolicyQaService {
     private final JsonMapper json = JsonMapper.builder().build();
 
     public PolicyQaService(PolicyQaProperties properties, ChatGateway chat, PolicyIndex index,
-                           PolicyParameterResolver parameterResolver, PolicyQaPromptBuilder promptBuilder,
+                           AnnouncementIndex announcements, PolicyParameterResolver parameterResolver, PolicyQaPromptBuilder promptBuilder,
                            PolicyQaRateLimiter rateLimiter, CurrentUserProvider currentUser,
                            OrgQueryService orgQuery, Clock clock) {
         this.properties = properties;
         this.chat = chat;
         this.index = index;
+        this.announcements = announcements;
         this.parameterResolver = parameterResolver;
         this.promptBuilder = promptBuilder;
         this.rateLimiter = rateLimiter;
@@ -101,23 +107,30 @@ public class PolicyQaService {
 
         List<Turn> history = recentHistory(request.history());
         index.ensureReady();
-        SearchResult found = index.search(searchText(question, history));
-        if (!found.relevant()) {
+        String text = searchText(question, history);
+        float[] queryVector = index.embedQuery(text);
+        SearchResult found = index.search(text, queryVector);
+        List<NewsChunk> news = properties.announcementsEnabled()
+                ? announcements.search(question, text, queryVector) : List.of();
+        if (!found.relevant() && news.isEmpty()) {
             return refused(start, found, "no relevant excerpt");
         }
+        List<ScoredChunk> policy = found.relevant() ? found.chunks() : List.of();
 
         LocalDate today = LocalDate.now(clock);
         UUID officeId = currentUser.employeeId().flatMap(orgQuery::officeOf).orElse(null);
-        List<PolicyChunk> chunks = found.chunks().stream().map(ScoredChunk::chunk).toList();
+        List<PolicyChunk> chunks = policy.stream().map(ScoredChunk::chunk).toList();
         List<ParameterValue> parameters = parameterResolver.resolve(chunks, officeId, today);
 
         Instant llmStart = clock.instant();
         ChatReply reply = chat.completeJson(promptBuilder.system(),
-                promptBuilder.user(today, found.chunks(), parameters, history, question));
+                promptBuilder.user(today, policy, news, parameters, history, question));
         long searchMs = java.time.Duration.between(start, llmStart).toMillis();
         long llmMs = elapsed(llmStart);
         Verdict verdict = parse(reply.text());
-        Map<String, PolicyChunk> byId = chunks.stream()
+        Map<String, NewsChunk> newsById = news.stream()
+                .collect(Collectors.toMap(n -> n.chunk().id(), Function.identity()));
+        Map<String, PolicyChunk> byId = Stream.concat(chunks.stream(), news.stream().map(NewsChunk::chunk))
                 .collect(Collectors.toMap(PolicyChunk::id, Function.identity(), (a, b) -> a));
         List<PolicyChunk> used = verdict.sourceIds().stream().map(byId::get).filter(c -> c != null).toList();
         if (!verdict.answered() || verdict.answer().isBlank() || used.isEmpty()) {
@@ -128,10 +141,16 @@ public class PolicyQaService {
         Set<String> usedKeys = new LinkedHashSet<>();
         used.forEach(c -> usedKeys.addAll(c.parameterKeys()));
         List<ParameterValue> shown = parameters.stream().filter(p -> usedKeys.contains(p.key())).toList();
-        List<SourceRef> sources = used.stream()
-                .map(c -> new SourceRef(c.id(), c.file(), c.section(), c.text())).toList();
+        List<SourceRef> sources = used.stream().map(c -> source(c, newsById.get(c.id()))).toList();
         log(start, found, reply, true, used.size(), searchMs, llmMs);
         return new AnswerResponse(true, verdict.answer().strip(), sources, shown, elapsed(start));
+    }
+
+    private static SourceRef source(PolicyChunk chunk, NewsChunk news) {
+        return news == null
+                ? new SourceRef(chunk.id(), chunk.file(), chunk.section(), chunk.text(), SourceType.POLICY, null, null)
+                : new SourceRef(chunk.id(), chunk.file(), chunk.section(), chunk.text(), SourceType.ANNOUNCEMENT,
+                        news.announcementId(), news.publishedOn());
     }
 
     private AnswerResponse refused(Instant start, SearchResult found, String reason) {

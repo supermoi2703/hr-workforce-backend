@@ -16,12 +16,16 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  @param ratePerUserPerMinute    số câu hỏi mỗi người mỗi phút
  @param ratePerMinuteTotal      số câu hỏi mỗi phút của cả hệ thống (đặt dưới hạn mức của nhà cung cấp)
  @param indexRetryAfterSeconds  thời gian tối thiểu giữa hai lần thử lập lại chỉ mục khi embedding đã lỗi
+ @param announcementsEnabled    trả lời thêm từ bài bảng tin người hỏi được xem (mặc định bật)
+ @param announcementMonths      chỉ đọc bài đăng trong chừng này tháng gần đây (bài đang ghim thì không tính tuổi)
+ @param announcementTopK        số đoạn bảng tin tối đa đưa cho LLM
 */
 @ConfigurationProperties("app.ai.policy-qa")
 public record PolicyQaProperties(boolean enabled, Integer topK, Double minCosine, Double minKeywordCoverage,
                                  Integer maxQuestionLength, Integer maxHistoryTurns, Integer maxChunkChars,
                                  Integer ratePerUserPerMinute, Integer ratePerMinuteTotal,
-                                 Integer indexRetryAfterSeconds) {
+                                 Integer indexRetryAfterSeconds, Boolean announcementsEnabled,
+                                 Integer announcementMonths, Integer announcementTopK) {
 
     public PolicyQaProperties {
         topK = positive(topK, 8);
@@ -33,6 +37,9 @@ public record PolicyQaProperties(boolean enabled, Integer topK, Double minCosine
         ratePerUserPerMinute = positive(ratePerUserPerMinute, 5);
         ratePerMinuteTotal = positive(ratePerMinuteTotal, 10);
         indexRetryAfterSeconds = positive(indexRetryAfterSeconds, 60);
+        announcementsEnabled = announcementsEnabled == null || announcementsEnabled;
+        announcementMonths = positive(announcementMonths, 24);
+        announcementTopK = positive(announcementTopK, 3);
     }
 
     private static int positive(Integer value, int fallback) {

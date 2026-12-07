@@ -11,6 +11,7 @@ import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.BoardS
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CategoryDetail;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CategoryRef;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.CreateAnnouncementRequest;
+import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.SearchableAnnouncement;
 import com.hrmworkforce.backend.modules.announcement.dto.AnnouncementDtos.UpdateAnnouncementRequest;
 import com.hrmworkforce.backend.modules.announcement.entity.Announcement;
 import com.hrmworkforce.backend.modules.announcement.enums.AnnouncementAudience;
@@ -151,6 +152,22 @@ public class AnnouncementService {
                 .filter(a -> a.getStatus() == AnnouncementStatus.PUBLISHED && isVisible(a, viewer()))
                 .orElseThrow(() -> new BusinessException(ErrorCode.ANNOUNCEMENT_NOT_FOUND));
         return toDetail(announcement);
+    }
+
+    /**
+     * Nội dung các bài người đang đăng nhập được xem, đăng từ {@code since} (bài đang ghim thì không tính tuổi), tối đa
+     * {@code limit} bài. Cùng luật quyền với danh sách bài; không có quyền announcement:read thì rỗng.
+     */
+    public List<SearchableAnnouncement> searchableForCurrentUser(Instant since, int limit) {
+        if (!currentUser.hasPermission(PermissionCodes.ANNOUNCEMENT_READ)) {
+            return List.of();
+        }
+        Specification<Announcement> spec = visibleTo(viewer()).and((root, query, cb) -> cb.or(
+                cb.isTrue(root.get("pinned")),
+                cb.greaterThanOrEqualTo(root.<Instant>get("publishedAt"), since)));
+        return repository.findAll(spec, PageRequest.of(0, limit, READ_ORDER)).stream()
+                .map(a -> new SearchableAnnouncement(a.getId(), a.getTitle(), a.getContent(), a.getPublishedAt()))
+                .toList();
     }
 
     public Page<AnnouncementItem> listManage(AnnouncementStatus status, String q, Pageable pageable) {

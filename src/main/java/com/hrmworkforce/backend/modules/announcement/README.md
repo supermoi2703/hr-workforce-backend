@@ -126,6 +126,8 @@ Một API cho trang chủ kiểu thẻ, để frontend không phải gọi từn
 
 **Đã nối** ở module `notification` (`AnnouncementNotificationListener`, AFTER_COMMIT), module này không đổi: người xem được bài (toàn công ty / cùng văn phòng / cùng phòng ban) nhận `ANNOUNCEMENT_PUBLISHED`, trừ người đăng. Chi tiết: README `notification` mục 2.
 
+**Trợ lý hỏi đáp** (module `ai`) đọc nội dung bài qua `AnnouncementService.searchableForCurrentUser(since, limit)`: chỉ bài người đang đăng nhập được xem, cùng luật với danh sách bài. Đổi luật quyền xem thì sửa ở `visibleTo()`, trợ lý tự theo. Chi tiết: README `ai` mục 2.1.
+
 ## 6. Dữ liệu
 
 Bảng `announcements` và `announcement_categories` (ERD ở `docs/07` mục A9). CHECK trong DB: màu của loại, trạng thái, đối tượng nhận nhất quán (`COMPANY` không có đơn vị, `OFFICE` chỉ `office_id`, `DEPARTMENT` chỉ `department_id`), độ dài tiêu đề (200) và nội dung (20000).

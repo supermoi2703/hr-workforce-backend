@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 public final class PolicyQaDtos {
 
@@ -27,8 +28,16 @@ public final class PolicyQaDtos {
             @Size(max = 20) List<@Valid Turn> history) {
     }
 
-    /** Đoạn tài liệu làm căn cứ. */
-    public record SourceRef(String id, String file, String section, String excerpt) {
+    public enum SourceType {POLICY, ANNOUNCEMENT}
+
+    /**
+     * Đoạn làm căn cứ.
+     *
+     * @param announcementId chỉ có khi {@code type} = ANNOUNCEMENT, để mở bài
+     * @param publishedOn    ngày đăng bài, chỉ có khi {@code type} = ANNOUNCEMENT
+     */
+    public record SourceRef(String id, String file, String section, String excerpt, SourceType type,
+                            UUID announcementId, LocalDate publishedOn) {
     }
 
     /** Tham số chính sách có giá trị hiện hành, kèm thay đổi đã lên lịch (nếu có). */

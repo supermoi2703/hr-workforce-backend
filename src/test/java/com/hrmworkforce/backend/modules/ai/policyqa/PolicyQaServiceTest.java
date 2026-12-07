@@ -36,6 +36,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class PolicyQaServiceTest {
@@ -47,10 +48,11 @@ class PolicyQaServiceTest {
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-17T03:00:00Z"), ZoneOffset.UTC);
     private final PolicyQaProperties properties =
-            new PolicyQaProperties(true, null, 0.15, null, 300, 2, null, null, null, null);
+            new PolicyQaProperties(true, null, 0.15, null, 300, 2, null, null, null, null, null, null, null);
 
     private FakeChatGateway chat;
     private PolicyIndex index;
+    private AnnouncementIndex announcements;
     private PolicyParameterResolver resolver;
     private PolicyQaRateLimiter rateLimiter;
     private PolicyQaService service;
@@ -58,6 +60,7 @@ class PolicyQaServiceTest {
     @BeforeEach
     void setUp() {
         chat = new FakeChatGateway();
+        announcements = mock(AnnouncementIndex.class);
         index = new PolicyIndex(new PolicyDocumentLoader(properties), new FakeEmbeddingGateway(), properties, clock);
         index.rebuild();
         resolver = mock(PolicyParameterResolver.class);
@@ -72,8 +75,8 @@ class PolicyQaServiceTest {
         when(currentUser.employeeId()).thenReturn(Optional.of(EMPLOYEE));
         OrgQueryService orgQuery = mock(OrgQueryService.class);
         when(orgQuery.officeOf(EMPLOYEE)).thenReturn(Optional.of(OFFICE));
-        return new PolicyQaService(props, gateway, index, resolver, new PolicyQaPromptBuilder(), rateLimiter,
-                currentUser, orgQuery, clock);
+        return new PolicyQaService(props, gateway, index, announcements, resolver,
+                new PolicyQaPromptBuilder(), rateLimiter, currentUser, orgQuery, clock);
     }
 
     private static AskRequest ask(String question, Turn... history) {
@@ -146,7 +149,7 @@ class PolicyQaServiceTest {
 
     @Test
     void whenTurnedOffNothingIsCheckedOrCalled() {
-        PolicyQaProperties off = new PolicyQaProperties(false, null, null, null, null, null, null, null, null, null);
+        PolicyQaProperties off = new PolicyQaProperties(false, null, null, null, null, null, null, null, null, null, null, null, null);
 
         assertThatThrownBy(() -> build(off, chat).ask(ask(REMOTE_QUESTION)))
                 .isInstanceOfSatisfying(BusinessException.class,
@@ -258,6 +261,16 @@ class PolicyQaServiceTest {
                 .contains("If they answer only part of it, answer that part")
                 .contains("only when no excerpt is relevant")
                 .contains("Danh mục chính sách");
+    }
+
+    @Test
+    void theBulletinBoardIsNotReadWhenTurnedOff() {
+        PolicyQaProperties noBoard =
+                new PolicyQaProperties(true, null, 0.15, null, null, null, null, null, null, null, false, null, null);
+
+        build(noBoard, chat).ask(ask(REMOTE_QUESTION));
+
+        verifyNoInteractions(announcements);
     }
 
     @Test

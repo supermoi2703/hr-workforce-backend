@@ -25,6 +25,10 @@ public final class AnnouncementDtos {
     public record CategoryRef(UUID id, String name, String nameEn, CategoryColor color) {
     }
 
+    /** Bài đã đăng mà người đang đăng nhập được xem, cho module khác đọc nội dung (trợ lý hỏi đáp). */
+    public record SearchableAnnouncement(UUID id, String title, String content, Instant publishedAt) {
+    }
+
     /**
      * Tạo bài nháp.
      *

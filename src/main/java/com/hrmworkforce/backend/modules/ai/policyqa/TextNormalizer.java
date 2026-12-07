@@ -42,6 +42,13 @@ final class TextNormalizer {
             "nhung chu de", "chu de nao",
             "what can i ask", "what can you answer", "which policies", "what policies", "what topics", "which topics");
 
+    /** Câu hỏi xin tin mới trên bảng tin ("có thông báo gì mới"), đã bỏ dấu. */
+    private static final List<String> NEWS_QUESTIONS = List.of(
+            "thong bao moi", "thong bao gi moi", "co gi moi", "tin moi", "tin gi moi", "bai dang moi",
+            "thong bao gan day", "bang tin co gi", "co thong bao gi", "co thong bao nao",
+            "latest news", "latest announcements", "recent announcements", "new announcements", "any news",
+            "what is new", "what s new");
+
     private TextNormalizer() {
     }
 
@@ -80,8 +87,17 @@ final class TextNormalizer {
 
     /** Câu hỏi về việc trợ lý trả lời được những gì. */
     static boolean asksForTopics(String text) {
+        return containsAny(text, TOPIC_QUESTIONS);
+    }
+
+    /** Câu hỏi xin tin mới: không có từ khóa nào để tìm, phải đưa các bài mới nhất. */
+    static boolean asksForNews(String text) {
+        return containsAny(text, NEWS_QUESTIONS);
+    }
+
+    private static boolean containsAny(String text, List<String> phrases) {
         String folded = " " + String.join(" ", fold(text).split("[^a-z0-9]+")) + " ";
-        return TOPIC_QUESTIONS.stream().anyMatch(phrase -> folded.contains(" " + phrase + " "));
+        return phrases.stream().anyMatch(phrase -> folded.contains(" " + phrase + " "));
     }
 
     private static void addIfMeaningful(List<String> result, String token) {
