@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.face.service;
 
 import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
+import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
@@ -20,6 +21,8 @@ import com.hrmworkforce.backend.modules.face.repository.FaceProfileRepository;
 import com.hrmworkforce.backend.modules.face.repository.FaceProfileRepository.RegistrationSummary;
 import com.hrmworkforce.backend.modules.file.enums.FilePurpose;
 import com.hrmworkforce.backend.modules.file.service.FileService;
+import com.hrmworkforce.backend.modules.notification.enums.NotificationType;
+import com.hrmworkforce.backend.modules.notification.service.NotificationService;
 import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import com.hrmworkforce.backend.modules.user.dto.ActiveAccount;
@@ -55,6 +58,7 @@ public class FaceEnrollmentService {
     public static final int MIN_PHOTOS = 3;
     public static final int MAX_PHOTOS = 5;
     private static final String PHOTO_TYPE = "image/webp";
+    private static final String CONSENT_PAGE = "/attendance/face-consent";
 
     private final FaceProfileRepository profileRepository;
     private final FaceConsentService consents;
@@ -63,6 +67,8 @@ public class FaceEnrollmentService {
     private final EmployeeQueryService employeeQueryService;
     private final UserDirectoryService userDirectoryService;
     private final FileService fileService;
+    private final NotificationService notifications;
+    private final CurrentUserProvider currentUser;
     private final PolicySettings policySettings;
     private final ApplicationEventPublisher events;
     private final Clock clock;
@@ -123,8 +129,9 @@ public class FaceEnrollmentService {
         }
         double minPair = checkSamePerson(faces);
 
-        UUID ownerUserId = userDirectoryService.activeAccountsOfEmployees(List.of(employeeId)).stream()
-                .findFirst().map(ActiveAccount::userId).orElse(null);
+        List<UUID> accountIds = userDirectoryService.activeAccountsOfEmployees(List.of(employeeId)).stream()
+                .map(ActiveAccount::userId).toList();
+        UUID ownerUserId = accountIds.stream().findFirst().orElse(null);
         List<FaceTemplate> templates = new ArrayList<>();
         for (FaceEmbedding face : faces) {
             FaceTemplate template = new FaceTemplate();
@@ -151,6 +158,7 @@ public class FaceEnrollmentService {
         profile.replaceTemplates(templates);
         FaceProfile saved = profileRepository.save(profile);
         events.publishEvent(new FaceProfileChangedEvent(employeeId));
+        notifyEnrolled(saved, accountIds, templates.size());
         return FaceProfileResponse.of(employee, saved, round(minPair));
     }
 
@@ -171,6 +179,15 @@ public class FaceEnrollmentService {
             profile.replaceTemplates(List.of());
             events.publishEvent(new FaceProfileChangedEvent(employeeId));
         }
+    }
+
+    // Báo nhân viên biết khuôn mặt vừa được lưu. Bỏ qua người đang thao tác (HR tự đăng ký cho mình);
+    // khóa chống trùng có enrolledAt nên đăng ký lại vẫn được báo thêm một lần.
+    private void notifyEnrolled(FaceProfile profile, List<UUID> accountIds, int photoCount) {
+        UUID actor = currentUser.userId();
+        List<UUID> recipients = accountIds.stream().filter(userId -> !userId.equals(actor)).toList();
+        notifications.notifyUsers(NotificationType.FACE_ENROLLED, recipients, Map.of("photoCount", photoCount),
+                CONSENT_PAGE, "face-enrolled:" + profile.getId() + ":" + profile.getEnrolledAt());
     }
 
     // Mọi cặp ảnh phải đủ giống nhau. Không đạt → báo ảnh lệch nhất (điểm trung bình với các ảnh còn lại thấp nhất).

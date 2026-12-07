@@ -6,9 +6,12 @@ import com.hrmworkforce.backend.common.security.AuthenticatedUser;
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.face.dto.FaceConsentDtos.SelfConsentResponse;
 import com.hrmworkforce.backend.modules.face.enums.FaceConsentStatus;
+import com.hrmworkforce.backend.modules.face.enums.FaceProfileStatus;
 import com.hrmworkforce.backend.modules.face.repository.FaceConsentRepository;
 import com.hrmworkforce.backend.modules.face.repository.FaceConsentRepository.Consent;
 import com.hrmworkforce.backend.modules.face.repository.FaceConsentRepository.Terms;
+import com.hrmworkforce.backend.modules.face.repository.FaceProfileRepository;
+import com.hrmworkforce.backend.modules.face.repository.FaceProfileRepository.RegistrationSummary;
 import com.hrmworkforce.backend.modules.notification.enums.NotificationType;
 import com.hrmworkforce.backend.modules.notification.service.NotificationService;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
@@ -21,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -36,6 +40,7 @@ public class FaceConsentService {
     private static final String WITHDRAWAL_REVIEW = "/attendance/face-profiles?consent=withdrawal-requested";
 
     private final FaceConsentRepository repository;
+    private final FaceProfileRepository profiles;
     private final CurrentUserProvider currentUser;
     private final OrgQueryService organization;
     private final UserDirectoryService users;
@@ -45,7 +50,7 @@ public class FaceConsentService {
     @Transactional(readOnly = true)
     public SelfConsentResponse getMine() {
         UUID employeeId = currentUser.requireEmployeeId();
-        return response(repository.currentTerms(), repository.latest(employeeId));
+        return response(repository.currentTerms(), repository.latest(employeeId), employeeId);
     }
 
     @Transactional
@@ -67,7 +72,7 @@ public class FaceConsentService {
             repository.accept(employeeId, user.userId(), terms, clock.instant());
             latest = repository.latest(employeeId);
         }
-        return response(terms, latest);
+        return response(terms, latest, employeeId);
     }
 
     @Transactional
@@ -84,7 +89,7 @@ public class FaceConsentService {
             notifyHr(employeeId, latest.id(), currentUser.userId());
             latest = repository.latest(employeeId);
         }
-        return response(terms, latest);
+        return response(terms, latest, employeeId);
     }
 
     // Chỉ gọi từ transaction ghi hồ sơ hoặc hoàn thành yêu cầu rút lại.
@@ -136,14 +141,18 @@ public class FaceConsentService {
                 Map.of(), WITHDRAWAL_REVIEW, "face-consent-withdrawal:" + consentId);
     }
 
-    private static SelfConsentResponse response(Terms terms, Consent latest) {
+    private SelfConsentResponse response(Terms terms, Consent latest, UUID employeeId) {
         FaceConsentStatus status = statusOf(terms.version(), latest);
         boolean canRequestWithdrawal = status == FaceConsentStatus.CURRENT || status == FaceConsentStatus.LEGACY
                 || status == FaceConsentStatus.PREVIOUS_VERSION;
+        // Chỉ hồ sơ đang hoạt động mới có ngày và số ảnh; chưa đăng ký hoặc đã gỡ thì null.
+        RegistrationSummary face = profiles.summarizeByEmployeeIds(List.of(employeeId)).stream()
+                .filter(profile -> profile.getStatus() == FaceProfileStatus.ACTIVE).findFirst().orElse(null);
         return new SelfConsentResponse(terms.version(), terms.contentVi(), terms.contentEn(), status,
                 latest == null ? null : latest.version(), latest == null ? null : latest.consentedAt(),
                 latest == null ? null : latest.withdrawalRequestedAt(), latest == null ? null : latest.withdrawnAt(),
-                canRequestWithdrawal);
+                canRequestWithdrawal, face == null ? null : face.getEnrolledAt(),
+                face == null ? null : Math.toIntExact(face.getTemplateCount()));
     }
 
     private static FaceConsentStatus statusOf(int currentVersion, Consent consent) {
