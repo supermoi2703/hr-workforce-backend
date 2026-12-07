@@ -388,6 +388,8 @@ public enum ErrorCode {
             "Work category code is already in use"),
     WORK_CATEGORY_INACTIVE("WORK_CATEGORY_INACTIVE", HttpStatus.BAD_REQUEST,
             "The work category is no longer in use"),
+    WORK_CATEGORY_IN_USE("WORK_CATEGORY_IN_USE", HttpStatus.CONFLICT,
+            "Tasks use this work category; deactivate it instead of deleting"),
     TASK_LINK_INVALID("TASK_LINK_INVALID", HttpStatus.BAD_REQUEST,
             "Tasks can only be linked inside one project"),
     TASK_LINK_CYCLE("TASK_LINK_CYCLE", HttpStatus.BAD_REQUEST,

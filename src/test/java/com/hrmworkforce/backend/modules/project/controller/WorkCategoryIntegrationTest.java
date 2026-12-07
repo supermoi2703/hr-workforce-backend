@@ -1,5 +1,6 @@
 package com.hrmworkforce.backend.modules.project.controller;
 
+import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
@@ -24,13 +25,14 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/** Danh mục nhóm công việc (workload bước 1): mọi người xem, chỉ ADMIN sửa. */
+/** Danh mục nhóm công việc (workload bước 1): mọi người xem, ADMIN và MANAGER sửa; xoá chỉ nhóm chưa việc nào dùng. */
 @Transactional
 class WorkCategoryIntegrationTest extends AbstractIntegrationTest {
 
@@ -42,9 +44,12 @@ class WorkCategoryIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private EntityManager entityManager;
+    @Autowired
+    private OrgTestData org;
 
     private String adminToken;
     private String hrToken;
+    private String managerToken;
     private String employeeToken;
     private UUID java;
 
@@ -52,6 +57,7 @@ class WorkCategoryIntegrationTest extends AbstractIntegrationTest {
     void setUp() {
         adminToken = tokens.bearer(users.create("admin@wc.test", UserStatus.ACTIVE, RoleCodes.ADMIN));
         hrToken = tokens.bearer(users.create("hr@wc.test", UserStatus.ACTIVE, RoleCodes.HR));
+        managerToken = tokens.bearer(users.create("manager@wc.test", UserStatus.ACTIVE, RoleCodes.MANAGER));
         employeeToken = tokens.bearer(users.create("an@wc.test", UserStatus.ACTIVE, RoleCodes.EMPLOYEE));
         java = jdbc.queryForObject("insert into skills (code, name, category) values ('WCJAVA', 'Java WC', "
                 + "'PROGRAMMING_LANGUAGE') returning id", UUID.class);
@@ -98,9 +104,68 @@ class WorkCategoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void onlyAdminChangesTheCatalog() throws Exception {
-        send(post("/api/work-categories"), hrToken, body("X1", 2)).andExpect(status().isForbidden());
-        send(post("/api/work-categories"), employeeToken, body("X1", 2)).andExpect(status().isForbidden());
+    void adminAndManagerChangeTheCatalogOthersCannot() throws Exception {
+        String id = read(send(post("/api/work-categories"), managerToken, body("X1", 2))
+                .andExpect(status().isCreated()), "$.data.id");
+        send(put("/api/work-categories/" + id), managerToken, body("X1", 3)).andExpect(status().isOk());
+        send(post("/api/work-categories"), hrToken, body("X2", 2)).andExpect(status().isForbidden());
+        send(post("/api/work-categories"), employeeToken, body("X2", 2)).andExpect(status().isForbidden());
+        send(delete("/api/work-categories/" + id), employeeToken, null).andExpect(status().isForbidden());
+        send(post("/api/work-categories/" + id + "/deactivate"), hrToken, null).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void unusedCategoryIsDeletedWithItsSkillsAndAudited() throws Exception {
+        String id = read(send(post("/api/work-categories"), managerToken, body("TYPO_GROUP", 2))
+                .andExpect(jsonPath("$.data.taskCount").value(0)), "$.data.id");
+
+        send(delete("/api/work-categories/" + id), managerToken, null).andExpect(status().isOk());
+
+        send(get("/api/work-categories/" + id), employeeToken, null)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("WORK_CATEGORY_NOT_FOUND"));
+        entityManager.flush();
+        assertThat(jdbc.queryForObject("select count(*) from work_category_skills where work_category_id = ?::uuid",
+                Integer.class, id)).isZero();
+        assertThat(jdbc.queryForObject("select count(*) from audit_logs where target_type = 'WORK_CATEGORY' "
+                + "and target_id = ? and action = 'WORK_CATEGORY_DELETED'", Integer.class, id)).isEqualTo(1);
+    }
+
+    @Test
+    void categoryUsedByATaskShowsItsCountAndCannotBeDeleted() throws Exception {
+        UUID api = jdbc.queryForObject("select id from work_categories where code = 'API'", UUID.class);
+        UUID project = UUID.randomUUID();
+        jdbc.update("""
+                insert into projects (id, code, name, type, owner_department_id, office_id, start_date)
+                values (?, 'WCP', 'Dự án WC', 'INTERNAL', ?, ?, date '2026-01-01')
+                """, project, org.department("WCDEV", false), org.office("WCHN"));
+        // Việc đã xong vẫn tính: xoá nhóm thì việc cũ mất thông tin
+        jdbc.update("""
+                insert into work_items (project_id, number, task_key, title, status, work_category_id)
+                values (?, 1, 'WCP-1', 'API đơn', 'DONE', ?)
+                """, project, api);
+
+        send(get("/api/work-categories"), employeeToken, null)
+                .andExpect(jsonPath("$.data[?(@.code == 'API')].taskCount", contains(1)))
+                .andExpect(jsonPath("$.data[?(@.code == 'SCREEN')].taskCount", contains(0)));
+        send(get("/api/work-categories/" + api), employeeToken, null).andExpect(jsonPath("$.data.taskCount").value(1));
+
+        send(delete("/api/work-categories/" + api), adminToken, null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("WORK_CATEGORY_IN_USE"));
+        send(get("/api/work-categories/" + api), employeeToken, null).andExpect(status().isOk());
+    }
+
+    @Test
+    void managementAndSupportIsAFourthPhase() throws Exception {
+        send(post("/api/work-categories"), managerToken, """
+                {"code": "MEETING", "name": "Họp, quản lý dự án", "phase": "MANAGEMENT_SUPPORT", "defaultMinutes": 60}
+                """)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.phase").value("MANAGEMENT_SUPPORT"));
+        send(post("/api/work-categories"), managerToken, """
+                {"code": "X4", "name": "X", "phase": "OTHER", "defaultMinutes": 60}
+                """).andExpect(status().isBadRequest());
     }
 
     @Test

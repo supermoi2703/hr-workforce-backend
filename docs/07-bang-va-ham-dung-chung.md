@@ -361,7 +361,7 @@ erDiagram
         uuid id PK
         varchar code UK "API, SCREEN, BUG_FIX..."
         varchar name
-        varchar phase "ANALYSIS_DESIGN DEVELOPMENT TESTING_OPERATIONS"
+        varchar phase "ANALYSIS_DESIGN DEVELOPMENT TESTING_OPERATIONS MANAGEMENT_SUPPORT"
         int default_minutes "giờ gợi ý khi tạo việc"
         int sort_order
         boolean active

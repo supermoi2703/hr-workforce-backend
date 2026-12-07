@@ -13,6 +13,7 @@ import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WorkCategorySkil
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WorkCategorySkillRef;
 import com.hrmworkforce.backend.modules.project.entity.WorkCategory;
 import com.hrmworkforce.backend.modules.project.entity.WorkCategorySkill;
+import com.hrmworkforce.backend.modules.project.repository.TaskRepository;
 import com.hrmworkforce.backend.modules.project.repository.WorkCategoryRepository;
 import com.hrmworkforce.backend.modules.project.repository.WorkCategorySkillRepository;
 import com.hrmworkforce.backend.modules.skill.service.SkillQueryService;
@@ -34,9 +35,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Danh mục nhóm công việc (workload bước 1): xem cho mọi người dùng chức năng dự án, sửa chỉ ADMIN
- * ({@code work-category:manage}). Không xóa, chỉ ngừng dùng vì việc cũ còn trỏ tới. Server không tự điền giờ, kỹ năng
- * vào việc theo nhóm: giao diện điền sẵn, PM sửa được.
+ * Danh mục nhóm công việc (workload bước 1): xem cho mọi người dùng chức năng dự án, sửa cần
+ * {@code work-category:manage} (ADMIN, MANAGER). Nhóm đã có việc dùng thì chỉ ngừng dùng (việc cũ còn trỏ tới); nhóm
+ * chưa việc nào dùng (tạo nhầm) thì xoá được. Server không tự điền giờ, kỹ năng vào việc theo nhóm: giao diện điền sẵn,
+ * PM sửa được.
  */
 @Slf4j
 @Service
@@ -46,6 +48,7 @@ public class WorkCategoryService {
 
     private final WorkCategoryRepository categoryRepository;
     private final WorkCategorySkillRepository skillRepository;
+    private final TaskRepository taskRepository;
     private final SkillQueryService skillQueryService;
     private final AuditService auditService;
 
@@ -54,7 +57,12 @@ public class WorkCategoryService {
         List<WorkCategory> categories = categoryRepository.findAllByOrderBySortOrderAscNameAsc().stream()
                 .filter(c -> includeInactive || c.isActive()).toList();
         Map<UUID, List<WorkCategorySkillRef>> skills = skillsOf(categories.stream().map(WorkCategory::getId).toList());
-        return categories.stream().map(c -> response(c, skills.getOrDefault(c.getId(), List.of()))).toList();
+        Map<UUID, Long> counts = taskRepository.countByWorkCategory().stream()
+                .collect(Collectors.toMap(TaskRepository.CategoryTaskCount::getWorkCategoryId,
+                        TaskRepository.CategoryTaskCount::getCount));
+        return categories.stream()
+                .map(c -> response(c, skills.getOrDefault(c.getId(), List.of()), counts.getOrDefault(c.getId(), 0L)))
+                .toList();
     }
 
     public WorkCategoryResponse get(UUID id) {
@@ -111,6 +119,24 @@ public class WorkCategoryService {
         auditService.record(event(AuditAction.WORK_CATEGORY_UPDATED, category)
                 .meta("before", before).meta("after", snapshot(response)));
         return response;
+    }
+
+    /** Xoá hẳn nhóm chưa việc nào dùng (kể cả việc đã xong / huỷ); nhóm đang dùng thì phải ngừng dùng. */
+    @Transactional
+    public void delete(UUID id) {
+        WorkCategory category = load(id);
+        long tasks = taskRepository.countByWorkCategoryId(id);
+        if (tasks > 0) {
+            throw new BusinessException(ErrorCode.WORK_CATEGORY_IN_USE,
+                    "Work category " + category.getCode() + " is used by " + tasks + " task(s)");
+        }
+        Map<String, Object> before = snapshot(response(category));
+        skillRepository.deleteByWorkCategoryId(id);
+        skillRepository.flush();
+        categoryRepository.delete(category);
+        categoryRepository.flush();
+        log.info("Work category {} deleted", category.getCode());
+        auditService.record(event(AuditAction.WORK_CATEGORY_DELETED, category).meta("before", before));
     }
 
     /**
@@ -173,12 +199,13 @@ public class WorkCategoryService {
     }
 
     private WorkCategoryResponse response(WorkCategory category) {
-        return response(category, skillsOf(List.of(category.getId())).getOrDefault(category.getId(), List.of()));
+        return response(category, skillsOf(List.of(category.getId())).getOrDefault(category.getId(), List.of()),
+                taskRepository.countByWorkCategoryId(category.getId()));
     }
 
-    private static WorkCategoryResponse response(WorkCategory c, List<WorkCategorySkillRef> skills) {
+    private static WorkCategoryResponse response(WorkCategory c, List<WorkCategorySkillRef> skills, long taskCount) {
         return new WorkCategoryResponse(c.getId(), c.getCode(), c.getName(), c.getDescription(), c.getPhase(),
-                c.getDefaultMinutes(), c.getSortOrder(), c.isActive(), skills);
+                c.getDefaultMinutes(), c.getSortOrder(), c.isActive(), skills, taskCount);
     }
 
     private static void apply(WorkCategory category, String code, WorkCategoryRequest request) {

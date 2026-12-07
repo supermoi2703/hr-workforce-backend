@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,7 +48,7 @@ public class WorkCategoryController {
         return ApiResponse.ok(workCategoryService.get(id));
     }
 
-    @Operation(summary = "Add a work category (admin)")
+    @Operation(summary = "Add a work category (admin, manager)")
     @PreAuthorize("hasAuthority('" + PermissionCodes.WORK_CATEGORY_MANAGE + "')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -55,7 +56,7 @@ public class WorkCategoryController {
         return ApiResponse.ok(workCategoryService.create(request));
     }
 
-    @Operation(summary = "Replace a work category's code, name, phase, default hours, order and skills (admin). "
+    @Operation(summary = "Replace a work category's code, name, phase, default hours, order and skills (admin, manager). "
             + "Existing tasks keep their own hours and skills")
     @PreAuthorize("hasAuthority('" + PermissionCodes.WORK_CATEGORY_MANAGE + "')")
     @PutMapping("/{id}")
@@ -64,14 +65,23 @@ public class WorkCategoryController {
         return ApiResponse.ok(workCategoryService.update(id, request));
     }
 
-    @Operation(summary = "Stop offering a work category for new tasks; tasks using it keep it (admin)")
+    @Operation(summary = "Stop offering a work category for new tasks; tasks using it keep it (admin, manager)")
     @PreAuthorize("hasAuthority('" + PermissionCodes.WORK_CATEGORY_MANAGE + "')")
     @PostMapping("/{id}/deactivate")
     public ApiResponse<WorkCategoryResponse> deactivate(@PathVariable UUID id) {
         return ApiResponse.ok(workCategoryService.setActive(id, false));
     }
 
-    @Operation(summary = "Offer an inactive work category again (admin)")
+    @Operation(summary = "Delete a work category no task uses, e.g. one created by mistake; one in use must be "
+            + "deactivated instead (admin, manager)")
+    @PreAuthorize("hasAuthority('" + PermissionCodes.WORK_CATEGORY_MANAGE + "')")
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable UUID id) {
+        workCategoryService.delete(id);
+        return ApiResponse.ok(null);
+    }
+
+    @Operation(summary = "Offer an inactive work category again (admin, manager)")
     @PreAuthorize("hasAuthority('" + PermissionCodes.WORK_CATEGORY_MANAGE + "')")
     @PostMapping("/{id}/activate")
     public ApiResponse<WorkCategoryResponse> activate(@PathVariable UUID id) {

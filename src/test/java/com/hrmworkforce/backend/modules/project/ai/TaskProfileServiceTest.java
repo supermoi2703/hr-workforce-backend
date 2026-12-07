@@ -236,6 +236,6 @@ class TaskProfileServiceTest {
 
     private static WorkCategoryResponse category(String name, String description, WorkPhase phase, int minutes) {
         return new WorkCategoryResponse(UUID.randomUUID(), name.toUpperCase(), name, description, phase, minutes, 1,
-                true, List.of());
+                true, List.of(), 0);
     }
 }

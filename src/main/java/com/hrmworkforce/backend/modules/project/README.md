@@ -220,7 +220,8 @@ Bước đầu của việc chuyển phân bổ sang workload theo task. Đề x
 `V20261123_1__create_work_categories.sql`. Bước này **chưa đổi** cách tính tải, % hay trần 100% (bước 2 + 3).
 
 - **Nhóm công việc** (`work_categories`): mẫu việc dùng chung cả công ty, khác `TaskType` (STORY/TASK/BUG). 10 nhóm ban đầu
-  theo 3 giai đoạn (phân tích & thiết kế, lập trình, kiểm thử & vận hành), mỗi nhóm có giờ mặc định cho "một đơn vị việc
+  theo 3 giai đoạn (phân tích & thiết kế, lập trình, kiểm thử & vận hành; từ `V20261207_2` thêm giai đoạn thứ tư **quản lý
+  & hỗ trợ** cho họp, quản lý dự án, hỗ trợ người dùng, đào tạo, chưa có nhóm mẫu), mỗi nhóm có giờ mặc định cho "một đơn vị việc
   điển hình" (một API, một màn hình...). Giờ là giả định, PM luôn sửa được.
 - **Kỹ năng của nhóm** (`work_category_skills`, kèm mức tối thiểu) không seed trong migration vì danh mục kỹ năng do công ty
   tự lập; dữ liệu mẫu ở `scripts/dev/demo-work-categories.sql` theo công nghệ chính Java + React. Dự án khác công nghệ thì PM
@@ -235,16 +236,24 @@ Bước đầu của việc chuyển phân bổ sang workload theo task. Đề x
 - **Mức kỹ năng** (`work_item_skills.min_level`, 1–5, null = chỉ cần có kỹ năng). API nhận `skills: [{skillId, minLevel}]`;
   trường cũ `skillIds` vẫn nhận để client cũ chạy (giữ mức đã lưu của kỹ năng còn lại). Response có cả `skillIds` và `skills`.
 - **Nhóm đã ngừng dùng**: không chọn được cho việc mới (`WORK_CATEGORY_INACTIVE`), việc đang có nhóm đó vẫn sửa được.
+- **Xoá chỉ nhóm chưa việc nào dùng** (tạo nhầm, gõ sai): đếm mọi việc kể cả đã xong / huỷ, vì xoá thì việc cũ mất thông
+  tin. Đang dùng thì `WORK_CATEGORY_IN_USE` (409), phải ngừng dùng. Response có `taskCount` để giao diện biết trước.
+- **Ai quản lý**: `work-category:manage` cho ADMIN và MANAGER (`V20261207_1`): nhóm là chuẩn ước lượng chung cả công ty,
+  người hiểu "một API mất bao lâu" là quản lý / trưởng phòng, không phải Admin. Không cấp theo PM từng dự án (sửa nhóm ảnh
+  hưởng mọi dự án); PM vẫn sửa giờ, kỹ năng trên từng việc. Admin gán thêm cho role khác ở `/admin/roles`.
+- **Một việc một nhóm** (nhóm điền sẵn số giờ, hai nhóm thì không rõ cộng hay lấy lớn hơn). Việc lớn nhiều phần thì chia việc
+  con, mỗi việc con một nhóm; việc cha có việc con không tính tải (mục 7.2). Trợ lý AI cũng chọn đúng một nhóm (mục 7.6).
 
 | Method | Path | Quyền | Ghi chú |
 |---|---|---|---|
-| GET | `/api/work-categories?includeInactive=` | Đã đăng nhập | Sắp theo `sort_order` (đã theo giai đoạn), kèm kỹ năng và mức |
+| GET | `/api/work-categories?includeInactive=` | Đã đăng nhập | Sắp theo `sort_order` (đã theo giai đoạn), kèm kỹ năng và mức, `taskCount` |
 | GET | `/api/work-categories/{id}` | Đã đăng nhập | |
-| POST | `/api/work-categories` | `work-category:manage` (ADMIN) | Mã viết HOA, trùng thì 409 |
+| POST | `/api/work-categories` | `work-category:manage` (ADMIN, MANAGER) | Mã viết HOA, trùng thì 409 |
 | PUT | `/api/work-categories/{id}` | `work-category:manage` | Thay toàn bộ, kể cả danh sách kỹ năng |
 | POST | `/api/work-categories/{id}/deactivate`, `/activate` | `work-category:manage` | Audit `WORK_CATEGORY_CREATED`, `WORK_CATEGORY_UPDATED` |
+| DELETE | `/api/work-categories/{id}` | `work-category:manage` | Chỉ khi `taskCount` = 0, không thì 409 `WORK_CATEGORY_IN_USE`. Audit `WORK_CATEGORY_DELETED` |
 
-Chưa làm: trang quản lý nhóm công việc cho Admin (sau M5).
+Giao diện: trang `/work-categories` (frontend, menu Tổ chức & Workforce, hiện khi có quyền).
 
 ### 7.2. Tính tải theo task (workload bước 2)
 
