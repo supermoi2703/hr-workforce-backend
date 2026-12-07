@@ -13,6 +13,7 @@ import com.hrmworkforce.backend.support.FakeAiConfiguration.FakeEmbeddingGateway
 import com.hrmworkforce.backend.support.TestApprovalPeople;
 import com.hrmworkforce.backend.support.TestEmployeeFactory;
 import com.hrmworkforce.backend.support.TestTokens;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +76,8 @@ class PolicyQaIntegrationTest extends AbstractIntegrationTest {
     private FakeEmbeddingGateway embeddings;
     @Autowired
     private Clock clock;
+    @Autowired
+    private EntityManager entityManager;
 
     private User hr;
     private User admin;
@@ -242,7 +247,113 @@ class PolicyQaIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.chunks").isNumber());
     }
 
+    // ===== Bảng tin =====
+
+    private static final String NEWS_QUESTION = "Giải cầu lông Zephyr tổ chức ở đâu?";
+    private static final String NEWS_CONTENT = "Giải cầu lông Zephyr tổ chức tại nhà thi đấu, mã đăng ký ZETA-77.";
+
+    @Test
+    void anAnswerFromTheBulletinBoardSaysWhichPostItCameFrom() throws Exception {
+        UUID post = article("PUBLISHED", "COMPANY", null, null, 1, false, NEWS_CONTENT);
+        answerFromTheBoard();
+
+        ask(an, NEWS_QUESTION)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.answered").value(true))
+                .andExpect(jsonPath("$.data.sources[0].type").value("ANNOUNCEMENT"))
+                .andExpect(jsonPath("$.data.sources[0].announcementId").value(post.toString()))
+                .andExpect(jsonPath("$.data.sources[0].publishedOn").isNotEmpty())
+                .andExpect(jsonPath("$.data.sources[0].section").value("Bảng tin › Giải cầu lông Zephyr"));
+        assertThat(chat.lastUserPrompt()).contains("Announcement posted ", "ZETA-77");
+    }
+
+    @Test
+    void aPostForAnotherOfficeOrDepartmentNeverReachesTheModel() throws Exception {
+        UUID danang = UUID.randomUUID();
+        UUID accounting = UUID.randomUUID();
+        employees.ensureOrgUnits(danang, accounting, null, null);
+        User binh = people.member("qa.binh@test.com", RoleCodes.EMPLOYEE, accounting, null, danang);
+        article("PUBLISHED", "OFFICE", hanoi, null, 1, false, NEWS_CONTENT);
+        article("PUBLISHED", "DEPARTMENT", null, ptpm, 1, false, NEWS_CONTENT.replace("ZETA-77", "OMEGA-88"));
+
+        ask(an, NEWS_QUESTION).andExpect(status().isOk());
+        assertThat(chat.lastUserPrompt()).contains("ZETA-77", "OMEGA-88");
+
+        chat.reset();
+        ask(binh, NEWS_QUESTION).andExpect(status().isOk());
+        assertNeverSent("ZETA-77", "OMEGA-88");
+
+        chat.reset();
+        ask(admin, NEWS_QUESTION).andExpect(status().isOk());
+        assertNeverSent("ZETA-77", "OMEGA-88");
+    }
+
+    @Test
+    void draftsAndRemovedPostsAreNotUsedAndAnEditIsSeenAtOnce() throws Exception {
+        article("DRAFT", "COMPANY", null, null, 1, false, NEWS_CONTENT.replace("ZETA-77", "DRAFT-11"));
+        article("REMOVED", "COMPANY", null, null, 1, false, NEWS_CONTENT.replace("ZETA-77", "GONE-22"));
+        UUID live = article("PUBLISHED", "COMPANY", null, null, 1, false, NEWS_CONTENT);
+
+        ask(an, NEWS_QUESTION).andExpect(status().isOk());
+        assertThat(chat.lastUserPrompt()).contains("ZETA-77").doesNotContain("DRAFT-11", "GONE-22");
+
+        jdbcTemplate.update("UPDATE announcements SET content = ? WHERE id = ?",
+                NEWS_CONTENT.replace("ZETA-77", "NEW-33"), live);
+        entityManager.clear();
+        ask(an, NEWS_QUESTION).andExpect(status().isOk());
+        assertThat(chat.lastUserPrompt()).contains("NEW-33").doesNotContain("ZETA-77");
+    }
+
+    @Test
+    void anOldPostIsLeftOutUnlessItIsPinned() throws Exception {
+        article("PUBLISHED", "COMPANY", null, null, 25 * 31, false, NEWS_CONTENT.replace("ZETA-77", "OLD-44"));
+        article("PUBLISHED", "COMPANY", null, null, 25 * 31, true, NEWS_CONTENT.replace("ZETA-77", "PIN-55"));
+
+        ask(an, NEWS_QUESTION).andExpect(status().isOk());
+
+        assertThat(chat.lastUserPrompt()).contains("PIN-55").doesNotContain("OLD-44");
+    }
+
+    @Test
+    void askingWhatIsNewGivesTheLatestPosts() throws Exception {
+        article("PUBLISHED", "COMPANY", null, null, 2, false, NEWS_CONTENT);
+        answerFromTheBoard();
+
+        ask(an, "Có thông báo gì mới không?")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.answered").value(true));
+
+        assertThat(chat.lastUserPrompt()).contains("ZETA-77");
+    }
+
     // ===== Công cụ =====
+
+    private UUID article(String state, String audience, UUID officeId, UUID departmentId, int daysAgo, boolean pinned,
+                      String content) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                        INSERT INTO announcements (id, title, content, category_id, status, pinned, audience_type,
+                                                   office_id, department_id, published_at)
+                        VALUES (?, 'Giải cầu lông Zephyr', ?, '00000000-0000-0000-0000-00000000c002', ?, ?, ?, ?, ?, ?)
+                        """, id, content, state, pinned, audience, officeId, departmentId,
+                "DRAFT".equals(state) ? null : Timestamp.from(clock.instant().minus(Duration.ofDays(daysAgo))));
+        return id;
+    }
+
+    private void answerFromTheBoard() {
+        chat.respondWith(prompt -> {
+            var matcher = java.util.regex.Pattern.compile("\\[(news-\\d+#\\d+)]").matcher(prompt);
+            String id = matcher.find() ? matcher.group(1) : "none";
+            return "{\"answered\":true,\"answer\":\"From the board\",\"sourceIds\":[\"" + id + "\"]}";
+        });
+    }
+
+    /** Câu hỏi có thể bị từ chối mà không gọi mô hình; nếu có gọi thì prompt không được chứa các chuỗi này. */
+    private void assertNeverSent(String... secrets) {
+        if (chat.calls() > 0) {
+            assertThat(chat.lastUserPrompt()).doesNotContain(secrets);
+        }
+    }
 
     private ResultActions ask(User actor, String question) throws Exception {
         return send(post(API), actor, Map.of("question", question, "history", List.of()));

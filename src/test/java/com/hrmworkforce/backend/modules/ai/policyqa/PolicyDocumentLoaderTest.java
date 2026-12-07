@@ -105,7 +105,7 @@ class PolicyDocumentLoaderTest {
     @Test
     void theRealPolicyDocumentsLoadWithoutTeamNotesOrUnsettledSections() {
         List<PolicyChunk> chunks = new PolicyDocumentLoader(
-                new PolicyQaProperties(true, null, null, null, null, null, null, null, null, null)).load();
+                new PolicyQaProperties(true, null, null, null, null, null, null, null, null, null, null, null, null)).load();
 
         assertThat(chunks.stream().map(PolicyChunk::file).distinct().toList()).containsExactlyInAnyOrder(
                 "approval.md", "attendance.md", "benefits.md", "business-travel.md", "code-of-conduct.md",

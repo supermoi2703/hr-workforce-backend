@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PolicyIndexTest {
 
     private final PolicyQaProperties properties =
-            new PolicyQaProperties(true, null, 0.15, null, null, null, null, null, null, null);
+            new PolicyQaProperties(true, null, 0.15, null, null, null, null, null, null, null, null, null, null);
     private final PolicyDocumentLoader loader = new PolicyDocumentLoader(properties);
     private FakeEmbeddingGateway embeddings;
     private MutableClock clock;

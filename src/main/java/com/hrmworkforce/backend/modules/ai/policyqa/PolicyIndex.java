@@ -42,7 +42,7 @@ public class PolicyIndex {
 
     private static final int RRF_K = 60;
     /** Phủ từ khóa rất cao thì coi là liên quan dù embedding không đồng ý (bắt đúng thuật ngữ, tên tham số). */
-    private static final double STRONG_COVERAGE = 0.8;
+    static final double STRONG_COVERAGE = 0.8;
     /** Giới hạn tổng độ dài các đoạn đưa cho LLM khi kéo thêm đoạn cùng mục (khoảng 3.000 token tiếng Việt). */
     static final int MAX_CONTEXT_CHARS = 9000;
 
@@ -122,10 +122,28 @@ public class PolicyIndex {
         return snapshot.embeddingModel();
     }
 
+    /** Vector của câu hỏi (đã chuẩn hóa), dùng chung cho tài liệu và bảng tin; null khi không có hoặc lỗi. */
+    public float[] embedQuery(String query) {
+        if (!embeddings.available()) {
+            return null;
+        }
+        try {
+            return normalize(embeddings.embed(List.of(query)).get(0));
+        } catch (RuntimeException e) {
+            log.warn("Embedding of the question failed, using keyword search for this one: {}", e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Tìm các đoạn liên quan nhất tới câu hỏi. Embedding của câu hỏi lỗi thì lần này chỉ dùng từ khóa.
      */
     public SearchResult search(String query) {
+        return search(query, snapshot.mode() == Mode.HYBRID ? embedQuery(query) : null);
+    }
+
+    /** Như {@link #search(String)} với vector câu hỏi tính sẵn bằng {@link #embedQuery}. */
+    public SearchResult search(String query, float[] embedded) {
         Snapshot current = snapshot;
         if (current.mode() == Mode.NOT_READY) {
             return new SearchResult(List.of(), false, Mode.NOT_READY);
@@ -133,14 +151,7 @@ public class PolicyIndex {
         List<PolicyChunk> all = current.chunks();
         List<KeywordIndex.Hit> keywordHits = current.keywords().search(query).stream()
                 .filter(hit -> !isCatalog(all.get(hit.index()))).toList();
-        float[] queryVector = null;
-        if (current.mode() == Mode.HYBRID) {
-            try {
-                queryVector = normalize(embeddings.embed(List.of(query)).get(0));
-            } catch (RuntimeException e) {
-                log.warn("Embedding of the question failed, using keyword search for this one: {}", e.getMessage());
-            }
-        }
+        float[] queryVector = current.mode() == Mode.HYBRID ? embedded : null;
 
         int total = current.chunks().size();
         double[] cosines = new double[total];
@@ -231,7 +242,7 @@ public class PolicyIndex {
         return PolicyDocumentLoader.CATALOG_FILE.equals(chunk.file());
     }
 
-    private static float[] normalize(float[] vector) {
+    static float[] normalize(float[] vector) {
         double sum = 0;
         for (float v : vector) {
             sum += (double) v * v;
@@ -247,7 +258,7 @@ public class PolicyIndex {
         return result;
     }
 
-    private static double dot(float[] a, float[] b) {
+    static double dot(float[] a, float[] b) {
         double sum = 0;
         int length = Math.min(a.length, b.length);
         for (int i = 0; i < length; i++) {

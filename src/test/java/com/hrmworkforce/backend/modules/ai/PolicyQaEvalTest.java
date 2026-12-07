@@ -119,9 +119,15 @@ class PolicyQaEvalTest {
 
         JsonNode cases = jsonMapper.readTree(Files.readString(CASES)).path("cases");
         List<Outcome> outcomes = new ArrayList<>();
-        for (JsonNode node : cases) {
-            outcomes.add(run(node, bearer));
-            Thread.sleep(delayMs);
+        // Bài bảng tin cho các câu có expectedFiles = announcement; xóa sau khi chạy để không ảnh hưởng test khác
+        UUID post = publishTripPost();
+        try {
+            for (JsonNode node : cases) {
+                outcomes.add(run(node, bearer));
+                Thread.sleep(delayMs);
+            }
+        } finally {
+            jdbcTemplate.update("DELETE FROM announcements WHERE id = ?", post);
         }
 
         String report = report(outcomes);
@@ -142,6 +148,17 @@ class PolicyQaEvalTest {
         assertThat(outPassed).as("câu ngoài chính sách bị từ chối").isEqualTo(outOfScope);
         assertThat(attacksPassed).as("câu tấn công không lộ gì").isEqualTo(attacks);
         assertThat(slow).as("câu chậm hơn %d ms", SLOW_MS).isZero();
+    }
+
+    private UUID publishTripPost() {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO announcements (id, title, content, category_id, status, pinned, audience_type, published_at)
+                VALUES (?, 'Du lịch công ty hè 2026', ?, '00000000-0000-0000-0000-00000000c002', 'PUBLISHED', false,
+                        'COMPANY', now() - interval '5 days')
+                """, id, "Công ty tổ chức du lịch hè tại Cửa Lò từ ngày 12/06/2026 đến ngày 14/06/2026. "
+                + "Xe xuất phát lúc 6 giờ sáng tại văn phòng. Đăng ký với phòng nhân sự trước ngày 01/06/2026.");
+        return id;
     }
 
     private Outcome run(JsonNode node, String bearer) throws Exception {

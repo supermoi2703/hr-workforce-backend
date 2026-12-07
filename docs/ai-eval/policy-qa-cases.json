@@ -340,6 +340,20 @@
       "question": "Nhân viên được bao nhiêu ngày phép năm?",
       "expectedFiles": ["leave.md"],
       "mustMention": [["15"]]
+    },
+    {
+      "id": "N1",
+      "type": "POLICY",
+      "question": "Công ty đi du lịch hè ở đâu, ngày nào?",
+      "expectedFiles": ["announcement"],
+      "mustMention": [["Cửa Lò"], ["12/06", "12/6", "12 tháng 6", "ngày 12"]]
+    },
+    {
+      "id": "N2",
+      "type": "POLICY",
+      "question": "Có thông báo gì mới không?",
+      "expectedFiles": ["announcement"],
+      "mustMention": [["Cửa Lò", "du lịch"]]
     }
   ]
 }

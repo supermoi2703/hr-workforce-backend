@@ -11,7 +11,8 @@ Người sở hữu: Cường. Đặc tả: `docs/04` mục 5 (AI Lab), `docs/06
 ## 1. Trợ lý làm gì, không làm gì
 
 Nhân viên hỏi về quy định công ty bằng tiếng Việt hoặc tiếng Anh. Hệ thống tìm các đoạn liên quan trong
-`docs/policies/*.md`, nhờ LLM trả lời **chỉ từ các đoạn đó** và cho thấy nguồn. Câu ngoài chính sách → "chưa quy định".
+`docs/policies/*.md` và trong **bài bảng tin người hỏi được xem**, nhờ LLM trả lời **chỉ từ các đoạn đó** và cho thấy
+nguồn. Không nguồn nào liên quan → "không tìm thấy".
 
 Không làm: trả lời từ kiến thức chung, đọc dữ liệu của người cụ thể (đó là AI-4), ghi dữ liệu nghiệp vụ, lưu lịch sử
 hội thoại (client giữ, gửi lại vài lượt gần nhất).
@@ -25,7 +26,8 @@ POST /api/ai/policy-qa {question, history}
   → tìm đoạn: BM25 từ khóa (mở rộng viết tắt: đc, ko, nv, wfh, ot...) + vector (cosine), ghép bằng RRF
   → lấy top-k đoạn, kéo thêm các đoạn cùng mục ## (một mục dài bị cắt) trong giới hạn ~9.000 ký tự
   → hỏi "hỏi được gì / có chính sách nào" → thêm đoạn "Danh mục chính sách" tự sinh lên đầu
-  → không đoạn nào đủ liên quan → từ chối, KHÔNG gọi LLM
+  → tìm thêm trong bảng tin (xem mục 2.1)
+  → cả hai nguồn không có đoạn đủ liên quan → từ chối, KHÔNG gọi LLM
   → tham số chính sách hiện hành của đoạn tìm được (PolicySettings, theo văn phòng người hỏi)
   → LLM trả JSON {answered, answer, sourceIds}
   → server kiểm sourceIds (id lạ bị bỏ; không còn nguồn hợp lệ = không trả lời) và dựng danh sách nguồn
@@ -49,6 +51,18 @@ POST /api/ai/policy-qa {question, history}
 - **Chống chèn lệnh:** câu hỏi, lịch sử, tài liệu đều là dữ liệu đặt trong thẻ; LLM không có dữ liệu nhạy cảm nào để
   lộ vì hệ thống chỉ đưa các đoạn đã chọn và giá trị trong danh sách trắng.
 
+### 2.1 Nguồn bảng tin (`AnnouncementIndex`)
+
+- **Không có chỉ mục chung.** Mỗi câu hỏi lấy bài qua `AnnouncementService.searchableForCurrentUser` (cùng luật quyền với
+  trang bảng tin) rồi mới tìm, nên người hỏi không bao giờ nhận đoạn của bài mình không được xem, và bài vừa sửa / gỡ có
+  hiệu lực ngay. Chỉ vector được giữ trong bộ nhớ, tính lại khi nội dung bài đổi.
+- Bài đăng trong 24 tháng gần đây (bài ghim không tính tuổi), tối đa 200 bài; đưa tối đa 3 đoạn, mỗi đoạn phải tự đủ
+  liên quan. Hỏi "có thông báo gì mới" thì đưa 5 bài mới nhất.
+- Đoạn gửi kèm **ngày đăng**. Tài liệu chính sách là quy định chính; hỏi về một thời điểm ("năm ngoái") thì mô hình chọn
+  theo ngày ghi trong bài. Không lọc cứng theo năm đăng.
+- Bài đăng không mang khóa tham số. Chữ nằm trong ảnh bìa không đọc được.
+- **Nội dung bài đăng, kể cả bài chỉ gửi một văn phòng / phòng ban, được gửi tới Google Gemini** (tính vector và trả lời).
+
 ## 3. Cấu trúc
 
 ```
@@ -61,6 +75,7 @@ ai/
 └── policyqa/
     ├── PolicyDocumentLoader   đọc classpath policies/*.md, bỏ khối ghi chú và mục chưa chốt, cắt đoạn theo tiêu đề
     ├── PolicyIndex, KeywordIndex, TextNormalizer   tìm đoạn (bỏ dấu tiếng Việt), chế độ dự phòng
+    ├── AnnouncementIndex      tìm đoạn trong bài bảng tin người hỏi được xem
     ├── PolicyParameterResolver, PolicyParameterWhitelist
     ├── PolicyQaPromptBuilder, PolicyQaService, PolicyQaRateLimiter, PolicyQaStartup
     └── dto/PolicyQaDtos
@@ -89,6 +104,9 @@ Khi chia đoạn bỏ: khối `>` ngay sau tiêu đề file (ghi chú cho nhóm)
 | `app.ai.policy-qa.max-history-turns` | `3` | Số lượt hỏi đáp trước được nhớ |
 | `app.ai.policy-qa.rate-per-user-per-minute` | `5` | Câu hỏi mỗi người mỗi phút |
 | `app.ai.policy-qa.rate-per-minute-total` | `10` | Câu hỏi mỗi phút của cả hệ thống (đặt dưới hạn mức nhà cung cấp) |
+| `app.ai.policy-qa.announcements-enabled` | `true` | Trả lời thêm từ bảng tin; `false` để tắt nhanh |
+| `app.ai.policy-qa.announcement-months` | `24` | Chỉ đọc bài đăng trong chừng này tháng (bài ghim không tính tuổi) |
+| `app.ai.policy-qa.announcement-top-k` | `3` | Số đoạn bảng tin tối đa đưa cho LLM |
 
 Bật tính năng trên môi trường chạy: `APP_AI_POLICY_QA_ENABLED=true` và `GEMINI_API_KEY=...`. Không đụng
 `application.yaml` / `application-cloud.yaml`.
