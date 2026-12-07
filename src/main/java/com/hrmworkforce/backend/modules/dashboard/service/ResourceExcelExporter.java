@@ -22,7 +22,7 @@ public class ResourceExcelExporter {
 
     private static final int WINDOW_ROWS = 200;
     static final List<String> HEADERS = List.of("Mã NV", "Họ tên", "Văn phòng", "Phòng ban", "Kế hoạch (%)",
-            "Thực tế (%)", "Tính phí (%)", "Tuần cao nhất (%)", "Chưa có việc", "Vùng");
+            "Thực tế 4 tuần qua (%)", "Tính phí (%)", "Tuần cao nhất (%)", "Chưa có việc", "Vùng");
 
     public void write(ResourceDashboardService.Snapshot snapshot, OutputStream out) throws IOException {
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(WINDOW_ROWS)) {

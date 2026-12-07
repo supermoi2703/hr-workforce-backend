@@ -29,6 +29,12 @@ Module này đọc `project` qua `TaskQueryService`, `leave` qua `LeaveQueryServ
 | POST | `/api/tasks/{taskId}/worklogs` `{workDate, minutes, note, remainingMinutes}` | `LOG_WORK` |
 | DELETE | `/api/worklogs/{id}` | Chính người log |
 
+## Cho module khác
+
+| Service | Hàm | Dùng ở |
+|---|---|---|
+| `WorklogQueryService` | `loggedMinutes(employeeIds, from, to)`: tổng phút log từng người trong khoảng, mọi dòng (chưa có duyệt). Chỉ đọc, không kiểm quyền (người gọi lọc người) | `dashboard`: tỷ lệ sử dụng thực tế |
+
 ## Chưa làm
 
 Nộp tuần, duyệt, khoá kỳ, đối chiếu chấm công (3.15). Cột `worklogs.status` đã chừa sẵn, hiện luôn là `DRAFT`. Gợi ý

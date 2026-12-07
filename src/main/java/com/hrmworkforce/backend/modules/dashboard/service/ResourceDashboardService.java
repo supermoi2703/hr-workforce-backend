@@ -129,7 +129,12 @@ public class ResourceDashboardService {
         // Năng lực đọc trọn các tuần (lưới tải việc tính theo tuần); kế hoạch chỉ lấy ngày trong [from, to].
         Map<UUID, PersonDays> days = capacityService.availability(people, weeks.getFirst(),
                 weeks.getLast().plusDays(6));
-        Optional<Map<UUID, Integer>> logged = worklogSource.loggedMinutes(ids, from, to);
+        // Thực tế tính trên 4 tuần đã qua, không theo [from, to] (README module dashboard mục 3).
+        UtilizationCalculator.Period actualPeriod = UtilizationCalculator.actualPeriod(
+                LocalDate.now(clock.withZone(OrgConstants.BUSINESS_ZONE)));
+        Optional<Map<UUID, Integer>> logged = worklogSource.loggedMinutes(ids, actualPeriod.from(), actualPeriod.to());
+        Map<UUID, PersonDays> pastDays = logged.isEmpty() ? Map.of()
+                : capacityService.availability(people, actualPeriod.from(), actualPeriod.to());
         DashboardPeople.Refs refs = dashboardPeople.refs(people);
 
         List<Row> result = new ArrayList<>();
@@ -149,10 +154,9 @@ public class ResourceDashboardService {
                 total[1] += share;
             });
             PersonWorkload workload = workloads.get(person.id());
-            Integer actual = logged.map(minutes -> {
-                int capacity = personDays == null ? 0 : personDays.capacity(from, to);
-                return capacity == 0 ? 0 : (int) Math.round(100.0 * minutes.getOrDefault(person.id(), 0) / capacity);
-            }).orElse(null);
+            Integer actual = logged.map(minutes -> UtilizationCalculator.actualPercent(
+                    minutes.getOrDefault(person.id(), 0), pastCapacity(person, pastDays.get(person.id()))))
+                    .orElse(null);
             result.add(new Row(person, load, actual, workload.assessment(), workload.unscheduledMinutes()));
         }
         List<ProjectLoad> topProjects = projectLoads.entrySet().stream()
@@ -165,7 +169,18 @@ public class ResourceDashboardService {
                 .sorted(Comparator.comparingDouble(ProjectLoad::fte).reversed().thenComparing(ProjectLoad::code))
                 .limit(TOP_PROJECTS)
                 .toList();
-        return new Snapshot(from, to, limit, weeks, result, refs, topProjects);
+        return new Snapshot(from, to, actualPeriod, limit, weeks, result, refs, topProjects);
+    }
+
+    /** Năng lực (phút) trong kỳ thực tế, chỉ những ngày người đó còn ở công ty. */
+    private static int pastCapacity(EmployeeSummary person, PersonDays personDays) {
+        if (personDays == null) {
+            return 0;
+        }
+        return personDays.minutes().entrySet().stream()
+                .filter(day -> HrDashboardService.employedOn(person, day.getKey()))
+                .mapToInt(Map.Entry::getValue)
+                .sum();
     }
 
     /**
@@ -195,16 +210,18 @@ public class ResourceDashboardService {
 
         private final LocalDate from;
         private final LocalDate to;
+        private final UtilizationCalculator.Period actualPeriod;
         private final int limit;
         private final List<LocalDate> weeks;
         private final List<Row> rows;
         private final DashboardPeople.Refs refs;
         private final List<ProjectLoad> projects;
 
-        Snapshot(LocalDate from, LocalDate to, int limit, List<LocalDate> weeks, List<Row> rows,
-                 DashboardPeople.Refs refs, List<ProjectLoad> projects) {
+        Snapshot(LocalDate from, LocalDate to, UtilizationCalculator.Period actualPeriod, int limit,
+                 List<LocalDate> weeks, List<Row> rows, DashboardPeople.Refs refs, List<ProjectLoad> projects) {
             this.from = from;
             this.to = to;
+            this.actualPeriod = actualPeriod;
             this.limit = limit;
             this.weeks = weeks;
             this.rows = rows;
@@ -220,11 +237,25 @@ public class ResourceDashboardService {
             return to;
         }
 
+        /** Kỳ của tỷ lệ sử dụng thực tế (4 tuần đã qua). */
+        public LocalDate actualFrom() {
+            return actualPeriod.from();
+        }
+
+        public LocalDate actualTo() {
+            return actualPeriod.to();
+        }
+
         public boolean hasActual() {
             return rows.stream().anyMatch(row -> row.actual() != null);
         }
 
         /** Một dòng mỗi người, sắp theo phòng rồi tên (file Excel, khối đội). */
+        /** Dòng tính của từng người (khối Của tôi đọc kế hoạch từng tuần). */
+        List<Row> rows() {
+            return rows;
+        }
+
         public List<PersonUtilization> people() {
             return rows.stream()
                     .sorted(Comparator.comparing((Row row) -> departmentName(row.person().departmentId()))
@@ -258,7 +289,7 @@ public class ResourceDashboardService {
                             OverloadRule.firstOverDay(row.assessment()), row.assessment().reasons(),
                             OverloadRule.overWeeks(row.assessment()).stream().map(WorkloadViews::week).toList()))
                     .toList();
-            return new ResourceDashboard(from, to, limit, summary, weeks, trend(), departments(), distribution(),
+            return new ResourceDashboard(from, to, actualPeriod.from(), actualPeriod.to(), limit, summary, weeks, trend(), departments(), distribution(),
                     benchPeople(bench, skills), overloadedPeople, projects);
         }
 

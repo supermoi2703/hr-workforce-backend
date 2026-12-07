@@ -36,7 +36,8 @@ public final class DashboardDtos {
 
     /**
      * @param plannedPercent      trung bình % tải theo kế hoạch mỗi ngày làm việc trong khoảng (giờ task ÷ năng lực)
-     * @param actualPercent       giờ log ÷ giờ làm được; null = chưa có nguồn giờ log
+     * @param actualPercent       giờ log ÷ giờ làm được trong 4 tuần đã qua (actualFrom–actualTo của ResourceDashboard),
+     *                            không theo khoảng đang xem; null = không đọc được giờ log
      * @param billablePercent     phần của plannedPercent nằm ở dự án tính phí
      * @param overloadedCount     số người vùng đỏ
      * @param needsAgreementCount số người vùng vàng (100–125%: cần thỏa thuận làm nhanh hơn hoặc OT)
@@ -86,9 +87,11 @@ public final class DashboardDtos {
     }
 
     /**
-     * @param projects top dự án theo FTE (tối đa 8)
+     * @param actualFrom kỳ của tỷ lệ sử dụng thực tế: 4 tuần trọn trước tuần này, không theo [from, to]
+     * @param projects   top dự án theo FTE (tối đa 8)
      */
-    public record ResourceDashboard(LocalDate from, LocalDate to, int limitPercent, ResourceSummary summary,
+    public record ResourceDashboard(LocalDate from, LocalDate to, LocalDate actualFrom, LocalDate actualTo,
+                                    int limitPercent, ResourceSummary summary,
                                     List<LocalDate> weeks, List<WeekPoint> trend, List<DepartmentLoad> departments,
                                     List<Bucket> distribution, List<BenchPerson> bench,
                                     List<OverloadedPerson> overloaded, List<ProjectLoad> projects) {
@@ -202,7 +205,14 @@ public final class DashboardDtos {
     public record MyProject(UUID projectId, String code, String name, ProjectRole role, int percent) {
     }
 
-    public record LeaveBalance(int year, BigDecimal annualDays, BigDecimal used, BigDecimal available) {
+    /**
+     * @param annualDays phép cả năm theo chính sách
+     * @param accrued    phép đã được cộng tới nay (cộng dần theo tháng, kể cả điều chỉnh)
+     * @param held       đang giữ cho đơn nghỉ chờ duyệt
+     * @param available  còn dùng được = accrued - used - held
+     */
+    public record LeaveBalance(int year, BigDecimal annualDays, BigDecimal accrued, BigDecimal used, BigDecimal held,
+                               BigDecimal available) {
     }
 
     /** status: tên trạng thái bảng công ({@code WORK}, {@code LATE}, {@code IN_PROGRESS}...). */
@@ -213,11 +223,22 @@ public final class DashboardDtos {
     }
 
     /**
+     * Tải của chính mình trong một tuần (thứ Hai → Chủ nhật).
+     *
+     * @param plannedPercent kế hoạch (tuần này và các tuần tới); null = tuần đã qua, hoặc tuần không có ngày làm việc
+     * @param actualPercent  giờ log ÷ giờ làm được (các tuần đã qua); null = tuần chưa qua, chưa có nguồn giờ log, hoặc
+     *                       tuần không có ngày làm việc
+     */
+    public record MyWeek(LocalDate weekStart, Integer plannedPercent, Integer actualPercent) {
+    }
+
+    /**
      * @param leave   null = không có hồ sơ nhân viên
      * @param today   null = chưa có bảng công hôm nay (không phải ngày làm việc, hoặc chưa đọc được)
      * @param payslip null = chưa có nguồn lương
+     * @param weeks   4 tuần đã qua (thực tế) rồi tuần này và 7 tuần tới (kế hoạch); rỗng = không có hồ sơ nhân viên
      */
     public record MyDashboard(long pendingRequests, LeaveBalance leave, List<MyProject> projects, int allocatedPercent,
-                              TodayAttendance today, Payslip payslip) {
+                              TodayAttendance today, Payslip payslip, List<MyWeek> weeks) {
     }
 }
