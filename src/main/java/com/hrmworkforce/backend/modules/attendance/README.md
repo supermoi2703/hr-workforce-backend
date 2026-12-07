@@ -72,7 +72,7 @@ Số liệu đo để chọn ngưỡng: `docs/ai-eval/face/README.md`.
 | GET | `/api/face-profiles/{employeeId}` | `face:manage` | Hồ sơ + ảnh mẫu |
 | POST | `/api/face-profiles/{employeeId}` | `face:manage` | multipart `photos` (3–5). Thành công 201. Thiếu đồng ý hiện hành trả `409 CONSENT_REQUIRED`. Ảnh hỏng hoặc lệch báo vị trí `photo=<số thứ tự>` |
 | DELETE | `/api/face-profiles/{employeeId}` | `face:manage` | Gỡ hồ sơ và hoàn tất yêu cầu rút nếu có |
-| GET | `/api/face-consents/me` | Đăng nhập, có hồ sơ nhân viên | Nội dung song ngữ bản hiện hành và trạng thái đồng ý của mình |
+| GET | `/api/face-consents/me` | Đăng nhập, có hồ sơ nhân viên | Nội dung song ngữ bản hiện hành và trạng thái đồng ý của mình, kèm `faceEnrolledAt`, `facePhotoCount` (null khi chưa đăng ký hoặc đã gỡ khuôn mặt) |
 | POST | `/api/face-consents/me` | Đăng nhập, có hồ sơ nhân viên | `{version}` của bản đã đọc. Hệ thống lưu nội dung theo phiên bản từ máy chủ |
 | POST | `/api/face-consents/me/withdrawal-request` | Đăng nhập, có hồ sơ nhân viên | Gửi yêu cầu rút đồng ý và xem trạng thái |
 | POST | `/api/kiosk/pair` | Công khai | `{code}` → `{token}` |
@@ -98,6 +98,10 @@ Xem cấu hình proxy trong `docs/05-ha-tang-va-cloud.md`.
 Danh sách hồ sơ giới hạn theo phạm vi `face:manage` và trả `faceConsentStatus` cùng `canEnroll`. Thêm
 `withdrawalRequested=true` để xem yêu cầu đang chờ HR. Khi phát sinh yêu cầu mới, HR văn phòng và HR toàn công ty
 nhận thông báo `FACE_CONSENT_WITHDRAWAL_REQUESTED` kèm đường dẫn đến danh sách. HR có thể hoàn tất yêu cầu trước khi có ảnh.
+
+Sau khi HR đăng ký hoặc đăng ký lại khuôn mặt thành công, nhân viên nhận thông báo `FACE_ENROLLED` (tham số `photoCount`,
+link `/attendance/face-consent`). Mỗi lần đăng ký là một thông báo mới; HR thao tác không nhận, nhân viên chưa có tài khoản
+thì không báo và đăng ký vẫn thành công.
 
 ```mermaid
 sequenceDiagram

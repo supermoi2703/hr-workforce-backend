@@ -16,6 +16,7 @@ public final class FaceConsentDtos {
 
     public record SelfConsentResponse(int currentVersion, String contentVi, String contentEn, FaceConsentStatus status,
                                       Integer consentedVersion, Instant consentedAt, Instant withdrawalRequestedAt,
-                                      Instant withdrawnAt, boolean canRequestWithdrawal) {
+                                      Instant withdrawnAt, boolean canRequestWithdrawal, Instant faceEnrolledAt,
+                                      Integer facePhotoCount) {
     }
 }

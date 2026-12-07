@@ -40,6 +40,7 @@ Lưu **loại + tham số** (`params` jsonb), không lưu câu đã dịch: fron
 | `CONTRACT_EXPIRING` | job 08:00 | HR văn phòng (`OrgQueryService.hrOf`) | contractId, employeeId, employeeName, contractNumber, endDate | `/contracts` |
 | `MISSING_CHECKOUT` | job 08:00 | nhân viên còn dòng công chưa kết thúc trong 7 ngày gần nhất (trừ hôm nay) | workDate | `/timesheets` |
 | `ANNOUNCEMENT_PUBLISHED` | `AnnouncementPublishedEvent` | người xem được bài, đúng luật của bảng tin: `COMPANY` mọi nhân viên, `OFFICE` cùng văn phòng, `DEPARTMENT` cùng phòng ban; **trừ người đăng** | announcementId, title | `/announcements/{id}` |
+| `FACE_ENROLLED` | `FaceEnrollmentService.enroll` (đăng ký hoặc đăng ký lại khuôn mặt) | tài khoản đang hoạt động của chính nhân viên, **trừ người đang thao tác**; chưa có tài khoản thì không báo. Khóa chống trùng gồm `enrolledAt` nên đăng ký lại vẫn được báo | photoCount | `/attendance/face-consent` |
 
 Quy tắc đáng nhớ:
 
