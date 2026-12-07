@@ -68,6 +68,8 @@ public enum AuditAction {
     /** Danh mục nhóm công việc (target WORK_CATEGORY); meta "before" / "after", gồm cả "active". */
     WORK_CATEGORY_CREATED(ADMINISTRATION, false),
     WORK_CATEGORY_UPDATED(ADMINISTRATION, false),
+    /** Xoá nhóm chưa có việc nào dùng; meta "before". */
+    WORK_CATEGORY_DELETED(ADMINISTRATION, false),
 
     // ===== Hồ sơ nhân viên (target EMPLOYEE) =====
     EMPLOYEE_CREATED(ADMINISTRATION, false),

@@ -71,4 +71,19 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
         UUID getProjectId();
     }
+
+    /** Số việc (mọi trạng thái, mọi dự án) đang gắn từng nhóm công việc; nhóm không có việc thì không có dòng. */
+    @Query("""
+            select count(t) as count, t.workCategoryId as workCategoryId from Task t
+            where t.workCategoryId is not null group by t.workCategoryId
+            """)
+    List<CategoryTaskCount> countByWorkCategory();
+
+    long countByWorkCategoryId(UUID workCategoryId);
+
+    interface CategoryTaskCount {
+        long getCount();
+
+        UUID getWorkCategoryId();
+    }
 }

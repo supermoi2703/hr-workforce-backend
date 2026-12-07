@@ -179,7 +179,7 @@ public final class ProjectDtos {
 
     public record WorkCategoryResponse(UUID id, String code, String name, String description, WorkPhase phase,
                                        int defaultMinutes, int sortOrder, boolean active,
-                                       List<WorkCategorySkillRef> skills) {
+                                       List<WorkCategorySkillRef> skills, long taskCount) {
     }
 
     public record CommentResponse(UUID id, Person author, String body, Instant createdAt) {
