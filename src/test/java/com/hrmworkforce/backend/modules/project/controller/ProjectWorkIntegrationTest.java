@@ -293,6 +293,44 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.card.remainingMinutes").value(480));
     }
 
+    // ===== Tiến độ việc ở danh sách dự án
+
+    @Test
+    void listShowsTaskSummaryOnlyToPeopleWhoSeeProjectNumbers() throws Exception {
+        // 2 xong, 1 mở quá hạn, 1 mở chưa tới hạn; việc đã huỷ và việc chung không tính (cùng luật tab Tổng quan)
+        String[] statuses = {"DONE", "DONE", "TODO", "IN_PROGRESS", "CANCELLED", "TODO"};
+        for (int i = 0; i < statuses.length; i++) {
+            task(lanToken, ",\"dueDate\": \"%s\"".formatted(today.plusDays(3))).andExpect(status().isCreated());
+        }
+        List<UUID> ids = jdbc.queryForList("select id from work_items where project_id = ? order by created_at, id",
+                UUID.class, project);
+        for (int i = 0; i < ids.size(); i++) {
+            jdbc.update("update work_items set status = ? where id = ?", statuses[i], ids.get(i));
+        }
+        jdbc.update("update work_items set due_date = ? where id = ?", today.minusDays(1), ids.get(2));
+        jdbc.update("update work_items set is_common = true, due_date = null where id = ?", ids.get(5));
+        UUID empty = uuid(send(post("/api/projects"), chiToken, """
+                {"code": "PWE", "name": "Empty", "type": "INTERNAL", "billable": false, "ownerDepartmentId": "%s",
+                 "officeId": "%s", "pmEmployeeId": "%s", "pmAllocationPercent": 10, "startDate": "%s"}
+                """.formatted(ptpm, hn, lan, today)).andExpect(status().isCreated()));
+
+        for (String viewer : List.of(lanToken, anToken, vietToken, chiToken, adminToken)) {
+            send(get("/api/projects").param("q", "PW"), viewer, null)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content[?(@.code == 'PW')].taskSummary.total", contains(4)))
+                    .andExpect(jsonPath("$.data.content[?(@.code == 'PW')].taskSummary.done", contains(2)))
+                    .andExpect(jsonPath("$.data.content[?(@.code == 'PW')].taskSummary.overdue", contains(1)));
+        }
+        send(get("/api/projects").param("q", "PWE"), lanToken, null)
+                .andExpect(jsonPath("$.data.content[0].id").value(empty.toString()))
+                .andExpect(jsonPath("$.data.content[0].taskSummary.total").value(0))
+                .andExpect(jsonPath("$.data.content[0].taskSummary.overdue").value(0));
+        // Ngoài dự án, không phải trưởng phòng chủ quản: chỉ thấy thông tin chung
+        send(get("/api/projects").param("q", "PW"), dungToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[?(@.code == 'PW')].taskSummary", contains(nullValue())));
+    }
+
     @Test
     void metricsCountOnlyTheLastTwelveWeeks() throws Exception {
         // Việc xong hôm nay, đúng hạn: được tính.

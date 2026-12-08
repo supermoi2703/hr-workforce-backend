@@ -1,7 +1,9 @@
 package com.hrmworkforce.backend.modules.project.repository;
 
+import com.hrmworkforce.backend.modules.project.constant.ProjectConstants;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
+import com.hrmworkforce.backend.modules.project.enums.ProjectStage;
 import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
 import com.hrmworkforce.backend.modules.project.enums.ProjectType;
 import jakarta.persistence.criteria.Root;
@@ -32,6 +34,30 @@ public final class ProjectSpecifications {
 
     public static Specification<Project> status(ProjectStatus status) {
         return status == null ? null : (root, query, cb) -> cb.equal(root.get("status"), status);
+    }
+
+    /** Tình trạng theo ngày so với {@code today} (xem {@link ProjectStage}); null = mọi tình trạng. */
+    public static Specification<Project> stage(ProjectStage stage, LocalDate today) {
+        if (stage == null) {
+            return null;
+        }
+        LocalDate soon = today.plusDays(ProjectConstants.ENDING_SOON_DAYS);
+        return (root, query, cb) -> {
+            if (stage == ProjectStage.CLOSED) {
+                return cb.equal(root.get("status"), ProjectStatus.CLOSED);
+            }
+            var active = cb.equal(root.get("status"), ProjectStatus.ACTIVE);
+            if (stage == ProjectStage.NOT_STARTED) {
+                return cb.and(active, cb.greaterThan(root.get("startDate"), today));
+            }
+            var started = cb.lessThanOrEqualTo(root.<LocalDate>get("startDate"), today);
+            var end = root.<LocalDate>get("endDate");
+            return switch (stage) {
+                case OVERDUE -> cb.and(active, started, cb.lessThan(end, today));
+                case ENDING_SOON -> cb.and(active, started, cb.between(end, today, soon));
+                default -> cb.and(active, started, cb.or(cb.isNull(end), cb.greaterThan(end, soon)));
+            };
+        };
     }
 
     public static Specification<Project> type(ProjectType type) {

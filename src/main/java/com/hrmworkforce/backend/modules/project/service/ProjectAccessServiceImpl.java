@@ -19,13 +19,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -73,6 +78,26 @@ public class ProjectAccessServiceImpl implements ProjectAccessService {
     }
 
     @Override
+    public Set<UUID> allowedAmong(Collection<Project> projects, ProjectAction... actions) {
+        if (projects.isEmpty()) {
+            return Set.of();
+        }
+        Viewer viewer = viewer();
+        Map<UUID, List<ProjectMember>> rows = viewer.me().map(me -> memberRepository.findCurrent(
+                        projects.stream().map(Project::getId).toList(), me, today()).stream()
+                .collect(Collectors.groupingBy(ProjectMember::getProjectId)))
+                .orElse(Map.of());
+        Set<UUID> allowed = new HashSet<>();
+        for (Project project : projects) {
+            Set<ProjectActor> actors = viewer.actorsOn(project, rows.getOrDefault(project.getId(), List.of()));
+            if (Arrays.stream(actions).anyMatch(action -> ProjectPermissionTable.allows(action, actors))) {
+                allowed.add(project.getId());
+            }
+        }
+        return allowed;
+    }
+
+    @Override
     public ProjectCreateScopeResponse createScope() {
         boolean admin = currentUserProvider.hasPermission(PermissionCodes.PROJECT_MANAGE);
         Optional<UUID> me = currentUserProvider.employeeId();
@@ -83,27 +108,47 @@ public class ProjectAccessServiceImpl implements ProjectAccessService {
 
     /** Tư cách của người đang đăng nhập. Vai trò tính trên dòng chưa kết thúc, gồm cả PM của dự án sắp bắt đầu. */
     private Set<ProjectActor> actorsOn(Project project) {
-        Set<ProjectActor> actors = EnumSet.noneOf(ProjectActor.class);
-        if (currentUserProvider.hasPermission(PermissionCodes.PROJECT_MANAGE)) {
-            actors.add(ProjectActor.ADMIN);
-        }
-        // Chỉ người xem được % của mọi người (HR toàn công ty): màn năng lực, đơn phân bổ hiện % của cả đội. HR văn phòng
-        // xem % người văn phòng mình ở danh sách thành viên (ProjectMemberService) và lịch /allocations.
-        if (currentUserProvider.hasPermission(PermissionCodes.ALLOCATION_READ)
-                && viewerScope.readsAllocationsCompanyWide()) {
-            actors.add(ProjectActor.ALLOCATION_READER);
-        }
-        currentUserProvider.employeeId().ifPresent(me -> {
-            List<ProjectMember> rows = memberRepository.findCurrent(List.of(project.getId()), me, today());
+        Viewer viewer = viewer();
+        List<ProjectMember> rows = viewer.me()
+                .map(me -> memberRepository.findCurrent(List.of(project.getId()), me, today()))
+                .orElse(List.of());
+        return viewer.actorsOn(project, rows);
+    }
+
+    /** Phần tư cách không phụ thuộc dự án: tính một lần rồi dùng cho một hay nhiều dự án. */
+    private Viewer viewer() {
+        Optional<UUID> me = currentUserProvider.employeeId();
+        return new Viewer(me,
+                currentUserProvider.hasPermission(PermissionCodes.PROJECT_MANAGE),
+                // Chỉ người xem được % của mọi người (HR toàn công ty): màn năng lực, đơn phân bổ hiện % của cả đội. HR
+                // văn phòng xem % người văn phòng mình ở danh sách thành viên (ProjectMemberService) và lịch /allocations.
+                currentUserProvider.hasPermission(PermissionCodes.ALLOCATION_READ)
+                        && viewerScope.readsAllocationsCompanyWide(),
+                me.isPresent() && me.equals(orgQueryService.directorId()),
+                me.map(orgQueryService::departmentsHeadedBy).orElse(Set.of()));
+    }
+
+    private record Viewer(Optional<UUID> me, boolean admin, boolean allocationReader, boolean director,
+                          Set<UUID> headedDepartments) {
+
+        /** @param rows dòng thành viên chưa kết thúc của người xem trong dự án này */
+        Set<ProjectActor> actorsOn(Project project, List<ProjectMember> rows) {
+            Set<ProjectActor> actors = EnumSet.noneOf(ProjectActor.class);
+            if (admin) {
+                actors.add(ProjectActor.ADMIN);
+            }
+            if (allocationReader) {
+                actors.add(ProjectActor.ALLOCATION_READER);
+            }
             rows.forEach(row -> actors.add(ProjectActor.valueOf(row.getRole().name())));
-            if (orgQueryService.headOfDepartment(project.getOwnerDepartmentId()).filter(me::equals).isPresent()) {
+            if (headedDepartments.contains(project.getOwnerDepartmentId())) {
                 actors.add(ProjectActor.OWNER_HEAD);
             }
-            if (orgQueryService.directorId().filter(me::equals).isPresent()) {
+            if (director) {
                 actors.add(ProjectActor.DIRECTOR);
             }
-        });
-        return actors;
+            return actors;
+        }
     }
 
     private LocalDate today() {

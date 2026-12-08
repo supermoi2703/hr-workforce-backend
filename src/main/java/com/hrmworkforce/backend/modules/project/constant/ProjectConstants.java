@@ -16,6 +16,9 @@ public final class ProjectConstants {
     public static final int MAX_ALLOCATION_PERCENT = 100;
     public static final int ALLOCATION_PERCENT_STEP = 5;
 
+    /** "Sắp kết thúc": còn từ 0 tới số ngày này tới ngày kết thúc dự kiến. Khớp {@code ENDING_SOON_DAYS} của frontend. */
+    public static final int ENDING_SOON_DAYS = 14;
+
     private ProjectConstants() {
     }
 

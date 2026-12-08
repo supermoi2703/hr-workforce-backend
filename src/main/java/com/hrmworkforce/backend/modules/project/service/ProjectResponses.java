@@ -9,11 +9,13 @@ import com.hrmworkforce.backend.modules.project.dto.response.ProjectListItemResp
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectPermissionsResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectPersonResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectResponse;
+import com.hrmworkforce.backend.modules.project.dto.response.ProjectTaskSummaryResponse;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
+import com.hrmworkforce.backend.modules.project.repository.TaskRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -40,6 +42,7 @@ class ProjectResponses {
     private final OrgQueryService orgQueryService;
     private final ProjectAccessService accessService;
     private final CurrentUserProvider currentUserProvider;
+    private final TaskRepository taskRepository;
 
     ProjectResponse detail(Project project, LocalDate today) {
         Context context = context(List.of(project), today);
@@ -71,14 +74,32 @@ class ProjectResponses {
             return List.of();
         }
         Context context = context(projects, today);
+        Map<UUID, ProjectTaskSummaryResponse> summaries = taskSummaries(projects, today);
         return projects.stream()
                 .map(project -> new ProjectListItemResponse(project.getId(), project.getCode(), project.getName(),
                         project.getType(), project.isBillable(),
                         context.departments.get(project.getOwnerDepartmentId()),
                         context.offices.get(project.getOfficeId()), context.pmOf(project), project.getStartDate(),
                         project.getEndDate(), project.getStatus(), project.isSprintEnabled(), context.counts.getOrDefault(project.getId(), 0L),
-                        context.myRoles.get(project.getId())))
+                        context.myRoles.get(project.getId()), summaries.get(project.getId())))
                 .toList();
+    }
+
+    /**
+     * Tiến độ việc cho những dự án người xem được xem số liệu (cùng quyền tab Tổng quan: nội dung việc hoặc phân bổ).
+     * Dự án khác không có trong map, tức {@code taskSummary = null}. Một truy vấn quyền và một truy vấn đếm cho cả trang.
+     */
+    private Map<UUID, ProjectTaskSummaryResponse> taskSummaries(List<Project> projects, LocalDate today) {
+        Set<UUID> visible = accessService.allowedAmong(projects, ProjectAction.VIEW_TASK_CONTENT,
+                ProjectAction.VIEW_ALLOCATION);
+        if (visible.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, ProjectTaskSummaryResponse> result = new HashMap<>();
+        visible.forEach(id -> result.put(id, ProjectTaskSummaryResponse.EMPTY));
+        taskRepository.summaryByProject(visible, today).forEach(row -> result.put(row.getProjectId(),
+                new ProjectTaskSummaryResponse((int) row.getTotal(), (int) row.getDone(), (int) row.getOverdue())));
+        return result;
     }
 
     static ProjectPersonResponse person(EmployeeSummary employee) {

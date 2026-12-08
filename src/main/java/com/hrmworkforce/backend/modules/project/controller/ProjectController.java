@@ -12,6 +12,7 @@ import com.hrmworkforce.backend.modules.project.dto.response.ProjectListItemResp
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectMemberResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectPersonOptionResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectResponse;
+import com.hrmworkforce.backend.modules.project.enums.ProjectStage;
 import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
 import com.hrmworkforce.backend.modules.project.enums.ProjectType;
 import com.hrmworkforce.backend.modules.project.service.ProjectAccessService;
@@ -63,18 +64,20 @@ public class ProjectController {
     private final ProjectAccessService accessService;
     private final ProjectPeopleSearchService peopleSearchService;
 
-    @Operation(summary = "List projects. Every employee sees general project information; mine=true keeps own projects")
+    @Operation(summary = "List projects. Every employee sees general project information; mine=true keeps own projects; "
+            + "stage filters by date-based state (NOT_STARTED, RUNNING, ENDING_SOON, OVERDUE, CLOSED)")
     @GetMapping
     public ApiResponse<PageResponse<ProjectListItemResponse>> list(
             @RequestParam(required = false) String q,
             @RequestParam(required = false) ProjectStatus status,
+            @RequestParam(required = false) ProjectStage stage,
             @RequestParam(required = false) ProjectType type,
             @RequestParam(required = false) UUID departmentId,
             @RequestParam(required = false) UUID officeId,
             @RequestParam(defaultValue = "false") boolean mine,
             @ParameterObject @PageableDefault(size = 20, sort = "code", direction = Sort.Direction.ASC)
             Pageable pageable) {
-        return ApiResponse.ok(readService.list(q, status, type, departmentId, officeId, mine, pageable));
+        return ApiResponse.ok(readService.list(q, status, stage, type, departmentId, officeId, mine, pageable));
     }
 
     @Operation(summary = "Find working employees across the company for project pickers (PM, observer, allocation). "
