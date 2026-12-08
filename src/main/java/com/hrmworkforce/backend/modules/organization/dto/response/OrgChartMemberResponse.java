@@ -13,6 +13,8 @@ import java.util.UUID;
  * @param team           null nếu không thuộc team nào
  * @param departmentHead đang là trưởng (còn hợp lệ) của phòng mình; trưởng Ban Giám đốc là giám đốc
  * @param teamLead       đang là trưởng (còn hợp lệ) của team mình
+ * @param avatarUrl      link xem ảnh hồ sơ (có hạn ngắn); null nếu chưa có ảnh. Ảnh hồ sơ, không phải ảnh khuôn mặt
+ *                       chấm công (dữ liệu sinh trắc)
  */
 public record OrgChartMemberResponse(
         UUID id,
@@ -24,6 +26,7 @@ public record OrgChartMemberResponse(
         OrgUnitRefResponse department,
         OrgUnitRefResponse team,
         boolean departmentHead,
-        boolean teamLead
+        boolean teamLead,
+        String avatarUrl
 ) {
 }

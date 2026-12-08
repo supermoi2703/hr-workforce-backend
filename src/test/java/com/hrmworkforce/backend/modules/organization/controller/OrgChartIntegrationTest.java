@@ -1,6 +1,7 @@
 package com.hrmworkforce.backend.modules.organization.controller;
 
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.organization.entity.Department;
 import com.hrmworkforce.backend.modules.organization.entity.Office;
@@ -20,15 +21,22 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -63,6 +71,9 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
     private TeamRepository teamRepository;
     @Autowired
     private PositionRepository positionRepository;
+    /** Link ảnh hồ sơ: giả lập (mặc định không ai có ảnh), không cần kho file. */
+    @MockitoBean
+    private EmployeeAvatarService avatars;
 
     /** Role ADMIN (phạm vi ALL): thấy hết, để kiểm tra cách dựng cây; phạm vi xem kiểm tra riêng ở cuối file. */
     private String token;
@@ -149,7 +160,7 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
                 .containsEntry("withoutTeamCount", 3)
                 .as("trực thuộc phòng, không tính trưởng phòng Chi: Minh, Khoa").containsEntry("directStaffCount", 2);
         assertThat(person(ptpmNode, "head")).containsEntry("id", chi.toString());
-        assertThat(person(ptpmNode, "head")).containsOnlyKeys("id", "employeeCode", "fullName");
+        assertThat(person(ptpmNode, "head")).containsOnlyKeys("id", "employeeCode", "fullName", "avatarUrl");
 
         List<Map<String, Object>> teams = children(ptpmNode);
         assertThat(teams).extracting(team -> team.get("code"))
@@ -284,6 +295,42 @@ class OrgChartIntegrationTest extends AbstractIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, token))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    // ===== Ảnh đại diện
+
+    @Test
+    void headsLeadsAndMembersCarryTheirProfilePhotoLink() throws Exception {
+        when(avatars.urlsOf(any())).thenAnswer(call -> {
+            Collection<UUID> ids = call.getArgument(0);
+            return ids.contains(chi) ? Map.of(chi, "https://files.test/chi.jpg") : Map.of();
+        });
+
+        DocumentContext chart = getJson("/api/org-chart");
+        Map<String, Object> ptpmNode = node(chart, "$.data.departments", "OCPTPM");
+        assertThat(person(ptpmNode, "head")).containsEntry("avatarUrl", "https://files.test/chi.jpg");
+        Map<String, Object> backendNode = children(ptpmNode).stream()
+                .filter(team -> "OCBACKEND".equals(team.get("code"))).findFirst().orElseThrow();
+        assertThat(person(backendNode, "lead"))
+                .as("chưa có ảnh").containsEntry("id", binh.toString()).containsEntry("avatarUrl", null);
+
+        DocumentContext members = getJson("/api/org-chart/members?departmentId=" + ptpm + "&keyword=Chi");
+        assertThat(members.read("$.data.content[0].avatarUrl", String.class)).isEqualTo("https://files.test/chi.jpg");
+    }
+
+    @Test
+    void photoLinksAreRequestedOnlyForPeopleTheViewerMaySee() throws Exception {
+        String employee = tokens.bearer(org.account("chart.ha.photo@test.com", RoleCodes.EMPLOYEE, ha));
+
+        getJson("/api/org-chart", employee);
+        getJson("/api/org-chart/members?departmentId=" + ptpm, employee);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<UUID>> asked = ArgumentCaptor.forClass(Collection.class);
+        verify(avatars, atLeastOnce()).urlsOf(asked.capture());
+        assertThat(asked.getAllValues().stream().flatMap(Collection::stream).distinct())
+                .as("trưởng team phòng khác (Bình) bị ẩn nên không xin link ảnh")
+                .contains(chi, director).doesNotContain(binh);
     }
 
     @Test

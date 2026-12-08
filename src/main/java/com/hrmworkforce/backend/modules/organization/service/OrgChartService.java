@@ -7,6 +7,7 @@ import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSearchCriteria;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgChartDepartmentResponse;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgChartMemberResponse;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgChartOfficeResponse;
@@ -71,6 +72,7 @@ public class OrgChartService {
     private final WorkingEmployees employees;
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
+    private final EmployeeAvatarService avatars;
 
     /**
      * Phòng ban đang dùng → team đang dùng, kèm trưởng còn hợp lệ và số người đang làm việc. Đơn vị người xem không thấy
@@ -99,6 +101,8 @@ public class OrgChartService {
         Map<UUID, List<EmployeeSummary>> perDepartment = groupBy(people, EmployeeSummary::departmentId);
         Map<UUID, List<EmployeeSummary>> perTeam = groupBy(people, EmployeeSummary::teamId);
 
+        Map<UUID, String> avatarUrls = avatars.urlsOf(visibleLeaders(departments, activeTeams, leadership, viewer));
+
         boolean byOffice = officeId != null;
         List<OrgChartDepartmentResponse> nodes = new ArrayList<>();
         for (Department department : departments.stream().filter(Department::isActive).sorted(DEPARTMENT_ORDER)
@@ -112,7 +116,7 @@ public class OrgChartService {
                 boolean restricted = !viewer.canSeeAll(members, leadership);
                 OrgChartPersonResponse lead = leadership.teamLead(team.getId())
                         .filter(person -> viewer.canSee(person, leadership))
-                        .map(OrgChartService::person)
+                        .map(person -> person(person, avatarUrls))
                         .orElse(null);
                 teamNodes.add(new OrgChartTeamResponse(team.getId(), team.getCode(), team.getName(), lead,
                         restricted ? null : (long) members.size(), restricted));
@@ -127,7 +131,7 @@ public class OrgChartService {
                     .toList();
             long directStaff = withoutTeam.stream().filter(employee -> !leadership.isDepartmentHead(employee)).count();
             OrgChartPersonResponse head = leadership.departmentHead(department.getId())
-                    .map(OrgChartService::person)
+                    .map(person -> person(person, avatarUrls))
                     .orElse(null);
             nodes.add(new OrgChartDepartmentResponse(department.getId(), department.getCode(), department.getName(),
                     department.isExecutive(), head,
@@ -227,12 +231,15 @@ public class OrgChartService {
                 .collect(Collectors.toMap(Team::getId,
                         team -> new OrgUnitRefResponse(team.getId(), team.getCode(), team.getName())));
 
+        // Một lần ký link cho cả trang, chỉ những người đã qua lọc phạm vi ở trên
+        Map<UUID, String> avatarUrls = avatars.urlsOf(page.stream().map(EmployeeSummary::id).toList());
         List<OrgChartMemberResponse> content = page.stream()
                 .map(employee -> new OrgChartMemberResponse(employee.id(), employee.employeeCode(),
                         employee.fullName(), employee.workEmail(), positionRefs.get(employee.positionId()),
                         officeRefs.get(employee.officeId()), departmentRefs.get(employee.departmentId()),
                         employee.teamId() == null ? null : teamRefs.get(employee.teamId()),
-                        leadership.isDepartmentHead(employee), leadership.isTeamLead(employee)))
+                        leadership.isDepartmentHead(employee), leadership.isTeamLead(employee),
+                        avatarUrls.get(employee.id())))
                 .toList();
         return PageResponse.from(new PageImpl<>(content, pageable, matching.size()));
     }
@@ -288,7 +295,23 @@ public class OrgChartService {
                 .collect(Collectors.groupingBy(key));
     }
 
-    private static OrgChartPersonResponse person(EmployeeSummary employee) {
-        return new OrgChartPersonResponse(employee.id(), employee.employeeCode(), employee.fullName());
+    private static OrgChartPersonResponse person(EmployeeSummary employee, Map<UUID, String> avatarUrls) {
+        return new OrgChartPersonResponse(employee.id(), employee.employeeCode(), employee.fullName(),
+                avatarUrls.get(employee.id()));
+    }
+
+    /**
+     * Trưởng phòng (luôn hiện) và trưởng team người xem thấy được của các đơn vị đang dùng: để xin link ảnh một lần cho
+     * cả cây. Có thể dư vài người của đơn vị bị bỏ khi lọc theo văn phòng; không sao vì đều là người được thấy.
+     */
+    private static List<UUID> visibleLeaders(List<Department> departments, Map<UUID, List<Team>> activeTeams,
+                                             Leadership leadership, OrgChartViewer viewer) {
+        List<UUID> ids = new ArrayList<>();
+        departments.stream().filter(Department::isActive).forEach(department -> leadership
+                .departmentHead(department.getId()).ifPresent(head -> ids.add(head.id())));
+        activeTeams.values().stream().flatMap(List::stream).forEach(team -> leadership.teamLead(team.getId())
+                .filter(lead -> viewer.canSee(lead, leadership))
+                .ifPresent(lead -> ids.add(lead.id())));
+        return ids;
     }
 }

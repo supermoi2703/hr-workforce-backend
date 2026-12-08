@@ -217,11 +217,11 @@ Lý do từng câu: [`docs/de-xuat/to-chuc-va-luat-duyet.md`](../../../../../../
   trị ngay trên cây cho người có `org:manage` (thêm / sửa phòng ban, team; đổi trưởng; ngừng dùng; API mục 9.2). Còn thiếu:
   **dùng lại đơn vị đã ngừng dùng** (đơn vị đó không còn trên cây; cần danh sách có `?includeInactive=true`), quản trị văn
   phòng và chức vụ trên giao diện.
-- **Ảnh đại diện trên cây tổ chức** (chờ hồ sơ 1.4 của Cường): hiện frontend hiện chữ cái đầu trên nền màu riêng
-  (`UserAvatar`, đã nhận sẵn `imageUrl`). Khi hồ sơ có ảnh:
+- ✅ **Ảnh đại diện trên cây tổ chức** (làm 08/12, dùng ảnh hồ sơ của Cường BE #79): `avatarUrl` ở mục 11.2, 11.4.
+  Thiết kế đã chốt (giữ để tra):
   - Hồ sơ lưu `avatar_file_id` trỏ `stored_files` (loại file `AVATAR` đã dự kiến ở README `file` mục 2.2, 2.4), không
     lưu cột `avatar_url`: kho file riêng tư, xem ảnh phải xin link có hạn.
-  - `EmployeeQueryService` có hàm lấy link xem ảnh cho **nhiều** nhân viên một lần, để `/members` (tới 100 người) không
+  - `EmployeeAvatarService.urlsOf` (module employee) lấy link xem ảnh cho **nhiều** nhân viên một lần, để `/members` (tới 100 người) không
     xin link từng người.
   - API mục 11 thêm `avatarUrl` (có thể `null`) vào `OrgChartMemberResponse` và `OrgChartPersonResponse`; frontend truyền
     vào `imageUrl` ở bảng người, ô trưởng đơn vị, ô thành viên.
@@ -394,12 +394,12 @@ nhất một người mình thấy** (để tuyến báo cáo của người đ�
   "departments": [
     {
       "id": "…", "code": "BGD", "name": "Ban Giám đốc", "executive": true,
-      "head": { "id": "…", "employeeCode": "NV00001", "fullName": "…" },
+      "head": { "id": "…", "employeeCode": "NV00001", "fullName": "…", "avatarUrl": null },
       "employeeCount": 3, "withoutTeamCount": 3, "directStaffCount": 2, "restricted": false, "teams": []
     },
     {
       "id": "…", "code": "PTPM", "name": "Phòng Phát triển phần mềm", "executive": false,
-      "head": { "id": "…", "employeeCode": "NV00004", "fullName": "…" },
+      "head": { "id": "…", "employeeCode": "NV00004", "fullName": "…", "avatarUrl": "https://…" },
       "employeeCount": 9, "withoutTeamCount": 2, "directStaffCount": 1, "restricted": false,
       "teams": [{ "id": "…", "code": "BACKEND", "name": "Team Backend", "lead": null, "employeeCount": 7,
                   "restricted": false }]
@@ -409,6 +409,9 @@ nhất một người mình thấy** (để tuyến báo cáo của người đ�
 ```
 
 - Ban Giám đốc trước, còn lại theo mã; team theo mã.
+- `head` / `lead` có `avatarUrl`: link xem **ảnh hồ sơ** (có hạn ngắn, `presign-ttl` 10 phút), `null` nếu chưa có ảnh.
+  Xin link một lần cho cả cây (`EmployeeAvatarService.urlsOf`, module employee) và chỉ cho người đã được thấy: trưởng
+  team bị ẩn thì không xin link.
 - `employeeCount` của phòng gồm cả trưởng phòng và người trong các team. `withoutTeamCount` = người của phòng không thuộc
   team nào **đang dùng** của phòng (gồm người còn trỏ tới team đã ngừng dùng hoặc team của phòng khác), để ai thuộc phòng
   cũng hiện ở một nút. Dữ liệu đúng thì `employeeCount` = tổng `employeeCount` các team + `withoutTeamCount`.
@@ -434,7 +437,8 @@ người xem không thấy hết người ở văn phòng đó.
 - Thứ tự cố định: **trưởng phòng** (kể cả giám đốc) → **trưởng team** → còn lại theo **họ tên, bảng chữ cái tiếng Việt**
   (Ă, Â sau A; Đ sau D), rồi theo mã nhân viên.
 - Mỗi dòng: `id`, `employeeCode`, `fullName`, `workEmail`; `position`, `office`, `department`, `team` dạng
-  `{ "id", "code", "name" }` (`null` nếu không có); `departmentHead`, `teamLead` (trưởng còn hợp lệ của đơn vị mình).
+  `{ "id", "code", "name" }` (`null` nếu không có); `departmentHead`, `teamLead` (trưởng còn hợp lệ của đơn vị mình);
+  `avatarUrl` như mục 11.2 (một lần ký link cho cả trang, chỉ người đã qua lọc phạm vi).
 
 **Cách màn hình dùng:** tải `/api/org-chart` (và `/api/org-chart/offices` cho chế độ xem theo văn phòng) một lần; mở một nút
 thì gọi `/members` với `teamId`, hoặc `departmentId` + `withoutTeam=true` cho nút "trực thuộc phòng"; đang xem theo văn phòng
