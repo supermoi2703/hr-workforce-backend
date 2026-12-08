@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.common.exception.ErrorCode;
 import com.hrmworkforce.backend.common.response.PageResponse;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.skill.constant.SkillConstants;
 import com.hrmworkforce.backend.modules.skill.dto.SkillRequirement;
@@ -42,6 +43,7 @@ public class SkillSearchService {
     private final SkillRepository skillRepository;
     private final EmployeeSkillRepository employeeSkillRepository;
     private final EmployeeQueryService employeeQueryService;
+    private final EmployeeAvatarService avatars;
     private final SkillMapper skillMapper;
 
     /**
@@ -79,15 +81,17 @@ public class SkillSearchService {
                 .collect(Collectors.groupingBy(EmployeeSkill::getEmployeeId,
                         Collectors.toMap(es -> es.getSkill().getId(), Function.identity())));
 
+        // Ảnh: một lần ký cho trang kết quả (tên đã hiện cho người có skill:read, ảnh đi cùng tên)
+        Map<UUID, String> avatarUrls = avatars.urlsOf(pageContent.stream().map(EmployeeSummary::id).toList());
         List<SkillSearchResultResponse> content = pageContent.stream()
                 .map(employee -> toResult(employee, parsed.keySet(),
-                        skillsByEmployee.getOrDefault(employee.id(), Map.of())))
+                        skillsByEmployee.getOrDefault(employee.id(), Map.of()), avatarUrls.get(employee.id())))
                 .toList();
         return PageResponse.from(new PageImpl<>(content, pageable, employees.size()));
     }
 
     private SkillSearchResultResponse toResult(EmployeeSummary employee, Set<Skill> required,
-                                               Map<UUID, EmployeeSkill> skills) {
+                                               Map<UUID, EmployeeSkill> skills, String avatarUrl) {
         List<EmployeeSkillResponse> matched = required.stream()
                 .map(skill -> skills.get(skill.getId()))
                 .filter(Objects::nonNull)
@@ -95,7 +99,7 @@ public class SkillSearchService {
                 .toList();
         return new SkillSearchResultResponse(employee.id(), employee.employeeCode(), employee.fullName(),
                 employee.officeId(), employee.departmentId(), employee.teamId(), employee.positionId(),
-                employee.level(), matched);
+                employee.level(), matched, avatarUrl);
     }
 
     /** Giữ thứ tự yêu cầu (LinkedHashMap). */

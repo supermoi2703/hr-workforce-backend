@@ -307,7 +307,7 @@ public class AllocationRequestService {
             throw new BusinessException(ErrorCode.ALLOCATION_DATES_INVALID);
         }
         LocalDate end = loadEnd(start, to);
-        return new AvailabilityResponse(ProjectPeople.toPerson(employee), start, end,
+        return new AvailabilityResponse(people.person(employee), start, end,
                 WorkloadViews.summary(workloadService.workload(List.of(employee), start, end).get(employee.id()), true));
     }
 
@@ -347,7 +347,7 @@ public class AllocationRequestService {
         PersonWorkload workload = workloadService.workload(List.of(employee), start, end).get(employee.id());
         LoadSummary load = WorkloadViews.summary(workload, true);
         List<UUID> memberProjects = rows.stream().map(ProjectMember::getProjectId).distinct().toList();
-        return new PersonAllocationsResponse(ProjectPeople.toPerson(employee), start, end, items, load,
+        return new PersonAllocationsResponse(people.person(employee), start, end, items, load,
                 timelineReader.projects(workload, memberProjects, start, end),
                 PersonTimelineReader.days(workload, start, end));
     }

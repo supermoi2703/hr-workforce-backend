@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
 import com.hrmworkforce.backend.modules.organization.service.OrgChartService;
@@ -45,6 +46,7 @@ public class AllocationPeopleService {
     private final OrgChartService orgChartService;
     private final OrgQueryService orgQueryService;
     private final EmployeeQueryService employeeQueryService;
+    private final EmployeeAvatarService avatars;
 
     /** @param keyword mã nhân viên hoặc một phần họ tên; có thể trống */
     public AllocationPeopleResponse search(String keyword) {
@@ -73,7 +75,7 @@ public class AllocationPeopleService {
                 .filter(member -> me.filter(member.id()::equals).isEmpty())
                 .limit(MAX_SEARCH_RESULTS)
                 .map(member -> new ProjectPersonOptionResponse(member.id(), member.employeeCode(), member.fullName(),
-                        member.position(), member.department()))
+                        member.position(), member.department(), member.avatarUrl()))
                 .toList();
     }
 
@@ -89,10 +91,12 @@ public class AllocationPeopleService {
                 .toList();
         Map<UUID, OrgUnitRefResponse> departments = orgQueryService.departmentRefs(employees.stream()
                 .map(EmployeeSummary::departmentId).filter(Objects::nonNull).distinct().toList());
+        Map<UUID, String> avatarUrls = avatars.urlsOf(employees.stream().map(EmployeeSummary::id).toList());
         return employees.stream()
                 .map(employee -> new ProjectPersonOptionResponse(employee.id(), employee.employeeCode(),
                         employee.fullName(), null,
-                        employee.departmentId() == null ? null : departments.get(employee.departmentId())))
+                        employee.departmentId() == null ? null : departments.get(employee.departmentId()),
+                        avatarUrls.get(employee.id())))
                 .toList();
     }
 }

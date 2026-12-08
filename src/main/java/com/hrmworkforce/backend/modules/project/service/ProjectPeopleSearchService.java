@@ -55,7 +55,7 @@ public class ProjectPeopleSearchService {
         }
         return orgChartService.searchDirectory(trimmed, MAX_RESULTS).stream()
                 .map(member -> new ProjectPersonOptionResponse(member.id(), member.employeeCode(), member.fullName(),
-                        member.position(), member.department()))
+                        member.position(), member.department(), member.avatarUrl()))
                 .toList();
     }
 

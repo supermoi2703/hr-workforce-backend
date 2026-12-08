@@ -270,10 +270,20 @@ public class AssigneeSuggestionService {
         List<SuggestionCandidate> inProject = result.ranked().stream().filter(SuggestionCandidate::member).toList();
         List<SuggestionCandidate> outside = result.ranked().stream().filter(candidate -> !candidate.member()).toList();
         List<OverloadedCandidate> overloaded = result.overloaded();
-        return new AssigneeSuggestions(scheduled, missingEstimate, outsideNeedsSkills, from, to, inProject,
-                outside.stream().limit(criteria.outsideLimit()).toList(), outside.size(),
-                new SuggestionExclusions(result.missingSkill(), overloaded.size(),
-                        overloaded.stream().limit(MAX_OVERLOADED_SHOWN).toList()));
+        List<SuggestionCandidate> outsideShown = outside.stream().limit(criteria.outsideLimit()).toList();
+        List<OverloadedCandidate> overloadedShown = overloaded.stream().limit(MAX_OVERLOADED_SHOWN).toList();
+        // Ký link ảnh một lần, chỉ cho người được trả về (không cho cả tập ứng viên đã xét)
+        Set<UUID> shownIds = new HashSet<>();
+        inProject.forEach(candidate -> shownIds.add(candidate.person().id()));
+        outsideShown.forEach(candidate -> shownIds.add(candidate.person().id()));
+        overloadedShown.forEach(candidate -> shownIds.add(candidate.person().id()));
+        Map<UUID, String> avatarUrls = people.avatarUrls(shownIds);
+        return new AssigneeSuggestions(scheduled, missingEstimate, outsideNeedsSkills, from, to,
+                inProject.stream().map(c -> c.withPerson(c.person().withAvatarUrl(avatarUrls.get(c.person().id())))).toList(),
+                outsideShown.stream().map(c -> c.withPerson(c.person().withAvatarUrl(avatarUrls.get(c.person().id())))).toList(),
+                outside.size(),
+                new SuggestionExclusions(result.missingSkill(), overloaded.size(), overloadedShown.stream()
+                        .map(c -> c.withPerson(c.person().withAvatarUrl(avatarUrls.get(c.person().id())))).toList()));
     }
 
     // Mã của các việc cùng dự án trong tải của ứng viên, để lý do "kết thúc trước khi bắt đầu" nêu được tên việc.

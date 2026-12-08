@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
@@ -39,6 +40,7 @@ class ProjectResponses {
 
     private final ProjectMemberRepository memberRepository;
     private final EmployeeQueryService employeeQueryService;
+    private final EmployeeAvatarService avatars;
     private final OrgQueryService orgQueryService;
     private final ProjectAccessService accessService;
     private final CurrentUserProvider currentUserProvider;
@@ -102,8 +104,8 @@ class ProjectResponses {
         return result;
     }
 
-    static ProjectPersonResponse person(EmployeeSummary employee) {
-        return new ProjectPersonResponse(employee.id(), employee.employeeCode(), employee.fullName());
+    static ProjectPersonResponse person(EmployeeSummary employee, String avatarUrl) {
+        return new ProjectPersonResponse(employee.id(), employee.employeeCode(), employee.fullName(), avatarUrl);
     }
 
     private Context context(Collection<Project> projects, LocalDate today) {
@@ -114,8 +116,11 @@ class ProjectResponses {
                         Collectors.collectingAndThen(
                                 Collectors.maxBy(Comparator.comparing(ProjectMember::getFromDate)),
                                 row -> row.orElseThrow().getEmployeeId())));
-        Map<UUID, ProjectPersonResponse> people = employeeQueryService.findByIds(pmIds.values()).stream()
-                .collect(Collectors.toMap(EmployeeSummary::id, ProjectResponses::person));
+        List<EmployeeSummary> pms = employeeQueryService.findByIds(pmIds.values());
+        // Một lần ký link ảnh cho PM của cả trang
+        Map<UUID, String> avatarUrls = avatars.urlsOf(pms.stream().map(EmployeeSummary::id).toList());
+        Map<UUID, ProjectPersonResponse> people = pms.stream()
+                .collect(Collectors.toMap(EmployeeSummary::id, e -> person(e, avatarUrls.get(e.id())), (left, right) -> left));
         Map<UUID, Long> counts = memberRepository.countCurrent(ids, today).stream()
                 .collect(Collectors.toMap(ProjectMemberRepository.ProjectHeadcount::getProjectId,
                         ProjectMemberRepository.ProjectHeadcount::getTotal));

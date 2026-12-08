@@ -10,6 +10,7 @@ import com.hrmworkforce.backend.modules.audit.enums.AuditTargetType;
 import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.skill.dto.request.ConfirmSkillRequest;
 import com.hrmworkforce.backend.modules.skill.dto.request.DeclareSkillRequest;
@@ -68,6 +69,7 @@ public class EmployeeSkillService {
     private final EmployeeSkillRepository employeeSkillRepository;
     private final SkillRepository skillRepository;
     private final EmployeeQueryService employeeQueryService;
+    private final EmployeeAvatarService avatars;
     private final CurrentUserProvider currentUserProvider;
     private final SkillVerifierScope verifierScope;
     private final SkillMapper skillMapper;
@@ -196,10 +198,13 @@ public class EmployeeSkillService {
         // Thứ tự cố định trong truy vấn (cũ nhất trước); bỏ sort của client
         Page<EmployeeSkill> page = employeeSkillRepository.findPending(working.keySet(),
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        // Một lần ký link ảnh cho người có tên trong trang này
+        Map<UUID, String> avatarUrls = avatars.urlsOf(page.getContent().stream()
+                .map(EmployeeSkill::getEmployeeId).distinct().toList());
         return PageResponse.from(page, employeeSkill -> {
             EmployeeSummary employee = working.get(employeeSkill.getEmployeeId());
             return new PendingSkillResponse(employee.id(), employee.employeeCode(), employee.fullName(),
-                    skillMapper.toResponse(employeeSkill));
+                    skillMapper.toResponse(employeeSkill), avatarUrls.get(employee.id()));
         });
     }
 

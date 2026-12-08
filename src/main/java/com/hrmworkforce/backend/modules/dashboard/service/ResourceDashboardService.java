@@ -51,6 +51,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Khối Nguồn lực (3.6): utilization theo kế hoạch / thực tế, bench, billable, quá tải. Người được xem theo cùng luật với
@@ -257,6 +258,15 @@ public class ResourceDashboardService {
         }
 
         public List<PersonUtilization> people() {
+            return people(refs);
+        }
+
+        /** Như {@link #people()}, kèm link ảnh (khối đội hiện ảnh; file Excel thì không cần). */
+        public List<PersonUtilization> peopleWithAvatars() {
+            return people(refs.withAvatars(rows.stream().map(row -> row.person().id()).toList()));
+        }
+
+        private List<PersonUtilization> people(DashboardPeople.Refs refs) {
             return rows.stream()
                     .sorted(Comparator.comparing((Row row) -> departmentName(row.person().departmentId()))
                             .thenComparing(row -> row.person().fullName()))
@@ -284,13 +294,16 @@ public class ResourceDashboardService {
             ResourceSummary summary = new ResourceSummary(rows.size(), plannedPercent(), actualMean(rows),
                     mean(rows, row -> row.load().billablePercent()), bench.size(), overloaded.size(),
                     (int) rows.stream().filter(Row::needsAgreement).count());
+            // Ảnh chỉ cho người có tên trong hai danh sách trả về, không cho cả phạm vi
+            DashboardPeople.Refs shown = refs.withAvatars(Stream.concat(bench.stream(), overloaded.stream())
+                    .map(row -> row.person().id()).distinct().toList());
             List<OverloadedPerson> overloadedPeople = overloaded.stream()
-                    .map(row -> new OverloadedPerson(refs.person(row.person()), row.peakPercent(),
+                    .map(row -> new OverloadedPerson(shown.person(row.person()), row.peakPercent(),
                             OverloadRule.firstOverDay(row.assessment()), row.assessment().reasons(),
                             OverloadRule.overWeeks(row.assessment()).stream().map(WorkloadViews::week).toList()))
                     .toList();
             return new ResourceDashboard(from, to, actualPeriod.from(), actualPeriod.to(), limit, summary, weeks, trend(), departments(), distribution(),
-                    benchPeople(bench, skills), overloadedPeople, projects);
+                    benchPeople(bench, skills, shown), overloadedPeople, projects);
         }
 
         private List<WeekPoint> trend() {
@@ -330,8 +343,9 @@ public class ResourceDashboardService {
                     .map(key -> new Bucket(key, counts.getOrDefault(key, 0L).intValue())).toList();
         }
 
-        private List<BenchPerson> benchPeople(Collection<Row> bench, Map<UUID, List<EmployeeSkillView>> skills) {
-            return bench.stream().map(row -> new BenchPerson(refs.person(row.person()),
+        private List<BenchPerson> benchPeople(Collection<Row> bench, Map<UUID, List<EmployeeSkillView>> skills,
+                                              DashboardPeople.Refs shown) {
+            return bench.stream().map(row -> new BenchPerson(shown.person(row.person()),
                     skills.getOrDefault(row.person().id(), List.of()).stream()
                             .sorted(Comparator.comparing(EmployeeSkillView::confirmed).reversed()
                                     .thenComparing(Comparator.comparingInt(EmployeeSkillView::level).reversed()))

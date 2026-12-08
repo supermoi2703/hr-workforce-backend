@@ -31,7 +31,17 @@ public final class ProjectDtos {
     private ProjectDtos() {
     }
 
-    public record Person(UUID id, String employeeCode, String fullName) {
+    /**
+     * Một người trong các response của module dự án.
+     *
+     * @param avatarUrl link xem ảnh hồ sơ, có hạn ngắn (khoảng 10 phút); null = chưa có ảnh hoặc không ký được link,
+     *                  giao diện hiện chữ cái đầu
+     */
+    public record Person(UUID id, String employeeCode, String fullName, String avatarUrl) {
+
+        public Person withAvatarUrl(String url) {
+            return new Person(id, employeeCode, fullName, url);
+        }
     }
 
     // ===== Chọn người cho đề xuất phân bổ (3.4)
@@ -266,6 +276,10 @@ public final class ProjectDtos {
     public record SuggestionCandidate(Person person, UUID officeId, boolean member, LoadSummary load,
                                       List<SkillFit> skills, List<SuggestionReason> reasons, int leaveDays,
                                       boolean leaveOnDue) {
+
+        public SuggestionCandidate withPerson(Person replacement) {
+            return new SuggestionCandidate(replacement, officeId, member, load, skills, reasons, leaveDays, leaveOnDue);
+        }
     }
 
     /**
@@ -302,6 +316,10 @@ public final class ProjectDtos {
     }
 
     public record OverloadedCandidate(Person person, boolean member, LoadSummary load) {
+
+        public OverloadedCandidate withPerson(Person replacement) {
+            return new OverloadedCandidate(replacement, member, load);
+        }
     }
 
     public record WorkloadRow(Person person, int openTasks, int remainingMinutes) {

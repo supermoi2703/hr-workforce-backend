@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.project.service;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Candidate;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
 import com.hrmworkforce.backend.modules.project.entity.Task;
@@ -74,8 +75,9 @@ public class ProjectStaffingService {
         Map<UUID, WorkloadService.PersonWorkload> loads = withLoad
                 ? workloadService.workload(available, start, to == null ? start.plusDays(OPEN_LOAD_DAYS) : to)
                 : Map.of();
+        Map<UUID, Person> persons = people.persons(available);
         return available.stream()
-                .map(e -> new Candidate(ProjectPeople.toPerson(e), inProject.contains(e.id()),
+                .map(e -> new Candidate(persons.get(e.id()), inProject.contains(e.id()),
                         withLoad ? WorkloadViews.summary(loads.get(e.id()), false) : null))
                 .toList();
     }

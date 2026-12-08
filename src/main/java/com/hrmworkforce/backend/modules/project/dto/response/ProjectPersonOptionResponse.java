@@ -9,12 +9,14 @@ import java.util.UUID;
  *
  * @param position   null nếu chức vụ không còn trong bảng
  * @param department null nếu phòng ban không còn trong bảng
+ * @param avatarUrl  link xem ảnh hồ sơ, có hạn ngắn; null = chưa có ảnh
  */
 public record ProjectPersonOptionResponse(
         UUID id,
         String employeeCode,
         String fullName,
         OrgUnitRefResponse position,
-        OrgUnitRefResponse department
+        OrgUnitRefResponse department,
+        String avatarUrl
 ) {
 }

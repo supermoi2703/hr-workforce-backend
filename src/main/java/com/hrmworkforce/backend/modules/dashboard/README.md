@@ -157,4 +157,8 @@ Mục tiêu là dưới 2 giây với 1.000 người. Cách làm:
   phòng, nghỉ phép, việc đang mở, kỹ năng của bench. Không có vòng lặp gọi DB từng người.
 - Phần tính trong bộ nhớ chạy trên số người × số ngày (1.000 × 182).
 - File Excel ghi theo luồng (`SXSSFWorkbook`, giữ 200 dòng trong bộ nhớ).
+- Ảnh đại diện (`PersonRef.avatarUrl`, link hạn khoảng 10 phút, `null` = chưa có ảnh): **không** ký cho cả phạm vi
+  (có thể là cả công ty, cả người đã nghỉ). `DashboardPeople.Refs.withAvatars` ký một lần cho đúng người có tên trong
+  response: quá tải và chưa có việc (Nguồn lực), cả đội (Đội), hợp đồng sắp hết đã cắt (Nhân sự). File Excel không có
+  ảnh.
 - Đo trên seed 1.000 người: `scripts/dev/demo-1000-people.sql`.

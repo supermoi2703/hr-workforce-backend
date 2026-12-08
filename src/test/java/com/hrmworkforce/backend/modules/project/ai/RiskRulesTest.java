@@ -67,7 +67,7 @@ class RiskRulesTest {
     }
 
     private static TimelinePerson person(String name, WorkloadZone zone) {
-        return new TimelinePerson(new Person(UUID.randomUUID(), name, name), ProjectRole.MEMBER, zone, 1, 480);
+        return new TimelinePerson(new Person(UUID.randomUUID(), name, name, null), ProjectRole.MEMBER, zone, 1, 480);
     }
 
     private static TimelineTask task(String key, TimelinePerson assignee, TaskStatus status, LocalDate start,

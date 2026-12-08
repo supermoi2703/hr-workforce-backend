@@ -34,7 +34,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -161,8 +160,7 @@ public class ProjectInsightService {
         List<EmployeeSummary> employees = people.summaries(tasks.stream().map(Task::getAssigneeEmployeeId).distinct().toList());
         Map<UUID, PersonDays> days = capacityService.availability(employees, today, until);
         Set<UUID> blocked = linkRepository.blockedAmong(tasks.stream().map(Task::getId).toList());
-        Map<UUID, Person> persons = new HashMap<>();
-        employees.forEach(e -> persons.put(e.id(), ProjectPeople.toPerson(e)));
+        Map<UUID, Person> persons = people.persons(employees);
         Set<UUID> available = access.workers(project.getId()).stream().map(ProjectMember::getEmployeeId)
                 .filter(id -> employees.stream().anyMatch(e -> e.id().equals(id) && ProjectPeople.isAvailable(e)))
                 .collect(Collectors.toSet());

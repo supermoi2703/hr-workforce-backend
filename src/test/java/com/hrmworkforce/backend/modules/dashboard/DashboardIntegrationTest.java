@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.calendar.service.OfficeCalendarService;
 import com.hrmworkforce.backend.modules.employee.entity.Employee;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
@@ -23,10 +24,12 @@ import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -40,7 +43,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +56,11 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -90,6 +100,9 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
     private OfficeCalendarService calendarService;
     @Autowired
     private EntityManager entityManager;
+    /** Link ảnh hồ sơ: giả lập (mặc định không ai có ảnh), không cần kho file. */
+    @MockitoBean
+    private EmployeeAvatarService avatars;
 
     /** Số tuần của kịch bản tải. */
     private static final int PLAN_WEEKS = 4;
@@ -217,6 +230,32 @@ class DashboardIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.projects[*].code", contains("DBCRM", "DBHRM")))
                 .andExpect(jsonPath("$.data.projects[0].billable").value(true))
                 .andExpect(jsonPath("$.data.projects[1].people").value(2));
+    }
+
+    @Test
+    void photoLinksAreSignedOnlyForPeopleListedOnTheBlock() throws Exception {
+        when(avatars.urlsOf(any())).thenAnswer(call -> {
+            Collection<UUID> ids = call.getArgument(0);
+            return ids.contains(an) ? Map.of(an, "https://files.test/an.jpg") : Map.of();
+        });
+        String from = monday.toString();
+        String to = monday.plusWeeks(PLAN_WEEKS).minusDays(1).toString();
+        clearInvocations(avatars); // setUp tạo dự án qua API: response đó có ảnh PM
+
+        // Phòng PTPM: An quá tải, Bình chưa có việc, Chi không nằm trong danh sách nào
+        resources(chiToken, "from", from, "to", to, "departmentId", departmentOf(an).toString())
+                .andExpect(jsonPath("$.data.overloaded[0].person.avatarUrl").value("https://files.test/an.jpg"))
+                .andExpect(jsonPath("$.data.bench[0].person.id").value(binh.toString()))
+                .andExpect(jsonPath("$.data.bench[0].person.avatarUrl").value(nullValue()));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<UUID>> asked = ArgumentCaptor.forClass(Collection.class);
+        verify(avatars, atLeastOnce()).urlsOf(asked.capture());
+        assertThat(asked.getAllValues().stream().flatMap(Collection::stream).distinct())
+                .as("chỉ ký cho người có tên trong danh sách trả về")
+                .contains(an, binh).doesNotContain(chi);
+
+        send(get("/api/dashboard/team"), binhToken)
+                .andExpect(jsonPath("$.data.members[0].person.avatarUrl").value("https://files.test/an.jpg"));
     }
 
     @Test

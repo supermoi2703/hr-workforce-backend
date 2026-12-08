@@ -28,8 +28,12 @@ public final class DashboardDtos {
     public record BlocksResponse(List<Block> blocks) {
     }
 
+    /**
+     * @param avatarUrl link xem ảnh hồ sơ, có hạn ngắn (khoảng 10 phút); null = chưa có ảnh, hoặc danh sách không kèm
+     *                  ảnh (file Excel)
+     */
     public record PersonRef(UUID id, String employeeCode, String fullName, OrgUnitRefResponse department,
-                            OrgUnitRefResponse office) {
+                            OrgUnitRefResponse office, String avatarUrl) {
     }
 
     // ===== Nguồn lực =====

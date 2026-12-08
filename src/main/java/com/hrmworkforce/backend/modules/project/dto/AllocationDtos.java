@@ -144,6 +144,10 @@ public final class AllocationDtos {
      */
     public record TeamLoadRow(Person person, String teamName, WorkloadZone zone, LocalDate peakWeekStart,
                               List<TeamLoadWeek> weeks) {
+
+        public TeamLoadRow withPerson(Person replacement) {
+            return new TeamLoadRow(replacement, teamName, zone, peakWeekStart, weeks);
+        }
     }
 
     /** @param fullLeave cả tuần không có năng lực vì nghỉ (không có OT) */

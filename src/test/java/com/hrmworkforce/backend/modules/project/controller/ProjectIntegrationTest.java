@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.project.controller;
 
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
@@ -29,6 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -36,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +51,8 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -93,6 +98,9 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
     private ApplicationEvents events;
     @Autowired
     private Clock clock;
+    /** Link ảnh hồ sơ: giả lập (mặc định không ai có ảnh), không cần kho file. */
+    @MockitoBean
+    private EmployeeAvatarService avatars;
 
     private UUID hn;
     private UUID dn;
@@ -489,6 +497,28 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/projects?mine=true").header(HttpHeaders.AUTHORIZATION, adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content.length()").value(0));
+    }
+
+    @Test
+    void pmAndMembersCarryTheirProfilePhotoLink() throws Exception {
+        when(avatars.urlsOf(any())).thenAnswer(call -> {
+            Collection<UUID> ids = call.getArgument(0);
+            return ids.contains(lan) ? Map.of(lan, "https://files.test/lan.jpg") : Map.of();
+        });
+        UUID hrm = createProject("HRM", ptpm, lan);
+        observer(hrm, chiToken, an).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/projects").header(HttpHeaders.AUTHORIZATION, anToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[0].pm.avatarUrl").value("https://files.test/lan.jpg"));
+        mockMvc.perform(get("/api/projects/" + hrm).header(HttpHeaders.AUTHORIZATION, anToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.pm.avatarUrl").value("https://files.test/lan.jpg"));
+        members(hrm, anToken)
+                .andExpect(jsonPath("$.data[?(@.employee.fullName == 'Lan')].employee.avatarUrl",
+                        contains("https://files.test/lan.jpg")))
+                .andExpect(jsonPath("$.data[?(@.employee.fullName == 'An')].employee.avatarUrl",
+                        contains(nullValue())));
     }
 
     @Test

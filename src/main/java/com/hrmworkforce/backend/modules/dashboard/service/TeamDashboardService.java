@@ -70,7 +70,8 @@ public class TeamDashboardService {
 
         Map<UUID, Map<LocalDate, LeaveDay>> leave = leaveQueryService.approvedLeaveDays(teamIds, monday, sunday);
         Map<UUID, Map<LocalDate, LeavePart>> remote = leaveQueryService.approvedRemoteDays(teamIds, monday, sunday);
-        DashboardPeople.Refs refs = dashboardPeople.refs(team);
+        // Cả đội đều hiện trên khối (danh sách đội, người vắng): ký ảnh một lần cho cả đội
+        DashboardPeople.Refs refs = dashboardPeople.refs(team).withAvatars(teamIds);
         List<AwayPerson> away = new ArrayList<>();
         for (EmployeeSummary person : team) {
             List<AwayDay> days = new ArrayList<>();
@@ -88,7 +89,7 @@ public class TeamDashboardService {
         ResourceDashboardService.Snapshot plan = resourceDashboardService.compute(working, monday,
                 monday.plusWeeks(PLAN_WEEKS).minusDays(1));
         // Người đỏ, vàng lên đầu (cần xử lý trước), rồi theo % kế hoạch.
-        List<PersonUtilization> members = plan.people().stream()
+        List<PersonUtilization> members = plan.peopleWithAvatars().stream()
                 .sorted(Comparator.comparing(PersonUtilization::zone).reversed()
                         .thenComparing(Comparator.comparingInt(PersonUtilization::plannedPercent).reversed())
                         .thenComparing(member -> member.person().fullName()))

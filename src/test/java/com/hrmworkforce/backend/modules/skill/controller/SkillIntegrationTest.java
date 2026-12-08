@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.skill.controller;
 import com.jayway.jsonpath.JsonPath;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import com.hrmworkforce.backend.modules.employee.repository.EmployeeRepository;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.skill.dto.EmployeeSkillView;
 import com.hrmworkforce.backend.modules.skill.dto.SkillRequirement;
@@ -22,19 +23,24 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.nullValue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -70,6 +76,9 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
     private ApplicationEvents events;
     @Autowired
     private EntityManager entityManager;
+    /** Link ảnh hồ sơ: giả lập (mặc định không ai có ảnh), không cần kho file. */
+    @MockitoBean
+    private EmployeeAvatarService avatars;
 
     private UUID hn;
     private UUID dn;
@@ -400,6 +409,26 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
     }
 
     // ===== Tìm theo kỹ năng =====
+
+    @Test
+    void pendingQueueAndSearchCarryTheProfilePhotoLink() throws Exception {
+        when(avatars.urlsOf(any())).thenAnswer(call -> {
+            Collection<UUID> ids = call.getArgument(0);
+            return ids.contains(an) ? Map.of(an, "https://files.test/an.jpg") : Map.of();
+        });
+        declare(anToken, java, "{\"level\": 4}").andExpect(status().isOk());
+        declare(binhToken, java, "{\"level\": 3}").andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/employee-skills/pending").header(HttpHeaders.AUTHORIZATION, chiToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[?(@.employeeId == '%s')].avatarUrl".formatted(an),
+                        contains("https://files.test/an.jpg")))
+                .andExpect(jsonPath("$.data.content[?(@.employeeId == '%s')].avatarUrl".formatted(binh),
+                        contains(nullValue())));
+        search(hrToken, "require=JAVA:4")
+                .andExpect(jsonPath("$.data.content[0].employeeId").value(an.toString()))
+                .andExpect(jsonPath("$.data.content[0].avatarUrl").value("https://files.test/an.jpg"));
+    }
 
     @Test
     void searchRequiresEverySkillAtTheMinimumLevel() throws Exception {

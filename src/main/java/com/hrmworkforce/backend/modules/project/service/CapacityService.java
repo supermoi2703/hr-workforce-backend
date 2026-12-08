@@ -2,6 +2,7 @@ package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.CapacityResponse;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.Person;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.PersonCapacity;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.SprintPersonCapacity;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WeekCell;
@@ -70,6 +71,7 @@ public class CapacityService {
         List<EmployeeSummary> employees = people.summaries(access.workers(projectId).stream()
                 .map(ProjectMember::getEmployeeId).distinct().toList());
         Map<UUID, PersonWorkload> loads = workloadService.workload(employees, start, end);
+        Map<UUID, Person> persons = people.persons(employees);
         List<LocalDate> starts = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             starts.add(start.plusWeeks(i));
@@ -80,7 +82,7 @@ public class CapacityService {
                     .map(s -> s.minutes().lastKey()).max(LocalDate::compareTo).orElse(null);
             List<WeekCell> cells = load.assessment().weeks().stream()
                     .map(week -> cell(week, load.days(), lastPlanned)).toList();
-            return new PersonCapacity(ProjectPeople.toPerson(e), cells, load.unscheduledMinutes());
+            return new PersonCapacity(persons.get(e.id()), cells, load.unscheduledMinutes());
         }).toList();
         return new CapacityResponse(starts, rows);
     }
@@ -112,6 +114,7 @@ public class CapacityService {
         List<EmployeeSummary> employees = people.summaries(access.workers(sprint.getProjectId()).stream()
                 .map(ProjectMember::getEmployeeId).distinct().toList());
         Map<UUID, PersonWorkload> loads = workloadService.workload(employees, sprint.getStartDate(), sprint.getEndDate());
+        Map<UUID, Person> persons = people.persons(employees);
         Map<UUID, Integer> assigned = taskRepository.findBySprintId(sprint.getId()).stream()
                 .filter(t -> t.getStatus().isOpen() && t.getAssigneeEmployeeId() != null)
                 .collect(Collectors.groupingBy(Task::getAssigneeEmployeeId, Collectors.summingInt(Task::remaining)));
@@ -122,7 +125,7 @@ public class CapacityService {
                     .mapToInt(s -> s.minutesBetween(sprint.getStartDate(), sprint.getEndDate())).sum();
             int capacity = Math.max(0, load.days().capacity(sprint.getStartDate(), sprint.getEndDate()) - elsewhere);
             int taken = assigned.getOrDefault(e.id(), 0);
-            return new SprintPersonCapacity(ProjectPeople.toPerson(e), capacity, taken,
+            return new SprintPersonCapacity(persons.get(e.id()), capacity, taken,
                     load.days().leaveBetween(sprint.getStartDate(), sprint.getEndDate()).size(), taken > capacity);
         }).toList();
     }
