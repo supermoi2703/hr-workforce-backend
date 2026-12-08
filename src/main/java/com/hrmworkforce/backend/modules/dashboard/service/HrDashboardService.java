@@ -154,8 +154,11 @@ public class HrDashboardService {
                     .filter(c -> !c.endDate().isBefore(monday) && !c.endDate().isAfter(monday.plusDays(6))).count()));
         }
         int within30 = (int) expiring.stream().filter(c -> !c.endDate().isAfter(today.plusDays(30))).count();
-        List<ExpiringContract> items = expiring.stream().limit(CONTRACT_ITEMS)
-                .map(c -> new ExpiringContract(refs.person(byId.get(c.employeeId())), c.contractNumber(),
+        List<ContractSummary> listed = expiring.stream().limit(CONTRACT_ITEMS).toList();
+        // Ảnh chỉ cho người trong danh sách trả về (refs là cả phạm vi, kể cả người đã nghỉ)
+        DashboardPeople.Refs shown = refs.withAvatars(listed.stream().map(ContractSummary::employeeId).distinct().toList());
+        List<ExpiringContract> items = listed.stream()
+                .map(c -> new ExpiringContract(shown.person(byId.get(c.employeeId())), c.contractNumber(),
                         c.type().name(), c.endDate()))
                 .toList();
         return new ContractsExpiring(within30, expiring.size(), items, weeks);

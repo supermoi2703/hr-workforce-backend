@@ -142,7 +142,7 @@ class TimelineRulesTest {
                 timelineTask(MON, MON.plusDays(4), 300),
                 timelineTask(null, MON.plusDays(20), 120));
 
-        PersonProjectTasks hidden = PersonTimelineReader.hidden(project, new Person(UUID.randomUUID(), "E1", "Minh"),
+        PersonProjectTasks hidden = PersonTimelineReader.hidden(project, new Person(UUID.randomUUID(), "E1", "Minh", null),
                 tasks);
 
         assertThat(hidden.canViewTasks()).isFalse();
@@ -218,7 +218,7 @@ class TimelineRulesTest {
     }
 
     private static TeamLoadRow row(TeamLoadWeek week) {
-        return new TeamLoadRow(new Person(UUID.randomUUID(), "E1", "An"), null, week.zone(), week.weekStart(),
+        return new TeamLoadRow(new Person(UUID.randomUUID(), "E1", "An", null), null, week.zone(), week.weekStart(),
                 List.of(week));
     }
 

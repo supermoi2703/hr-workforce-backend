@@ -7,6 +7,7 @@ import com.hrmworkforce.backend.modules.audit.enums.AuditAction;
 import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
+import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
@@ -45,6 +46,7 @@ public class ProjectMemberService {
     private final ProjectMemberRepository memberRepository;
     private final ProjectAccessService accessService;
     private final EmployeeQueryService employeeQueryService;
+    private final EmployeeAvatarService avatars;
     private final OrgQueryService orgQueryService;
     private final CurrentUserProvider currentUserProvider;
     private final AllocationViewerScope viewerScope;
@@ -86,13 +88,14 @@ public class ProjectMemberService {
         LocalDate loadEnd = today.plusDays(LOAD_WEEKS * 7L - 1);
         Map<UUID, PersonWorkload> loads = workloadService.workload(rows.stream().filter(seesLoad)
                 .map(row -> people.get(row.getEmployeeId())).distinct().toList(), today, loadEnd);
+        Map<UUID, String> avatarUrls = avatars.urlsOf(people.keySet());
         return rows.stream()
                 .sorted(Comparator.comparing(ProjectMember::getRole)
                         .thenComparing(row -> people.get(row.getEmployeeId()).fullName()))
                 .map(row -> {
                     EmployeeSummary person = people.get(row.getEmployeeId());
                     PersonWorkload load = seesLoad.test(row) ? loads.get(row.getEmployeeId()) : null;
-                    return new ProjectMemberResponse(ProjectResponses.person(person), row.getRole(),
+                    return new ProjectMemberResponse(ProjectResponses.person(person, avatarUrls.get(person.id())), row.getRole(),
                             load == null ? null
                                     : Math.round(load.projectMinutes(projectId, today, loadEnd) / (float) LOAD_WEEKS),
                             load == null ? null : load.assessment().zone(), row.getFromDate(), row.getToDate());

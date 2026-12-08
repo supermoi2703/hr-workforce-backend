@@ -10,6 +10,7 @@ import java.util.UUID;
  *
  * @param level         cấp bậc trong hồ sơ (Junior, Senior...), không phải mức kỹ năng
  * @param matchedSkills các kỹ năng khớp yêu cầu, theo thứ tự yêu cầu
+ * @param avatarUrl     link xem ảnh hồ sơ, có hạn ngắn; null = chưa có ảnh
  */
 public record SkillSearchResultResponse(
         UUID employeeId,
@@ -20,6 +21,7 @@ public record SkillSearchResultResponse(
         UUID teamId,
         UUID positionId,
         EmployeeLevel level,
-        List<EmployeeSkillResponse> matchedSkills
+        List<EmployeeSkillResponse> matchedSkills,
+        String avatarUrl
 ) {
 }

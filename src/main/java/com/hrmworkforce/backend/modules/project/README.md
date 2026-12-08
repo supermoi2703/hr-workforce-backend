@@ -174,6 +174,13 @@ làm phần đó, `leave` khai báo SPI để hỏi PM, `project` implement, cù
 
 Thành viên có phân bổ vào và ra bằng API ở [mục 8.6](#86-api).
 
+**Ảnh đại diện.** Mọi người trong response của module (PM ở danh sách / chi tiết, thành viên, ô chọn người, người làm
+trên board / Gantt / tải đội, bình luận, hoạt động, file đính kèm, năng lực, gợi ý người, đề xuất phân bổ) có
+`avatarUrl`: link xem ảnh hồ sơ, hạn khoảng 10 phút; `null` = chưa có ảnh (hoặc kho file tắt), giao diện hiện chữ cái
+đầu. Link lấy bằng `EmployeeAvatarService.urlsOf` (module `employee`), **một lần cho mỗi response** (`ProjectPeople.of`,
+`ProjectPeople.persons`), và chỉ cho người được trả về: gợi ý người và tải đội ký sau khi cắt danh sách. Service đó
+không kiểm quyền; ở đây mọi người được ký đều đã hiện tên cho người xem.
+
 Khác `du-an-task-worklog-giao-dien-api.md`: dùng `PUT` tách theo người có quyền thay cho một `PATCH /api/projects/{id}`, để
 mỗi API ứng với một ô trong bảng quyền và theo đúng kiểu API của module `organization`.
 

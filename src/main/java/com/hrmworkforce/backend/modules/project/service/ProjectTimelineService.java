@@ -109,7 +109,7 @@ public class ProjectTimelineService {
         Map<UUID, Person> former = others.isEmpty() ? Map.of() : people.of(others);
 
         List<TimelinePerson> result = new ArrayList<>();
-        members.forEach((id, m) -> result.add(person(new Person(id, m.employee().employeeCode(), m.employee().fullName()),
+        members.forEach((id, m) -> result.add(person(new Person(id, m.employee().employeeCode(), m.employee().fullName(), m.employee().avatarUrl()),
                 m.role(), m.zone(), byPerson.getOrDefault(id, List.of()))));
         others.stream().filter(former::containsKey)
                 .forEach(id -> result.add(person(former.get(id), null, null, byPerson.get(id))));

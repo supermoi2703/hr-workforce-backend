@@ -112,8 +112,12 @@ public class AllocationTeamService {
         }
         rows.sort(Comparator.comparingDouble(AllocationTeamService::peakRatio).reversed()
                 .thenComparing(row -> row.person().fullName().toLowerCase(NAME_LOCALE)));
-        return new TeamLoadResponse(range.from(), range.to(), rows.size(), counts,
-                rows.size() > MAX_ROWS ? List.copyOf(rows.subList(0, MAX_ROWS)) : rows);
+        List<TeamLoadRow> shown = rows.size() > MAX_ROWS ? rows.subList(0, MAX_ROWS) : rows;
+        // Ký link ảnh sau khi cắt: chỉ cho những dòng trả về
+        Map<UUID, String> avatarUrls = projectPeople.avatarUrls(shown.stream().map(row -> row.person().id()).toList());
+        return new TeamLoadResponse(range.from(), range.to(), rows.size(), counts, shown.stream()
+                .map(row -> row.withPerson(row.person().withAvatarUrl(avatarUrls.get(row.person().id()))))
+                .toList());
     }
 
     /**

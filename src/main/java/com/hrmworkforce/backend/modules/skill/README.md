@@ -124,6 +124,9 @@ là quyền dùng chức năng). Manager không làm trưởng đơn vị nào t
   README module `project` mục 8).
 - Tìm: nhân viên **đang làm việc** đạt **mọi** yêu cầu, mặc định tính cả mức chưa xác nhận (`confirmedOnly=false`). Kỹ
   năng đã ngừng dùng vẫn tìm được khi chọn đích danh.
+- Hàng chờ xác nhận và kết quả tìm có `avatarUrl` (link xem ảnh hồ sơ, hạn khoảng 10 phút; `null` = chưa có ảnh), ký
+  một lần cho cả trang bằng `EmployeeAvatarService.urlsOf`. Tìm không lọc theo phạm vi dữ liệu (như tên ở trên): ảnh đi
+  cùng tên, không lộ thêm gì người xem chưa thấy.
 
 ---
 
