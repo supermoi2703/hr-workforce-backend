@@ -126,6 +126,7 @@ List<ProjectSummary> findAll(Collection<UUID> projectIds);                      
 Optional<ProjectRole> roleOf(UUID projectId, UUID employeeId, LocalDate day);
 boolean can(UUID projectId, ProjectAction action);      // người đang đăng nhập
 void require(UUID projectId, ProjectAction action);     // PROJECT_NOT_FOUND, PROJECT_ACTION_FORBIDDEN
+Set<UUID> allowedAmong(Collection<Project> projects, ProjectAction... actions); // cả trang danh sách, số truy vấn cố định
 
 // AllocationQueryService: % TÍNH RA từ task (mục 7.2): mỗi (người, dự án, tuần) một dòng, % = giờ task của dự án trong
 // tuần ÷ năng lực tuần. Dự án đang tham gia (PM, thành viên) luôn có dòng, kể cả 0%; người quan sát không tính. Dòng không
@@ -158,7 +159,7 @@ làm phần đó, `leave` khai báo SPI để hỏi PM, `project` implement, cù
 
 | Method | Path | Quyền | Ghi chú |
 |---|---|---|---|
-| GET | `/api/projects?q=&status=&type=&departmentId=&officeId=&mine=&page=&size=&sort=` | `project:read` | Mặc định sắp theo mã |
+| GET | `/api/projects?q=&status=&stage=&type=&departmentId=&officeId=&mine=&page=&size=&sort=` | `project:read` | Mặc định sắp theo mã. `stage` = tình trạng theo ngày, khớp nhãn trên giao diện, 5 giá trị không chồng nhau: `NOT_STARTED` (bắt đầu sau hôm nay), `RUNNING`, `ENDING_SOON` (kết thúc trong 0–14 ngày, `ProjectConstants.ENDING_SOON_DAYS`), `OVERDUE` (qua ngày kết thúc mà chưa đóng), `CLOSED`; `status` giữ cho ô chọn dự án nguồn. Mỗi dòng có `taskSummary {total, done, overdue}` đếm như tab Tổng quan (bỏ việc huỷ, việc chung; trễ = còn mở, hạn trước hôm nay); `null` nếu người xem không có `VIEW_TASK_CONTENT` hay `VIEW_ALLOCATION` của dự án. Một truy vấn quyền (`ProjectAccessService.allowedAmong`) và một truy vấn đếm cho cả trang |
 | GET | `/api/projects/create-scope` | `project:read` | `{allDepartments, departmentIds}` |
 | GET | `/api/projects/people?keyword=` | `project:manage`, giám đốc, trưởng phòng hoặc đang là PM (khác thì 403) | Ô chọn người (PM, quan sát, đề xuất phân bổ): tìm cả công ty, `keyword` ≥ 2 ký tự (thiếu thì 400), tối đa 10 người, chỉ cột danh bạ `{id, employeeCode, fullName, position, department}`. Không dùng `/api/org-chart/members` vì cây tổ chức chỉ cho thấy phòng mình |
 | GET | `/api/projects/{id}`, `/api/projects/by-code/{code}` | `project:read` | Có `myRole`, `can`, `version` |

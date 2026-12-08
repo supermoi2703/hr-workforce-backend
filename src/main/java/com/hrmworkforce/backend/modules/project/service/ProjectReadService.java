@@ -8,6 +8,7 @@ import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectListItemResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectResponse;
 import com.hrmworkforce.backend.modules.project.entity.Project;
+import com.hrmworkforce.backend.modules.project.enums.ProjectStage;
 import com.hrmworkforce.backend.modules.project.enums.ProjectStatus;
 import com.hrmworkforce.backend.modules.project.enums.ProjectType;
 import com.hrmworkforce.backend.modules.project.constant.ProjectConstants;
@@ -44,9 +45,9 @@ public class ProjectReadService {
     private final Clock clock;
 
     /** @param mine true = chỉ dự án mình đang hoặc sắp tham gia; tài khoản chưa gắn hồ sơ thì rỗng */
-    public PageResponse<ProjectListItemResponse> list(String keyword, ProjectStatus status, ProjectType type,
-                                                      UUID departmentId, UUID officeId, boolean mine,
-                                                      Pageable pageable) {
+    public PageResponse<ProjectListItemResponse> list(String keyword, ProjectStatus status, ProjectStage stage,
+                                                      ProjectType type, UUID departmentId, UUID officeId,
+                                                      boolean mine, Pageable pageable) {
         LocalDate today = today();
         Optional<UUID> me = currentUserProvider.employeeId();
         if (mine && me.isEmpty()) {
@@ -55,6 +56,7 @@ public class ProjectReadService {
         Specification<Project> filter = Stream.of(
                         ProjectSpecifications.keyword(keyword),
                         ProjectSpecifications.status(status),
+                        ProjectSpecifications.stage(stage, today),
                         ProjectSpecifications.type(type),
                         ProjectSpecifications.department(departmentId),
                         ProjectSpecifications.office(officeId),

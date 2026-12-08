@@ -36,7 +36,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -487,6 +489,39 @@ class ProjectIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/projects?mine=true").header(HttpHeaders.AUTHORIZATION, adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.content.length()").value(0));
+    }
+
+    @Test
+    void listFiltersByDateBasedStageLikeTheBadges() throws Exception {
+        Map<String, Object[]> dates = new LinkedHashMap<>();
+        dates.put("STNEXT", new Object[]{today.plusDays(5), null});              // chưa bắt đầu
+        dates.put("STOPEN", new Object[]{today.minusDays(30), null});            // đang chạy, chưa có ngày kết thúc
+        dates.put("STFAR", new Object[]{today.minusDays(30), today.plusDays(15)}); // đang chạy, còn hơn 14 ngày
+        dates.put("STSOON", new Object[]{today.minusDays(30), today.plusDays(14)}); // sắp kết thúc (biên 14 ngày)
+        dates.put("STTODAY", new Object[]{today.minusDays(30), today});          // sắp kết thúc (hôm nay là ngày cuối)
+        dates.put("STLATE", new Object[]{today.minusDays(30), today.minusDays(1)}); // quá hạn
+        dates.put("STDONE", new Object[]{today.minusDays(30), today.minusDays(1)}); // đã đóng (không tính quá hạn)
+        for (var entry : dates.entrySet()) {
+            UUID id = createProject(entry.getKey(), ptpm, lan);
+            jdbcTemplate.update("update projects set start_date = ?, end_date = ? where id = ?",
+                    entry.getValue()[0], entry.getValue()[1], id);
+        }
+        jdbcTemplate.update("update projects set status = 'CLOSED', closed_on = ? where code = 'STDONE'", today);
+
+        Map<String, List<String>> expected = Map.of(
+                "NOT_STARTED", List.of("STNEXT"),
+                "RUNNING", List.of("STFAR", "STOPEN"),
+                "ENDING_SOON", List.of("STSOON", "STTODAY"),
+                "OVERDUE", List.of("STLATE"),
+                "CLOSED", List.of("STDONE"));
+        for (var entry : expected.entrySet()) {
+            mockMvc.perform(get("/api/projects?q=ST&size=50&stage=" + entry.getKey())
+                            .header(HttpHeaders.AUTHORIZATION, adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.content[*].code", contains(entry.getValue().toArray())));
+        }
+        mockMvc.perform(get("/api/projects?stage=SOMEDAY").header(HttpHeaders.AUTHORIZATION, adminToken))
+                .andExpect(status().isBadRequest());
     }
 
     // ===== Người quan sát =====

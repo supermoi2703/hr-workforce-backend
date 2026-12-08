@@ -1,10 +1,12 @@
 package com.hrmworkforce.backend.modules.project.service;
 
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectCreateScopeResponse;
+import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.enums.ProjectAction;
 import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -29,6 +31,12 @@ public interface ProjectAccessService {
 
     /** Các hành động người đang đăng nhập được làm trên dự án. */
     Set<ProjectAction> allowedActions(UUID projectId);
+
+    /**
+     * Các dự án (trong {@code projects}) mà người đang đăng nhập được làm ít nhất một hành động trong {@code actions}:
+     * cho danh sách, số truy vấn cố định, không lặp theo dự án.
+     */
+    Set<UUID> allowedAmong(Collection<Project> projects, ProjectAction... actions);
 
     /** Phòng người đang đăng nhập được tạo dự án. */
     ProjectCreateScopeResponse createScope();
