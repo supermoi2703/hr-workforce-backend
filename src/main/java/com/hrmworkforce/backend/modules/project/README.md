@@ -406,8 +406,9 @@ lại `ChatGateway` / `EmbeddingGateway` của module `ai` (README `ai` mục 6)
 1. `CatalogIndex`: chỉ mục trong bộ nhớ của kỹ năng đang dùng (`SkillQueryService.activeSkills`) và nhóm công việc
    đang dùng; từ khoá (BM25, bỏ dấu) + vector (embedding, cosine) ghép bằng RRF. Danh mục đổi thì lập lại; embedding
    lỗi thì chỉ từ khoá (`KEYWORD_ONLY`), thử lại sau `index-retry-after-seconds`.
-2. Lấy 12 kỹ năng gần nhất và mọi nhóm công việc, đánh mã ngắn (`s1`, `c1`) rồi gửi LLM cùng tiêu đề + 2.000 ký tự
-   đầu của mô tả. LLM trả `{categoryId, skills: [{id, minLevel}]}`.
+2. Lấy 12 kỹ năng gần nhất và mọi nhóm công việc. Không mục nào đạt cosine `min-text-cosine` (0,62) và không trùng từ
+   nào với tên mục ("asdf qwe", "x") → trả rỗng `SEARCH_ONLY`, **không gọi LLM**. Còn lại đánh mã ngắn (`s1`, `c1`) rồi
+   gửi LLM cùng tiêu đề + 2.000 ký tự đầu của mô tả. LLM trả `{categoryId, skills: [{id, minLevel}]}`.
 3. Server bỏ mã không có trong danh sách đã gửi, bỏ trùng, kẹp mức 1–5, tối đa 6 kỹ năng → `source = AI`.
 4. LLM lỗi / JSON hỏng → `source = SEARCH_ONLY`: nhóm gần nhất nếu đủ liên quan, tối đa 4 kỹ năng đủ liên quan (tên có
    đủ trong chữ, hoặc cosine ≥ `min-skill-cosine`), mức để trống. Không báo lỗi.
@@ -423,7 +424,7 @@ Giao diện điền nhóm (kèm giờ mặc định) rồi thay kỹ năng bằn
 | Giới hạn | 5 lần / người / phút, 10 lần / phút cả hệ thống (`rate-per-user-per-minute`, `rate-per-minute-total`) → 429 kèm `Retry-After`. Trúng bộ nhớ tạm không tính |
 | Gửi ra ngoài | Chữ của việc, tên / loại / mô tả của danh mục. **Không** gửi tên, kỹ năng, tải của nhân viên |
 | Log | Nguồn, chế độ, số kỹ năng, token, thời gian. Không ghi chữ của việc |
-| Cấu hình khác | `profile-cache-hours`, `profile-cache-size`, `skill-candidates`, `min-skill-cosine` (0,6), `min-category-cosine` (0,55): chỉnh theo bộ đánh giá `docs/ai-eval/allocation-assistant.md` |
+| Cấu hình khác | `profile-cache-hours`, `profile-cache-size`, `skill-candidates`, `min-skill-cosine` (0,6), `min-category-cosine` (0,55), `min-skill-match-cosine` (0,7, cụm ngắn của phần B), `min-text-cosine` (0,62, chữ vô nghĩa): chỉnh theo bộ đánh giá và số đo cosine `docs/ai-eval/allocation-assistant.md` mục 2.5. Đổi mô hình embedding thì đo lại |
 
 **Phần B: trợ lý hỏi bằng câu.** `POST /api/projects/{projectId}/ai/assistant` `{question, taskId?, history?}`.
 - **Quyền:** `EDIT_ANY_TASK`, chỉ người điều phối dự án (PM, trưởng phòng sở hữu, giám đốc, Admin).
@@ -438,16 +439,18 @@ Giao diện điền nhóm (kèm giờ mặc định) rồi thay kỹ năng bằn
    - kiểu câu lạ → `UNSUPPORTED`;
    - mức kẹp 1–5, số người 1–10, số giờ 1–400;
    - ngày sai dạng thì bỏ (`DATE_IGNORED`); `to < from` thì đảo;
-   - mã việc phải đúng dạng và thuộc dự án (`TASK_NOT_FOUND`);
-   - kỹ năng đổi sang danh mục bằng `CatalogIndex.matchSkill`: khớp nguyên văn trước ("reactjs" = React), rồi theo
-     nghĩa; không khớp → `unmatchedSkills` + `SKILL_NOT_IN_CATALOG`;
-   - văn phòng khớp tên không dấu (`OFFICE_NOT_FOUND`).
+   - mã việc phải thuộc dự án (`TASK_NOT_FOUND`). Mã thiếu gạch nối theo mã dự án ("HRM16") được sửa thành "HRM-16";
+     mã sai dạng khác → `TASK_NOT_FOUND`, **không** thay bằng việc đang mở;
+   - kỹ năng đổi sang danh mục bằng `CatalogIndex.matchSkill`: khớp nguyên văn ("reactjs" = React), rồi mọi từ của cụm
+     có trong tên ("Spring" = Spring Boot), rồi theo nghĩa với cosine ≥ `min-skill-match-cosine`; không khớp →
+     `unmatchedSkills` + `SKILL_NOT_IN_CATALOG` (không đổi sang kỹ năng na ná: "COBOL" không thành Linux);
+   - văn phòng: LLM trả tên như câu viết, server khớp tên không dấu (`OFFICE_NOT_FOUND`, bỏ điều kiện văn phòng).
 3. Gọi lõi theo kiểu câu:
 
 | Kiểu câu | Gọi | Trả |
 |---|---|---|
 | `FIND_PEOPLE`, có việc (mã hoặc việc đang mở) | `AssigneeSuggestionService.suggest` với kỹ năng, khoảng ngày, văn phòng, phạm vi đã hiểu | `kind = PEOPLE`, `people` như mục 7.3 |
-| `FIND_PEOPLE`, chưa có việc | `suggestForWork`. Giờ mặc định 8; ngày mặc định 14 ngày từ hôm nay. Chỉ có mô tả thì lấy tối đa 4 kỹ năng đủ liên quan từ `CatalogIndex.search` (`SKILLS_FROM_DESCRIPTION`), **không gọi LLM lần hai**. Không có việc, kỹ năng hay mô tả → `CLARIFY` | `PEOPLE` (`understood.virtualWork = true`) |
+| `FIND_PEOPLE`, chưa có việc | `suggestForWork`. Giờ mặc định 8; ngày mặc định 14 ngày từ hôm nay; khoảng nằm hẳn trong quá khứ thì dùng mặc định (`RANGE_CLAMPED`). Chỉ có mô tả (không nêu kỹ năng nào) thì chạy đúng quy trình phần A trên mô tả (`TaskProfileService.suggest`: **thêm một lượt LLM**, dùng chung bộ nhớ tạm, không tính thêm vào giới hạn của người hỏi); LLM không chọn kỹ năng nào mà có nhóm thì lấy kỹ năng mặc định của nhóm (như form việc); lấy tối đa 3 kỹ năng, **bỏ mức** (`SKILLS_FROM_DESCRIPTION`). Không có việc, kỹ năng hay mô tả → `CLARIFY` | `PEOPLE` (`understood.virtualWork = true`) |
 | `TEAM_AVAILABILITY` | `AllocationTeamService.forProject`: người đang làm trong dự án, quyền `VIEW_ALLOCATION` (cùng luật tab Thành viên). Mặc định 4 tuần từ thứ Hai tuần này, tối đa 26 tuần | `TEAM`, `team` như `/api/allocations/team` |
 | `PROJECT_RISK` | `ProjectTimelineService.timeline` + `RiskRules`. Mặc định 4 tuần từ hôm nay | `RISKS`: việc còn mở có `OVERDUE`, `ASSIGNEE_RED` / `ASSIGNEE_YELLOW` (vùng chung 4 tuần của người làm, **ước chừng**, chưa theo tuần của việc), `UNASSIGNED_STARTING` (chưa có người, bắt đầu trong 7 ngày). Nặng trước, tối đa 20 |
 | `UNSUPPORTED` | Không gọi gì | `UNSUPPORTED` (câu về một người cụ thể, lương, dữ liệu cá nhân, ngoài phân bổ) |

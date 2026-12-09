@@ -40,7 +40,8 @@ import java.util.UUID;
  * mục 7.6).
  * <p>
  * Luồng: quyền tạo / sửa việc → bật → bộ nhớ tạm → giới hạn tần suất → tìm ứng viên trong danh mục
- * ({@link CatalogIndex}) → LLM chọn trong ứng viên, trả JSON → server bỏ mã lạ, kẹp mức 1–5.
+ * ({@link CatalogIndex}; chữ không gần mục nào thì trả rỗng, không gọi LLM) → LLM chọn trong ứng viên, trả JSON →
+ * server bỏ mã lạ, kẹp mức 1–5.
  * LLM lỗi hoặc JSON hỏng → trả kết quả chỉ từ tìm kiếm ({@link ProfileSource#SEARCH_ONLY}), không báo lỗi.
  * <p>
  * Chỉ gửi ra ngoài chữ của việc và tên / mô tả của danh mục. Không ghi chữ của việc vào log.
@@ -114,29 +115,45 @@ public class TaskProfileService {
     }
 
     public TaskProfileResponse profile(UUID projectId, TaskProfileRequest request) {
-        Instant start = clock.instant();
         Project project = access.load(projectId);
         access.requireAny(project, ProjectAction.CREATE_TASK, ProjectAction.EDIT_ANY_TASK);
         if (!enabled()) {
             throw new BusinessException(ErrorCode.FEATURE_DISABLED);
         }
         String title = request.title().strip();
-        String description = description(request.description());
         if (title.isEmpty()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "The task title must not be blank");
         }
+        return suggest(title, request.description(), true);
+    }
 
+    /**
+     * Nhóm công việc và kỹ năng cho một đoạn chữ, không kiểm quyền. Dùng chung cho nút "Gợi ý bằng AI" và cho câu hỏi
+     * trợ lý chỉ có mô tả việc ({@link AllocationAssistantService}), nên cùng một mô tả ra cùng kết quả và dùng chung
+     * bộ nhớ tạm.
+     *
+     * @param countRate tính một lượt vào giới hạn tần suất của người đang hỏi; trợ lý đã tính lượt cho câu hỏi nên
+     *                  truyền {@code false}
+     */
+    TaskProfileResponse suggest(String title, String rawDescription, boolean countRate) {
+        Instant start = clock.instant();
+        String description = description(rawDescription);
         String key = CatalogIndex.sha256(index.fingerprint() + "\n" + title + "\n" + description);
         TaskProfileResponse cached = cached(key);
         if (cached != null) {
             log.info("allocation-ai profile cache=hit latencyMs={}", elapsed(start));
             return cached;
         }
-        rateLimiter.check(currentUser.userId());
+        if (countRate) {
+            rateLimiter.check(currentUser.userId());
+        }
 
         String text = description.isEmpty() ? title : title + "\n" + description;
         Search found = index.search(text, properties.skillCandidates());
-        if (found.skills().isEmpty() && found.categories().isEmpty()) {
+        if (index.unrelated(found)) {
+            // "asdf qwe", "x": không mục nào đủ gần, LLM cũng chỉ trả rỗng; không tốn một lượt gọi
+            log.info("allocation-ai profile source=SEARCH_ONLY unrelated text, no LLM call latencyMs={}",
+                    elapsed(start));
             return new TaskProfileResponse(null, List.of(), ProfileSource.SEARCH_ONLY, found.mode().name());
         }
 
@@ -236,6 +253,20 @@ public class TaskProfileService {
 
     private static Integer level(Integer value) {
         return value == null ? null : Math.max(1, Math.min(5, value));
+    }
+
+    /**
+     * Kỹ năng mặc định của một nhóm công việc (như form việc điền khi chọn nhóm), theo thứ tự đã lưu. Kỹ năng đã ngừng
+     * dùng thì bỏ.
+     */
+    List<ProfileSkill> categoryDefaults(UUID categoryId) {
+        if (categoryId == null) {
+            return List.of();
+        }
+        return index.category(categoryId).map(category -> category.skills().stream()
+                .flatMap(ref -> index.skill(ref.skillId())
+                        .map(skill -> new ProfileSkill(skill.id(), skill.name(), ref.minLevel())).stream())
+                .toList()).orElse(List.of());
     }
 
     private static String description(String description) {

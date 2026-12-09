@@ -248,15 +248,87 @@ class AllocationAiIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void b3_onlyADescriptionTakesSkillsFromTheCatalogWithoutASecondCall() throws Exception {
+    void b3_onlyADescriptionTakesSkillsLikeTheTaskFormButWithoutLevels() throws Exception {
         employeeSkill(dung, react, 2);
-        chat.respondWith(prompt -> "{\"intent\": \"FIND_PEOPLE\", \"workDescription\": \"làm màn hình React\"}");
+        chat.respondWith(prompt -> prompt.contains("<task>")
+                ? "{\"categoryId\": null, \"skills\": [{\"id\": \"%s\", \"minLevel\": 4}]}"
+                .formatted(idOf(prompt, "s", "React"))
+                : "{\"intent\": \"FIND_PEOPLE\", \"workDescription\": \"làm màn hình React\"}");
 
         ask(lanToken, "Tìm người làm màn hình React").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.kind").value("PEOPLE"))
                 .andExpect(jsonPath("$.data.notes", hasItem("SKILLS_FROM_DESCRIPTION")))
-                .andExpect(jsonPath("$.data.understood.skills[0].skillId").value(react.toString()))
+                .andExpect(jsonPath("$.data.understood.skills[*].skillId", contains(react.toString())))
+                // Mức 4 của phần A bị bỏ: Dung mức 2 vẫn được gợi ý
+                .andExpect(jsonPath("$.data.understood.skills[0].minLevel").value(nullValue()))
                 .andExpect(jsonPath("$.data.people.outside[*].person.id", hasItem(dung.toString())));
+        // Câu hỏi + chọn kỹ năng như nút "Gợi ý bằng AI"; cùng mô tả lần sau lấy từ bộ nhớ tạm
+        assertThat(chat.calls()).isEqualTo(2);
+        ask(lanToken, "Tìm người làm màn hình React").andExpect(status().isOk());
+        assertThat(chat.calls()).isEqualTo(3);
+    }
+
+    @Test
+    void b9_whenTheModelPicksNoSkillTheCategoryDefaultsAreUsed() throws Exception {
+        UUID screen = jdbc.queryForObject("select id from work_categories where code = 'SCREEN'", UUID.class);
+        jdbc.update("insert into work_category_skills (work_category_id, skill_id, min_level) values (?, ?, 3)",
+                screen, typescript);
+        employeeSkill(dung, typescript, 1);
+        chat.respondWith(prompt -> prompt.contains("<task>")
+                ? "{\"categoryId\": \"%s\", \"skills\": []}".formatted(idOf(prompt, "c", "Màn hình giao diện"))
+                : "{\"intent\": \"FIND_PEOPLE\", \"workDescription\": \"màn hình báo cáo doanh thu\"}");
+
+        ask(lanToken, "Cần người làm màn hình báo cáo doanh thu").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PEOPLE"))
+                .andExpect(jsonPath("$.data.notes", hasItem("SKILLS_FROM_DESCRIPTION")))
+                .andExpect(jsonPath("$.data.understood.skills[*].skillId", contains(typescript.toString())))
+                .andExpect(jsonPath("$.data.understood.skills[0].minLevel").value(nullValue()))
+                .andExpect(jsonPath("$.data.people.outside[*].person.id", hasItem(dung.toString())));
+    }
+
+    @Test
+    void b10_aRangeEntirelyInThePastFallsBackToTheDefaultFromToday() throws Exception {
+        chat.respondWith(prompt -> """
+                {"intent": "FIND_PEOPLE", "skills": [{"name": "React"}], "from": "%s", "to": "%s"}"""
+                .formatted(today.minusDays(40), today.minusDays(30)));
+
+        ask(lanToken, "Tìm người biết React từ tháng trước").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PEOPLE"))
+                .andExpect(jsonPath("$.data.notes", hasItem("RANGE_CLAMPED")))
+                .andExpect(jsonPath("$.data.understood.from").value(today.toString()))
+                .andExpect(jsonPath("$.data.understood.to").value(today.plusDays(13).toString()));
+    }
+
+    @Test
+    void b11_aTaskKeyWithoutTheDashIsRepairedAndAnUnreadableOneIsNotReplacedByTheOpenTask() throws Exception {
+        LocalDate monday = nextMonday();
+        String key = taskKey(lanToken, "Màn hình React", 480, monday, monday.plusDays(1), react, 2);
+        String openTask = taskId(lanToken, "Việc đang mở", 480, monday, monday.plusDays(1));
+
+        chat.respondWith(prompt -> "{\"intent\": \"FIND_PEOPLE\", \"taskKey\": \"%s\"}".formatted(key.replace("-", "")));
+        ask(lanToken, "Ai làm được " + key.replace("-", "") + "?", openTask).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("PEOPLE"))
+                .andExpect(jsonPath("$.data.understood.task.key").value(key));
+
+        chat.respondWith(prompt -> "{\"intent\": \"FIND_PEOPLE\", \"taskKey\": \"việc kia\"}");
+        ask(lanToken, "Ai làm được việc kia?", openTask).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("CLARIFY"))
+                .andExpect(jsonPath("$.data.understood.task").value(nullValue()))
+                .andExpect(jsonPath("$.data.notes", hasItem("TASK_NOT_FOUND")));
+    }
+
+    @Test
+    void b12_aSkillOutsideTheCatalogIsReportedNotGuessedFromTheDescription() throws Exception {
+        chat.respondWith(prompt -> """
+                {"intent": "FIND_PEOPLE", "skills": [{"name": "COBOL", "minLevel": 3}],
+                 "workDescription": "viết chương trình COBOL", "office": "Huế"}""");
+
+        ask(lanToken, "Tìm người biết COBOL mức 3 ở Huế").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.kind").value("CLARIFY"))
+                .andExpect(jsonPath("$.data.understood.unmatchedSkills", contains("COBOL")))
+                .andExpect(jsonPath("$.data.understood.skills", hasSize(0)))
+                .andExpect(jsonPath("$.data.notes", hasItem("SKILL_NOT_IN_CATALOG")))
+                .andExpect(jsonPath("$.data.notes", hasItem("OFFICE_NOT_FOUND")));
         assertThat(chat.calls()).isEqualTo(1);
     }
 
@@ -333,6 +405,11 @@ class AllocationAiIntegrationTest extends AbstractIntegrationTest {
     private ResultActions ask(String token, String question) throws Exception {
         return send(post("/api/projects/" + project + "/ai/assistant"), token,
                 "{\"question\": \"%s\"}".formatted(question));
+    }
+
+    private ResultActions ask(String token, String question, String openTaskId) throws Exception {
+        return send(post("/api/projects/" + project + "/ai/assistant"), token,
+                "{\"question\": \"%s\", \"taskId\": \"%s\"}".formatted(question, openTaskId));
     }
 
     private ResultActions task(String token, String json) throws Exception {

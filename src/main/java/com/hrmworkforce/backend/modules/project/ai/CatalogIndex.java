@@ -23,6 +23,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Chỉ mục trong bộ nhớ của danh mục kỹ năng và nhóm công việc, để tìm mục gần nghĩa với chữ của một việc (README
@@ -135,23 +136,75 @@ public class CatalogIndex {
 
     /**
      * Một kỹ năng khớp nhất với cụm chữ ngắn (ví dụ "reactjs", "tiếng Nhật") nếu đủ liên quan. Dùng cho trợ lý hỏi
-     * đáp: LLM nêu kỹ năng bằng chữ, server đổi sang mã trong danh mục. Trước hết so khớp nguyên văn (bỏ dấu, dấu câu,
-     * khoảng trắng, chấp nhận đuôi "js": "nextjs" = "Next.js", "reactjs" = "React"), rồi mới tìm theo nghĩa.
+     * đáp: LLM nêu kỹ năng bằng chữ, server đổi sang mã trong danh mục. Theo thứ tự:
+     * <ol>
+     *     <li>khớp nguyên văn (bỏ dấu, dấu câu, khoảng trắng, chấp nhận đuôi "js": "nextjs" = "Next.js");</li>
+     *     <li>mọi từ của cụm có trong tên kỹ năng ("Spring" → Spring Boot, "UI/UX" → Thiết kế UI/UX), tên ngắn nhất
+     *     trước;</li>
+     *     <li>tìm theo nghĩa với ngưỡng riêng {@code minSkillMatchCosine}, cao hơn ngưỡng của câu dài: cụm 1–2 từ
+     *     không có ngữ cảnh nên mức nền đã cao ("COBOL" gần Linux 0,63).</li>
+     * </ol>
+     * Không đạt bước nào thì rỗng: trợ lý báo kỹ năng không có trong danh mục thay vì đổi sang kỹ năng khác.
      */
     public Optional<SkillCatalogEntry> matchSkill(String phrase) {
         if (phrase == null || phrase.isBlank()) {
             return Optional.empty();
         }
         String wanted = compact(phrase);
-        for (SkillCatalogEntry skill : ready().skills()) {
+        if (wanted.isEmpty()) {
+            return Optional.empty();
+        }
+        List<SkillCatalogEntry> skills = ready().skills();
+        for (SkillCatalogEntry skill : skills) {
             String name = compact(skill.name());
             String code = compact(skill.code());
-            if (!wanted.isEmpty() && (wanted.equals(name) || wanted.equals(code) || wanted.equals(name + "js")
-                    || (wanted.endsWith("js") && wanted.substring(0, wanted.length() - 2).equals(name)))) {
+            if (wanted.equals(name) || wanted.equals(code) || wanted.equals(name + "js")
+                    || (wanted.endsWith("js") && wanted.substring(0, wanted.length() - 2).equals(name))) {
                 return Optional.of(skill);
             }
         }
-        return search(phrase.strip(), 1).skills().stream().filter(this::relevantSkill).findFirst().map(Scored::item);
+        List<String> words = tokens(phrase);
+        Optional<SkillCatalogEntry> byWords = skills.stream()
+                .filter(skill -> tokens(skill.name()).containsAll(words))
+                .min(Comparator.comparingInt(skill -> skill.name().length()));
+        if (byWords.isPresent()) {
+            return byWords;
+        }
+        return search(phrase.strip(), 1).skills().stream()
+                .filter(scored -> scored.cosine() >= properties.minSkillMatchCosine())
+                .findFirst().map(Scored::item);
+    }
+
+    /**
+     * Chữ không có nghĩa với danh mục: mọi mục đều dưới {@code minTextCosine} và không trùng từ nào với tên mục. Chỉ
+     * kết luận được khi lần tìm có vector; chỉ từ khoá thì danh sách rỗng đã nói lên điều đó.
+     */
+    public boolean unrelated(Search found) {
+        if (found.mode() != Mode.HYBRID) {
+            return found.skills().isEmpty() && found.categories().isEmpty();
+        }
+        double floor = properties.minTextCosine();
+        return found.skills().stream().allMatch(s -> s.nameCoverage() == 0 && !(s.cosine() >= floor))
+                && found.categories().stream().allMatch(c -> c.nameCoverage() == 0 && !(c.cosine() >= floor));
+    }
+
+    /** Kỹ năng đang dùng theo id, hoặc rỗng (đã ngừng dùng / không có). Đọc danh mục hiện tại, không qua chỉ mục. */
+    public Optional<SkillCatalogEntry> skill(UUID id) {
+        return skillQueryService.activeSkills().stream().filter(skill -> skill.id().equals(id)).findFirst();
+    }
+
+    /**
+     * Nhóm công việc đang dùng theo id, hoặc rỗng. Đọc danh mục hiện tại: kỹ năng mặc định của nhóm không nằm trong dấu
+     * vân tay của chỉ mục, nên ảnh chụp có thể cũ.
+     */
+    public Optional<WorkCategoryResponse> category(UUID id) {
+        return workCategoryService.list(false).stream().filter(category -> category.id().equals(id)).findFirst();
+    }
+
+    /** "Thiết kế UI/UX" → [thiet, ke, ui, ux]: từ không dấu, chữ thường. */
+    private static List<String> tokens(String text) {
+        return java.util.Arrays.stream(CatalogText.fold(text).split("[^a-z0-9]+")).filter(w -> !w.isEmpty())
+                .toList();
     }
 
     /** "Next.js" → "nextjs", "Tiếng Nhật" → "tiengnhat": chỉ còn chữ, số, không dấu. */

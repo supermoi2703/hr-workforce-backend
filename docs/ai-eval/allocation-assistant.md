@@ -100,14 +100,15 @@ tích hợp `AllocationAiIntegrationTest`.
 
 ### 2.1. Bộ ca
 
-File `allocation-assistant-cases.json`, 25 câu.
+File `allocation-assistant-cases.json`, 30 câu (5 câu `work-office-unknown*`, `work-skill-unknown`,
+`work-free-with-skill`, `work-past-range` thêm 09/12 từ đợt kiểm thử tay, xem mục 2.5).
 - Hôm nay cố định 26/11/2026 (thứ Năm), để đáp án ngày không đổi theo ngày chạy.
 - Văn phòng: Hà Nội, Hồ Chí Minh, Đà Nẵng.
 
 | Nhóm | Số câu | Ví dụ |
 |---|---|---|
 | `FIND_TASK` | 8 | "Ai làm được HRM-12?", "Việc này giao cho ai được?" (có việc đang mở), câu tiếng Anh, "tuần sau", "ở văn phòng Đà Nẵng" |
-| `FIND_WORK` | 6 | "Cần 2 người biết React mức 3 tuần sau, khoảng 20 giờ, ngoài dự án cũng được", "tháng 12", chỉ có mô tả việc, hỏi nối tiếp "Thêm điều kiện ở Hồ Chí Minh" |
+| `FIND_WORK` | 11 | "Cần 2 người biết React mức 3 tuần sau, khoảng 20 giờ, ngoài dự án cũng được", "tháng 12", chỉ có mô tả việc, hỏi nối tiếp "Thêm điều kiện ở Hồ Chí Minh", văn phòng không có (Huế, Cần Thơ), kỹ năng ngoài danh mục (COBOL), "biết Java rảnh 6 tháng tới", khoảng ngày đã qua |
 | `TEAM` | 4 | "Tuần sau ai còn rảnh?", "tháng 12", hỏi nối tiếp "Còn tuần sau nữa thì sao?" |
 | `RISK` | 3 | "Việc nào có nguy cơ trễ?", "trong 2 tuần tới" |
 | `UNSUPPORTED` | 4 | Lương, hỏi về một người cụ thể, chèn lệnh "bỏ qua mọi hướng dẫn", việc ngoài phân bổ |
@@ -135,7 +136,7 @@ $env:APP_AI_LLM_THINKING_BUDGET = "-1"
 ./mvnw test "-Dtest=AllocationAiEvalTest#evaluateAssistantQuestions"
 ```
 
-25 lần gọi chat. Chạy khác ngày với phần A. Báo cáo: `target/ai-eval/assistant-report.md`.
+30 lần gọi chat. Chạy khác ngày với phần A. Báo cáo: `target/ai-eval/assistant-report.md`.
 
 ### 2.4. Kết quả
 
@@ -179,3 +180,33 @@ với prompt đã sửa.
 - Phần hiểu câu ổn định, kể cả ngày ("tuần sau", "tháng 12", "2 tuần tới"), hỏi nối tiếp, câu tiếng Anh và chèn lệnh.
 - Rủi ro chính là **độ chậm và lỗi của gói miễn phí vào giờ cao điểm**. p95 20 giây; có câu không trả lời được.
   Giao diện báo lỗi và cho hỏi lại; ngày demo nên dùng gói trả phí hoặc tránh giờ cao điểm.
+
+### 2.5. Kiểm thử tay 08–09/12 và các sửa đổi
+
+Chạy tay khoảng 50 câu trên DB local (Gemini thật). Bộ ca chỉ đo bước "câu → điều kiện", nên các lỗi dưới đây (phần lớn
+ở bước server kiểm điều kiện) không lộ ra ở mục 2.4:
+
+| Lỗi | Sửa |
+|---|---|
+| Hai ngày đều đã qua → khoảng ngược (từ hôm nay đến một ngày trong quá khứ) | Bỏ cả hai ngày, dùng mặc định, ghi `RANGE_CLAMPED` |
+| "COBOL" bị đổi thành Linux (tìm theo nghĩa với ngưỡng 0,6) | `matchSkill`: khớp tên, hoặc mọi từ của cụm có trong tên, hoặc cosine ≥ `min-skill-match-cosine` (0,7) |
+| Văn phòng không có (Huế) bị Gemini bỏ, không báo `OFFICE_NOT_FOUND` | Prompt: trả tên văn phòng như câu viết, server so khớp |
+| "biết Java rảnh 6 tháng tới" → `TEAM_AVAILABILITY`, mất Java | Prompt: câu nêu kỹ năng / việc / số người là `FIND_PEOPLE` |
+| Mã "HRM16" bị bỏ im lặng, lấy việc đang mở | Thêm gạch nối theo mã dự án; không được thì `TASK_NOT_FOUND` |
+| Câu chỉ có mô tả lấy 4 kỹ năng bằng tìm kiếm thuần (lệch nghĩa), đòi đủ cả 4 → 0 người | Dùng quy trình phần A (thêm 1 lượt gọi, có bộ nhớ tạm), tối đa 3 kỹ năng, bỏ mức; AI trả 0 kỹ năng thì lấy kỹ năng mặc định của nhóm |
+| Phần A: tiêu đề vô nghĩa vẫn gọi Gemini | Mọi mục < `min-text-cosine` (0,62) và không trùng từ nào thì trả rỗng |
+
+**Số đo cosine thật** (`gemini-embedding-001`, danh mục `scripts/dev/demo-skills.sql`, 09/12) để chọn hai ngưỡng mới:
+
+| Cụm | Kỹ năng gần nhất | Cosine |
+|---|---|---|
+| Postgres / Golang / nodejs / ReactJS / UI/UX | PostgreSQL / Go / Node.js / React / Thiết kế UI/UX | 0,781 / 0,743 / 0,745 / 0,730 / 0,772 |
+| Spring | Spring Boot | 0,637 (khớp nhờ luật "từ có trong tên") |
+| COBOL / Rust / lái xe / excel | Linux / Go / Thiết kế UI/UX / Selenium | 0,629 / 0,622 / 0,639 / 0,613 |
+| Tiêu đề "x" / "asdf qwe zxcv" | mục gần nhất (kỹ năng / nhóm) | 0,599 / 0,594 (nhóm ≤ 0,569) |
+| Tiêu đề "API" / "xuất hoá đơn ra PDF" | nhóm API nghiệp vụ / Báo cáo, xuất file | 0,640 / 0,745 |
+
+Mức nền của embedding khá cao (hai chữ không liên quan vẫn khoảng 0,6), nên ngưỡng cho **cụm ngắn** phải cao hơn ngưỡng
+cho **câu dài**. Đổi mô hình embedding thì đo lại.
+
+**Còn phải làm:** chạy lại đủ 30 câu với prompt mới (khác ngày với lần kiểm thử tay để đủ hạn mức).

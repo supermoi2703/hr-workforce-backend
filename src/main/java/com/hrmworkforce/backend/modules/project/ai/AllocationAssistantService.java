@@ -14,6 +14,7 @@ import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.AssistantAn
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.AssistantRequest;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.AssistantTurn;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.ProfileSkill;
+import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskProfileResponse;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskRef;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.Understood;
 import com.hrmworkforce.backend.modules.project.dto.AllocationDtos.TeamLoadResponse;
@@ -77,8 +78,11 @@ public class AllocationAssistantService {
     static final int DEFAULT_VIEW_DAYS = 28;
     static final int MAX_SUGGEST_DAYS = 90;
     static final int MAX_VIEW_DAYS = 26 * 7;
-    /** Chỉ có mô tả việc: lấy tối đa chừng này kỹ năng đủ liên quan từ danh mục. */
-    static final int SKILLS_FROM_DESCRIPTION = 4;
+    /**
+     * Chỉ có mô tả việc: lấy tối đa chừng này kỹ năng (theo thứ tự quan trọng của phần A). Lọc người cần đủ mọi kỹ
+     * năng, nên nhiều hơn thì dễ ra 0 người.
+     */
+    static final int SKILLS_FROM_DESCRIPTION = 3;
 
     private final TaskProfileService profileService;
     private final ChatGateway chat;
@@ -146,7 +150,7 @@ public class AllocationAssistantService {
         List<String> notes = new ArrayList<>(parsed.notes());
         Optional<OrgUnitRefResponse> office = office(parsed.office(), offices, notes);
         AssistantAnswer answer = switch (parsed.intent()) {
-            case FIND_PEOPLE -> findPeople(projectId, parsed, openTask, office, notes, today);
+            case FIND_PEOPLE -> findPeople(project, parsed, openTask, office, notes, today);
             case TEAM_AVAILABILITY -> team(projectId, parsed, notes, today);
             case PROJECT_RISK -> risks(projectId, parsed, notes, today);
             case UNSUPPORTED -> new AssistantAnswer(AnswerKind.UNSUPPORTED,
@@ -159,15 +163,21 @@ public class AllocationAssistantService {
         return answer;
     }
 
-    private AssistantAnswer findPeople(UUID projectId, Parsed parsed, Task openTask,
+    private AssistantAnswer findPeople(Project project, Parsed parsed, Task openTask,
                                        Optional<OrgUnitRefResponse> office, List<String> notes, LocalDate today) {
+        UUID projectId = project.getId();
+        String taskKey = parsed.taskKey() != null ? parsed.taskKey()
+                : withDash(parsed.malformedTaskKey(), project.getCode());
         Task task = null;
-        if (parsed.taskKey() != null) {
-            task = taskRepository.findByTaskKey(parsed.taskKey()).filter(t -> projectId.equals(t.getProjectId()))
+        if (taskKey != null) {
+            task = taskRepository.findByTaskKey(taskKey).filter(t -> projectId.equals(t.getProjectId()))
                     .orElse(null);
             if (task == null) {
                 notes.add("TASK_NOT_FOUND");
             }
+        } else if (parsed.malformedTaskKey() != null) {
+            // Câu nêu một mã nhưng sai dạng: báo không thấy, không lặng lẽ dùng việc đang mở
+            notes.add("TASK_NOT_FOUND");
         } else if (openTask != null && parsed.skills().isEmpty() && parsed.workDescription() == null) {
             task = openTask;
         }
@@ -175,10 +185,8 @@ public class AllocationAssistantService {
         List<ProfileSkill> skills = new ArrayList<>();
         List<String> unmatched = new ArrayList<>();
         matchSkills(parsed.skills(), skills, unmatched, notes);
-        if (task == null && skills.isEmpty() && parsed.workDescription() != null) {
-            index.search(parsed.workDescription(), SKILLS_FROM_DESCRIPTION * 3).skills().stream()
-                    .filter(index::relevantSkill).limit(SKILLS_FROM_DESCRIPTION)
-                    .forEach(found -> skills.add(new ProfileSkill(found.item().id(), found.item().name(), null)));
+        if (task == null && skills.isEmpty() && unmatched.isEmpty() && parsed.workDescription() != null) {
+            skills.addAll(skillsFromDescription(parsed.workDescription()));
             if (!skills.isEmpty()) {
                 notes.add("SKILLS_FROM_DESCRIPTION");
             }
@@ -189,6 +197,13 @@ public class AllocationAssistantService {
 
         LocalDate from = parsed.from();
         LocalDate to = parsed.to();
+        if (to != null && to.isBefore(today)) {
+            // Cả khoảng đã qua: không còn gì để rải tải. Bỏ cả hai ngày: việc chưa tạo dùng khoảng mặc định từ hôm
+            // nay, việc có sẵn dùng ngày của việc
+            to = null;
+            from = null;
+            notes.add("RANGE_CLAMPED");
+        }
         if (from != null && from.isBefore(today)) {
             from = today;
             notes.add("RANGE_CLAMPED");
@@ -237,6 +252,36 @@ public class AllocationAssistantService {
                 timeline.to());
         return new AssistantAnswer(AnswerKind.RISKS, understood, distinct(notes), null, null,
                 RiskRules.risks(timeline, today));
+    }
+
+    /**
+     * Kỹ năng cho việc chỉ có mô tả: đúng quy trình của nút "Gợi ý bằng AI" (tìm ứng viên, LLM chọn trong ứng viên,
+     * dùng chung bộ nhớ tạm). LLM không chọn kỹ năng nào mà có nhóm công việc thì lấy kỹ năng mặc định của nhóm, như
+     * form việc. Bỏ mức (yêu cầu mức 1) và lấy tối đa {@link #SKILLS_FROM_DESCRIPTION} kỹ năng: mô tả ngắn không đủ để
+     * đòi mức, và đòi quá nhiều thì không ai đạt. Lượt gọi LLM này không tính thêm vào giới hạn của người hỏi.
+     */
+    private List<ProfileSkill> skillsFromDescription(String description) {
+        TaskProfileResponse profile = profileService.suggest(description.strip(), null, false);
+        List<ProfileSkill> chosen = profile.skills();
+        if (chosen.isEmpty() && profile.category() != null) {
+            chosen = profileService.categoryDefaults(profile.category().id());
+        }
+        return chosen.stream().limit(SKILLS_FROM_DESCRIPTION)
+                .map(skill -> new ProfileSkill(skill.skillId(), skill.name(), null)).toList();
+    }
+
+    /** "HRM16" khi dự án là HRM → "HRM-16"; dạng khác → null. */
+    static String withDash(String malformed, String projectCode) {
+        if (malformed == null || projectCode == null) {
+            return null;
+        }
+        String code = projectCode.toUpperCase(java.util.Locale.ROOT);
+        String compact = malformed.replaceAll("[\\s_.]", "");
+        if (compact.startsWith(code) && compact.length() > code.length()
+                && compact.substring(code.length()).matches("\\d+")) {
+            return code + "-" + compact.substring(code.length());
+        }
+        return null;
     }
 
     /** Khoảng của câu "ai còn trống" / "rủi ro": mặc định 4 tuần từ {@code defaultFrom}, dài nhất 26 tuần. */

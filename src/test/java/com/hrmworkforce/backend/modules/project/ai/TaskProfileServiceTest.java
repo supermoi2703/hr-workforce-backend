@@ -8,6 +8,7 @@ import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.ProfileSour
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskProfileRequest;
 import com.hrmworkforce.backend.modules.project.dto.AllocationAiDtos.TaskProfileResponse;
 import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WorkCategoryResponse;
+import com.hrmworkforce.backend.modules.project.dto.ProjectDtos.WorkCategorySkillRef;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.enums.WorkPhase;
 import com.hrmworkforce.backend.modules.project.service.ProjectWorkAccess;
@@ -48,7 +49,7 @@ class TaskProfileServiceTest {
 
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-26T03:00:00Z"), ZoneOffset.UTC);
     private final AllocationAiProperties properties =
-            new AllocationAiProperties(true, null, null, null, null, null, 0.3, 0.3, null);
+            new AllocationAiProperties(true, null, null, null, null, null, 0.3, 0.3, null, 0.3, 0.05);
 
     private final SkillCatalogEntry react = skill("React", SkillCategory.FRAMEWORK, "Thư viện giao diện web");
     private final SkillCatalogEntry typescript = skill("TypeScript", SkillCategory.PROGRAMMING_LANGUAGE, null);
@@ -58,6 +59,9 @@ class TaskProfileServiceTest {
             "Một màn hình danh sách hoặc form nhập liệu", WorkPhase.DEVELOPMENT, 720);
     private final WorkCategoryResponse api = category("API nghiệp vụ",
             "Một API thêm, sửa, xóa, xem kèm kiểm tra dữ liệu", WorkPhase.DEVELOPMENT, 480);
+    private final WorkCategoryResponse report = new WorkCategoryResponse(UUID.randomUUID(), "REPORT", "Báo cáo",
+            "Xuất file Excel, PDF", WorkPhase.DEVELOPMENT, 480, 2, true,
+            List.of(new WorkCategorySkillRef(postgres.id(), 3), new WorkCategorySkillRef(UUID.randomUUID(), 2)), 0);
 
     private List<SkillCatalogEntry> skills;
     private FakeChatGateway chat;
@@ -72,7 +76,7 @@ class TaskProfileServiceTest {
         SkillQueryService skillQuery = mock(SkillQueryService.class);
         when(skillQuery.activeSkills()).thenAnswer(invocation -> List.copyOf(skills));
         WorkCategoryService categories = mock(WorkCategoryService.class);
-        when(categories.list(false)).thenReturn(List.of(screen, api));
+        when(categories.list(false)).thenReturn(List.of(screen, api, report));
         chat = new FakeChatGateway();
         embeddings = new FakeEmbeddingGateway();
         rateLimiter = mock(AllocationAiRateLimiter.class);
@@ -202,7 +206,7 @@ class TaskProfileServiceTest {
     @Test
     void turnedOffMeansFeatureDisabledAndNoCall() {
         TaskProfileService off = build(new AllocationAiProperties(false, null, null, null, null, null, null, null,
-                null));
+                null, null, null));
 
         assertThat(off.status().enabled()).isFalse();
         assertThatThrownBy(() -> off.profile(PROJECT, new TaskProfileRequest("Màn hình React", null)))
@@ -219,6 +223,67 @@ class TaskProfileServiceTest {
         assertThat(index.matchSkill("postgresql")).contains(postgres);
         assertThat(index.matchSkill("Tiếng Nhật")).isEmpty();
         assertThat(index.matchSkill(" ")).isEmpty();
+    }
+
+    @Test
+    void matchSkillAcceptsWordsOfTheNameButNotAMerelyCloseSkill() {
+        SkillCatalogEntry springBoot = skill("Spring Boot", SkillCategory.FRAMEWORK, "Framework Java");
+        skills.add(springBoot);
+        // "Spring" là một từ của tên: khớp
+        assertThat(index.matchSkill("spring")).contains(springBoot);
+
+        // Theo nghĩa: "thư viện giao diện" gần React (chung từ với mô tả). Ngưỡng của cụm ngắn cao thì không nhận
+        CatalogIndex strict = new CatalogIndex(skillQuery(), categoryService(), embeddings,
+                new AllocationAiProperties(true, null, null, null, null, null, 0.3, 0.3, null, 0.99, 0.05), clock);
+        assertThat(index.matchSkill("thư viện giao diện")).contains(react);
+        assertThat(strict.matchSkill("thư viện giao diện")).isEmpty();
+        assertThat(strict.matchSkill("ReactJS")).contains(react);
+    }
+
+    @Test
+    void textUnrelatedToTheCatalogIsAnsweredEmptyWithoutCallingTheModel() {
+        chat.respondWith(prompt -> "{\"categoryId\": null, \"skills\": []}");
+
+        TaskProfileResponse result = service.profile(PROJECT, new TaskProfileRequest("asdf qwe zxcv", null));
+
+        assertThat(result.source()).isEqualTo(ProfileSource.SEARCH_ONLY);
+        assertThat(result.category()).isNull();
+        assertThat(result.skills()).isEmpty();
+        assertThat(chat.calls()).isZero();
+    }
+
+    @Test
+    void theAssistantPathSharesTheCacheButDoesNotCountAgainstTheLimit() {
+        chat.respondWith(prompt -> "{\"categoryId\": null, \"skills\": [{\"id\": \"%s\", \"minLevel\": 3}]}"
+                .formatted(idOf(prompt, "s", react.name())));
+
+        TaskProfileResponse viaAssistant = service.suggest("Màn hình React", null, false);
+        TaskProfileResponse viaButton = service.profile(PROJECT, new TaskProfileRequest("Màn hình React", null));
+
+        assertThat(viaButton).isEqualTo(viaAssistant);
+        assertThat(chat.calls()).isEqualTo(1);
+        verify(rateLimiter, times(0)).check(any());
+    }
+
+    @Test
+    void categoryDefaultsAreTheCategorySkillsStillInTheCatalog() {
+        assertThat(service.categoryDefaults(report.id())).containsExactly(
+                new ProfileSkill(postgres.id(), postgres.name(), 3));
+        assertThat(service.categoryDefaults(screen.id())).isEmpty();
+        assertThat(service.categoryDefaults(UUID.randomUUID())).isEmpty();
+        assertThat(service.categoryDefaults(null)).isEmpty();
+    }
+
+    private SkillQueryService skillQuery() {
+        SkillQueryService skillQuery = mock(SkillQueryService.class);
+        when(skillQuery.activeSkills()).thenAnswer(invocation -> List.copyOf(skills));
+        return skillQuery;
+    }
+
+    private WorkCategoryService categoryService() {
+        WorkCategoryService categories = mock(WorkCategoryService.class);
+        when(categories.list(false)).thenReturn(List.of(screen, api, report));
+        return categories;
     }
 
     /** Mã ("c2", "s5") của mục có tên {@code name} trong prompt đã gửi. */
