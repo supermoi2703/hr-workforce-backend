@@ -218,6 +218,10 @@ với entity `Task` và API `/api/tasks`.
 - Không có bảng đội dự án: xem lý do ở đặc tả mục 2.
 - Việc chung (`is_common`) không nằm trên Board, không tính vào tiến độ và không chặn đóng dự án.
 - Chỉ xoá được việc mới tạo; việc khác dùng `CANCELLED` để giữ lịch sử cho metric.
+- **Giao việc:** người không có `EDIT_ANY_TASK` (thành viên tạo việc, sửa việc mình tạo hoặc được giao) chỉ được để
+  trống hoặc giao cho **chính mình**, ở cả tạo, sửa và "Giao lại" (`TASK_ASSIGN_OTHERS_FORBIDDEN` 403). Người làm không
+  đổi thì không kiểm, nên thành viên vẫn sửa được việc PM đã giao cho người khác. Giao cho người khác là việc của PM,
+  trưởng phòng chủ quản, giám đốc, Admin (09/12).
 - Đóng dự án: hết việc đang mở, sprint đang chạy tự đóng.
 - Dữ liệu mẫu: `scripts/dev/demo-work-items.sql`, chạy sau `demo-projects.sql`. Tài khoản giám đốc, trưởng phòng để thử tạo dự án: `scripts/dev/demo-project-accounts.sql`.
 
@@ -421,7 +425,7 @@ Giao diện điền nhóm (kèm giờ mặc định) rồi thay kỹ năng bằn
 | Luật | Giá trị |
 |---|---|
 | Bật / tắt | `app.ai.allocation-assistant.enabled` (mặc định `false`) **và** có khoá Gemini (`GEMINI_API_KEY`). Tắt → 503 `FEATURE_DISABLED`. `GET /api/allocation-assistant/status` → `{enabled, mode}` để giao diện ẩn nút |
-| Giới hạn | 5 lần / người / phút, 10 lần / phút cả hệ thống (`rate-per-user-per-minute`, `rate-per-minute-total`) → 429 kèm `Retry-After`. Trúng bộ nhớ tạm không tính |
+| Giới hạn | Mặc định 5 lần / người / phút, 15 lần / phút cả hệ thống, chung cho mọi PM và cả phần A lẫn B (`rate-per-user-per-minute`, `rate-per-minute-total`) → 429 kèm `Retry-After`. Trúng bộ nhớ tạm không tính. Bộ đếm riêng, không dính hỏi đáp chính sách. Khoá trả phí: đặt 60 trở lên (xem `application.yaml.example`) |
 | Gửi ra ngoài | Chữ của việc, tên / loại / mô tả của danh mục. **Không** gửi tên, kỹ năng, tải của nhân viên |
 | Log | Nguồn, chế độ, số kỹ năng, token, thời gian. Không ghi chữ của việc |
 | Cấu hình khác | `profile-cache-hours`, `profile-cache-size`, `skill-candidates`, `min-skill-cosine` (0,6), `min-category-cosine` (0,55), `min-skill-match-cosine` (0,7, cụm ngắn của phần B), `min-text-cosine` (0,62, chữ vô nghĩa): chỉnh theo bộ đánh giá và số đo cosine `docs/ai-eval/allocation-assistant.md` mục 2.5. Đổi mô hình embedding thì đo lại |

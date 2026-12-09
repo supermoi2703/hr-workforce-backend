@@ -121,6 +121,7 @@ public class TaskService {
         access.requireWrite(project, ProjectAction.CREATE_TASK);
         boolean common = Boolean.TRUE.equals(request.common());
         validateAssignee(projectId, common ? null : request.assigneeId());
+        requireAssignable(project, null, common ? null : request.assigneeId());
         validateParent(projectId, null, request.parentId());
         validateSprint(project, request.sprintId());
         validateDates(request.startDate(), request.dueDate());
@@ -160,6 +161,7 @@ public class TaskService {
         access.requireEdit(project, task);
         ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
         validateAssignee(project.getId(), request.assigneeId());
+        requireAssignable(project, task.getAssigneeEmployeeId(), request.assigneeId());
         validateParent(project.getId(), task.getId(), request.parentId());
         validateDates(request.startDate(), request.dueDate());
         workCategoryService.requireUsable(request.workCategoryId(), task.getWorkCategoryId());
@@ -244,6 +246,7 @@ public class TaskService {
         access.requireEdit(project, task);
         ProjectWorkAccess.requireVersion(task.getVersion(), request.version());
         validateAssignee(project.getId(), request.assigneeId());
+        requireAssignable(project, task.getAssigneeEmployeeId(), request.assigneeId());
         if (changeAssignee(task, request.assigneeId())) {
             resnapshotForNewAssignee(task);
         }
@@ -388,6 +391,19 @@ public class TaskService {
         boolean available = people.summaries(List.of(assigneeId)).stream().anyMatch(ProjectPeople::isAvailable);
         if (role == null || role == ProjectRole.OBSERVER || !available) {
             throw new BusinessException(ErrorCode.PROJECT_MEMBER_INVALID);
+        }
+    }
+
+    /*
+     Người không điều phối dự án (thành viên tạo / sửa việc của mình) chỉ giao cho chính mình hoặc để trống: giao việc cho
+     người khác là việc của PM. Người làm không đổi thì không kiểm (thành viên sửa việc PM đã giao cho người khác).
+     */
+    private void requireAssignable(Project project, UUID current, UUID next) {
+        if (next == null || next.equals(current) || access.can(project, ProjectAction.EDIT_ANY_TASK)) {
+            return;
+        }
+        if (!next.equals(currentUser.employeeId().orElse(null))) {
+            throw new BusinessException(ErrorCode.TASK_ASSIGN_OTHERS_FORBIDDEN);
         }
     }
 

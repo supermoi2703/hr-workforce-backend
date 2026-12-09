@@ -272,6 +272,32 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void membersAssignOnlyThemselvesOrNobody() throws Exception {
+        // Tạo: cho người khác thì chặn; cho mình hoặc để trống thì được
+        task(anToken, ",\"assigneeId\": \"%s\"".formatted(binh))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TASK_ASSIGN_OTHERS_FORBIDDEN"));
+        task(anToken, ",\"assigneeId\": \"%s\"".formatted(an)).andExpect(status().isCreated());
+        ResultActions own = task(anToken, "").andExpect(status().isCreated());
+        String id = id3(own);
+
+        // Sửa / giao lại việc của mình sang người khác: chặn
+        send(post("/api/tasks/" + id + "/assign"), anToken, "{\"assigneeId\": \"%s\", \"version\": %d}".formatted(binh, version(own)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TASK_ASSIGN_OTHERS_FORBIDDEN"));
+        send(put("/api/tasks/" + id), anToken, "{\"title\": \"Việc\", \"assigneeId\": \"%s\", \"version\": %d}"
+                .formatted(binh, version(own)))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("TASK_ASSIGN_OTHERS_FORBIDDEN"));
+        ResultActions mine = send(post("/api/tasks/" + id + "/assign"), anToken,
+                "{\"assigneeId\": \"%s\", \"version\": %d}".formatted(an, version(own))).andExpect(status().isOk());
+
+        // PM giao cho người khác được; An (người tạo) vẫn sửa được việc đó nếu không đổi người làm
+        ResultActions byPm = send(post("/api/tasks/" + id + "/assign"), lanToken,
+                "{\"assigneeId\": \"%s\", \"version\": %d}".formatted(binh, version(mine))).andExpect(status().isOk());
+        send(put("/api/tasks/" + id), anToken, "{\"title\": \"Việc đã đổi tên\", \"assigneeId\": \"%s\", \"version\": %d}"
+                .formatted(binh, version(byPm)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.card.title").value("Việc đã đổi tên"));
+    }
+
+    @Test
     void t10_staleVersionIsRejected() throws Exception {
         ResultActions created = task(lanToken, "");
         move(lanToken, id3(created), "IN_PROGRESS", version(created)).andExpect(status().isOk());
