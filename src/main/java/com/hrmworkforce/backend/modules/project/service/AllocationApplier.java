@@ -25,6 +25,7 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -134,6 +135,34 @@ class AllocationApplier {
         if (pm) {
             throw new BusinessException(ErrorCode.ALLOCATION_EMPLOYEE_IS_PM);
         }
+    }
+
+    /**
+     * Người này là thành viên ({@code MEMBER}) ở <b>mọi ngày</b> của [from, to] ({@code to} null = không có ngày kết thúc).
+     * Khi đó một đề xuất không đổi gì (không còn %): {@link #replaceRows} chỉ cắt rồi ghép lại đúng như cũ. Thời gian tham
+     * gia có thể là nhiều dòng liền nhau (sau các lần gia hạn) nên đi một con trỏ qua các dòng theo ngày bắt đầu.
+     */
+    boolean coversPeriod(UUID projectId, UUID employeeId, LocalDate from, LocalDate to) {
+        List<ProjectMember> members = rowsOf(projectId, employeeId).stream()
+                .filter(row -> row.getRole() == ProjectRole.MEMBER)
+                .sorted(Comparator.comparing(ProjectMember::getFromDate))
+                .toList();
+        LocalDate cursor = from;
+        for (ProjectMember row : members) {
+            if (row.getFromDate().isAfter(cursor)) {
+                return false; // có khoảng hở trước dòng này
+            }
+            if (row.getToDate() == null) {
+                return true;
+            }
+            if (!row.getToDate().isBefore(cursor)) {
+                cursor = row.getToDate().plusDays(1);
+                if (to != null && cursor.isAfter(to)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Khoảng [from, to] nằm trong thời gian dự án; dự án có ngày kết thúc thì phân bổ cũng phải có. */

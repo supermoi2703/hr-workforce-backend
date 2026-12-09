@@ -306,21 +306,47 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void aRequestSetsThePeriodAndKeepsTheRest() throws Exception {
-        member(crm, an, 50, today.minusDays(30), null);
+        member(crm, an, 50, today.minusDays(30), today.plusDays(15));
 
+        // Gia hạn: một phần khoảng xin nằm ngoài thời gian đang tham gia
         String approval = read(propose(lanToken, crm, today.plusDays(10), today.plusDays(20), an),
                 "$.data[0].approvalRequestId");
         approve(chiToken, approval).andExpect(jsonPath("$.data.status").value("APPROVED"));
 
-        // Phần trước, phần sau giữ dòng cũ (kể cả % cũ); khoảng mới là dòng không có %
+        // Phần trước giữ dòng cũ (kể cả % cũ); khoảng mới là dòng không có %
         assertThat(rows(crm, an)).extracting(ProjectMember::getFromDate, ProjectMember::getToDate,
                 ProjectMember::getAllocationPercent).containsExactly(
                 tuple(today.minusDays(30), today.plusDays(9), 50),
-                tuple(today.plusDays(10), today.plusDays(20), null),
-                tuple(today.plusDays(21), null, 50));
+                tuple(today.plusDays(10), today.plusDays(20), null));
         // Danh sách người tham gia hiện mọi giai đoạn chưa kết thúc
         send(get("/api/projects/" + crm + "/members"), lanToken, null)
-                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')]".formatted(an), hasSize(3)));
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')]".formatted(an), hasSize(2)));
+    }
+
+    @Test
+    void aProposalThatChangesNothingIsRefused() throws Exception {
+        member(crm, an, 50, today.minusDays(30), null);
+
+        propose(lanToken, crm, today.plusDays(1), null, an)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ALLOCATION_ALREADY_MEMBER"));
+        propose(lanToken, crm, today.plusDays(10), today.plusDays(20), an)
+                .andExpect(jsonPath("$.code").value("ALLOCATION_ALREADY_MEMBER"));
+        // Một người vướng thì cả lô không gửi
+        propose(lanToken, crm, today, null, dung, an)
+                .andExpect(jsonPath("$.code").value("ALLOCATION_ALREADY_MEMBER"));
+        requests(lanToken, crm).andExpect(jsonPath("$.data", hasSize(0)));
+    }
+
+    @Test
+    void consecutiveRowsCoverThePeriodTogether() throws Exception {
+        member(crm, an, 50, today.minusDays(10), today.plusDays(9));
+        member(crm, an, 50, today.plusDays(10), today.plusDays(30));
+
+        propose(lanToken, crm, today.plusDays(5), today.plusDays(25), an)
+                .andExpect(jsonPath("$.code").value("ALLOCATION_ALREADY_MEMBER"));
+        // Vượt ngày cuối là gia hạn: nhận
+        propose(lanToken, crm, today.plusDays(5), today.plusDays(31), an).andExpect(status().isCreated());
     }
 
     @Test
@@ -338,7 +364,8 @@ class AllocationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void endingEarlyNeedsNoApprovalAndDropsLaterRequests() throws Exception {
-        member(crm, an, 50, today.minusDays(30), null);
+        member(crm, an, 50, today.minusDays(30), today.plusDays(20));
+        // Gia hạn từ sau một khoảng nghỉ: đề xuất có thay đổi, được nhận
         String later = read(propose(lanToken, crm, today.plusDays(30), null, an),
                 "$.data[0].approvalRequestId");
 

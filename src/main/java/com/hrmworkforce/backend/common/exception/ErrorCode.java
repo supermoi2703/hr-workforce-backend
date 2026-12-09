@@ -361,6 +361,8 @@ public enum ErrorCode {
             "The allocation must start today or later and stay inside the project dates"),
     ALLOCATION_REQUEST_PENDING("ALLOCATION_REQUEST_PENDING", HttpStatus.CONFLICT,
             "The employee already has a pending allocation request in this project for these dates"),
+    ALLOCATION_ALREADY_MEMBER("ALLOCATION_ALREADY_MEMBER", HttpStatus.CONFLICT,
+            "The employee is already a member of the project for the whole period"),
     ALLOCATION_EMPLOYEE_IS_PM("ALLOCATION_EMPLOYEE_IS_PM", HttpStatus.CONFLICT,
             "The employee is the project manager in this period; change the PM allocation instead"),
     ALLOCATION_NO_LONGER_VALID("ALLOCATION_NO_LONGER_VALID", HttpStatus.CONFLICT,

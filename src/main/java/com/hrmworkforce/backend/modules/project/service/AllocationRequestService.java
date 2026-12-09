@@ -108,6 +108,8 @@ public class AllocationRequestService {
      * không gửi. Không còn % và trần 100%: tải tính từ task (README mục 7.2); {@code percent} trong body bị bỏ qua.
      * Người tạo là PM, trưởng phòng chủ quản, giám đốc, Admin ({@code MANAGE_MEMBERS}) hoặc trưởng phòng của người được
      * đề xuất. Bên tạo nằm trong bước duyệt thì coi như đã đồng ý; giữ cả hai ghế thì đề xuất được duyệt ngay.
+     * Người đã là thành viên trong cả khoảng ngày thì bị từ chối ({@code ALLOCATION_ALREADY_MEMBER}): duyệt xong cũng
+     * không đổi gì. Gia hạn (một phần ngoài thời gian đang tham gia) và người quan sát vào làm vẫn được.
      */
     @Transactional
     public List<AllocationRequestResponse> propose(UUID projectId, ProposeAllocationRequest body) {
@@ -142,6 +144,10 @@ public class AllocationRequestService {
             }
             requireAvailable(employee, from);
             applier.requireNotPm(projectId, id, from, to);
+            if (applier.coversPeriod(projectId, id, from, to)) {
+                throw new BusinessException(ErrorCode.ALLOCATION_ALREADY_MEMBER,
+                        "Employee " + employee.employeeCode() + " is already in the project for these dates");
+            }
             allocationLock.lock(id);
             boolean pendingHere = requestRepository.findOverlapping(id, AllocationRequestStatus.PENDING, from,
                             to == null ? OPEN_END : to).stream()
