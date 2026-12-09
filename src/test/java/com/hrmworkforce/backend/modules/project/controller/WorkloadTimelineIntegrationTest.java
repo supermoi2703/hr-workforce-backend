@@ -72,6 +72,7 @@ class WorkloadTimelineIntegrationTest extends AbstractIntegrationTest {
     private LocalDate today;
     private UUID hn;
     private UUID ptpm;
+    private UUID backend;
     private UUID an;
     private UUID hrm;
     private UUID crm;
@@ -87,7 +88,7 @@ class WorkloadTimelineIntegrationTest extends AbstractIntegrationTest {
         hn = org.office("TLHN");
         ptpm = org.department("TLDEV", false);
         UUID sales = org.department("TLSALE", false);
-        UUID backend = org.team("TLBACK", ptpm);
+        backend = org.team("TLBACK", ptpm);
         UUID chi = org.employee("Chi", hn, ptpm, null);
         UUID binh = org.employee("Binh", hn, ptpm, backend);
         an = org.employee("An", hn, ptpm, backend);
@@ -183,6 +184,7 @@ class WorkloadTimelineIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.people[*].person.fullName", not(hasItem("Lan"))))
                 .andExpect(jsonPath("$.data.people[0].person.fullName").value("An"))
                 .andExpect(jsonPath("$.data.people[0].teamName").value("Team TLBACK"))
+                .andExpect(jsonPath("$.data.people[0].teamId").value(backend.toString()))
                 .andExpect(jsonPath("$.data.people[0].weeks[*].overtimeMinutes", hasItem(120)))
                 .andExpect(jsonPath("$.data.counts.GREEN", notNullValue()));
         send(get("/api/allocations/team"), anToken).andExpect(status().isForbidden());

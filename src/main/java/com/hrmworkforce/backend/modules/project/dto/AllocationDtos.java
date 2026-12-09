@@ -139,14 +139,15 @@ public final class AllocationDtos {
     }
 
     /**
+     * @param teamId        team của người đó (null nếu trực thuộc phòng); frontend dùng để lọc team trong phạm vi xem
      * @param peakWeekStart tuần nặng nhất (theo tỉ lệ); null khi không có tuần nào
      * @param weeks         các tuần giao với khoảng
      */
-    public record TeamLoadRow(Person person, String teamName, WorkloadZone zone, LocalDate peakWeekStart,
+    public record TeamLoadRow(Person person, UUID teamId, String teamName, WorkloadZone zone, LocalDate peakWeekStart,
                               List<TeamLoadWeek> weeks) {
 
         public TeamLoadRow withPerson(Person replacement) {
-            return new TeamLoadRow(replacement, teamName, zone, peakWeekStart, weeks);
+            return new TeamLoadRow(replacement, teamId, teamName, zone, peakWeekStart, weeks);
         }
     }
 
