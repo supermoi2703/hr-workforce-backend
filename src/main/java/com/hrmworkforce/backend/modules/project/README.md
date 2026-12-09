@@ -616,6 +616,7 @@ Server không chặn: quyết định cuối là của PM. Gợi ý người (b�
 | Người được phân bổ không nghỉ việc, không nghỉ dài hạn | `PROJECT_EMPLOYEE_NOT_ACTIVE` |
 | Người đó không là PM của dự án trong khoảng đó | `ALLOCATION_EMPLOYEE_IS_PM` |
 | Mỗi người không có hai đề xuất đang chờ chồng ngày trong một dự án | `ALLOCATION_REQUEST_PENDING` |
+| Không đề xuất người đã là thành viên trong **cả** khoảng xin (duyệt xong cũng không đổi gì, vì không còn %); trùng một phần là gia hạn, vẫn nhận; người quan sát vào làm vẫn nhận | `ALLOCATION_ALREADY_MEMBER` (409) |
 | Lúc duyệt: dự án đã đóng, khoảng ngày không còn nằm trong dự án, người đã nghỉ việc | `ALLOCATION_NO_LONGER_VALID` |
 
 Đề xuất nhiều người một lần: mỗi người một yêu cầu duyệt riêng; một người không hợp lệ thì **không ai được gửi**.
@@ -635,7 +636,7 @@ Rút đi qua `ApprovalService.withdrawByModule`, nên dòng thời gian của đ
 
 | Method | Path | Ai | Ghi chú |
 |---|---|---|---|
-| POST | `/api/projects/{id}/allocation-requests` | `MANAGE_MEMBERS`, hoặc trưởng phòng của người được đề xuất | `{employeeIds, fromDate, toDate, note}`, 201 (`percent` nếu có thì bỏ qua). Bên tạo giữ mọi ghế thì trả `APPROVED` ngay |
+| POST | `/api/projects/{id}/allocation-requests` | `MANAGE_MEMBERS`, hoặc trưởng phòng của người được đề xuất | `{employeeIds, fromDate, toDate, note}`, 201 (`percent` nếu có thì bỏ qua). Bên tạo giữ mọi ghế thì trả `APPROVED` ngay. 409 `ALLOCATION_ALREADY_MEMBER` khi một người trong lô đã là thành viên cả khoảng |
 | GET | `/api/projects/{id}/allocation-requests?status=` | `VIEW_ALLOCATION` | Mới nhất trước, có `approvalRequestId` để mở đơn |
 | GET | `/api/projects/{id}/allocation-availability?employeeId=&from=&to=` | Như người tạo | `load`: tải tính từ task trong khoảng (vùng, tuần nặng nhất, từng tuần); không có `to` thì 4 tuần |
 | GET | `/api/projects/{id}/member-candidates?sourceTeamId=&sourceProjectId=&from=&to=` | `MANAGE_MEMBERS` | Có `from` thì kèm `load` (vùng, tuần nặng nhất, không kèm từng tuần) của từng người |
