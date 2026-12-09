@@ -218,7 +218,7 @@ class TimelineRulesTest {
     }
 
     private static TeamLoadRow row(TeamLoadWeek week) {
-        return new TeamLoadRow(new Person(UUID.randomUUID(), "E1", "An", null), null, week.zone(), week.weekStart(),
+        return new TeamLoadRow(new Person(UUID.randomUUID(), "E1", "An", null), null, null, week.zone(), week.weekStart(),
                 List.of(week));
     }
 

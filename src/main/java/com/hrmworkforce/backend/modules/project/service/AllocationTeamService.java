@@ -159,8 +159,8 @@ public class AllocationTeamService {
                 .map(week -> week(week, load.days()))
                 .toList();
         WorkloadWeek peak = load.assessment().peakWeek();
-        return new TeamLoadRow(ProjectPeople.toPerson(person), teamName, load.assessment().zone(),
-                peak == null ? null : peak.weekStart(), weeks);
+        return new TeamLoadRow(ProjectPeople.toPerson(person), teamName == null ? null : person.teamId(), teamName,
+                load.assessment().zone(), peak == null ? null : peak.weekStart(), weeks);
     }
 
     /** Tuần nghỉ trọn: có ngày làm việc của văn phòng, tất cả đều nghỉ cả ngày, không có OT. */
