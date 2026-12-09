@@ -11,6 +11,7 @@ import com.hrmworkforce.backend.modules.employee.service.EmployeeAvatarService;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
 import com.hrmworkforce.backend.modules.organization.constant.OrgConstants;
 import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
+import com.hrmworkforce.backend.modules.project.dto.response.MemberSkillResponse;
 import com.hrmworkforce.backend.modules.project.dto.response.ProjectMemberResponse;
 import com.hrmworkforce.backend.modules.project.entity.Project;
 import com.hrmworkforce.backend.modules.project.entity.ProjectMember;
@@ -19,6 +20,8 @@ import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.project.repository.ProjectRepository;
 import com.hrmworkforce.backend.modules.project.service.WorkloadService.PersonWorkload;
+import com.hrmworkforce.backend.modules.skill.dto.EmployeeSkillView;
+import com.hrmworkforce.backend.modules.skill.service.SkillQueryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,6 +55,7 @@ public class ProjectMemberService {
     private final AllocationViewerScope viewerScope;
     private final AuditService auditService;
     private final WorkloadService workloadService;
+    private final SkillQueryService skillQueryService;
     private final Clock clock;
 
     /** Tải của thành viên tính trên 4 tuần tới. */
@@ -89,6 +93,13 @@ public class ProjectMemberService {
         Map<UUID, PersonWorkload> loads = workloadService.workload(rows.stream().filter(seesLoad)
                 .map(row -> people.get(row.getEmployeeId())).distinct().toList(), today, loadEnd);
         Map<UUID, String> avatarUrls = avatars.urlsOf(people.keySet());
+        // Kỹ năng cho người điều phối (PM, trưởng phòng chủ quản, giám đốc, Admin) để giao việc mà không phải sang trang
+        // Kỹ năng (PM role Employee không có skill:read). Chỉ người được giao việc (PM, thành viên): người quan sát không
+        // nhận việc nên không lộ kỹ năng của họ. Đọc một lần cho cả danh sách.
+        Map<UUID, List<MemberSkillResponse>> skills = accessService.can(projectId, ProjectAction.EDIT_ANY_TASK)
+                ? memberSkills(rows.stream().filter(row -> row.getRole() != ProjectRole.OBSERVER)
+                        .map(ProjectMember::getEmployeeId).collect(Collectors.toSet()))
+                : null;
         return rows.stream()
                 .sorted(Comparator.comparing(ProjectMember::getRole)
                         .thenComparing(row -> people.get(row.getEmployeeId()).fullName()))
@@ -98,9 +109,23 @@ public class ProjectMemberService {
                     return new ProjectMemberResponse(ProjectResponses.person(person, avatarUrls.get(person.id())), row.getRole(),
                             load == null ? null
                                     : Math.round(load.projectMinutes(projectId, today, loadEnd) / (float) LOAD_WEEKS),
-                            load == null ? null : load.assessment().zone(), row.getFromDate(), row.getToDate());
+                            load == null ? null : load.assessment().zone(), row.getFromDate(), row.getToDate(),
+                            skills == null || row.getRole() == ProjectRole.OBSERVER ? null
+                                    : skills.getOrDefault(person.id(), List.of()));
                 })
                 .toList();
+    }
+
+    /** Kỹ năng đang dùng của từng người, mức cao trước rồi theo tên. */
+    private Map<UUID, List<MemberSkillResponse>> memberSkills(Set<UUID> employeeIds) {
+        return skillQueryService.skillsOf(employeeIds).entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().stream()
+                        .filter(EmployeeSkillView::skillActive)
+                        .sorted(Comparator.comparingInt(EmployeeSkillView::level).reversed()
+                                .thenComparing(EmployeeSkillView::skillName, String.CASE_INSENSITIVE_ORDER))
+                        .map(view -> new MemberSkillResponse(view.skillId(), view.skillName(), view.level(),
+                                view.confirmed()))
+                        .toList()));
     }
 
     /** Thêm người quan sát: không có %, không qua duyệt. */

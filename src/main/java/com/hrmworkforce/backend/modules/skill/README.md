@@ -120,6 +120,8 @@ là quyền dùng chức năng). Manager không làm trưởng đơn vị nào t
 
 - Manager, HR, Admin xem kỹ năng của bất kỳ ai và tìm trên **toàn công ty** (kỹ năng không phải dữ liệu nhạy cảm;
   trưởng phòng cần tìm người ở team khác). Nhân viên chỉ xem của mình.
+- Tìm theo **tên / mã** (`keyword`, từ 10/12): mở kỹ năng của một người mà không phải đoán kỹ năng họ có. Cùng quyền
+  `skill:read`, cùng luật người đang làm việc.
 - **PM là Employee** không tìm toàn công ty. PM tìm người cho task bằng "Gợi ý người" trong dự án (workload bước 4,
   README module `project` mục 8).
 - Tìm: nhân viên **đang làm việc** đạt **mọi** yêu cầu, mặc định tính cả mức chưa xác nhận (`confirmedOnly=false`). Kỹ
@@ -166,7 +168,7 @@ List<SkillCatalogEntry> activeSkills();   // danh mục đang dùng, theo tên (
 | PUT | `/api/employees/{employeeId}/skills/{skillId}` | Như trên | `{level, note}`; `note` bắt buộc nếu khác mức tự khai |
 | GET | `/api/employee-skills/verifier-status` | Đã đăng nhập | `{canVerify, reach: ALL / OFFICE / SUBORDINATES / NONE}` |
 | GET | `/api/employee-skills/pending?page=&size=` | Đã đăng nhập | Cũ nhất trước, không gồm mình; rỗng nếu không xác nhận được cho ai |
-| GET | `/api/employee-skills/search?require=JAVA:3&require=SPRING_BOOT&officeId=&departmentId=&teamId=&confirmedOnly=` | `skill:read` | 1–10 yêu cầu, thiếu mức = 1; sắp theo tên |
+| GET | `/api/employee-skills/search?require=JAVA:3&require=SPRING_BOOT&keyword=&officeId=&departmentId=&teamId=&confirmedOnly=` | `skill:read` | 0–10 yêu cầu, thiếu mức = 1; `keyword` (tên / mã, ≥ 2 ký tự) lọc thêm theo người, hoặc thay yêu cầu để tìm một người theo tên (khi đó `matchedSkills` rỗng). Không có yêu cầu lẫn từ khóa → 400; sắp theo tên |
 
 Audit: `SKILL_CREATED / UPDATED / DEACTIVATED / ACTIVATED` (target `SKILL`); `EMPLOYEE_SKILL_DECLARED / REMOVED /
 CONFIRMED` (target `EMPLOYEE`, meta `skill` = mã, `before` / `after` = mức; `CONFIRMED` có thêm `note` nếu có).

@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.enums.WorkloadZone;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * Một người tham gia dự án.
@@ -12,6 +13,8 @@ import java.time.LocalDate;
  *                              7.2); null với người quan sát, hoặc khi người xem không được xem tải của người này
  * @param zone                  vùng tải chung của người đó trên mọi dự án trong 4 tuần tới; null cùng điều kiện trên
  * @param toDate                ngày cuối cùng; null = chưa có ngày kết thúc
+ * @param skills                kỹ năng đang dùng, mức cao trước; null với người quan sát, hoặc khi người xem không điều
+ *                              phối dự án (EDIT_ANY_TASK)
  */
 public record ProjectMemberResponse(
         ProjectPersonResponse employee,
@@ -19,6 +22,7 @@ public record ProjectMemberResponse(
         Integer projectMinutesPerWeek,
         WorkloadZone zone,
         LocalDate fromDate,
-        LocalDate toDate
+        LocalDate toDate,
+        List<MemberSkillResponse> skills
 ) {
 }

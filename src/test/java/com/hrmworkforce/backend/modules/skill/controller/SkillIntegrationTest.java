@@ -38,6 +38,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -459,8 +460,27 @@ class SkillIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void searchFindsPeopleByNameWithOrWithoutSkills() throws Exception {
+        declare(anToken, java, "{\"level\": 4}");
+        declare(dungToken, java, "{\"level\": 3}");
+
+        search(hrToken, "keyword=dung")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.content[*].fullName", contains("Dung")))
+                .andExpect(jsonPath("$.data.content[0].matchedSkills", empty()));
+        search(minhToken, "require=JAVA&keyword=An")
+                .andExpect(jsonPath("$.data.content[*].fullName", contains("An")));
+
+        org.status(dung, EmployeeStatus.TERMINATED);
+        search(hrToken, "keyword=Dung").andExpect(jsonPath("$.data.totalElements").value(0));
+    }
+
+    @Test
     void searchValidatesRequirementsAndPermission() throws Exception {
         search(anToken, "require=JAVA").andExpect(status().isForbidden());
+        search(anToken, "keyword=Dung").andExpect(status().isForbidden());
+        search(hrToken, "").andExpect(status().isBadRequest());
+        search(hrToken, "keyword=D").andExpect(status().isBadRequest());
         search(hrToken, "require=PYTHON")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
