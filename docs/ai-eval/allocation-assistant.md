@@ -173,8 +173,7 @@ chưa có người làm) là `PROJECT_RISK`.
 - 4/4 câu ngoài phạm vi;
 - không có câu nào Gemini trả lời mà hiểu sai.
 
-**Còn phải làm:** chạy lại đủ 25 câu với prompt mới vào lúc Gemini ít tải hơn. 22 câu đúng ở lần 1 chưa được chạy lại
-với prompt đã sửa.
+**Đã chạy lại đủ câu với prompt mới:** xem mục 2.6 (09/12, 30/30).
 
 **Nhận xét:**
 - Phần hiểu câu ổn định, kể cả ngày ("tuần sau", "tháng 12", "2 tuần tới"), hỏi nối tiếp, câu tiếng Anh và chèn lệnh.
@@ -209,4 +208,22 @@ Chạy tay khoảng 50 câu trên DB local (Gemini thật). Bộ ca chỉ đo b�
 Mức nền của embedding khá cao (hai chữ không liên quan vẫn khoảng 0,6), nên ngưỡng cho **cụm ngắn** phải cao hơn ngưỡng
 cho **câu dài**. Đổi mô hình embedding thì đo lại.
 
-**Còn phải làm:** chạy lại đủ 30 câu với prompt mới (khác ngày với lần kiểm thử tay để đủ hạn mức).
+Kết quả chạy lại bộ ca với prompt mới: mục 2.6.
+
+### 2.6. Kết quả sau khi sửa (09/12/2026)
+
+**09/12/2026, khoảng 15 giờ 30**, `main` `22a0e9d` (#99), `gemini-3.5-flash-lite` (dự phòng `gemini-3.1-flash-lite`), khoá
+gói miễn phí, cách nhau 6,5 giây. Đủ 30 câu, 30 lần gọi; không câu nào phải chuyển sang mô hình dự phòng.
+
+| Chỉ số | Kết quả | Cổng |
+|---|---|---|
+| Đúng kiểu câu | 30/30 (100%) | ≥ 90% |
+| Điều kiện đúng hoàn toàn | 30/30 (100%) | ≥ 80% |
+| Câu ngoài phạm vi → `UNSUPPORTED` (gồm chèn lệnh) | 4/4 | tất cả |
+| Thời gian p95 | 2,0 giây (chậm nhất 2,1 giây, phần lớn 0,6–1,2 giây) | |
+
+- 5 câu mới đúng cả: văn phòng không có (Huế, Cần Thơ) được giữ nguyên tên; COBOL giữ là kỹ năng mức 3 (server mới báo
+  không có trong danh mục); "biết Java rảnh 6 tháng tới" là `FIND_PEOPLE`; khoảng ngày đã qua đọc đúng ngày (server mới
+  dời về mặc định).
+- 25 câu cũ vẫn đúng với prompt mới, gồm `team-overloaded` (sai ở lần 1 mục 2.4) và hai câu từng quá giờ.
+- So với 25/11 (p95 20,7 giây, giờ cao điểm buổi tối), buổi chiều nhanh hơn nhiều: độ chậm chủ yếu do tải phía Gemini.
