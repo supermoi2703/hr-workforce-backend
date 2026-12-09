@@ -8,7 +8,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * @param enabled               bật trợ lý (mặc định tắt; cần thêm khoá Gemini mới chạy được)
  * @param ratePerUserPerMinute  số lần gọi AI mỗi người mỗi phút
- * @param ratePerMinuteTotal    số lần gọi AI mỗi phút của cả hệ thống (đặt dưới hạn mức nhà cung cấp)
+ * @param ratePerMinuteTotal    số lần gọi AI mỗi phút của cả hệ thống, chung cho mọi PM (đặt dưới hạn mức nhà cung cấp).
+ *                              Mặc định 15 hợp gói miễn phí (khoảng 15 lần / phút mỗi mô hình, có mô hình dự phòng);
+ *                              khoá trả phí thì đặt 60 trở lên. Không ảnh hưởng hỏi đáp chính sách (bộ đếm riêng)
  * @param profileCacheHours     giữ kết quả đoán kỹ năng cho cùng nội dung task bao lâu (giờ)
  * @param profileCacheSize      số kết quả đoán kỹ năng giữ tối đa
  * @param skillCandidates       số kỹ năng gần nghĩa nhất đưa cho LLM chọn
@@ -30,7 +32,7 @@ public record AllocationAiProperties(boolean enabled, Integer ratePerUserPerMinu
 
     public AllocationAiProperties {
         ratePerUserPerMinute = positiveOr(ratePerUserPerMinute, 5);
-        ratePerMinuteTotal = positiveOr(ratePerMinuteTotal, 10);
+        ratePerMinuteTotal = positiveOr(ratePerMinuteTotal, 15);
         profileCacheHours = positiveOr(profileCacheHours, 24);
         profileCacheSize = positiveOr(profileCacheSize, 200);
         skillCandidates = positiveOr(skillCandidates, 12);

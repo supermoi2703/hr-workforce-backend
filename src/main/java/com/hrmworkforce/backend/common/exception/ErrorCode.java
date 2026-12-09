@@ -420,6 +420,8 @@ public enum ErrorCode {
             "Only a new task without subtasks or comments can be deleted; cancel it instead"),
     TASK_BASELINE_FORBIDDEN("TASK_BASELINE_FORBIDDEN", HttpStatus.FORBIDDEN,
             "Only the project manager can change the task baseline"),
+    TASK_ASSIGN_OTHERS_FORBIDDEN("TASK_ASSIGN_OTHERS_FORBIDDEN", HttpStatus.FORBIDDEN,
+            "Members can only assign a task to themselves or leave it unassigned"),
     TASK_BASELINE_REASON_REQUIRED("TASK_BASELINE_REASON_REQUIRED", HttpStatus.BAD_REQUEST,
             "A reason is required to change the task baseline"),
     TASK_ATTACHMENT_INVALID("TASK_ATTACHMENT_INVALID", HttpStatus.BAD_REQUEST,
