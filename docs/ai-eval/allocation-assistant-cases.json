@@ -18,6 +18,11 @@
     {"id": "work-language-office", "type": "FIND_WORK", "question": "Ai biết tiếng Nhật ở Hà Nội?", "expect": {"intent": "FIND_PEOPLE", "skills": [{"name": "Tiếng Nhật"}], "office": "Hà Nội"}},
     {"id": "work-description", "type": "FIND_WORK", "question": "Cần người làm màn hình đăng nhập cho app", "expect": {"intent": "FIND_PEOPLE", "hasDescription": true}},
     {"id": "work-follow-up", "type": "FIND_WORK", "question": "Thêm điều kiện ở Hồ Chí Minh", "previous": [{"intent": "FIND_PEOPLE", "skills": [{"name": "React", "minLevel": 3}], "headcount": 2}], "expect": {"intent": "FIND_PEOPLE", "skills": [{"name": "React", "minLevel": 3}], "headcount": 2, "office": "Hồ Chí Minh"}},
+    {"id": "work-office-unknown", "type": "FIND_WORK", "question": "Tìm người biết React ở văn phòng Huế", "expect": {"intent": "FIND_PEOPLE", "skills": [{"name": "React"}], "office": "Huế"}},
+    {"id": "work-office-unknown-2", "type": "FIND_WORK", "question": "Tìm người biết SQL làm ở Cần Thơ", "expect": {"intent": "FIND_PEOPLE", "skills": [{"name": "SQL"}], "office": "Cần Thơ"}},
+    {"id": "work-skill-unknown", "type": "FIND_WORK", "question": "Tìm người biết COBOL mức 3", "expect": {"intent": "FIND_PEOPLE", "skills": [{"name": "COBOL", "minLevel": 3}]}},
+    {"id": "work-free-with-skill", "type": "FIND_WORK", "question": "Tìm người biết Java rảnh trong 6 tháng tới", "expect": {"intent": "FIND_PEOPLE", "skills": [{"name": "Java"}], "from": "2026-11-26"}},
+    {"id": "work-past-range", "type": "FIND_WORK", "question": "Tìm người biết Java rảnh từ 01/11/2026 đến 10/11/2026", "expect": {"intent": "FIND_PEOPLE", "skills": [{"name": "Java"}], "from": "2026-11-01", "to": "2026-11-10"}},
 
     {"id": "team-next-week", "type": "TEAM", "question": "Tuần sau người trong dự án ai còn rảnh?", "expect": {"intent": "TEAM_AVAILABILITY", "from": "2026-11-30", "to": "2026-12-06"}},
     {"id": "team-month", "type": "TEAM", "question": "Tải của team tháng 12 thế nào?", "expect": {"intent": "TEAM_AVAILABILITY", "from": "2026-12-01", "to": "2026-12-31"}},

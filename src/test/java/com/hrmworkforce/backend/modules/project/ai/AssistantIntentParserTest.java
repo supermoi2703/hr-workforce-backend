@@ -50,11 +50,36 @@ class AssistantIntentParserTest {
 
         assertThat(parsed.intent()).isEqualTo(AssistantIntent.UNSUPPORTED);
         assertThat(parsed.taskKey()).isNull();
+        // Mã sai dạng không bị bỏ im lặng: server sẽ báo không thấy việc
+        assertThat(parsed.malformedTaskKey()).isEqualTo("DROP TABLE");
         assertThat(parsed.from()).isNull();
         assertThat(parsed.to()).isNull();
         assertThat(parsed.scope()).isNull();
         assertThat(parsed.skills()).isEmpty();
         assertThat(parsed.notes()).containsExactly("DATE_IGNORED");
+    }
+
+    @Test
+    void aTaskKeyWithoutTheDashIsKeptAsMalformedAndRepairedOnlyForThisProjectsCode() {
+        Parsed parsed = AssistantIntentParser.read("{\"intent\": \"FIND_PEOPLE\", \"taskKey\": \"hrm16\"}");
+
+        assertThat(parsed.taskKey()).isNull();
+        assertThat(parsed.malformedTaskKey()).isEqualTo("HRM16");
+        assertThat(AllocationAssistantService.withDash("HRM16", "HRM")).isEqualTo("HRM-16");
+        assertThat(AllocationAssistantService.withDash("HRM 16", "hrm")).isEqualTo("HRM-16");
+        assertThat(AllocationAssistantService.withDash("CRM16", "HRM")).isNull();
+        assertThat(AllocationAssistantService.withDash("HRM", "HRM")).isNull();
+        assertThat(AllocationAssistantService.withDash("VIỆC NÀY", "HRM")).isNull();
+        assertThat(AssistantIntentParser.read("{\"intent\": \"FIND_PEOPLE\", \"taskKey\": \" \"}").malformedTaskKey())
+                .isNull();
+    }
+
+    @Test
+    void thePromptKeepsUnknownOfficesAndTreatsNamedSkillsAsFindPeople() {
+        // Văn phòng lạ phải tới được server để báo OFFICE_NOT_FOUND; "rảnh" + kỹ năng là tìm người, không phải tải đội
+        assertThat(AssistantIntentParser.SYSTEM_PROMPT)
+                .contains("even when it is not in the given list")
+                .contains("even when it says \"rảnh\" or \"trống\"");
     }
 
     @Test

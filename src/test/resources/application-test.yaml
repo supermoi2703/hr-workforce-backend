@@ -80,6 +80,9 @@ app:
       enabled: true
       min-skill-cosine: 0.3
       min-category-cosine: 0.3
+      # Embedding giả là túi từ: chung một từ đã đủ gần; không chung từ nào thì cosine 0
+      min-skill-match-cosine: 0.3
+      min-text-cosine: 0.05
       # Giới hạn chung dùng Redis thật của test và chia cho mọi test: đặt cao. Giới hạn theo người giữ 5 để test 429.
       rate-per-minute-total: 1000
 

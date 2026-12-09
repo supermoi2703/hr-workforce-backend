@@ -69,7 +69,9 @@ import static org.mockito.Mockito.when;
         "app.ai.allocation-assistant.rate-per-minute-total=1000",
         // Embedding thật: dùng ngưỡng mặc định, không dùng giá trị hạ thấp của application-test.yaml
         "app.ai.allocation-assistant.min-skill-cosine=0.6",
-        "app.ai.allocation-assistant.min-category-cosine=0.55"
+        "app.ai.allocation-assistant.min-category-cosine=0.55",
+        "app.ai.allocation-assistant.min-skill-match-cosine=0.7",
+        "app.ai.allocation-assistant.min-text-cosine=0.62"
 })
 @ActiveProfiles("test")
 @Import(TestcontainersConfiguration.class)
