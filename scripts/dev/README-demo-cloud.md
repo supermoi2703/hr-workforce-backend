@@ -104,6 +104,28 @@ COMMIT;
 
 `payslip_lines`, bước duyệt và lịch sử duyệt tự xóa theo khóa ngoại. Kỳ công T-1 vẫn LOCKED nên mở lại kỳ lương ngay được.
 
+## Kỹ năng cho "Gợi ý người" và trợ lý AI
+
+Gợi ý người (và trợ lý AI) đòi người có **đủ mọi** kỹ năng yêu cầu. Thiếu người có một kỹ năng thì kết quả là 0 người,
+dù AI đoán đúng. Kiểm thử AI 08–09/12 trên DB local gặp đúng lỗi này: SQL 0 người, Thiết kế UI/UX 1, React 4. DB local
+đã được bổ sung bằng [demo-skill-coverage.sql](demo-skill-coverage.sql). Khi chuẩn bị hoặc sửa seed deploy, kiểm:
+
+- **Kỹ năng mặc định của nhóm công việc** ([demo-work-categories.sql](demo-work-categories.sql)) phải có người giữ.
+  Ví dụ "Báo cáo, xuất file", "Thiết kế kỹ thuật", "API nghiệp vụ" đều cần SQL. Trong `demo-cloud.sql` hiện tại, SQL
+  chỉ có ở phòng Kế toán, không có người làm dự án nào.
+- Mỗi kỹ năng hay được hỏi (Java, Spring Boot, SQL, React, TypeScript, Thiết kế UI/UX, Kiểm thử thủ công, Phân tích
+  nghiệp vụ, Docker, Giao tiếp, Tiếng Anh) nên có **ít nhất 5–10 người**, rải nhiều văn phòng, có cả người rảnh và
+  người bận.
+- Có vài người **mức 4–5** để câu "giỏi" / "mức 5" ra kết quả.
+- Có cả người **đã xác nhận** (`confirmed_level`) và người chỉ tự khai, để thử tùy chọn "chỉ kỹ năng đã xác nhận" của màn tìm theo kỹ năng.
+- Kiểm nhanh sau khi seed:
+  ```sql
+  SELECT s.name, count(es.employee_id) AS people
+  FROM skills s LEFT JOIN employee_skills es ON es.skill_id = s.id
+  GROUP BY s.name ORDER BY people;
+  ```
+  Kỹ năng mặc định của nhóm mà còn 0 người thì phải bổ sung trước buổi demo.
+
 ## Dọn toàn bộ
 
 1. Xóa lương do script / buổi demo tạo: chạy khối SQL ở mục trên nhưng đổi điều kiện tháng thành
