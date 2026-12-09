@@ -21,7 +21,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.hrmworkforce.backend.modules.employee.enums.EmployeeStatus;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,21 +49,38 @@ public class SkillSearchService {
     private final SkillMapper skillMapper;
 
     /**
-     * Nhân viên đang làm việc đạt mọi yêu cầu, lọc thêm theo đơn vị (null = không lọc), sắp theo họ tên.
-     * Kỹ năng đã ngừng dùng vẫn tìm được khi chọn đích danh.
+     * Nhân viên đang làm việc đạt mọi yêu cầu, lọc thêm theo đơn vị (null = không lọc) và tên / mã, sắp theo họ tên.
+     * Kỹ năng đã ngừng dùng vẫn tìm được khi chọn đích danh. Có từ khóa thì được bỏ trống yêu cầu: tìm một người theo tên
+     * để mở kỹ năng của họ (kết quả không có {@code matchedSkills}).
      *
-     * @param requirements dạng {@code CODE:minLevel} (thiếu mức → 1), 1–10 yêu cầu, mỗi mã một lần
+     * @param requirements dạng {@code CODE:minLevel} (thiếu mức → 1), 0–10 yêu cầu (0 chỉ khi có từ khóa), mỗi mã một lần
+     * @param keyword      họ tên hoặc mã nhân viên, ít nhất 2 ký tự; null / trống = không lọc theo tên
      */
-    public PageResponse<SkillSearchResultResponse> search(List<String> requirements, UUID officeId,
+    public PageResponse<SkillSearchResultResponse> search(List<String> requirements, String keyword, UUID officeId,
                                                           UUID departmentId, UUID teamId, boolean confirmedOnly,
                                                           Pageable pageable) {
-        Map<Skill, Integer> parsed = parse(requirements);
-        List<SkillRequirement> skillRequirements = parsed.entrySet().stream()
-                .map(entry -> new SkillRequirement(entry.getKey().getId(), entry.getValue()))
-                .toList();
-        Set<UUID> matching = skillQueryService.employeesMatching(skillRequirements, confirmedOnly);
+        String name = keyword == null ? "" : keyword.trim();
+        if (!name.isEmpty() && name.length() < SkillConstants.MIN_SEARCH_KEYWORD) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR,
+                    "Keyword needs at least " + SkillConstants.MIN_SEARCH_KEYWORD + " characters");
+        }
+        boolean byNameOnly = !name.isEmpty() && (requirements == null || requirements.isEmpty());
+        Map<Skill, Integer> parsed = byNameOnly ? new LinkedHashMap<>() : parse(requirements);
+        Set<UUID> matching;
+        if (byNameOnly) {
+            matching = employeeQueryService.idsMatching(name);
+        } else {
+            List<SkillRequirement> skillRequirements = parsed.entrySet().stream()
+                    .map(entry -> new SkillRequirement(entry.getKey().getId(), entry.getValue()))
+                    .toList();
+            matching = new HashSet<>(skillQueryService.employeesMatching(skillRequirements, confirmedOnly));
+            if (!name.isEmpty()) {
+                matching.retainAll(employeeQueryService.idsMatching(name));
+            }
+        }
 
         List<EmployeeSummary> employees = employeeQueryService.findByIds(matching).stream()
+                .filter(employee -> employee.status() != EmployeeStatus.TERMINATED)
                 .filter(employee -> officeId == null || officeId.equals(employee.officeId()))
                 .filter(employee -> departmentId == null || departmentId.equals(employee.departmentId()))
                 .filter(employee -> teamId == null || teamId.equals(employee.teamId()))

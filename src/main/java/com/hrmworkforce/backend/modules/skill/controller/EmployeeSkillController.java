@@ -124,19 +124,21 @@ public class EmployeeSkillController {
         return ApiResponse.ok(employeeSkillService.pending(pageable));
     }
 
-    @Operation(summary = "Find working employees having every required skill, ordered by name")
+    @Operation(summary = "Find working employees having every required skill and/or matching a name or code, ordered by name")
     @PreAuthorize("hasAuthority('" + PermissionCodes.SKILL_READ + "')")
     @GetMapping("/employee-skills/search")
     public ApiResponse<PageResponse<SkillSearchResultResponse>> search(
             @Parameter(description = "CODE or CODE:minLevel, repeatable (1-10), e.g. require=JAVA:3&require=SPRING_BOOT")
-            @RequestParam(name = "require") List<String> requirements,
+            @RequestParam(name = "require", required = false) List<String> requirements,
+            @Parameter(description = "Name or employee code, at least 2 characters; without skills it finds people by name")
+            @RequestParam(required = false) String keyword,
             @RequestParam(required = false) UUID officeId,
             @RequestParam(required = false) UUID departmentId,
             @RequestParam(required = false) UUID teamId,
             @Parameter(description = "true = only levels confirmed by a manager")
             @RequestParam(defaultValue = "false") boolean confirmedOnly,
             @ParameterObject @PageableDefault(size = 20) Pageable pageable) {
-        return ApiResponse.ok(skillSearchService.search(requirements, officeId, departmentId, teamId,
+        return ApiResponse.ok(skillSearchService.search(requirements, keyword, officeId, departmentId, teamId,
                 confirmedOnly, pageable));
     }
 }

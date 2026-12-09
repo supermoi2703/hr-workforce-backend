@@ -168,7 +168,7 @@ làm phần đó, `leave` khai báo SPI để hỏi PM, `project` implement, cù
 | PUT | `/api/projects/{id}/settings` | `MANAGE_SETTINGS` | Loại, tính phí, phòng, văn phòng, `version` |
 | PUT | `/api/projects/{id}/pm` | `MANAGE_SETTINGS` | Đổi PM (`allocationPercent` nếu có thì bỏ qua) |
 | POST | `/api/projects/{id}/close` | `CLOSE` | |
-| GET | `/api/projects/{id}/members?date=` | `project:read` | Không có `date`: mọi giai đoạn chưa kết thúc, một người có thể có nhiều dòng |
+| GET | `/api/projects/{id}/members?date=` | `project:read` | Không có `date`: mọi giai đoạn chưa kết thúc, một người có thể có nhiều dòng. `skills` (kỹ năng đang dùng, mức hiệu lực, `confirmed`, mức cao trước) chỉ điền cho người có `EDIT_ANY_TASK` (PM, trưởng phòng chủ quản, giám đốc, Admin) và chỉ ở dòng PM / thành viên; dòng người quan sát và người xem khác nhận `null`: PM role Employee không có `skill:read` nhưng cần biết kỹ năng thành viên để giao việc |
 | POST | `/api/projects/{id}/observers` | `MANAGE_OBSERVERS` | `{employeeId}` |
 | DELETE | `/api/projects/{id}/observers/{employeeId}` | `MANAGE_OBSERVERS` | 204 |
 

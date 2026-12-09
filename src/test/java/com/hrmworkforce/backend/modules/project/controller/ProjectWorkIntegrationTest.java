@@ -36,6 +36,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
@@ -269,6 +270,29 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         ResultActions moved = move(binhToken, id, "IN_PROGRESS", version).andExpect(status().isOk());
         move(binhToken, id, "CANCELLED", version(moved)).andExpect(status().isForbidden());
         move(lanToken, id, "CANCELLED", version(moved)).andExpect(status().isOk());
+    }
+
+    @Test
+    void coordinatorsSeeMemberSkillsMembersDoNot() throws Exception {
+        UUID java = skill("PWJAVA");
+        UUID sql = skill("PWSQL");
+        employeeSkill(an, java, 3, 4);
+        employeeSkill(an, sql, 5, null);
+        employeeSkill(dung, java, 5, 5);
+        send(post("/api/projects/" + project + "/observers"), lanToken, "{\"employeeId\": \"" + dung + "\"}")
+                .andExpect(status().isCreated());
+
+        send(get("/api/projects/" + project + "/members"), lanToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].skills[*].name".formatted(an), contains("PWSQL", "PWJAVA")))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].skills[0].confirmed".formatted(an), contains(false)))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].skills[1].level".formatted(an), contains(4)))
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].skills".formatted(binh), contains(empty())))
+                // Người quan sát không nhận việc: không gửi kỹ năng của họ
+                .andExpect(jsonPath("$.data[?(@.employee.id == '%s')].skills".formatted(dung), contains(nullValue())));
+        send(get("/api/projects/" + project + "/members"), anToken, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].skills").value(nullValue()));
     }
 
     @Test

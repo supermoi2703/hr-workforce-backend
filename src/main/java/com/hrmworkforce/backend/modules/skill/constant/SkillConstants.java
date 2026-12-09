@@ -21,6 +21,9 @@ public final class SkillConstants {
     /** Số yêu cầu kỹ năng tối đa trong một lần tìm. */
     public static final int MAX_SEARCH_REQUIREMENTS = 10;
 
+    /** Số ký tự tối thiểu của từ khóa tên / mã khi tìm người. */
+    public static final int MIN_SEARCH_KEYWORD = 2;
+
     private SkillConstants() {
     }
 
