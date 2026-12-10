@@ -34,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -52,7 +53,7 @@ import static org.mockito.Mockito.when;
  * <pre>
  *   $env:GEMINI_API_KEY = "..."         # khoá của bạn, không commit
  *   ./mvnw test "-Dtest=AllocationAiEvalTest#evaluateTaskProfilesAgainstTheRealModel"   # phần A, 20 lần gọi
- *   ./mvnw test "-Dtest=AllocationAiEvalTest#evaluateAssistantQuestions"               # phần B, 25 lần gọi
+ *   ./mvnw test "-Dtest=AllocationAiEvalTest#evaluateAssistantQuestions"               # phần B, 32 lần gọi
  * </pre>
  * Hai phần nên chạy vào hai ngày khác nhau (hạn mức gói miễn phí khoảng 20 lần gọi / ngày / mô hình).
  * Danh mục kỹ năng lấy từ {@code scripts/dev/demo-skills.sql}, nhóm công việc từ migration. Báo cáo ghi ở
@@ -293,8 +294,16 @@ class AllocationAiEvalTest {
                     .orElse(null);
             if (found == null) {
                 wrong.add("thiếu kỹ năng " + skill.path("name").asString(""));
-            } else if (skill.has("minLevel") && !Integer.valueOf(skill.path("minLevel").asInt()).equals(found.minLevel())) {
+            } else if (skill.has("minLevel") && !Objects.equals(
+                    skill.path("minLevel").isNull() ? null : skill.path("minLevel").asInt(), found.minLevel())) {
                 wrong.add(found.name() + " mức " + found.minLevel());
+            }
+        }
+        // Câu hỏi mới sau một lượt khác: không được mang kỹ năng của lượt trước sang
+        for (JsonNode absent : expect.path("absentSkills")) {
+            String name = compact(absent.asString(""));
+            if (parsed.skills().stream().anyMatch(s -> compact(s.name()).equals(name))) {
+                wrong.add("thừa kỹ năng " + absent.asString(""));
             }
         }
         return new Answered(node.path("id").asString(""), node.path("type").asString(""), question, intentOk,
@@ -303,6 +312,13 @@ class AllocationAiEvalTest {
 
     private static void check(JsonNode expect, String field, Object actual, List<String> wrong) {
         if (!expect.has(field)) {
+            return;
+        }
+        // null trong ca: câu không nói tới, không được tự điền (hay mang từ lượt trước)
+        if (expect.path(field).isNull()) {
+            if (actual != null) {
+                wrong.add(field + "=" + actual);
+            }
             return;
         }
         String wanted = expect.path(field).asString(String.valueOf(expect.path(field)));
