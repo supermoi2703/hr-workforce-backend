@@ -44,5 +44,7 @@ public enum NotificationType {
     // Có yêu cầu rút đồng ý đang chờ HR. Mở danh sách theo phạm vi, không đính kèm dữ liệu nhân viên.
     FACE_CONSENT_WITHDRAWAL_REQUESTED,
     // HR vừa đăng ký (hoặc đăng ký lại) khuôn mặt của mình. params: photoCount
-    FACE_ENROLLED
+    FACE_ENROLLED,
+    // Người quản lý việc xoá một dòng log giờ của mình. params: taskKey, workDate, minutes, deletedByName
+    WORKLOG_DELETED
 }

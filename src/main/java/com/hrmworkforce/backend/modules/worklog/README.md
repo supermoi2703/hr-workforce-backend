@@ -19,15 +19,15 @@ Module này đọc `project` qua `TaskQueryService`, `leave` qua `LeaveQueryServ
 | Ghi chú | Chỉ người log và người có `EDIT_ANY_TASK` đọc được |
 | Đồng thời | Khoá theo người để không vượt trần cứng và tính lại đúng, khoá dòng việc để không mất giờ |
 | Giờ còn lại | Tự trừ khi log, tự cộng lại khi xoá; người log nhập số khác được |
-| Xoá | Chỉ người log, dự án chưa đóng |
+| Xoá | Người log, hoặc người quản lý việc (`EDIT_ANY_TASK`: PM, trưởng phòng chủ quản, giám đốc, Admin) để chỉnh log sai; dự án chưa đóng. Người khác xoá thì người log nhận thông báo `WORKLOG_DELETED` (`WorklogListeners`, sau commit) |
 
 ## API
 
 | Method | Path | Quyền |
 |---|---|---|
-| GET | `/api/tasks/{taskId}/worklogs` (mỗi dòng có `otState`, `overCapMinutes`) | Xem việc |
+| GET | `/api/tasks/{taskId}/worklogs` (mỗi dòng có `otState`, `overCapMinutes`, `canDelete`) | Xem việc |
 | POST | `/api/tasks/{taskId}/worklogs` `{workDate, minutes, note, remainingMinutes}` | `LOG_WORK` |
-| DELETE | `/api/worklogs/{id}` | Chính người log |
+| DELETE | `/api/worklogs/{id}` | Chính người log, hoặc `EDIT_ANY_TASK` |
 
 ## Cho module khác
 

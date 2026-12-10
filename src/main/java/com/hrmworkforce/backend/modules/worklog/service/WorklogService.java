@@ -17,8 +17,10 @@ import com.hrmworkforce.backend.modules.project.service.TaskQueryService;
 import com.hrmworkforce.backend.modules.worklog.dto.WorklogDtos.WorklogRequest;
 import com.hrmworkforce.backend.modules.worklog.dto.WorklogDtos.WorklogResponse;
 import com.hrmworkforce.backend.modules.worklog.entity.Worklog;
+import com.hrmworkforce.backend.modules.worklog.event.WorklogDeletedEvent;
 import com.hrmworkforce.backend.modules.worklog.repository.WorklogRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,6 +60,7 @@ public class WorklogService {
     private final EmployeeQueryService employees;
     private final CurrentUserProvider currentUser;
     private final JdbcTemplate jdbcTemplate;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
 
     /*
@@ -70,12 +73,12 @@ public class WorklogService {
 
     public List<WorklogResponse> list(UUID taskId) {
         taskQueryService.requireVisibleTask(taskId);
-        boolean canReadNotes = taskQueryService.canManageTask(taskId);
+        boolean canManage = taskQueryService.canManageTask(taskId);
         List<Worklog> rows = repository.findByTaskIdOrderByWorkDateDescCreatedAtDesc(taskId);
         Map<UUID, EmployeeSummary> names = employees.findByIds(rows.stream().map(Worklog::getEmployeeId).distinct().toList())
                 .stream().collect(Collectors.toMap(EmployeeSummary::id, Function.identity()));
         UUID me = currentUser.employeeId().orElse(null);
-        return rows.stream().map(w -> response(w, names.get(w.getEmployeeId()), me, canReadNotes)).toList();
+        return rows.stream().map(w -> response(w, names.get(w.getEmployeeId()), me, canManage)).toList();
     }
 
     @Transactional
@@ -102,10 +105,16 @@ public class WorklogService {
         return response(worklog, employee, me, true);
     }
 
+    /*
+     Người log xoá log của mình; người quản lý việc (PM, trưởng phòng chủ quản, giám đốc, Admin) xoá được log của người
+     khác để chỉnh log sai, và người log được báo sau commit.
+     */
     @Transactional
     public void delete(UUID id) {
         Worklog worklog = repository.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.WORKLOG_NOT_FOUND));
-        if (!worklog.getEmployeeId().equals(currentUser.requireEmployeeId())) {
+        UUID me = currentUser.requireEmployeeId();
+        boolean mine = worklog.getEmployeeId().equals(me);
+        if (!mine && !taskQueryService.canManageTask(worklog.getTaskId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         taskQueryService.requireOpenProject(worklog.getTaskId());
@@ -114,6 +123,12 @@ public class WorklogService {
         repository.flush();
         taskQueryService.applyLogged(worklog.getTaskId(), -worklog.getMinutes(), null);
         recomputeDay(worklog.getEmployeeId(), worklog.getWorkDate());
+        if (!mine) {
+            String taskKey = taskQueryService.requireVisibleTask(worklog.getTaskId()).key();
+            String byName = employees.findById(me).map(EmployeeSummary::fullName).orElse(null);
+            eventPublisher.publishEvent(new WorklogDeletedEvent(worklog.getEmployeeId(), taskKey,
+                    worklog.getWorkDate(), worklog.getMinutes(), byName));
+        }
     }
 
     // Tính lại ot_state của một ngày (sau khi phiếu OT của ngày đó đổi trạng thái). Người không còn hồ sơ: bỏ qua.
@@ -179,10 +194,11 @@ public class WorklogService {
         jdbcTemplate.query("select pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> null, "worklog:" + employeeId);
     }
 
-    private static WorklogResponse response(Worklog w, EmployeeSummary employee, UUID me, boolean canReadNotes) {
+    // Người quản lý việc đọc được ghi chú và xoá được log của mọi người; người khác chỉ với log của mình.
+    private static WorklogResponse response(Worklog w, EmployeeSummary employee, UUID me, boolean canManage) {
         boolean mine = w.getEmployeeId().equals(me);
         return new WorklogResponse(w.getId(), w.getEmployeeId(), employee == null ? null : employee.fullName(), w.getWorkDate(),
-                w.getMinutes(), mine || canReadNotes ? w.getNote() : null, mine, w.getCreatedAt(), w.getOtState(),
-                w.getOverCapMinutes());
+                w.getMinutes(), mine || canManage ? w.getNote() : null, mine, mine || canManage, w.getCreatedAt(),
+                w.getOtState(),                w.getOverCapMinutes());
     }
 }

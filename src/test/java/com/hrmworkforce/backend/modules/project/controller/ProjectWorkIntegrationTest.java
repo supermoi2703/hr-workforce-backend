@@ -10,6 +10,7 @@ import com.hrmworkforce.backend.modules.project.enums.ProjectRole;
 import com.hrmworkforce.backend.modules.project.repository.ProjectMemberRepository;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.enums.UserStatus;
+import com.hrmworkforce.backend.modules.worklog.event.WorklogDeletedEvent;
 import com.hrmworkforce.backend.support.AbstractIntegrationTest;
 import com.hrmworkforce.backend.support.TestEmployeeFactory;
 import com.hrmworkforce.backend.support.TestTokens;
@@ -22,6 +23,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
@@ -54,6 +57,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  Ha là HR. Dự án bắt đầu 60 ngày trước để có ngày đã qua mà log giờ.
  */
 @Transactional
+@RecordApplicationEvents
 class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -74,6 +78,8 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
     private ApplicationEventPublisher publisher;
     @Autowired
     private Clock clock;
+    @Autowired
+    private ApplicationEvents events;
 
     private UUID hn;
     private UUID ptpm;
@@ -256,6 +262,35 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         send(get("/api/tasks/" + task + "/worklogs"), lanToken, null).andExpect(jsonPath("$.data[0].note").value("Bí mật khách hàng"));
         send(get("/api/tasks/" + task + "/worklogs"), binhToken, null).andExpect(jsonPath("$.data[0].note").value(nullValue()));
         send(get("/api/tasks/" + task + "/worklogs"), vietToken, null).andExpect(jsonPath("$.data[0].note").value(nullValue()));
+    }
+
+    @Test
+    void managerCanDeleteAnyLogAndTheAuthorIsTold() throws Exception {
+        ResultActions created = task(lanToken, ",\"assigneeId\": \"%s\", \"estimateMinutes\": 480".formatted(an));
+        String task = id3(created);
+        String anLog = id2(log(anToken, task, workday, 120, null).andExpect(status().isCreated()));
+        log(binhToken, task, workday, 60, null).andExpect(status().isCreated());
+        // Dòng mới nhất trước: [0] của Binh, [1] của An
+        send(get("/api/tasks/" + task + "/worklogs"), binhToken, null)
+                .andExpect(jsonPath("$.data[0].canDelete").value(true))
+                .andExpect(jsonPath("$.data[1].canDelete").value(false));
+        send(get("/api/tasks/" + task + "/worklogs"), lanToken, null)
+                .andExpect(jsonPath("$.data[*].canDelete").value(contains(true, true)));
+        send(get("/api/tasks/" + task + "/worklogs"), vietToken, null)
+                .andExpect(jsonPath("$.data[*].canDelete").value(contains(false, false)));
+
+        send(delete("/api/worklogs/" + anLog), binhToken, null).andExpect(status().isForbidden());
+        send(delete("/api/worklogs/" + anLog), vietToken, null).andExpect(status().isForbidden());
+        send(delete("/api/worklogs/" + anLog), lanToken, null).andExpect(status().isOk());
+        send(get("/api/tasks/by-key/" + key(created)), lanToken, null)
+                .andExpect(jsonPath("$.data.card.loggedMinutes").value(60));
+        assertThat(events.stream(WorklogDeletedEvent.class).toList()).singleElement().satisfies(event -> {
+            assertThat(event.employeeId()).isEqualTo(an);
+            assertThat(event.taskKey()).isEqualTo(key(created));
+            assertThat(event.workDate()).isEqualTo(workday);
+            assertThat(event.minutes()).isEqualTo(120);
+            assertThat(event.deletedByName()).isEqualTo("Lan");
+        });
     }
 
     // ===== Quyền trên việc
@@ -716,6 +751,8 @@ class ProjectWorkIntegrationTest extends AbstractIntegrationTest {
         send(get("/api/tasks/by-key/" + key), anToken, null)
                 .andExpect(jsonPath("$.data.card.loggedMinutes").value(0))
                 .andExpect(jsonPath("$.data.card.remainingMinutes").value(480));
+        // Tự xoá log của mình thì không báo ai
+        assertThat(events.stream(WorklogDeletedEvent.class).count()).isZero();
     }
 
     // ===== Đóng dự án

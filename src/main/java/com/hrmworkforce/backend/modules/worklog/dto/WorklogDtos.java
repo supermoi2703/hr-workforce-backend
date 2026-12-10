@@ -23,6 +23,6 @@ public final class WorklogDtos {
     }
 
     public record WorklogResponse(UUID id, UUID employeeId, String employeeName, LocalDate workDate, int minutes, String note,
-                                  boolean mine, Instant createdAt, WorklogOtState otState, int overCapMinutes) {
+                                  boolean mine, boolean canDelete, Instant createdAt, WorklogOtState otState, int overCapMinutes) {
     }
 }

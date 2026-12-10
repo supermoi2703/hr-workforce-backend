@@ -245,6 +245,7 @@ Cờ: `OVERLOADED` (tải lớn hơn năng lực), `ON_LEAVE` (có ngày nghỉ)
 | Trần | Tổng mọi việc 8 giờ một ngày | `WORKLOG_DAY_LIMIT` |
 | Thành viên | Là PM hoặc thành viên **đúng ngày đó** | `WORKLOG_NOT_MEMBER_ON_DAY` |
 | Việc | Không log việc đã huỷ, hoặc đã xong quá 7 ngày | `WORKLOG_TASK_CLOSED` |
+| Xoá | Người log, hoặc PM / người có `EDIT_ANY_TASK` để chỉnh log sai (người log được báo). Dự án đã đóng thì không xoá | `FORBIDDEN`, `PROJECT_CLOSED` |
 | Đồng thời | Khoá theo người để không vượt trần, khoá dòng việc để không mất giờ | |
 
 OT chưa chốt nên trần ngày hiện chỉ tính giờ thường, ngày nghỉ tuần chưa log được.
