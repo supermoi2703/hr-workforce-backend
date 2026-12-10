@@ -227,3 +227,19 @@ gói miễn phí, cách nhau 6,5 giây. Đủ 30 câu, 30 lần gọi; không c�
   dời về mặc định).
 - 25 câu cũ vẫn đúng với prompt mới, gồm `team-overloaded` (sai ở lần 1 mục 2.4) và hai câu từng quá giờ.
 - So với 25/11 (p95 20,7 giây, giờ cao điểm buổi tối), buổi chiều nhanh hơn nhiều: độ chậm chủ yếu do tải phía Gemini.
+
+### 2.7. Câu hỏi mới sau một lượt khác (10/12/2026)
+
+Kiểm thử giao diện 10/12: hỏi "Tìm người biết React ở văn phòng Huế" ngay sau "Cần 2 người biết React mức 3 tuần sau"
+thì trợ lý giữ luôn "mức 3, 2 người, tuần sau". Prompt chỉ dặn giữ điều kiện cũ khi câu chỉ thêm / đổi điều kiện, chưa
+dặn câu mới đủ ý thì bắt đầu lại. Đã thêm luật đó (kèm đúng ví dụ này) và 2 ca:
+
+- `work-new-question`: câu Huế sau lượt React mức 3 → React không mức, không số người, không ngày, văn phòng Huế.
+- `work-new-skill`: "Ai biết Java mức 2 còn rảnh trong 2 tuần tới?" sau lượt React → chỉ Java 2, không có React.
+
+Bộ ca giờ có 32 câu. Ca có thể ghi `null` cho một trường (câu không nói thì không được tự điền) và `absentSkills` (kỹ
+năng không được có).
+
+Chạy lại 5 ca liên quan (`AI_EVAL_ONLY=work-follow-up,team-follow-up,work-new-question,work-new-skill,work-office-unknown`,
+10/12 tối, `gemini-3.5-flash-lite`): **5/5** đúng kiểu câu và đúng điều kiện; hai câu nối tiếp cũ vẫn giữ điều kiện.
+p95 5,2 giây.
