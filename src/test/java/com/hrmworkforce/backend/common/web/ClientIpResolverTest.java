@@ -1,18 +1,124 @@
 package com.hrmworkforce.backend.common.web;
 
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.catalina.Context;
+import org.apache.catalina.startup.Tomcat;
+import org.apache.catalina.valves.RemoteIpValve;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.web.MockHttpServletRequest;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ClientIpResolverTest {
 
-    @Test
-    void resolveReturnsRemoteAddress() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setRemoteAddr("203.0.113.7");
+    private static final String SECRET = "khoa-dung-chung-cua-frontend-va-backend";
+    private static final String PROXY = "172.64.0.10";
 
-        assertThat(new ClientIpResolver().resolve(request)).isEqualTo("203.0.113.7");
+    @Test
+    void withoutHeadersTheConnectionAddressIsUsed() {
+        assertThat(resolver().resolve(request(null, null))).isEqualTo(PROXY);
+    }
+
+    @Test
+    void firstForwardedAddressIsUsedWhenTheSecretMatches() {
+        assertThat(resolver().resolve(request("203.0.113.7, 76.76.21.9, 172.64.0.10", SECRET))).isEqualTo("203.0.113.7");
+        assertThat(resolver().resolve(request("203.0.113.7", SECRET))).isEqualTo("203.0.113.7");
+        assertThat(resolver().resolve(request("2402:800:61c5::9", SECRET))).isEqualTo("2402:800:61c5::9");
+    }
+
+    @Test
+    void forgedHeaderWithoutTheRightSecretIsIgnored() {
+        assertThat(resolver().resolve(request("203.0.113.7", null))).isEqualTo(PROXY);
+        assertThat(resolver().resolve(request("203.0.113.7", "sai"))).isEqualTo(PROXY);
+        assertThat(resolver().resolve(request("203.0.113.7", ""))).isEqualTo(PROXY);
+    }
+
+    @Test
+    void headerIsNeverTrustedWhenNoSecretIsConfigured() {
+        ClientIpResolver unconfigured = new ClientIpResolver(" ");
+
+        assertThat(unconfigured.resolve(request("203.0.113.7", ""))).isEqualTo(PROXY);
+        assertThat(unconfigured.resolve(request("203.0.113.7", " "))).isEqualTo(PROXY);
+    }
+
+    @Test
+    void valuesThatAreNotIpLiteralsAreIgnored() {
+        for (String value : List.of("", "localhost", "evil.example", "203.0.113", "203.0.113.999", "3405803783",
+                ", 203.0.113.7", "unknown, 203.0.113.7", "abcd", "1:2", "::ffff:evil")) {
+            assertThat(resolver().resolve(request(value, SECRET))).as(value).isEqualTo(PROXY);
+        }
+    }
+
+    @Test
+    void suggestedCidrIsTheAddressForIpv4AndTheSlash64ForIpv6() {
+        assertThat(ClientIpResolver.suggestedCidr("203.0.113.7")).isEqualTo("203.0.113.7/32");
+        assertThat(ClientIpResolver.suggestedCidr("2402:800:61c5:12:a:b:c:d")).isEqualTo("2402:800:61c5:12::/64");
+        assertThat(ClientIpResolver.suggestedCidr(null)).isNull();
+    }
+
+    /*
+     Chạy Tomcat thật với RemoteIpValve như cấu hình cloud (forward-headers-strategy: native): valve lấy bớt địa chỉ khỏi
+     X-Forwarded-For trước khi tới ứng dụng, phải chắc địa chỉ đầu tiên vẫn còn.
+     */
+    @Test
+    void firstAddressSurvivesTomcatRemoteIpValve(@TempDir Path dir) throws Exception {
+        Tomcat tomcat = new Tomcat();
+        tomcat.setBaseDir(dir.toString());
+        tomcat.setPort(0);
+        tomcat.getEngine().getPipeline().addValve(new RemoteIpValve());
+        Context context = tomcat.addContext("", dir.toString());
+        Tomcat.addServlet(context, "ip", new HttpServlet() {
+            @Override
+            protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
+                response.getWriter().write(resolver().resolve(request));
+            }
+        });
+        context.addServletMappingDecoded("/", "ip");
+        tomcat.start();
+        try {
+            URI uri = URI.create("http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/");
+            assertThat(call(uri, "203.0.113.7, 76.76.21.9, 172.64.0.10, 10.1.2.3", SECRET)).isEqualTo("203.0.113.7");
+            assertThat(call(uri, "203.0.113.7, 172.64.0.10", SECRET)).isEqualTo("203.0.113.7");
+            assertThat(call(uri, "203.0.113.7", SECRET)).isEqualTo("203.0.113.7");
+            assertThat(call(uri, "203.0.113.7, 172.64.0.10", "sai")).isEqualTo("172.64.0.10");
+        } finally {
+            tomcat.stop();
+            tomcat.destroy();
+        }
+    }
+
+    private static String call(URI uri, String forwardedFor, String secret) throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(HttpRequest.newBuilder(uri).header("X-Forwarded-For", forwardedFor)
+                    .header("X-Client-Ip-Secret", secret).build(), HttpResponse.BodyHandlers.ofString()).body();
+        }
+    }
+
+    private static ClientIpResolver resolver() {
+        return new ClientIpResolver(SECRET);
+    }
+
+    private static MockHttpServletRequest request(String ip, String secret) {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr(PROXY);
+        if (ip != null) {
+            request.addHeader("X-Forwarded-For", ip);
+        }
+        if (secret != null) {
+            request.addHeader("X-Client-Ip-Secret", secret);
+        }
+        return request;
     }
 
     @Test
