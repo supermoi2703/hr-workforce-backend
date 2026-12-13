@@ -31,8 +31,7 @@ class ClientIpResolverTest {
     }
 
     @Test
-    void firstForwardedAddressIsUsedWhenTheSecretMatches() {
-        assertThat(resolver().resolve(request("203.0.113.7, 76.76.21.9, 172.64.0.10", SECRET))).isEqualTo("203.0.113.7");
+    void clientIpHeaderIsUsedWhenTheSecretMatches() {
         assertThat(resolver().resolve(request("203.0.113.7", SECRET))).isEqualTo("203.0.113.7");
         assertThat(resolver().resolve(request("2402:800:61c5::9", SECRET))).isEqualTo("2402:800:61c5::9");
     }
@@ -42,6 +41,17 @@ class ClientIpResolverTest {
         assertThat(resolver().resolve(request("203.0.113.7", null))).isEqualTo(PROXY);
         assertThat(resolver().resolve(request("203.0.113.7", "sai"))).isEqualTo(PROXY);
         assertThat(resolver().resolve(request("203.0.113.7", ""))).isEqualTo(PROXY);
+    }
+
+    @Test
+    void forwardedForIsNeverReadEvenWithTheRightSecret() {
+        MockHttpServletRequest onlyForwarded = request(null, SECRET);
+        onlyForwarded.addHeader("X-Forwarded-For", "198.51.100.1");
+        MockHttpServletRequest both = request("203.0.113.7", SECRET);
+        both.addHeader("X-Forwarded-For", "198.51.100.1");
+
+        assertThat(resolver().resolve(onlyForwarded)).isEqualTo(PROXY);
+        assertThat(resolver().resolve(both)).isEqualTo("203.0.113.7");
     }
 
     @Test
@@ -55,7 +65,7 @@ class ClientIpResolverTest {
     @Test
     void valuesThatAreNotIpLiteralsAreIgnored() {
         for (String value : List.of("", "localhost", "evil.example", "203.0.113", "203.0.113.999", "3405803783",
-                ", 203.0.113.7", "unknown, 203.0.113.7", "abcd", "1:2", "::ffff:evil")) {
+                "203.0.113.7, 198.51.100.1", "$ip", "abcd", "1:2", "::ffff:evil")) {
             assertThat(resolver().resolve(request(value, SECRET))).as(value).isEqualTo(PROXY);
         }
     }
@@ -68,11 +78,11 @@ class ClientIpResolverTest {
     }
 
     /*
-     Chạy Tomcat thật với RemoteIpValve như cấu hình cloud (forward-headers-strategy: native): valve lấy bớt địa chỉ khỏi
-     X-Forwarded-For trước khi tới ứng dụng, phải chắc địa chỉ đầu tiên vẫn còn.
+     Chạy Tomcat thật với RemoteIpValve như cấu hình cloud (forward-headers-strategy: native). Client tự gửi
+     X-Forwarded-For giả thì IP vẫn phải là giá trị trong X-Client-Ip; sai khóa thì là địa chỉ proxy gần nhất.
      */
     @Test
-    void firstAddressSurvivesTomcatRemoteIpValve(@TempDir Path dir) throws Exception {
+    void forgedForwardedForDoesNotChangeTheIpBehindRemoteIpValve(@TempDir Path dir) throws Exception {
         Tomcat tomcat = new Tomcat();
         tomcat.setBaseDir(dir.toString());
         tomcat.setPort(0);
@@ -88,10 +98,9 @@ class ClientIpResolverTest {
         tomcat.start();
         try {
             URI uri = URI.create("http://127.0.0.1:" + tomcat.getConnector().getLocalPort() + "/");
-            assertThat(call(uri, "203.0.113.7, 76.76.21.9, 172.64.0.10, 10.1.2.3", SECRET)).isEqualTo("203.0.113.7");
-            assertThat(call(uri, "203.0.113.7, 172.64.0.10", SECRET)).isEqualTo("203.0.113.7");
-            assertThat(call(uri, "203.0.113.7", SECRET)).isEqualTo("203.0.113.7");
-            assertThat(call(uri, "203.0.113.7, 172.64.0.10", "sai")).isEqualTo("172.64.0.10");
+            assertThat(call(uri, "198.51.100.1, 172.64.0.10, 10.1.2.3", SECRET)).isEqualTo("203.0.113.7");
+            assertThat(call(uri, "198.51.100.1", SECRET)).isEqualTo("203.0.113.7");
+            assertThat(call(uri, "198.51.100.1, 172.64.0.10", "sai")).isEqualTo("172.64.0.10");
         } finally {
             tomcat.stop();
             tomcat.destroy();
@@ -101,7 +110,7 @@ class ClientIpResolverTest {
     private static String call(URI uri, String forwardedFor, String secret) throws Exception {
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(HttpRequest.newBuilder(uri).header("X-Forwarded-For", forwardedFor)
-                    .header("X-Client-Ip-Secret", secret).build(), HttpResponse.BodyHandlers.ofString()).body();
+                    .header("X-Client-Ip", "203.0.113.7").header("X-Client-Ip-Secret", secret).build(), HttpResponse.BodyHandlers.ofString()).body();
         }
     }
 
@@ -113,7 +122,7 @@ class ClientIpResolverTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr(PROXY);
         if (ip != null) {
-            request.addHeader("X-Forwarded-For", ip);
+            request.addHeader("X-Client-Ip", ip);
         }
         if (secret != null) {
             request.addHeader("X-Client-Ip-Secret", secret);

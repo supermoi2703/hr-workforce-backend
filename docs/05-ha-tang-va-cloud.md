@@ -259,10 +259,11 @@ code Java**. `application-cloud.yaml` giữ các giá trị không bí mật (TT
 `management.health.redis.enabled: false`, `management.health.mail.enabled: false`.
 
 **IP thật của người dùng.** Request đi trình duyệt → Vercel → Cloudflare của Render → Tomcat, nên `getRemoteAddr()` trên
-cloud là địa chỉ của Cloudflare. Vercel ghi IP người dùng vào đầu `X-Forwarded-For`, còn `vercel.json` của frontend gắn
-khóa chung vào header `X-Client-Ip-Secret` (trình duyệt tự gửi header này thì bị ghi đè). `ClientIpResolver` chỉ lấy địa chỉ
-đầu tiên của `X-Forwarded-For` khi khóa đúng, còn lại dùng `getRemoteAddr()` (local, gọi thẳng vào Render).
-[Vercel: Rewrites](https://vercel.com/docs/routing/rewrites)
+cloud là địa chỉ của Cloudflare. `vercel.json` của frontend chép IP mà Vercel thấy (`x-real-ip` ở lớp định tuyến) vào
+`X-Client-Ip` và gắn khóa chung vào `X-Client-Ip-Secret`; trình duyệt tự gửi hai header này thì bị ghi đè. `ClientIpResolver`
+chỉ tin `X-Client-Ip` khi khóa đúng, còn lại dùng `getRemoteAddr()` (local, gọi thẳng vào Render).
+Không dùng `X-Forwarded-For` hay `X-Real-Ip` nhận ở backend: đo ngày 14/12, khi client tự gửi các header này thì Vercel có
+lúc chuyển nguyên giá trị giả. [Vercel: vercel.json transforms](https://vercel.com/docs/project-configuration/vercel-json#transform-examples)
 IP này dùng cho kiểm IP kiosk, giới hạn số lần thử và nhật ký. Trước khi bật `ENFORCE`, mở trang Thiết bị chấm công trên
 staging bằng mạng văn phòng và kiểm rằng "IP hiện tại" khớp IP công cộng của văn phòng.
 [Tomcat RemoteIpValve](https://tomcat.apache.org/tomcat-10.1-doc/api/org/apache/catalina/valves/RemoteIpValve.html)

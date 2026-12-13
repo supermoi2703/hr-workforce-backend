@@ -19,13 +19,14 @@ import java.util.regex.Pattern;
  * không có proxy mà bật thì client tự gửi header {@code X-Forwarded-For} giả để đổi IP tùy ý.
  * <p>
  * Trên cloud, request đi trình duyệt → Vercel → Cloudflare của Render → Tomcat nên {@code getRemoteAddr()} là địa chỉ của
- * proxy. Vercel luôn ghi đè {@code X-Forwarded-For} bằng IP người dùng, các proxy sau nối thêm vào bên phải, nên địa chỉ
- * đầu tiên là IP thật. Chỉ tin khi request thật sự đi qua Vercel: {@code vercel.json} của frontend gắn khóa vào
- * {@link #SECRET_HEADER}, phải trùng {@code app.web.client-ip-secret}. Gọi thẳng vào Render thì không có khóa nên bị bỏ qua.
+ * proxy. {@code vercel.json} của frontend ghi IP mà Vercel thấy vào {@link #IP_HEADER} và gắn khóa vào {@link #SECRET_HEADER};
+ * khóa phải trùng {@code app.web.client-ip-secret} thì mới tin. Gọi thẳng vào Render thì không có khóa nên bị bỏ qua.
+ * Không đọc {@code X-Forwarded-For}: đo 14/12 thấy Vercel có lúc chuyển nguyên giá trị client tự gửi.
  */
 @Component
 public class ClientIpResolver {
 
+    public static final String IP_HEADER = "X-Client-Ip";
     public static final String SECRET_HEADER = "X-Client-Ip-Secret";
     private static final Pattern IPV4 = Pattern.compile(
             "((25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)");
@@ -38,12 +39,9 @@ public class ClientIpResolver {
     }
 
     public String resolve(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && trusted(request.getHeader(SECRET_HEADER))) {
-            String first = forwarded.split(",", 2)[0].strip();
-            if (isIpLiteral(first)) {
-                return first;
-            }
+        String ip = request.getHeader(IP_HEADER);
+        if (ip != null && trusted(request.getHeader(SECRET_HEADER)) && isIpLiteral(ip.strip())) {
+            return ip.strip();
         }
         return request.getRemoteAddr();
     }
