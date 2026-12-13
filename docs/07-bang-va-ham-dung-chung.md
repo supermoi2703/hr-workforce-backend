@@ -645,6 +645,8 @@ erDiagram
     timesheet_periods ||--o{ timesheet_late_changes : "period_id"
     users |o--o{ timesheet_periods : "locked_by, closing_started_by"
     users |o--o{ timesheet_late_changes : "created_by"
+    employees ||--o{ timesheet_confirmations : "employee_id"
+    users |o--o{ timesheet_confirmations : "handled_by"
 
     timesheet_periods {
         uuid id PK
@@ -672,6 +674,18 @@ erDiagram
         uuid created_by FK "null = hệ thống"
         timestamptz created_at
         date consumed_payroll_period "lương gán khi đã tạo ADJUST"
+    }
+    timesheet_confirmations {
+        uuid id PK
+        uuid employee_id FK "UK cùng period_month"
+        date period_month "ngày 1 của tháng"
+        varchar kind "CONFIRM DISPUTE"
+        varchar note "bắt buộc khi DISPUTE"
+        numeric paid_units "tổng công lúc trả lời"
+        timestamptz responded_at
+        varchar handled_note "HR trả lời thắc mắc"
+        uuid handled_by FK
+        timestamptz handled_at
     }
     calendar_special_days {
         uuid id PK

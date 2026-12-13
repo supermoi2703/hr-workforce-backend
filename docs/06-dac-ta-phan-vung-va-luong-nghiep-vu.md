@@ -371,7 +371,7 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
   3. Nhân viên xem, bấm "Xác nhận" hoặc "Thắc mắc". Thắc mắc **không chặn** chốt.
   4. HR sửa công có lý do (lưu vết), rồi **chốt công**: bảng công kỳ bị khóa, gửi sang lương.
   5. Kỳ đã chốt không sửa được. Sai sót phát hiện sau đó thành điều chỉnh ở kỳ sau.
-- **Dữ liệu:** `timesheet_days`, `timesheet_periods`.
+- **Dữ liệu:** `timesheet_days`, `timesheet_periods`, `timesheet_confirmations`.
 - **Cung cấp cho:** B7, `TimesheetQueryService` (C6, AI).
 
 #### B6. Cấu hình lương · `2.7` · Bắt buộc

@@ -65,6 +65,13 @@ Nghỉ trưa cố định 12:00–13:00, một ngày 8 giờ: mọi lịch chỉ
 | POST | `/api/timesheet-days/periods/{yyyy-MM}/lock` (tính lại cả tháng rồi khóa; chốt lần hai trả `alreadyLocked=true`; 403 `PERIOD_LOCK_SCOPE` HR văn phòng, 400 `INVALID_PERIOD`, 409 `PERIOD_NOT_ENDED` / `LOCK_BLOCKED_MISSING_OUT` (body `data.blockers`, `data.total`) / `PERIOD_LOCK_IN_PROGRESS`, 500 `LOCK_RECOMPUTE_FAILED`) | `attendance:manage` + phạm vi toàn công ty |
 | POST | `/api/timesheet-days/late-changes` `{employeeId, date, proposedPaidUnits?, reason}` (kỳ phải LOCKED: 409 `PERIOD_NOT_LOCKED`; 400 `REASON_REQUIRED`; 403 `SELF_ADJUST_FORBIDDEN` công của chính mình / khác phạm vi) | `attendance:manage` |
 | GET | `/api/timesheet-days/late-changes?month=yyyy-MM&consumed=false` (cờ thay đổi muộn tối đa 500; `consumed=false` chỉ lấy cờ lương chưa dùng) | `attendance:manage` |
+| GET | `/api/timesheet-days/periods/{yyyy-MM}/my-confirmation` (`canRespond`, tổng công hiện tại, `changed`, câu trả lời gần nhất) | `attendance:punch` |
+| POST | `/api/timesheet-days/periods/{yyyy-MM}/my-confirmation` `{kind: CONFIRM\|DISPUTE, note?}` (thắc mắc phải có `note`; trả lời lại thì ghi đè; 409 `PERIOD_NOT_ENDED` / `PERIOD_LOCKED`, 400 `REASON_REQUIRED` / `INVALID_PERIOD` không làm trong tháng đó) | `attendance:punch` |
+| GET | `/api/timesheet-days/periods/{yyyy-MM}/confirmations` (số người đã xác nhận / thắc mắc, tối đa 200 thắc mắc, cắt theo phạm vi) | `attendance:manage` |
+| POST | `/api/timesheet-days/confirmations/{id}/handle` `{note}` (ghi kết quả xử lý thắc mắc; 403 `SELF_ADJUST_FORBIDDEN`, 404 khác phạm vi, 409 `TIMESHEET_DISPUTE_HANDLED`) | `attendance:manage` |
+| POST | `/api/timesheet-days/adjustments` (HR sửa công có lý do) | `attendance:manage` |
+| GET | `/api/timesheet-days/{employeeId}/{date}/history` (lịch sử ngày công) | của mình hoặc `attendance:manage` |
+| GET / POST | `/api/attendance-incidents` (xem, ghi nhận, hủy sự cố chấm công của văn phòng) | `attendance:manage` |
 
 Tham số (`policy_settings`): `schedule.start_earliest`, `schedule.start_latest`, `schedule.start_step_minutes`,
 `schedule.effective_delay_days`, `schedule.max_changes_per_month`.
@@ -72,8 +79,7 @@ Tham số (`policy_settings`): `schedule.start_earliest`, `schedule.start_latest
 ## 4. Chưa làm
 
 - Giải trình công (mục 3, `AttendanceExplanationService` + `AttendanceExplanationApprovalHandler`) đã làm: duyệt xong thì `DayOverrideSource` lấy giờ khai làm nguồn `EXPLANATION`. Còn thiếu: hạn 7 ngày chưa là tham số cấu hình (hằng số trong code); loại file đính kèm xem dưới; loại file đính kèm (`FilePurpose`) cho minh chứng; thông báo cho nhân viên khi HR xử lý (đường quản lý đã có qua `ApprovalCompletedEvent`).
-- Ghi nhận sự cố chấm công (`attendance.md` mục 6).
-- Chốt kỳ (2.6, PR 3 giai đoạn 1+2) đã làm: mục 6. Còn thiếu của PR 3: API HR sửa công có lý do (`POST /api/timesheet-days/adjustments`, TS-41..43), API lịch sử ngày công (`.../history`), ghi / hủy sự cố chấm công (cổng `assertOpen` đã sẵn cho chúng), HR chốt đơn và nhân viên Xác nhận / Thắc mắc (TS-44, ngoài PR 3, G14), tính tiền `ADJUST` (thuộc lương), thông báo cho nhân viên khi kỳ được chốt. Đơn đổi giờ làm (`ShiftChangeService`) chưa kiểm kỳ vì giờ mới chỉ áp từ ngày hôm sau ngày duyệt.
+- Chốt kỳ (2.6, PR 3 giai đoạn 1+2) đã làm: mục 6. Còn thiếu: bước HR chốt đơn, thông báo cho nhân viên khi kỳ được chốt hoặc khi thắc mắc được xử lý. Đơn đổi giờ làm (`ShiftChangeService`) chưa kiểm kỳ vì giờ mới chỉ áp từ ngày hôm sau ngày duyệt.
 - **Đã chốt:** ngày thiếu giờ ra (`MISSING_OUT`) chờ HR quyết ĐỦ / NỬA / 0 (`paid_units` null = chờ); phần HR quyết đã làm ở mục 3. Chốt kỳ phải chặn khi còn ngày chờ (2.6).
 - PM là người theo dõi đơn đăng ký giờ (khi có module dự án).
 
@@ -113,3 +119,4 @@ Bảng `timesheet_periods` (một kỳ cho cả công ty theo tháng, `OPEN` / `
 - Không có API mở lại kỳ (TS-49). Giải trình mới gửi khi kỳ đã LOCKED bị từ chối (G4); HR dùng `late-changes`.
 - Đường đọc (`of`, `team`) của kỳ LOCKED trả dòng đã lưu, không upsert; lần chấm đến muộn vẫn lưu `attendance_punches` nhưng không đổi bảng công.
 - HR quyết ĐỦ / NỬA / 0 một ngày thì giải trình đang chờ của ngày đó (đường HR) tự đóng thành `REJECTED` cùng giao dịch, có vết `EXPLAIN_REJECTED`.
+- Xác nhận / Thắc mắc (`TimesheetConfirmationService`, bảng `timesheet_confirmations`, V20261213_1): nhân viên trả lời từ khi tháng kết thúc tới khi kỳ bị chốt, mỗi người một dòng mỗi tháng. Lưu tổng công lúc trả lời để báo khi công đổi sau đó. Thắc mắc **không chặn chốt**; xử lý thắc mắc chỉ ghi câu trả lời, không tự sửa công.

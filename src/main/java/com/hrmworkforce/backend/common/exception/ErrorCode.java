@@ -182,6 +182,8 @@ public enum ErrorCode {
             "Some missing check-out days are still waiting for an HR decision"),
     LOCK_RECOMPUTE_FAILED("LOCK_RECOMPUTE_FAILED", HttpStatus.INTERNAL_SERVER_ERROR,
             "Could not recompute the timesheet of an employee; the period stays open"),
+    TIMESHEET_DISPUTE_HANDLED("TIMESHEET_DISPUTE_HANDLED", HttpStatus.CONFLICT,
+            "This timesheet dispute has already been handled or withdrawn"),
     SELF_ADJUST_FORBIDDEN("SELF_ADJUST_FORBIDDEN", HttpStatus.FORBIDDEN,
             "You cannot change your own timesheet day"),
 
