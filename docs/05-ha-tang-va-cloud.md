@@ -251,15 +251,20 @@ code Java**. `application-cloud.yaml` giữ các giá trị không bí mật (TT
 | `APP_AI_LLM_CHAT_MODEL` / `_FALLBACK_CHAT_MODELS` | `app.ai.llm.chat-model` / `.fallback-chat-models` | Mô hình chính và dự phòng, cách nhau bằng dấu phẩy |
 | `APP_AI_LLM_BASE_URL` | `app.ai.llm.base-url` | `https://<fe-vercel>/llm-proxy`. Google chặn Gemini từ Render Singapore (`400 User location is not supported`), nên backend gọi qua route `/llm-proxy` của frontend, chạy ở vùng Mỹ trên Vercel. Trống = gọi thẳng Google (local) |
 | `APP_AI_LLM_PROXY_SECRET` | `app.ai.llm.proxy-secret` | `openssl rand -base64 32`; gửi trong header `x-proxy-secret`. **Cùng giá trị** với biến `LLM_PROXY_SECRET` bên Vercel để route chỉ nhận lệnh của backend |
+| `APP_WEB_CLIENT_IP_SECRET` | `app.web.client-ip-secret` | `openssl rand -base64 32`. **Cùng giá trị** với `CLIENT_IP_SECRET` bên Vercel. Trống thì hệ thống chỉ thấy IP của proxy, kiểm IP kiosk không dùng được |
 
 Đặt cố định trong `application-cloud.yaml`: `app.auth.cookie.secure: true`,
 `server.forward-headers-strategy: native` (Tomcat lấy IP sau proxy Render cho rate limit và kiểm IP kiosk),
 `spring.flyway.out-of-order: true` (`01` mục 2), `spring.datasource.hikari.maximum-pool-size: 5`,
 `management.health.redis.enabled: false`, `management.health.mail.enabled: false`.
 
-Ứng dụng dùng địa chỉ từ `getRemoteAddr()`. Tomcat xử lý `X-Forwarded-For` từ proxy tin cậy theo thứ tự từ phải sang
-trái. Giới hạn `SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES` theo IP proxy đã xác nhận của môi trường và giữ đường vào API
-kiosk qua ingress đó. Trước khi bật `ENFORCE`, kiểm tra trên staging rằng IP qua proxy khớp IP văn phòng.
+**IP thật của người dùng.** Request đi trình duyệt → Vercel → Cloudflare của Render → Tomcat, nên `getRemoteAddr()` trên
+cloud là địa chỉ của Cloudflare. Vercel ghi IP người dùng vào đầu `X-Forwarded-For`, còn `vercel.json` của frontend gắn
+khóa chung vào header `X-Client-Ip-Secret` (trình duyệt tự gửi header này thì bị ghi đè). `ClientIpResolver` chỉ lấy địa chỉ
+đầu tiên của `X-Forwarded-For` khi khóa đúng, còn lại dùng `getRemoteAddr()` (local, gọi thẳng vào Render).
+[Vercel: Rewrites](https://vercel.com/docs/routing/rewrites)
+IP này dùng cho kiểm IP kiosk, giới hạn số lần thử và nhật ký. Trước khi bật `ENFORCE`, mở trang Thiết bị chấm công trên
+staging bằng mạng văn phòng và kiểm rằng "IP hiện tại" khớp IP công cộng của văn phòng.
 [Tomcat RemoteIpValve](https://tomcat.apache.org/tomcat-10.1-doc/api/org/apache/catalina/valves/RemoteIpValve.html)
 
 Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), tiền tố khóa Redis theo môi trường (`stg:`, `prod:`).
@@ -272,6 +277,7 @@ Chưa làm, thêm khi có module tương ứng: `S3_*` (object storage), tiền 
 | `NEXT_PUBLIC_APP_ENV` | `local` | `staging` | `production` |
 | `NEXT_PUBLIC_WS_URL` | `ws://localhost:8080/ws` | `wss://` + host `hrm-api-staging` + `/ws` | `wss://` + host `hrm-api-prod` + `/ws` |
 | `LLM_PROXY_SECRET` | không cần | trùng `APP_AI_LLM_PROXY_SECRET` của backend staging | trùng `APP_AI_LLM_PROXY_SECRET` của backend prod |
+| `CLIENT_IP_SECRET` | không cần | trùng `APP_WEB_CLIENT_IP_SECRET` của backend staging | trùng `APP_WEB_CLIENT_IP_SECRET` của backend prod |
 
 Frontend gọi `/api/*` trên chính domain của nó; `next.config.ts` có rewrite chuyển tiếp sang `BACKEND_URL`. Nhờ vậy không cần CORS, và cookie refresh token là cookie cùng site.
 

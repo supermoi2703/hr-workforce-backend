@@ -31,8 +31,8 @@ Công ty chấm công **bằng khuôn mặt**. Có hai cách:
 - Máy chấm công mỗi lần chỉ nhận **một người**. Có từ hai khuôn mặt trở lên trong khung hình thì máy không chấm.
 - Máy chấm công được ghép với một văn phòng và nhận diện nhân viên thuộc văn phòng đó. HR quản lý việc ghép và thu hồi.
 - Tham số `attendance.ip_check_mode` điều khiển kiểm IP của máy chấm công. `AUDIT` là mặc định và đánh dấu lần chấm ngoài
-  dải để HR rà soát. `ENFORCE` từ chối lần chấm ngoài dải. `OFF` bỏ qua việc so dải. Máy ở văn phòng chưa khai báo dải
-  và chấm công cá nhân được xử lý theo luồng chấm thông thường.
+  dải để HR rà soát. `ENFORCE` từ chối lần chấm ngoài dải. `OFF` bỏ qua việc so dải. Văn phòng chưa khai báo dải:
+  `AUDIT` chấm bình thường, `ENFORCE` từ chối cho tới khi HR khai dải. Chấm công cá nhân không kiểm IP.
 
 ### 2.1. Khi máy nhận diện không chắc chắn
 

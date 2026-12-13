@@ -60,7 +60,7 @@ ERD: `docs/07` mục A4. Migration `V20261028_1__create_face_and_attendance_tabl
 | `face.match_margin` | 0.08 | Kiosk: người đứng đầu phải hơn người thứ hai chừng này, không thì hạ xuống hỏi lại |
 | `face.enroll_min_similarity` | 0.40 | Đăng ký: mọi cặp ảnh mẫu phải giống nhau chừng này |
 | `attendance.duplicate_punch_window` | PT2M | Cùng người quét lại trong 2 phút → không ghi thêm |
-| `attendance.ip_check_mode` | AUDIT | OFF bỏ qua IP. AUDIT ghi lần chấm và cờ ngoài dải. ENFORCE chặn ngoài dải |
+| `attendance.ip_check_mode` | AUDIT | OFF bỏ qua IP. AUDIT ghi lần chấm và cờ ngoài dải. ENFORCE chặn ngoài dải và chặn cả văn phòng chưa khai dải |
 
 Số liệu đo để chọn ngưỡng: `docs/ai-eval/face/README.md`.
 
@@ -84,6 +84,7 @@ Số liệu đo để chọn ngưỡng: `docs/ai-eval/face/README.md`.
 | POST | `/api/kiosk/devices/{id}/revoke` | `kiosk:manage` | Thu hồi mã và token |
 | GET / POST | `/api/kiosk/offices/{officeId}/ip-ranges` | `kiosk:manage` | Liệt kê dải. POST `{cidr, note}` |
 | DELETE | `/api/kiosk/offices/{officeId}/ip-ranges/{id}` | `kiosk:manage` | Xóa dải |
+| GET | `/api/kiosk/current-network` | `kiosk:manage` | `{ip, cidr}`: IP máy chủ thấy ở người gọi và dải gợi ý (IPv4 /32, IPv6 /64) để khai cho văn phòng |
 | POST | `/api/attendance-punches/me` | `attendance:punch` | 1:1 với khuôn mặt của chính mình; chỉ khớp cao mới ghi |
 | GET | `/api/attendance-punches?from&to&employeeId` | `attendance:read` + phạm vi dữ liệu | Mới nhất trước; tối đa 62 ngày |
 
@@ -91,8 +92,9 @@ ADMIN và HR_COMPANY quản lý thiết bị toàn công ty. HR quản lý thi�
 Mã ghép dùng một lần, hết hạn sau 10 phút. API ghép giới hạn 10 lần thử mỗi phút theo IP hoặc nhóm IPv6 /64.
 Kho dữ liệu lưu bản băm của thông tin ghép. Danh sách thiết bị trả ID, tên, văn phòng và trạng thái.
 
-Chỉ kiosk kiểm IP. Văn phòng chưa khai báo dải được bỏ qua. Profile `dev` chạy ở chế độ OFF.
-Khi `ENFORCE` từ chối lần quét hoặc xác nhận, API trả `403 KIOSK_OUTSIDE_OFFICE_NETWORK`.
+Chỉ kiosk kiểm IP. Profile `dev` chạy ở chế độ OFF. Văn phòng chưa khai báo dải: `AUDIT` bỏ qua, không gắn cờ; `ENFORCE`
+chặn bằng `KIOSK_OFFICE_NETWORK_NOT_CONFIGURED`. Khi `ENFORCE` từ chối lần quét hoặc xác nhận vì ngoài dải, API trả
+`403 KIOSK_OUTSIDE_OFFICE_NETWORK`. IP lấy qua `ClientIpResolver` (`common/web`): trên cloud, đọc IP do Vercel gửi khi request có khóa chung.
 Xem cấu hình proxy trong `docs/05-ha-tang-va-cloud.md`.
 
 Danh sách hồ sơ giới hạn theo phạm vi `face:manage` và trả `faceConsentStatus` cùng `canEnroll`. Thêm

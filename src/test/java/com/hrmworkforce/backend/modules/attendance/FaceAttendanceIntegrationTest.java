@@ -322,6 +322,20 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void currentNetworkShowsTheCallerIpAndIgnoresAForgedHeader() throws Exception {
+        mockMvc.perform(get("/api/kiosk/current-network").header("Authorization", hrToken)
+                        .header("X-Forwarded-For", "198.51.100.1")
+                        .with(r -> {
+                            r.setRemoteAddr("203.0.113.7");
+                            return r;
+                        }))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.ip").value("203.0.113.7"))
+                .andExpect(jsonPath("$.data.cidr").value("203.0.113.7/32"));
+        mockMvc.perform(get("/api/kiosk/current-network")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void pairingIsRateLimitedEvenForMalformedCodes() throws Exception {
         for (int i = 0; i < 10; i++) {
             pair("bad").andExpect(status().isBadRequest());

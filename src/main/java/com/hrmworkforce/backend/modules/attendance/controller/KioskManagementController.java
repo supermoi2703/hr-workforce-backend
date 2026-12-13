@@ -1,9 +1,11 @@
 package com.hrmworkforce.backend.modules.attendance.controller;
 
 import com.hrmworkforce.backend.common.response.ApiResponse;
+import com.hrmworkforce.backend.common.web.ClientIpResolver;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.CreateDeviceRequest;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.CreateIpRangeRequest;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.CreatedDeviceResponse;
+import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.CurrentNetworkResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.DeviceResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.IpRangeResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.OfficeOption;
@@ -13,6 +15,7 @@ import com.hrmworkforce.backend.modules.attendance.service.KioskNetworkService;
 import com.hrmworkforce.backend.modules.user.constant.PermissionCodes;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -39,6 +42,7 @@ public class KioskManagementController {
 
     private final KioskDeviceService devices;
     private final KioskNetworkService networks;
+    private final ClientIpResolver clientIpResolver;
 
     @Operation(summary = "List active offices in the caller's kiosk management scope")
     @GetMapping("/offices")
@@ -70,6 +74,13 @@ public class KioskManagementController {
     public ApiResponse<Void> revoke(@PathVariable UUID id) {
         devices.revoke(id);
         return ApiResponse.ok(null);
+    }
+
+    @Operation(summary = "The caller's IP as the server sees it, with a suggested CIDR")
+    @GetMapping("/current-network")
+    public ApiResponse<CurrentNetworkResponse> currentNetwork(HttpServletRequest request) {
+        String ip = clientIpResolver.resolve(request);
+        return ApiResponse.ok(new CurrentNetworkResponse(ip, ClientIpResolver.suggestedCidr(ip)));
     }
 
     @Operation(summary = "List the CIDRs configured for a managed office")

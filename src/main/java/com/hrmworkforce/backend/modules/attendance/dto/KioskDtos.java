@@ -58,4 +58,8 @@ public final class KioskDtos {
 
     public record IpRangeResponse(UUID id, UUID officeId, String cidr, String note) {
     }
+
+    // IP máy chủ thấy ở người đang gọi và dải gợi ý để khai cho văn phòng (cidr null khi không đọc được IP).
+    public record CurrentNetworkResponse(String ip, String cidr) {
+    }
 }

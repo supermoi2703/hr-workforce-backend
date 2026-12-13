@@ -94,6 +94,9 @@ springdoc:
     path: /swagger-ui.html
 
 app:
+  web:
+    # Khóa chung với CLIENT_IP_SECRET của frontend, để tin IP thật do frontend gửi. Local để trống (docs/05).
+    client-ip-secret:
   kpi:
     recompute-cron: "0 30 1 * * *"  # 01:30 giờ Việt Nam
   jwt:
