@@ -75,8 +75,8 @@ calendar/
    `isWorkingDay()` trước khi dùng giờ.
 4. **Chỉ có giờ mặc định của văn phòng.** Giờ riêng của một nhân viên sau khi xin đổi giờ làm thuộc module đơn từ (B2,
    Trường). Thứ tự áp dụng: **giờ cá nhân có hiệu lực → nếu không có thì giờ văn phòng ở đây** (`06` C2, D3).
-5. **`ipAddress` là IP thật của người dùng.** Sau proxy (Render, Vercel) IP thật nằm trong `X-Forwarded-For`; lấy và
-   tin header đó (chỉ từ proxy đã cấu hình) là việc của người gọi (`06` mục 8). Dùng
+5. **`ipAddress` là IP thật của người dùng.** Sau proxy (Render, Vercel) IP thật do `vercel.json` gửi trong
+   `X-Client-Ip`, chỉ tin khi có khóa chung (`docs/05`); lấy IP là việc của người gọi (`06` mục 8). Dùng
    `common/web/ClientIpResolver` (đã có trên `main`, "nơi duy nhất lấy IP của client"), đừng tự đọc header. Chuỗi không phải IP,
    kể cả tên miền (`localhost`, `example.com`) → `false`; **không bao giờ phân giải DNS**. Chuỗi rỗng → `false`.
 

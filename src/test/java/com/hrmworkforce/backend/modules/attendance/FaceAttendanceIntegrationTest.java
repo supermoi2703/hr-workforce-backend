@@ -324,7 +324,7 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
     @Test
     void currentNetworkShowsTheCallerIpAndIgnoresAForgedHeader() throws Exception {
         mockMvc.perform(get("/api/kiosk/current-network").header("Authorization", hrToken)
-                        .header("X-Forwarded-For", "198.51.100.1")
+                        .header("X-Forwarded-For", "198.51.100.1").header("X-Client-Ip", "198.51.100.1")
                         .with(r -> {
                             r.setRemoteAddr("203.0.113.7");
                             return r;
@@ -361,7 +361,7 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
         String token = deviceToken(createDevice(hanoi, hrToken));
 
         mockMvc.perform(multipart("/api/kiosk/scans").file(image(AN_PHOTO)).header(DEVICE_HEADER, token)
-                        .header("X-Forwarded-For", "203.0.113.40").with(request -> {
+                        .header("X-Forwarded-For", "203.0.113.40").header("X-Client-Ip", "203.0.113.40").with(request -> {
                             request.setRemoteAddr(OUTSIDE);
                             return request;
                         }))

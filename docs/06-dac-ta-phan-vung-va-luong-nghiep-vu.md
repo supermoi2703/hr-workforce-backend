@@ -601,7 +601,7 @@ Luồng **ít phụ thuộc nhất để bắt đầu ngay** là B1 Chấm công
 | **Bảo mật & quyền riêng tư** | Phạm vi dữ liệu kiểm tra ở backend cho mọi API, không chỉ ẩn trên giao diện | Test: Manager gọi API lấy dữ liệu người ngoài đội bị từ chối |
 | | Lương là quyền riêng (`payroll.*`), không đi kèm Manager hay Admin | |
 | | Khuôn mặt là dữ liệu sinh trắc học (dữ liệu cá nhân nhạy cảm): phải có xác nhận đồng ý khi đăng ký; ảnh không để ở kho công khai, chỉ đọc qua URL có hạn. Giai đoạn đầu chưa giới hạn ai xem ảnh; siết quyền xem ở giai đoạn sau | |
-| | Kiểm tra IP chỉ là lớp phụ: sau proxy (Render, Vercel) IP thật nằm trong `X-Forwarded-For`, chỉ tin header từ proxy đã cấu hình; nếu VPN đi ra bằng IP văn phòng thì IP không phân biệt được người ở nhà. Bằng chứng địa điểm chính là thiết bị kiosk đã đăng ký | Test: header giả từ nguồn không tin cậy bị bỏ qua |
+| | Kiểm tra IP chỉ là lớp phụ: sau proxy (Render, Vercel) IP thật do frontend gửi trong `X-Client-Ip`, chỉ tin khi có khóa chung (`05`); nếu VPN đi ra bằng IP văn phòng thì IP không phân biệt được người ở nhà. Bằng chứng địa điểm chính là thiết bị kiosk đã đăng ký | Test: header giả từ nguồn không tin cậy bị bỏ qua |
 | | Mật khẩu băm; JWT có hạn; giới hạn tần suất đăng nhập | |
 | | AI chỉ đọc qua service public, không tự viết SQL, không ghi log dữ liệu cá nhân | 15 câu "tấn công" lộ dữ liệu 0 lần (AI-4) |
 | **Toàn vẹn & truy vết** | Thay đổi quan trọng có audit, audit không sửa/xóa | Sửa hồ sơ ra đúng 1 bản ghi audit |
