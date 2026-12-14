@@ -4,7 +4,7 @@
 -- Làm gì:
 --   1. Công, lượt chấm, đơn phép / WFH đã duyệt, OT đã chốt cho mọi ngày làm việc còn thiếu từ đầu tháng T-3 tới hôm qua;
 --      tạo kỳ công tháng mới nếu sang tháng. Ngày người dùng đã có đơn nghỉ / WFH được duyệt thì công theo đơn đó.
---   2. KPI: T-3, T-2 đã khóa; T-1 đang xem xét (như C1).
+--   2. KPI tính riêng bằng demo-cloud-kpi.sql sau khi đã cập nhật công và việc.
 --   3. Trạng thái việc theo ngày: hết hạn trước hôm nay → DONE, đang trong khoảng → IN_PROGRESS (ngày hạn: IN_REVIEW),
 --      sau hôm nay → TODO. Việc URGENT của dự án rủi ro giữ mở quá hạn. Thêm lịch sử và worklog còn thiếu.
 --   4. Đơn chờ duyệt ở tuần này / tuần tới: phép, WFH, OT khai (chờ PM duyệt) và OT PM giao (chờ nhân viên nhận).
@@ -287,54 +287,7 @@ WHERE NOT ot.pending
 )
 ON CONFLICT DO NOTHING;
 
--- ===== 2. KPI: T-3, T-2 đã khóa; T-1 đang xem xét, 60% đã khóa, 10% chưa có =====
-INSERT INTO kpi_periods (id, period_month, status, review_started_at, review_started_by, computed_at,
-                         locked_at, locked_by)
-SELECT ('00000000-0000-0000-f011-' || to_char(m.month_start, 'YYYYMMDD') || '0000')::uuid,
-       m.month_start, CASE WHEN m.age = 1 THEN 'REVIEW' ELSE 'LOCKED' END,
-       (m.month_end + 3 + time '09:00') AT TIME ZONE 'Asia/Ho_Chi_Minh', actor.id,
-       (m.month_end + 2 + time '18:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
-       CASE WHEN m.age > 1 THEN (m.month_end + 6 + time '17:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END,
-       CASE WHEN m.age > 1 THEN actor.id END
-FROM cloud_months m CROSS JOIN cloud_period_actor actor
-WHERE m.age BETWEEN 1 AND 3
-ON CONFLICT DO NOTHING;
-
-WITH attendance AS (
-    SELECT p.id, p.n, p.office_id, m.month_start, m.month_end, m.age, p.hire_date >= m.month_start AS first_month,
-           sum(t.paid_units) AS paid_units,
-           (SELECT count(*) FROM cloud_calendar c WHERE c.office_id = p.office_id
-              AND c.work_date BETWEEN m.month_start AND m.month_end) AS standard_days,
-           coalesce(nullif(tl.lead_employee_id, p.id), nullif(dp.head_employee_id, p.id)) AS manager_id
-    FROM cloud_people p
-    JOIN cloud_months m ON m.age BETWEEN 1 AND 3
-    JOIN timesheet_days t ON t.employee_id = p.id AND t.work_date BETWEEN m.month_start AND m.month_end
-        AND t.day_type = 'WORKING_DAY'
-    JOIN departments dp ON dp.id = p.department_id
-    LEFT JOIN teams tl ON tl.id = p.team_id
-    GROUP BY p.id, p.n, p.office_id, p.hire_date, m.month_start, m.month_end, m.age,
-             tl.lead_employee_id, dp.head_employee_id
-), ranked AS (
-    SELECT a.*,
-           row_number() OVER (PARTITION BY office_id, month_start ORDER BY first_month, md5('kpi' || id::text))
-               AS kpi_rank,
-           count(*) OVER (PARTITION BY office_id, month_start) AS office_size
-    FROM attendance a
-)
-INSERT INTO kpi_reviews (id, period_id, employee_id, office_id, status, paid_units, standard_days, attendance_ratio,
-                         machine_coefficient, computed_at, locked_by_employee_id, locked_at)
-SELECT ('00000000-0000-0000-f012-' || to_char(p.month_start, 'YYYYMMDD') || lpad(p.n::text, 4, '0'))::uuid,
-       k.id, p.id, p.office_id, CASE WHEN flags.locked THEN 'LOCKED' ELSE 'IN_REVIEW' END,
-       coalesce(p.paid_units, 0), p.standard_days, coalesce(p.paid_units, 0) / nullif(p.standard_days, 0),
-       (80 + (p.n * 17 + p.age) % 41) / 100.0, (p.month_end + 2 + time '18:00') AT TIME ZONE 'Asia/Ho_Chi_Minh',
-       CASE WHEN flags.locked THEN p.manager_id END,
-       CASE WHEN flags.locked THEN (p.month_end + 5 + time '16:00') AT TIME ZONE 'Asia/Ho_Chi_Minh' END
-FROM ranked p
-JOIN kpi_periods k ON k.period_month = p.month_start
-    AND k.id = ('00000000-0000-0000-f011-' || to_char(p.month_start, 'YYYYMMDD') || '0000')::uuid
-CROSS JOIN LATERAL (SELECT p.age > 1 OR p.kpi_rank <= round(p.office_size * 0.6) AS locked) flags
-WHERE NOT p.first_month AND (p.age > 1 OR p.kpi_rank <= round(p.office_size * 0.9))
-ON CONFLICT DO NOTHING;
+-- ===== 2. KPI chuyển sang demo-cloud-kpi.sql =====
 
 -- ===== 3. Việc theo ngày =====
 -- e = ngày xong dự kiến: việc URGENT (trễ) xong sau hạn 45 ngày, 1/5 việc xong sớm một ngày, còn lại đúng hạn.

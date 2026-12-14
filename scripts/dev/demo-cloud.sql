@@ -23,6 +23,7 @@
 -- BEGIN;
 -- DELETE FROM approval_requests WHERE id::text LIKE '00000000-0000-0000-f017-%';
 -- DELETE FROM announcements WHERE id::text LIKE '00000000-0000-0000-f01e-%';
+-- DELETE FROM kpi_project_ratings WHERE period_id IN (SELECT id FROM kpi_periods WHERE id::text LIKE '00000000-0000-0000-f011-%');
 -- DELETE FROM kpi_reviews WHERE id::text LIKE '00000000-0000-0000-f012-%';
 -- DELETE FROM kpi_periods WHERE id::text LIKE '00000000-0000-0000-f011-%';
 -- DELETE FROM overtime_requests WHERE id::text LIKE '00000000-0000-0000-f010-%' OR id::text LIKE '00000000-0000-0000-f01d-%';
