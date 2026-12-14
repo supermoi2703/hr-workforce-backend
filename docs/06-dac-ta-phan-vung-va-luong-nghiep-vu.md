@@ -365,13 +365,12 @@ Ba "cửa" bàn giao của cụm (học từ cả năm hệ thống tham khảo)
   áp dụng (giờ cá nhân nếu có, không thì giờ văn phòng) → áp theo thứ tự ưu tiên **ngày lễ > nghỉ đã duyệt
   > WFH đã duyệt > chấm công > lịch chuẩn** → ra một mã kết quả: `WORK`, `LATE`, `EARLY`, `MISSING_IN/OUT`,
   `ABSENT`, `LEAVE_PAID`, `LEAVE_UNPAID`, `REMOTE`, `HOLIDAY`, kèm số phút đi muộn và giờ OT.
-- **Luồng — chốt tháng:**
-  1. HR **chốt đơn**: từ đây không nhận đơn mới cho kỳ (đơn nộp muộn chuyển sang kỳ sau).
-  2. Hệ thống tính lại cả tháng, ra **bảng công tổng hợp** (nhân viên × ngày, tổng ngày công, phép, vắng, OT).
-  3. Nhân viên xem, bấm "Xác nhận" hoặc "Thắc mắc". Thắc mắc **không chặn** chốt.
-  4. HR sửa công có lý do (lưu vết), rồi **chốt công**: bảng công kỳ bị khóa, gửi sang lương.
-  5. Kỳ đã chốt không sửa được. Sai sót phát hiện sau đó thành điều chỉnh ở kỳ sau.
-- **Dữ liệu:** `timesheet_days`, `timesheet_periods`, `timesheet_confirmations`.
+- **Luồng chốt công**
+  1. Sau khi hết tháng, nhân viên xem bảng công và gửi xác nhận hoặc thắc mắc. HR xử lý ngày thiếu giờ ra, phiếu làm thêm chờ và thắc mắc chưa trả lời. Người chưa xác nhận chỉ tạo cảnh báo.
+  2. HR tính và chốt công trong phạm vi văn phòng. Người đã chốt giữ nguyên văn phòng của lần chốt. Người chưa chốt thuộc văn phòng hiện tại. HR chốt bổ sung cho người chưa chốt chuyển đến.
+  3. Khi cần sửa công đã chốt ở văn phòng, HR toàn công ty trả lại trước khi chốt kỳ và ghi lý do. Hệ thống tính lại công và báo HR văn phòng.
+  4. HR toàn công ty chốt kỳ khi mọi người đã được chốt ở văn phòng. Kỳ công đã khóa là căn cứ tính lương. Sai sót phát hiện sau đó thành điều chỉnh kỳ sau.
+- **Dữ liệu** gồm `timesheet_days`, `timesheet_periods`, `timesheet_confirmations`, `timesheet_office_closings` và `timesheet_office_closing_employees`.
 - **Cung cấp cho:** B7, `TimesheetQueryService` (C6, AI).
 
 #### B6. Cấu hình lương · `2.7` · Bắt buộc

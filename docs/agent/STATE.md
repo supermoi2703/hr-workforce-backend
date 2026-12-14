@@ -9,6 +9,8 @@
 
 | # | Việc | Ai | Phụ thuộc | Phiếu việc / nguồn |
 |---|---|---|---|---|
+| P2 | BE thắc mắc bảng công theo văn phòng, hiển thị nhân viên ở thay đổi sau chốt và thông báo khi gửi hoặc trả lời thắc mắc | Trường | Không | `truongnd/feat/timesheet-dispute-office` |
+| P3 | BE chốt công hai cấp, đóng băng theo nhân viên, trả lại có lý do, thông báo và seed demo riêng | Trường | P2 | `truongnd/feat/timesheet-dispute-office` |
 | 0.7 | T2 Đính kèm file trong task (Cường yêu cầu 01/12): người giao việc / PM thêm, xóa; người được giao chỉ tải về; 10 MB, 10 file / task; link kèm tên file gốc. BE nhánh `truongnd/feature/task-attachments`; FE + favicon nhánh `truongnd/feature/task-attachments-fe`. Module của Quang: báo Quang trước khi merge | Trường | Kho Supabase trên Render (`APP_STORAGE_*`) | `modules/project/README.md` mục 7.7 |
 | 0.6 | O1 Lịch văn phòng: sửa ngày lễ theo phạm vi (vá A1 #2: HR văn phòng không sửa ngày chung / văn phòng khác), loại `EVENT` chỉ để xem (không đổi loại ngày). BE xong; FE trang `/office-calendar` nhánh `truongnd/feature/office-calendar-fe` | Trường | Không | `modules/calendar/README.md` |
 | 0.5 | C1 + C2 seed staging tự đủ sau Flyway: 167 hồ sơ (146 đang làm) vào / nghỉ trải 12 tháng, 18 tài khoản, 12 dự án theo giai đoạn với chuỗi việc tới 03–04/2027, lịch sử, worklog, bảng tin. `demo-cloud-refresh.sql` chạy trước mỗi buổi demo (công tới hôm qua, trạng thái việc theo ngày, đơn chờ; có biến ngày giả); `demo-cloud-payroll.ps1` phát hành kỳ lương T-3 / T-2 qua API. Seed local 1.000 hồ sơ (S1) vẫn dùng cho đo tải. | Trường | Flyway V20261201.2 | [Hướng dẫn seed demo](../../scripts/dev/README-demo-cloud.md), `scripts/dev/demo-1000-worktime.sql` |
