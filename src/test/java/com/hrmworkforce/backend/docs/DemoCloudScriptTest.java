@@ -37,6 +37,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
 
     private static final FileSystemResource CLOUD = new FileSystemResource("scripts/dev/demo-cloud.sql");
     private static final FileSystemResource REFRESH = new FileSystemResource("scripts/dev/demo-cloud-refresh.sql");
+    private static final FileSystemResource TWO_LEVEL = new FileSystemResource("scripts/dev/demo-cloud-two-level.sql");
     private static final FileSystemResource ORG = new FileSystemResource("scripts/dev/demo-org-chart.sql");
     private static final List<String> TABLES = List.of(
             "offices", "departments", "teams", "positions", "employees", "users", "user_roles", "skills",
@@ -59,6 +60,74 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private PasswordEncoder encoder;
+
+    @Test
+    @DirtiesContext
+    @DisplayName("P3-SEED Mở tháng trước, tạo hai văn phòng đã chốt và khởi tạo lại kỳ lương")
+    void twoLevelOverlayIsRepeatableWithExistingPayroll() throws Exception {
+        seed(TIMELINE_DAY);
+        YearMonth month = YearMonth.from(TIMELINE_DAY).minusMonths(1);
+        LocalDate start = month.atDay(1);
+        assertThat(jdbc.queryForObject("select status from timesheet_periods where period_month = ?",
+                String.class, start)).isEqualTo("LOCKED");
+        String token = JsonPath.read(login("hr.company@demo.local"), "$.data.accessToken");
+        assertPayroll(month, token);
+        assertThat(count("select count(*) from payslips s join payroll_periods p on p.id = s.period_id "
+                + "where p.period_month = ?", start)).isPositive();
+        for (int run = 0; run < 2; run++) {
+            runSql(withDate(TWO_LEVEL, TIMELINE_DAY));
+            assertThat(jdbc.queryForObject("select status from timesheet_periods where period_month = ?",
+                    String.class, start)).isEqualTo("OPEN");
+            assertThat(jdbc.queryForMap("""
+                    select status, locked_at, calculated_at, approval_request_id, published_at, summary
+                    from payroll_periods where period_month = ?
+                    """, start)).containsEntry("status", "OPEN").containsEntry("locked_at", null)
+                    .containsEntry("calculated_at", null).containsEntry("approval_request_id", null)
+                    .containsEntry("published_at", null).containsEntry("summary", null);
+            assertThat(count("select count(*) from payslips")).isZero();
+            assertThat(count("select count(*) from payslip_lines")).isZero();
+            assertThat(count("select count(*) from payroll_status_log")).isZero();
+            assertThat(count("select count(*) from timesheet_office_closings where period_month = ?", start))
+                    .isEqualTo(2);
+            assertThat(jdbc.queryForList("""
+                    select o.code from timesheet_office_closings c join offices o on o.id = c.office_id
+                    where c.period_month = ? and c.reopened_at is null order by o.code
+                    """, String.class, start)).containsExactly("DN", "HCM");
+            assertThat(count("""
+                    select count(*) from timesheet_office_closing_employees f
+                    join employees e on e.id = f.employee_id join offices o on o.id = e.office_id
+                    where f.period_month = ? and o.code in ('DN', 'HCM')
+                    """, start)).isEqualTo(count("""
+                    select count(*) from employees e join offices o on o.id = e.office_id
+                    where o.code in ('DN', 'HCM') and e.hire_date <= ?
+                    and (e.termination_date is null or e.termination_date >= ?)
+                    """, month.atEndOfMonth(), start));
+            assertThat(count("""
+                    select count(*) from timesheet_days t join employees e on e.id = t.employee_id
+                    join offices o on o.id = e.office_id where t.work_date between ? and ?
+                    and t.status = 'MISSING_OUT' and t.paid_units is null and o.code = 'HN'
+                    """, start, month.atEndOfMonth())).isEqualTo(3);
+            assertThat(count("""
+                    select count(*) from timesheet_days t join employees e on e.id = t.employee_id
+                    join offices o on o.id = e.office_id where t.work_date between ? and ?
+                    and t.status = 'MISSING_OUT' and t.paid_units is null and o.code in ('DN', 'HCM')
+                    """, start, month.atEndOfMonth())).isZero();
+            assertThat(count("""
+                    select count(*) from overtime_requests r join employees e on e.id = r.employee_id
+                    join offices o on o.id = e.office_id where r.work_date between ? and ?
+                    and r.status in ('WAIT_EMPLOYEE', 'WAIT_APPROVAL') and o.code in ('DN', 'HCM')
+                    """, start, month.atEndOfMonth())).isZero();
+            assertThat(count("""
+                    select count(distinct c.note) from timesheet_confirmations c join employees e on e.id = c.employee_id
+                    join offices o on o.id = e.office_id where c.period_month = ? and c.kind = 'DISPUTE'
+                    and c.handled_at is null and o.code = 'HN'
+                    """, start)).isEqualTo(3);
+            assertThat(count("""
+                    select count(*) from timesheet_confirmations c join employees e on e.id = c.employee_id
+                    join offices o on o.id = e.office_id where c.period_month = ? and c.kind = 'CONFIRM' and o.code = 'HN'
+                    """, start)).isPositive();
+        }
+    }
 
     // Test dùng context riêng vì SQL tự COMMIT và API ghi phiên, lương và công. Đóng context xóa container riêng.
     @Test

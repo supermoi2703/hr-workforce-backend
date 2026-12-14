@@ -12,7 +12,6 @@ import com.hrmworkforce.backend.modules.timesheet.dto.MissingOutDecisionDtos.Dec
 import com.hrmworkforce.backend.modules.timesheet.dto.MissingOutDecisionDtos.DecisionRequest;
 import com.hrmworkforce.backend.modules.timesheet.dto.MissingOutDecisionDtos.DecisionResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LateChangeRequest;
-import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LateChangeResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockCheckResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.PeriodRow;
@@ -25,6 +24,7 @@ import com.hrmworkforce.backend.modules.timesheet.service.MissingOutDecisionServ
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetLateChangeService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetPeriodGuard;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetPeriodService;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetOfficeClosingService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetQueryService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
@@ -37,6 +37,7 @@ import com.hrmworkforce.backend.support.TestApprovalPeople;
 import com.hrmworkforce.backend.support.TestTokens;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -114,6 +115,8 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private UserRepository userRepository;
     @Autowired
+    private TimesheetOfficeClosingService officeClosings;
+    @Autowired
     private JdbcTemplate jdbc;
     // Audit và vết ghi bằng JPA (chờ flush): đẩy xuống DB trước khi đếm bằng SQL.
     @PersistenceContext
@@ -173,6 +176,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         fullDay(cuc, t1);
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         LockResponse r = periodService.lock(MONTH.toString());
 
         assertThat(r.status()).isEqualTo(PeriodStatus.LOCKED);
@@ -230,6 +234,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         decide(an, t2, DecisionChoice.HALF);
         decide(cuc, t1, DecisionChoice.ZERO);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         assertThat(periodService.lock(MONTH.toString()).status()).isEqualTo(PeriodStatus.LOCKED);
     }
 
@@ -268,6 +273,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         decide(an, t1, DecisionChoice.ZERO);
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         assertThat(periodService.lock(MONTH.toString()).status()).isEqualTo(PeriodStatus.LOCKED);
     }
 
@@ -278,6 +284,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         assertThat(row(an, t2).get("status")).isEqualTo("ABSENT");
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         LockResponse r = periodService.lock(MONTH.toString());
 
         assertThat(r.status()).isEqualTo(PeriodStatus.LOCKED);
@@ -292,6 +299,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         UUID id = pendingExplanation(an, t1);
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         LockCheckResponse check = periodService.lockCheck(MONTH.toString());
         assertThat(check.canLock()).isTrue();
         assertThat(check.warnings().pendingExplanations()).isGreaterThanOrEqualTo(1);
@@ -311,6 +319,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(periodService.lockCheck(MONTH.toString()).warnings().pendingLeaveRequests())
                 .isGreaterThanOrEqualTo(1);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         LockResponse r = periodService.lock(MONTH.toString());
 
         assertThat(r.status()).isEqualTo(PeriodStatus.LOCKED);
@@ -392,6 +401,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         YearMonth earlier = MONTH.minusMonths(1);
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         assertThat(periodService.lock(MONTH.toString()).status()).isEqualTo(PeriodStatus.LOCKED);
 
         assertThat(periodService.status(earlier.toString()).status()).isEqualTo(PeriodStatus.OPEN);
@@ -403,6 +413,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     void ck20_everyDayOfTheMonthGetsARowIncludingWeekends() {
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         assertThat(jdbc.queryForObject("select count(*) from timesheet_days where employee_id = ? "
@@ -420,6 +431,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         DecisionResponse decision = decide(an, t1, DecisionChoice.HALF);
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         assertThat((BigDecimal) row(an, t1).get("paid_units")).isEqualByComparingTo("0.5");
@@ -434,6 +446,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         punch(an, t1, "17:30:00");
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         assertThat((BigDecimal) row(an, t1).get("paid_units")).isEqualByComparingTo("0.9");
@@ -448,6 +461,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         jdbc.update("update employees set hire_date = ? where id = ?", hire, em.getEmployeeId());
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         assertThat(jdbc.queryForObject("select min(work_date) from timesheet_days where employee_id = ?",
@@ -463,6 +477,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
                 values (?, 'ANNUAL', ?, ?, 'FULL_DAY', 1, 'nghỉ', 'APPROVED')""", an.getEmployeeId(), t2, t2);
         people.login(lan);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         assertThat(row(an, t2).get("status")).isEqualTo("LEAVE_PAID");
@@ -473,6 +488,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     void ck28_aSecondLockIsIdempotentAndChangesNothing() {
         fullDay(an, t1);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         LockResponse first = periodService.lock(MONTH.toString());
         Map<String, Object> days = jdbc.queryForMap("select count(*) as n, coalesce(sum(version), 0) as v, "
                 + "max(updated_at) as u from timesheet_days where work_date between ? and ?", START, END);
@@ -530,6 +546,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     void ck35_leaveApprovedAfterTheLockLeavesTheDayAloneAndRecordsOneFlag() {
         fullDay(an, t1);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
         Map<String, Object> before = row(an, t2);
         jdbc.update("""
@@ -562,6 +579,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         jdbc.update("update attendance_explanations set approval_request_id = ? where id = ?", requestId,
                 explanationId);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
         Map<String, Object> before = row(an, t1);
 
@@ -586,6 +604,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ck37and38_readingALockedMonthReturnsStoredDataAndALatePunchChangesNothing() {
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
         Map<String, Object> before = row(an, t1);
         punch(an, t1, "08:40:00");
@@ -603,6 +622,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ck39_aRecomputeAcrossTheMonthBoundaryOnlyTouchesTheOpenMonth() {
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
         LocalDate lastDay = END;
         Map<String, Object> before = row(an, lastDay);
@@ -622,6 +642,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         assumeTrue(!YearMonth.from(day).equals(MONTH));
         missingOut(an, day);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
         people.login(chi);
 
@@ -633,6 +654,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ck41_thereIsNoWayToReopenAPeriod() throws Exception {
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
         String auth = tokens.bearer(lan);
         String path = "/api/timesheet-days/periods/" + MONTH;
@@ -648,27 +670,52 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void ck43_hrRecordsALateChangeAndTheDayIsNotChanged() {
+    @DisplayName("CK-43 / P2-7 Tạo và liệt kê thay đổi sau chốt kèm mã, tên, văn phòng nhân viên")
+    void ck43_hrRecordsALateChangeAndTheDayIsNotChanged() throws Exception {
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
         Map<String, Object> before = row(an, t1);
-        people.login(chi);
+        Map<String, Object> identity = jdbc.queryForMap("""
+                select e.employee_code, e.full_name, o.name as office_name
+                from employees e join offices o on o.id = e.office_id where e.id = ?
+                """, an.getEmployeeId());
+        String path = "/api/timesheet-days/late-changes";
 
-        LateChangeResponse r = lateChangeService.create(new LateChangeRequest(an.getEmployeeId(), t1,
-                new BigDecimal("1"), "giải trình muộn đúng"));
-
-        assertThat(r.source().name()).isEqualTo("HR_REQUEST");
+        mockMvc.perform(post(path).header("Authorization", tokens.bearer(chi)).contentType("application/json")
+                        .content("""
+                                {"employeeId":"%s","date":"%s","proposedPaidUnits":1,"reason":"giải trình muộn đúng"}
+                                """.formatted(an.getEmployeeId(), t1)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.source").value("HR_REQUEST"))
+                .andExpect(jsonPath("$.data.employeeCode").value(identity.get("employee_code")))
+                .andExpect(jsonPath("$.data.employeeName").value(identity.get("full_name")))
+                .andExpect(jsonPath("$.data.officeName").value(identity.get("office_name")));
         assertThat(row(an, t1)).isEqualTo(before);
         entityManager.flush();
         assertThat(jdbc.queryForObject("select count(*) from timesheet_change_log where employee_id = ? "
                 + "and work_date = ? and action = ?", Integer.class, an.getEmployeeId(), t1,
                 Action.LATE_CHANGE_RECORDED.name())).isEqualTo(1);
-        assertThat(lateChangeService.list(MONTH, true)).extracting(LateChangeResponse::id).contains(r.id());
+        mockMvc.perform(get(path).param("month", MONTH.toString()).header("Authorization", tokens.bearer(an)))
+                .andExpect(status().isForbidden());
+        // An thuộc Hà Nội: HR Đà Nẵng không thấy, HR Hà Nội thấy.
+        mockMvc.perform(get(path).param("month", MONTH.toString()).header("Authorization", tokens.bearer(dung)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(0));
+        mockMvc.perform(get(path).param("month", MONTH.toString()).param("consumed", "false")
+                        .header("Authorization", tokens.bearer(chi)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].employeeId").value(an.getEmployeeId().toString()))
+                .andExpect(jsonPath("$.data[0].employeeCode").value(identity.get("employee_code")))
+                .andExpect(jsonPath("$.data[0].employeeName").value(identity.get("full_name")))
+                .andExpect(jsonPath("$.data[0].officeName").value(identity.get("office_name")));
     }
 
     @Test
     void ck43b_lateChangeRulesReasonSelfAndScope() {
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         people.login(chi);
@@ -706,6 +753,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         jdbc.update("update timesheet_periods set closing_started_at = now() - interval '15 minutes', "
                 + "closing_started_by = ? where period_month = ?", chi.getId(), START);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         assertThat(periodService.lock(MONTH.toString()).lockedBy()).isEqualTo(lan.getId());
 
         YearMonth other = MONTH.minusMonths(1);
@@ -780,6 +828,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     void ck64_adminCanLockACleanPeriod() {
         people.login(admin);
 
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         assertThat(periodService.lock(MONTH.toString()).status()).isEqualTo(PeriodStatus.LOCKED);
     }
 
@@ -793,6 +842,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
     @Test
     void ck67_anyEmployeeSeesTheStatusButNotWhoLockedIt() throws Exception {
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         mockMvc.perform(get("/api/timesheet-days/periods/" + MONTH + "/status")
@@ -815,6 +865,7 @@ class TimesheetPeriodIntegrationTest extends AbstractIntegrationTest {
         people.login(chi);
         decide(an, t1, DecisionChoice.FULL);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periodService.lock(MONTH.toString());
 
         assertThat(auditLocked()).isEqualTo(1);

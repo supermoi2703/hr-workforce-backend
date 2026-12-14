@@ -4,6 +4,7 @@ import com.hrmworkforce.backend.common.exception.BusinessException;
 import com.hrmworkforce.backend.modules.organization.OrgTestData;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockResponse;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetPeriodService;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetOfficeClosingService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
 import com.hrmworkforce.backend.modules.user.entity.User;
 import com.hrmworkforce.backend.modules.user.repository.RoleRepository;
@@ -54,6 +55,8 @@ class TimesheetPeriodConcurrencyIntegrationTest extends AbstractIntegrationTest 
     @Autowired
     private UserRepository userRepository;
     @Autowired
+    private TimesheetOfficeClosingService officeClosings;
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Test
@@ -71,6 +74,9 @@ class TimesheetPeriodConcurrencyIntegrationTest extends AbstractIntegrationTest 
         try {
             for (int round = 0; round < ROUNDS; round++) {
                 reset();
+                people.login(lan);
+                TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
+                people.logout();
                 CountDownLatch go = new CountDownLatch(1);
                 Future<String> first = pool.submit(lockAs(lan, go));
                 Future<String> second = pool.submit(lockAs(admin, go));
@@ -90,6 +96,10 @@ class TimesheetPeriodConcurrencyIntegrationTest extends AbstractIntegrationTest 
         } finally {
             pool.shutdownNow();
             reset();
+            jdbc.update("update users set status = 'DISABLED' where id in (?, ?, ?, ?)",
+                    lan.getId(), admin.getId(), an.getId(), cuc.getId());
+            jdbc.update("update employees set hire_date = current_date where id in (?, ?)",
+                    an.getEmployeeId(), cuc.getEmployeeId());
         }
     }
 
@@ -118,6 +128,8 @@ class TimesheetPeriodConcurrencyIntegrationTest extends AbstractIntegrationTest 
     private void reset() {
         jdbc.update("delete from timesheet_late_changes where work_date between ? and ?", MONTH.atDay(1),
                 MONTH.atEndOfMonth());
+        jdbc.update("delete from timesheet_office_closing_employees where period_month = ?", MONTH.atDay(1));
+        jdbc.update("delete from timesheet_office_closings where period_month = ?", MONTH.atDay(1));
         jdbc.update("delete from timesheet_periods where period_month = ?", MONTH.atDay(1));
         jdbc.update("delete from timesheet_days where work_date between ? and ?", MONTH.atDay(1), MONTH.atEndOfMonth());
         jdbc.update("delete from audit_logs");
