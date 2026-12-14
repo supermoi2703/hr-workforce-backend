@@ -6,8 +6,11 @@ import com.hrmworkforce.backend.common.security.CurrentUserProvider;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.organization.dto.response.OrgUnitRefResponse;
+import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LateChangeRequest;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LateChangeResponse;
+import com.hrmworkforce.backend.modules.timesheet.entity.TimesheetLateChange;
 import com.hrmworkforce.backend.modules.timesheet.entity.TimesheetChangeLog.Action;
 import com.hrmworkforce.backend.modules.timesheet.enums.LateChangeSource;
 import com.hrmworkforce.backend.modules.timesheet.enums.PaidUnitsSource;
@@ -15,6 +18,7 @@ import com.hrmworkforce.backend.modules.timesheet.repository.TimesheetLateChange
 import com.hrmworkforce.backend.modules.timesheet.service.PaidUnitsRule.Rounding;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetChangeLogService.Entry;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Limit;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -28,7 +32,12 @@ import java.time.YearMonth;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /*
  Cờ thay đổi muộn (timesheet_late_changes): việc xảy ra sau khi kỳ chứa ngày công đã LOCKED. Chỉ ghi nhận để lương tạo
@@ -45,6 +54,7 @@ public class TimesheetLateChangeService {
 
     static final String MANAGE_PERMISSION = "attendance:manage";
     static final int MAX_REASON_LENGTH = 1000;
+    static final int MAX_ROWS = 500;
     static final String REF_LEAVE_DAYS = "LEAVE_DAYS_CHANGED";
     static final String REF_LATE_CHANGE = "LATE_CHANGE";
     static final String REF_OVERTIME = "OVERTIME";
@@ -53,6 +63,7 @@ public class TimesheetLateChangeService {
     private final TimesheetLateChangeRepository repository;
     private final TimesheetChangeLogService changeLogService;
     private final EmployeeQueryService employeeQueryService;
+    private final OrgQueryService organization;
     private final WorkScheduleService workScheduleService;
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
@@ -194,10 +205,12 @@ public class TimesheetLateChangeService {
         PaidUnitsSource source = daySource(employeeId, request.date());
         changeLogService.append(new Entry(employeeId, request.date(), employee.officeId(),
                 Action.LATE_CHANGE_RECORDED, actor, day, after, source, source, reason, REF_LATE_CHANGE, id));
-        return LateChangeResponse.of(repository.findById(id).orElseThrow());
+        Map<UUID, OrgUnitRefResponse> offices = employee.officeId() == null
+                ? Map.of() : organization.officeRefs(List.of(employee.officeId()));
+        return response(repository.findById(id).orElseThrow(), employee, offices);
     }
 
-    // Cờ thay đổi muộn của một tháng (tối đa 500), chỉ chưa dùng nếu unconsumedOnly.
+    // Cờ thay đổi muộn của một tháng trong phạm vi người xem (tối đa 500), chỉ chưa dùng nếu unconsumedOnly.
     @Transactional(readOnly = true)
     public List<LateChangeResponse> list(YearMonth month, boolean unconsumedOnly) {
         requirePermission();
@@ -206,11 +219,28 @@ public class TimesheetLateChangeService {
         if (periodId == null) {
             return List.of();
         }
-        var rows = unconsumedOnly
-                ? repository.findTop500ByPeriodIdAndConsumedPayrollPeriodIsNullOrderByWorkDateAscCreatedAtAscIdAsc(
-                        periodId)
-                : repository.findTop500ByPeriodIdOrderByWorkDateAscCreatedAtAscIdAsc(periodId);
-        return rows.stream().map(LateChangeResponse::of).toList();
+        Optional<Set<UUID>> visible = dataScopeService.visibleEmployeeIds(MANAGE_PERMISSION);
+        if (visible.isPresent() && visible.get().isEmpty()) {
+            return List.of();
+        }
+        var rows = repository.list(periodId, unconsumedOnly, visible.isEmpty(),
+                visible.orElse(Set.of()), Limit.of(MAX_ROWS));
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, EmployeeSummary> employees = employeeQueryService
+                .findByIds(rows.stream().map(TimesheetLateChange::getEmployeeId).distinct().toList())
+                .stream().collect(Collectors.toMap(EmployeeSummary::id, Function.identity()));
+        Map<UUID, OrgUnitRefResponse> offices = organization.officeRefs(employees.values().stream()
+                .map(EmployeeSummary::officeId).filter(Objects::nonNull).distinct().toList());
+        return rows.stream().map(row -> response(row, employees.get(row.getEmployeeId()), offices)).toList();
+    }
+
+    private static LateChangeResponse response(TimesheetLateChange row, EmployeeSummary employee,
+                                               Map<UUID, OrgUnitRefResponse> offices) {
+        OrgUnitRefResponse office = employee == null || employee.officeId() == null
+                ? null : offices.get(employee.officeId());
+        return LateChangeResponse.of(row, employee, office == null ? null : office.name());
     }
 
     private UUID lockedPeriodId(LocalDate day) {

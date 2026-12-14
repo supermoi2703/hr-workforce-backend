@@ -11,17 +11,20 @@ import com.hrmworkforce.backend.modules.audit.service.AuditService;
 import com.hrmworkforce.backend.modules.datascope.service.DataScopeService;
 import com.hrmworkforce.backend.modules.employee.dto.EmployeeSummary;
 import com.hrmworkforce.backend.modules.employee.service.EmployeeQueryService;
+import com.hrmworkforce.backend.modules.organization.service.OrgQueryService;
 import com.hrmworkforce.backend.modules.policy.service.PolicySettings;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.Blocker;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockCheckResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockSummary;
+import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.OfficeRef;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.PeriodRow;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.PeriodStatusResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.Warnings;
 import com.hrmworkforce.backend.modules.timesheet.enums.PeriodStatus;
 import com.hrmworkforce.backend.modules.timesheet.exception.LockBlockedException;
+import com.hrmworkforce.backend.modules.timesheet.repository.TimesheetOfficeClosingRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,22 +52,9 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 /*
- Kỳ công và chốt kỳ (việc 2.6, kich-ban-chot-ky.md mục 3). Luồng chốt POST lock:
-  0 quyền attendance:manage VÀ phạm vi toàn công ty (G2) -> 1 tháng đúng dạng và đã kết thúc (G3)
-  -> 2 claim closing_started_at (giao dịch ngắn; kỳ đã LOCKED thì trả alreadyLocked, kỳ đang có người chốt còn mới thì
-     409 PERIOD_LOCK_IN_PROGRESS, claim quá period_lock_claim_timeout_minutes coi là chết, G7)
-  -> 3 chọn nhân viên có hiệu lực trong tháng, khoảng tính [max(đầu tháng, ngày vào), min(cuối tháng, ngày nghỉ)] (G5)
-  -> 4 tính lại cả tháng theo lô period_lock_batch_size, MỖI LÔ MỘT GIAO DỊCH (TimesheetService.recomputeBatch, khóa
-     nhân viên); nhân viên lỗi thì hủy chốt, kỳ vẫn OPEN, nhả claim, 500 LOCK_RECOMPUTE_FAILED (G8)
-  -> 5 delta: người có vết đổi công sau lúc claim thì tính lại (ngoài khóa kỳ, tránh khóa ngược thứ tự)
-  -> 6 giao dịch chốt ngắn: select ... for update dòng kỳ (chờ mọi lần ghi đang giữ for share), kiểm LẠI ngày MISSING_OUT
-     chưa quyết và phiếu làm thêm còn chờ (chặn: nhả claim, 409 LOCK_BLOCKED_MISSING_OUT; chỉ còn phiếu làm thêm thì
-     LOCK_BLOCKED_PENDING_OVERTIME), đặt LOCKED + lock_summary, xóa claim, audit
-     TIMESHEET_PERIOD_LOCKED -> 7 trả kết quả.
- Mỗi lần ghi của người dùng đã tính lại ngày của chính nó dưới khóa nên bước 6 chỉ cần đếm. Chốt lần hai trả
- alreadyLocked, không audit thêm. Không có thao tác mở lại kỳ (TS-49). Ngày kết thúc tháng tính theo múi giờ mặc định
- của hệ thống (Asia/Ho_Chi_Minh) vì kỳ là của cả công ty. HR văn phòng xem danh sách kỳ / lock-check cắt theo phạm vi
- dữ liệu nhưng không chốt (403 PERIOD_LOCK_SCOPE); canLock = kỳ OPEN, đã kết thúc, phạm vi toàn công ty, không còn chặn.
+ Chốt kỳ giữ luồng claim, tính lại theo lô và bù thay đổi giữa các lô. Ngày đã đóng băng giữ nguyên.
+ Giao dịch cuối giữ FOR UPDATE dòng kỳ, kiểm mục chặn và các văn phòng còn thiếu rồi ghi LOCKED và audit.
+ Chỉ phạm vi toàn công ty được chốt kỳ, gọi lại trả alreadyLocked.
  */
 @Slf4j
 @Service
@@ -81,6 +71,8 @@ public class TimesheetPeriodService {
     private final TimesheetService timesheetService;
     private final TimesheetPeriodGuard periodGuard;
     private final EmployeeQueryService employeeQueryService;
+    private final OrgQueryService organization;
+    private final TimesheetOfficeClosingRepository officeClosings;
     private final DataScopeService dataScopeService;
     private final CurrentUserProvider currentUserProvider;
     private final AuditService auditService;
@@ -131,7 +123,16 @@ public class TimesheetPeriodService {
         LocalDate today = today();
         return jdbcTemplate.query("""
                 select p.period_month, p.start_date, p.end_date, p.status, p.locked_at,
-                       coalesce(e.full_name, u.email) as locked_by_name
+                       coalesce(e.full_name, u.email) as locked_by_name,
+                       exists (
+                           select 1 from employees emp
+                           where emp.hire_date <= p.end_date
+                             and (emp.termination_date is null or emp.termination_date >= p.start_date)
+                             and not exists (
+                                 select 1 from timesheet_office_closing_employees f
+                                 where f.period_month = p.period_month and f.employee_id = emp.id
+                             )
+                       ) as has_unclosed_offices
                 from timesheet_periods p
                 left join users u on u.id = p.locked_by
                 left join employees e on e.id = u.employee_id
@@ -145,7 +146,8 @@ public class TimesheetPeriodService {
             return new PeriodRow(month.toString().substring(0, 7), status,
                     rs.getObject("start_date", LocalDate.class), end, lockedAt == null ? null : lockedAt.toInstant(),
                     rs.getString("locked_by_name"),
-                    status == PeriodStatus.OPEN && company && today.isAfter(end) && count == 0, count);
+                    status == PeriodStatus.OPEN && company && today.isAfter(end) && count == 0
+                            && !rs.getBoolean("has_unclosed_offices"), count);
         }, from, to);
     }
 
@@ -178,9 +180,19 @@ public class TimesheetPeriodService {
         long total = scoped.empty() ? 0 : blockerTotal(start, end, scoped);
         List<Blocker> blockers = scoped.empty() ? List.of() : blockers(start, end, scoped);
         boolean company = companyScope();
-        boolean canLock = status == PeriodStatus.OPEN && company && today().isAfter(end) && total == 0;
+        List<OfficeRef> unclosed = List.of();
+        if (status == PeriodStatus.OPEN) {
+            if (company) {
+                unclosed = officeClosings.unclosedOffices(ym, null);
+            } else if (dataScopeService.scopeOf(MANAGE_PERMISSION).orElse(null) == DataScope.OFFICE) {
+                unclosed = currentUserProvider.employeeId().flatMap(organization::officeOf)
+                        .map(office -> officeClosings.unclosedOffices(ym, office)).orElseGet(List::of);
+            }
+        }
+        boolean canLock = status == PeriodStatus.OPEN && company && today().isAfter(end) && total == 0
+                && unclosed.isEmpty();
         return new LockCheckResponse(ym.toString(), status, canLock, company ? "COMPANY" : "OFFICE", blockers, total,
-                warnings(start, end, scoped));
+                warnings(start, end, scoped), unclosed);
     }
 
     // ===== chốt =====
@@ -374,6 +386,9 @@ public class TimesheetPeriodService {
             return new Finished(null, new LockBlockedException(blockers(start, end, all), missingOut + pendingOvertime,
                     missingOut > 0 ? ErrorCode.LOCK_BLOCKED_MISSING_OUT : ErrorCode.LOCK_BLOCKED_PENDING_OVERTIME));
         }
+        if (!officeClosings.unclosedOffices(ym, null).isEmpty()) {
+            throw new BusinessException(ErrorCode.OFFICES_NOT_CLOSED);
+        }
         Warnings warnings = warnings(start, end, all);
         LockSummary summary = new LockSummary(totals[2], totals[0], totals[1], warnings);
         Instant lockedAt = jdbcTemplate.queryForObject("""
@@ -541,10 +556,7 @@ public class TimesheetPeriodService {
     }
 
     private void ensureRow(YearMonth ym) {
-        jdbcTemplate.update("""
-                insert into timesheet_periods (period_month, start_date, end_date) values (?, ?, ?)
-                on conflict (period_month) do nothing
-                """, ym.atDay(1), ym.atDay(1), ym.atEndOfMonth());
+        periodGuard.ensureRow(ym.atDay(1));
     }
 
     public static YearMonth parseMonth(String month) {

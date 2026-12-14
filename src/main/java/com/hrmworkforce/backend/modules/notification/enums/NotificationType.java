@@ -46,5 +46,11 @@ public enum NotificationType {
     // HR vừa đăng ký (hoặc đăng ký lại) khuôn mặt của mình. params: photoCount
     FACE_ENROLLED,
     // Người quản lý việc xoá một dòng log giờ của mình. params: taskKey, workDate, minutes, deletedByName
-    WORKLOG_DELETED
+    WORKLOG_DELETED,
+    // Có thắc mắc bảng công mới đang chờ HR. params: employeeName, month
+    TIMESHEET_DISPUTE_SENT,
+    // HR đã trả lời thắc mắc bảng công của mình. params: month
+    TIMESHEET_DISPUTE_HANDLED,
+    TIMESHEET_OFFICE_REOPENED,
+    TIMESHEET_OFFICES_CLOSED
 }

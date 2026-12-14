@@ -103,7 +103,7 @@ public class AttendanceIncidentService {
         }
         DateRange dates = DateRange.of(start, end, zoneOf(officeId));
         lockOffice(officeId);
-        periodGuard.assertOpen(dates.first(), dates.last());
+        periodGuard.assertOfficeOpen(officeId, dates.first(), dates.last());
         if (Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
                 select exists (select 1 from attendance_incidents
                     where office_id = ? and status = 'ACTIVE' and is_current and superseded_by is null
@@ -139,7 +139,7 @@ public class AttendanceIncidentService {
             throw new BusinessException(ErrorCode.ALREADY_CANCELLED);
         }
         DateRange dates = DateRange.of(incident.start(), incident.end(), zoneOf(officeId));
-        periodGuard.assertOpen(dates.first(), dates.last());
+        periodGuard.assertOfficeOpen(officeId, dates.first(), dates.last());
 
         List<EmployeeSummary> employees = employeesIn(officeId);
         List<EmployeeTimesheet> before = timesheetService.recomputeBatch(employees, dates.first(), dates.last());

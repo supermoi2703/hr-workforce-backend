@@ -136,6 +136,8 @@ public enum AuditAction {
 
     // ===== Kỳ công (target TIMESHEET_PERIOD). meta "month", "employees", "days", "changedDays"; KHÔNG ghi tiền =====
     TIMESHEET_PERIOD_LOCKED(WORKFLOW, false),
+    TIMESHEET_OFFICE_CLOSED(WORKFLOW, false),
+    TIMESHEET_OFFICE_REOPENED(WORKFLOW, false),
 
     // ===== Lương (target PAYROLL_PERIOD, PAYROLL_INPUT). KHÔNG ghi số tiền, giờ OT, hệ số hay nội dung tự do =====
     // meta "month".

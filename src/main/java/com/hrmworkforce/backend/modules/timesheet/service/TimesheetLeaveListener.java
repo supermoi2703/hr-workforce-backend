@@ -3,6 +3,7 @@ package com.hrmworkforce.backend.modules.timesheet.service;
 import com.hrmworkforce.backend.modules.leave.event.LeaveDaysChangedEvent;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,12 @@ public class TimesheetLeaveListener {
 
     private final TimesheetService timesheetService;
     private final TimesheetLateChangeService lateChangeService;
+    private final TimesheetPeriodGuard periodGuard;
+
+    @EventListener
+    public void checkOfficeClosing(LeaveDaysChangedEvent event) {
+        periodGuard.assertNotFrozen(event.employeeId(), event.from(), event.to());
+    }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)

@@ -212,7 +212,7 @@ public class MissingOutDecisionService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Employee not found"));
 
         // Khóa kỳ trước, khóa nhân viên sau (thứ tự cố định); kỳ đã LOCKED thì 409 PERIOD_LOCKED, không ghi gì.
-        periodGuard.assertOpen(day);
+        periodGuard.assertOpen(employeeId, day);
         // Từ đây mọi đọc đều dưới khóa của nhân viên: người đến sau thấy kết quả của người trước.
         timesheetService.lockEmployee(employeeId);
         DayState before = readDay(employeeId, day);

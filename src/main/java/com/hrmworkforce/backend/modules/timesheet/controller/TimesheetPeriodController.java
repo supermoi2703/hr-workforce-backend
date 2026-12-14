@@ -5,9 +5,12 @@ import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LateCh
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LateChangeResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockCheckResponse;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.LockResponse;
+import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.OfficeClosingRow;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.PeriodRow;
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.PeriodStatusResponse;
+import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetPeriodDtos.ReopenOfficeRequest;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetLateChangeService;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetOfficeClosingService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetPeriodService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.YearMonth;
 import java.util.List;
+import java.util.UUID;
 
 /*
  Kỳ công và thay đổi muộn. Cùng tiền tố /api/timesheet-days với các controller timesheet khác (đặc tả đề xuất
@@ -40,6 +44,7 @@ public class TimesheetPeriodController {
 
     private final TimesheetPeriodService periodService;
     private final TimesheetLateChangeService lateChangeService;
+    private final TimesheetOfficeClosingService officeClosingService;
 
     @Operation(summary = "The 12 timesheet periods of a year with status and blocker count (lazily created)")
     @GetMapping("/periods")
@@ -54,7 +59,7 @@ public class TimesheetPeriodController {
         return ApiResponse.ok(periodService.status(month));
     }
 
-    @Operation(summary = "Read-only check before closing: undecided missing check-out days and warnings, "
+    @Operation(summary = "Read-only check before closing: unclosed offices, blockers and warnings, "
             + "cut to the caller's data scope")
     @GetMapping("/periods/{month}/lock-check")
     @PreAuthorize("hasAuthority('attendance:manage')")
@@ -62,13 +67,37 @@ public class TimesheetPeriodController {
         return ApiResponse.ok(periodService.lockCheck(month));
     }
 
-    @Operation(summary = "Close a period: recompute the whole month, then lock. Company-wide scope only. "
+    @Operation(summary = "Lock a period after every office has closed. Company-wide scope only. "
             + "Second call returns alreadyLocked; 409 LOCK_BLOCKED_MISSING_OUT / PERIOD_LOCK_IN_PROGRESS / "
-            + "PERIOD_NOT_ENDED")
+            + "PERIOD_NOT_ENDED / OFFICES_NOT_CLOSED")
     @PostMapping("/periods/{month}/lock")
     @PreAuthorize("hasAuthority('attendance:manage')")
     public ApiResponse<LockResponse> lock(@PathVariable String month) {
         return ApiResponse.ok(periodService.lock(month));
+    }
+
+    @Operation(summary = "List timesheet office closings for the month and the caller's office scope")
+    @GetMapping("/periods/{month}/offices")
+    @PreAuthorize("hasAuthority('attendance:manage')")
+    public ApiResponse<List<OfficeClosingRow>> offices(@PathVariable String month) {
+        return ApiResponse.ok(officeClosingService.list(month));
+    }
+
+    @Operation(summary = "Close or supplement an office timesheet after month end if there are no missing check-outs, "
+            + "pending overtime requests or unanswered disputes")
+    @PostMapping("/periods/{month}/offices/{officeId}/close")
+    @PreAuthorize("hasAuthority('attendance:manage')")
+    public ApiResponse<OfficeClosingRow> closeOffice(@PathVariable String month, @PathVariable UUID officeId) {
+        return ApiResponse.ok(officeClosingService.close(month, officeId));
+    }
+
+    @Operation(summary = "Return an office timesheet before the period is locked, with a mandatory reason. "
+            + "Company-wide scope only")
+    @PostMapping("/periods/{month}/offices/{officeId}/reopen")
+    @PreAuthorize("hasAuthority('attendance:manage')")
+    public ApiResponse<OfficeClosingRow> reopenOffice(@PathVariable String month, @PathVariable UUID officeId,
+                                                       @Valid @RequestBody ReopenOfficeRequest request) {
+        return ApiResponse.ok(officeClosingService.reopen(month, officeId, request.reason()));
     }
 
     @Operation(summary = "Record a late-change flag for a day of a LOCKED period (payroll turns it into ADJUST). "

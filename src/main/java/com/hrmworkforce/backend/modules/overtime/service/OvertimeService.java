@@ -88,12 +88,13 @@ public class OvertimeService {
             throw new BusinessException(ErrorCode.OVERTIME_SELF_ASSIGN);
         }
         EmployeeSummary employee = employee(request.employeeId());
-        lock(employee.id());
         OvertimeTaskRef task = taskQueryService.requireOvertimeTask(request.taskId(), employee.id(),
                 request.workDate());
         if (!task.managerEmployeeIds().contains(me)) {
             throw new BusinessException(ErrorCode.OVERTIME_NOT_PROJECT_MANAGER);
         }
+        timesheetQueryService.assertOfficeUnfrozen(employee.id(), request.workDate());
+        lock(employee.id());
         Window window = rules.window(request.workDate(), request.startTime(), request.endTime(),
                 timesheetQueryService.zoneOf(employee));
         if (!window.start().isAfter(clock.instant())) {
@@ -198,8 +199,9 @@ public class OvertimeService {
     public OvertimeRequestResponse claim(ClaimRequest request) {
         UUID me = currentUserProvider.requireEmployeeId();
         EmployeeSummary employee = employee(me);
-        lock(me);
         LocalDate day = request.workDate();
+        timesheetQueryService.assertOfficeUnfrozen(me, day);
+        lock(me);
         OvertimeTaskRef task = taskQueryService.requireOvertimeTask(request.taskId(), me, day);
         if (today(employee).isAfter(drafts.deadline(employee, day))) {
             throw new BusinessException(ErrorCode.OVERTIME_CLAIM_WINDOW_CLOSED);
