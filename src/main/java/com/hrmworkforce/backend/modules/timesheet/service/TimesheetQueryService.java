@@ -162,6 +162,11 @@ public class TimesheetQueryService {
         return periodGuard.isLocked(day);
     }
 
+    // Đường tạo phiếu làm thêm giữ khóa kỳ đến hết giao dịch.
+    public void assertOfficeUnfrozen(UUID employeeId, LocalDate day) {
+        periodGuard.assertNotFrozen(employeeId, day, day);
+    }
+
     // Trạng thái hiển thị cho API đọc. Quyết định ghi vẫn dùng isLocked để giữ khóa kỳ công.
     public boolean isPeriodLocked(LocalDate day) {
         return periodGuard.isLockedSnapshot(day);

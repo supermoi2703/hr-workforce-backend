@@ -7,6 +7,7 @@ import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetConfirmationDtos.
 import com.hrmworkforce.backend.modules.timesheet.dto.TimesheetConfirmationDtos.RespondRequest;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetConfirmationService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -38,7 +40,7 @@ public class TimesheetConfirmationController {
         return ApiResponse.ok(service.mine(month));
     }
 
-    @Operation(summary = "Confirm or dispute my monthly timesheet (after the month ends, before it is locked)")
+    @Operation(summary = "Confirm or dispute my monthly timesheet (after month end and before office closing)")
     @PostMapping("/periods/{month}/my-confirmation")
     @PreAuthorize("hasAuthority('attendance:punch')")
     public ApiResponse<MyConfirmationResponse> respond(@PathVariable String month,
@@ -49,8 +51,11 @@ public class TimesheetConfirmationController {
     @Operation(summary = "Counts and disputes of a month, limited to the caller's data scope")
     @GetMapping("/periods/{month}/confirmations")
     @PreAuthorize("hasAuthority('attendance:manage')")
-    public ApiResponse<ConfirmationSummary> summary(@PathVariable String month) {
-        return ApiResponse.ok(service.summary(month));
+    public ApiResponse<ConfirmationSummary> summary(
+            @PathVariable String month,
+            @Parameter(description = "Filter the dispute list by current office. Counts stay scoped to the caller.")
+            @RequestParam(required = false) UUID officeId) {
+        return ApiResponse.ok(service.summary(month, officeId));
     }
 
     @Operation(summary = "Record how HR handled a dispute")

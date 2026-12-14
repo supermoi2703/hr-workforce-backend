@@ -62,7 +62,7 @@ public class TimesheetAdjustmentService {
         EmployeeSummary employee = employeeQueryService.findById(employeeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
 
-        periodGuard.assertOpen(date);
+        periodGuard.assertOpen(employeeId, date);
         timesheetService.lockEmployee(employeeId);
         ZoneId zone = workScheduleService.zoneOf(employee);
         if (!date.isBefore(LocalDate.ofInstant(clock.instant(), zone))

@@ -15,6 +15,7 @@ import com.hrmworkforce.backend.modules.timesheet.service.MissingOutDecisionServ
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetAdjustmentService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetPeriodGuard;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetPeriodService;
+import com.hrmworkforce.backend.modules.timesheet.service.TimesheetOfficeClosingService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetQueryService;
 import com.hrmworkforce.backend.modules.timesheet.service.TimesheetService;
 import com.hrmworkforce.backend.modules.user.constant.RoleCodes;
@@ -93,6 +94,7 @@ class TimesheetAdjustmentIncidentIntegrationTest extends AbstractIntegrationTest
     @Autowired private TimesheetService sheets;
     @Autowired private TimesheetQueryService query;
     @Autowired private TimesheetPeriodService periods;
+    @Autowired private TimesheetOfficeClosingService officeClosings;
     @Autowired private TimesheetPeriodGuard guard;
     @Autowired private PolicySettings policy;
 
@@ -307,6 +309,7 @@ class TimesheetAdjustmentIncidentIntegrationTest extends AbstractIntegrationTest
         adjust(an, "1", "confirmed", null);
         assertThat(decisions.pending(hn, DAY, DAY)).isEmpty();
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periods.lock(MONTH.toString());
     }
 
@@ -453,6 +456,7 @@ class TimesheetAdjustmentIncidentIntegrationTest extends AbstractIntegrationTest
         UUID id = incidents.create(create(hn, DAY, "08:00", "17:30", "Power outage")).id();
         adjust(cuc, "0.5", "confirmed", null);
         people.login(lan);
+        TimesheetOfficeClosingFixtures.closeAll(officeClosings, MONTH.toString());
         periods.lock(MONTH.toString());
         assertThat(dayRow(an)).containsEntry("status", "INCIDENT");
         assertThat(dayRow(cuc)).containsEntry("paid_units_source", "HR_ADJUST");
@@ -474,7 +478,7 @@ class TimesheetAdjustmentIncidentIntegrationTest extends AbstractIntegrationTest
                 from employees cross join generate_series(1, 200) as series(i) where id = ?
                 """, largeOffice.toString(), largeOffice, an.getEmployeeId());
         people.login(lan);
-        guard.assertOpen(DAY);
+        guard.assertOpen(an.getEmployeeId(), DAY);
         var statistics = entityManagerFactory.unwrap(SessionFactory.class).getStatistics();
         boolean enabled = statistics.isStatisticsEnabled();
         statistics.setStatisticsEnabled(true);

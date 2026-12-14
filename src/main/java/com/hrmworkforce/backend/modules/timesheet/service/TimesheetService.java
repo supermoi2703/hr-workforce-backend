@@ -36,6 +36,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -153,18 +154,18 @@ public class TimesheetService {
 
     /*
      Tính lại các ngày đã tới trong [from, to] của một người (sau khi đơn nghỉ được duyệt / hủy, có lần chấm, hoặc
-     sau khi ghi giải trình / quyết định / sự cố / sửa công). Lấy khóa advisory của nhân viên trước khi đọc bất cứ dữ
-     liệu nào; khóa giữ tới hết giao dịch. Chỉ ghi timesheet_days, không ghi bảng quyết định, giải trình, sự cố, sửa
+     sau khi ghi giải trình / quyết định / sự cố / sửa công). Giữ khóa chia sẻ của kỳ trước khóa advisory nhân viên. Chỉ ghi timesheet_days, không ghi bảng quyết định, giải trình, sự cố, sửa
      công, vết. Bên gọi phải dùng chung giao dịch (REQUIRED), không REQUIRES_NEW (sẽ tự khóa chết).
-     Đường hệ thống (chế độ mềm): ngày thuộc kỳ LOCKED bị bỏ qua, không ném lỗi.
+     Đường hệ thống (chế độ mềm): ngày đã chốt văn phòng hoặc thuộc kỳ LOCKED bị bỏ qua, không ném lỗi.
      */
     @Transactional
     public void recompute(UUID employeeId, LocalDate from, LocalDate to) {
-        lockEmployee(employeeId);
         employeeQueryService.findById(employeeId).ifPresent(employee -> {
             LocalDate today = workScheduleService.today(employee);
             LocalDate last = to.isAfter(today) ? today : to;
-            if (!from.isAfter(last) && !allLocked(from, last)) {
+            if (!from.isAfter(last) && !allLocked(from, last)
+                    && !allFrozen(employeeId, from, last)) {
+                lockEmployee(employeeId);
                 refresh(List.of(employee), from, last, true);
             }
         });
@@ -191,6 +192,20 @@ public class TimesheetService {
             return refresh(employees, from, to, true);
         }
         return List.of();
+    }
+
+    // Khóa FOR UPDATE của kỳ đã loại mọi đường ghi khác trong tháng.
+    void recomputeUnderPeriodLock(List<EmployeeSummary> employees, LocalDate from, LocalDate to) {
+        if (!employees.isEmpty()) {
+            refresh(employees, from, to, true);
+        }
+    }
+
+    private boolean allFrozen(UUID employeeId, LocalDate from, LocalDate to) {
+        Set<LocalDate> frozen = periodGuard.frozenMonths(List.of(employeeId), from, to)
+                .getOrDefault(employeeId, Set.of());
+        return java.time.temporal.ChronoUnit.MONTHS.between(YearMonth.from(from), YearMonth.from(to)) + 1
+                == frozen.size();
     }
 
     private boolean allLocked(LocalDate from, LocalDate to) {
@@ -225,7 +240,8 @@ public class TimesheetService {
 
     // Dòng đã lưu của các ngày thuộc kỳ LOCKED (đường đọc không tính lại kỳ đã khóa).
     private Map<UUID, Map<LocalDate, TimesheetDayResponse>> storedLockedDays(List<UUID> ids, LocalDate from,
-                                                                            LocalDate to, Set<LocalDate> locked) {
+                                                                            LocalDate to, Set<LocalDate> locked,
+                                                                         Map<UUID, Set<LocalDate>> frozen) {
         Map<UUID, Map<LocalDate, TimesheetDayResponse>> stored = new java.util.HashMap<>();
         jdbcTemplate.query(con -> {
             java.sql.PreparedStatement ps = con.prepareStatement(STORED_DAYS);
@@ -235,14 +251,16 @@ public class TimesheetService {
             return ps;
         }, (RowCallbackHandler) rs -> {
             LocalDate day = rs.getObject("work_date", LocalDate.class);
-            if (!locked.contains(TimesheetPeriodGuard.monthStart(day))) {
+            UUID employeeId = rs.getObject("employee_id", UUID.class);
+            LocalDate month = TimesheetPeriodGuard.monthStart(day);
+            if (!locked.contains(month) && !frozen.getOrDefault(employeeId, Set.of()).contains(month)) {
                 return;
             }
             java.sql.Time start = rs.getTime("scheduled_start");
             java.sql.Time end = rs.getTime("scheduled_end");
             String leavePart = rs.getString("leave_part");
             String remotePart = rs.getString("remote_part");
-            stored.computeIfAbsent(rs.getObject("employee_id", UUID.class), k -> new java.util.HashMap<>()).put(day,
+            stored.computeIfAbsent(employeeId, k -> new java.util.HashMap<>()).put(day,
                     new TimesheetDayResponse(day, com.hrmworkforce.backend.modules.calendar.enums.DayType
                             .valueOf(rs.getString("day_type")),
                             com.hrmworkforce.backend.modules.timesheet.enums.TimesheetStatus
@@ -270,6 +288,11 @@ public class TimesheetService {
 
     private List<EmployeeTimesheet> refresh(List<EmployeeSummary> employees, LocalDate from, LocalDate to,
                                             boolean employeesLocked) {
+        Set<LocalDate> locked = periodGuard.lockedMonths(from, to);
+        List<UUID> ids = employees.stream().map(EmployeeSummary::id).toList();
+        Map<UUID, Set<LocalDate>> frozen = periodGuard.frozenMonths(ids, from, to);
+        Map<UUID, Map<LocalDate, TimesheetDayResponse>> stored = locked.isEmpty() && frozen.isEmpty() ? Map.of()
+                : storedLockedDays(ids, from, to, locked, frozen);
         // Khóa trước khi đọc lần chấm, đơn và bảng quyết định.
         Set<UUID> writable = new HashSet<>();
         employees.stream().map(EmployeeSummary::id).sorted().forEach(id -> {
@@ -278,7 +301,6 @@ public class TimesheetService {
             }
         });
         Map<UUID, Map<LocalDate, AppliedSchedule>> schedules = workScheduleService.schedulesOf(employees, from, to);
-        List<UUID> ids = employees.stream().map(EmployeeSummary::id).toList();
         Map<UUID, Map<LocalDate, DailyPunches>> punches = attendancePunchService
                 .dailyPunches(ids, from, to).stream()
                 .collect(Collectors.groupingBy(DailyPunches::employeeId,
@@ -295,9 +317,6 @@ public class TimesheetService {
         record RemotePolicies(boolean requiresPunch, int minSpan) {}
         Map<OfficeDay, DayPolicies> dayPolicies = new HashMap<>();
         Map<OfficeDay, RemotePolicies> remotePolicies = new HashMap<>();
-        Set<LocalDate> locked = periodGuard.lockedMonths(from, to);
-        Map<UUID, Map<LocalDate, TimesheetDayResponse>> stored = locked.isEmpty() ? Map.of()
-                : storedLockedDays(ids, from, to, locked);
         Instant now = clock.instant();
         List<Object[]> rows = new ArrayList<>();
         List<EmployeeTimesheet> result = new ArrayList<>();
@@ -310,8 +329,18 @@ public class TimesheetService {
             Map<LocalDate, Map<PaidUnitsSource, DayOverride>> myOverrides = overrides.getOrDefault(employee.id(),
                     Map.of());
             boolean canWrite = writable.contains(employee.id());
+            Set<LocalDate> frozenForEmployee = frozen.getOrDefault(employee.id(), Set.of());
+            Map<LocalDate, TimesheetDayResponse> savedDays = stored.getOrDefault(employee.id(), Map.of());
             List<TimesheetDayResponse> days = new ArrayList<>();
             schedules.get(employee.id()).forEach((day, applied) -> {
+                LocalDate month = TimesheetPeriodGuard.monthStart(day);
+                if (frozenForEmployee.contains(month) && !locked.contains(month)) {
+                    TimesheetDayResponse saved = savedDays.get(day);
+                    if (saved != null) {
+                        days.add(saved);
+                    }
+                    return;
+                }
                 DailyPunches p = mine.get(day);
                 LeavePart remote = myRemotes.get(day);
                 // Chỉ đọc tham số khi ngày đó có WFH: bảng công đội có nhiều người × nhiều ngày.
@@ -325,9 +354,9 @@ public class TimesheetService {
                 ComputedDay computed = computeDay(day, today, applied, p, myLeaves.get(day), remote,
                         remotePolicy.requiresPunch(), remotePolicy.minSpan(), zone, myOverrides.getOrDefault(day, Map.of()),
                         policy.rounding(), policy.minSpan());
-                if (locked.contains(TimesheetPeriodGuard.monthStart(day))) {
+                if (locked.contains(month)) {
                     // Kỳ đã khóa: trả dòng đã lưu (nếu có), không upsert (TS-11).
-                    TimesheetDayResponse saved = stored.getOrDefault(employee.id(), Map.of()).get(day);
+                    TimesheetDayResponse saved = savedDays.get(day);
                     TimesheetDayResponse r = computed.response();
                     days.add(saved == null ? r : new TimesheetDayResponse(saved.workDate(), saved.dayType(),
                             saved.status(), r.scheduleSource(), saved.scheduledStart(), saved.scheduledEnd(),

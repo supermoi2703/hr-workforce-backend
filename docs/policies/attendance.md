@@ -76,7 +76,7 @@ Công ty chấm công **bằng khuôn mặt**. Có hai cách:
 
 - Ngày làm tại văn phòng: giờ vào và giờ ra phải cách nhau ít nhất **một nửa khung giờ phải làm**, không đủ thì tính là thiếu giờ ra. Tham số `attendance.min_span_percent` (mặc định 50).
 - **Giải trình** là một yêu cầu có duyệt (`approval.md`): ghi ngày, giờ vào/ra thực tế và lý do. Duyệt xong thì bảng công ngày đó được tính lại theo giờ giải trình.
-- Giải trình phải gửi **trước khi HR chốt công** của tháng đó. Sau khi chốt, xem [mục 9](#9-sau-khi-chốt-công).
+- Nhân viên gửi giải trình trước khi công của mình được chốt ở văn phòng. Trong lúc kỳ còn mở, quản lý và HR chỉ duyệt giải trình của người chưa chốt. Vẫn có thể từ chối hoặc rút giải trình.
 - HR có thể **sửa công** trực tiếp, nhưng bắt buộc ghi lý do. Mọi lần sửa đều được lưu vết.
 
 ## 6. Sự cố hệ thống chấm công
@@ -103,9 +103,10 @@ Nhân viên bị gỡ khuôn mặt (rút đồng ý ở [mục 3](#3-đăng-ký-
 
 ## 9. Sau khi chốt công
 
-- Cuối tháng HR **chốt công**. Nhân viên được xem bảng công và bấm "Xác nhận" hoặc "Thắc mắc" trước khi chốt.
-- Sau khi chốt, bảng công của tháng đó **không sửa được nữa**.
-- Sai sót phát hiện sau khi chốt (giải trình gửi muộn, đơn được duyệt muộn) được xử lý thành **khoản điều chỉnh ở kỳ lương sau**. Ngày công của tháng cũ không bị sửa.
+- Sau khi hết tháng, nhân viên xem bảng công và bấm **Xác nhận** hoặc **Thắc mắc**. HR chốt từng văn phòng khi đã xử lý hết ngày thiếu giờ ra, phiếu làm thêm chờ và thắc mắc chưa trả lời của người chưa chốt. Chưa phản hồi xác nhận chỉ là cảnh báo.
+- Bảng công của người đã chốt được giữ nguyên khi họ chuyển văn phòng. HR chốt bổ sung cho người chưa chốt chuyển đến.
+- Khi cần sửa trước khi chốt kỳ, HR toàn công ty trả lại công văn phòng và ghi lý do. HR văn phòng nhận thông báo và có thể chốt lại sau khi xử lý.
+- HR toàn công ty chốt kỳ khi tất cả người làm việc trong tháng đã được chốt ở văn phòng. Sai sót phát hiện sau đó được ghi nhận để điều chỉnh ở kỳ lương sau.
 
 ## 10. Ảnh chấm công
 
@@ -122,7 +123,7 @@ Nhân viên bị gỡ khuôn mặt (rút đồng ý ở [mục 3](#3-đăng-ký-
 |---|---|---|---|
 | 1 | Số phút cho phép đi muộn / về sớm | **Đã chốt 30/10:** không có thời gian cho phép, muộn từ giây đầu tiên (số phút làm tròn lên); nghỉ trưa cố định 12:00–13:00 | Làm ở nhánh `feature/work-schedule` |
 | 2 | WFH có bắt buộc chấm công không | **Đã chốt 06/11:** bắt buộc chấm vào và ra, tham số `attendance.remote_requires_punch` mặc định bật | Chưa có, làm cùng đơn WFH |
-| 3 | Ghi nhận sự cố (mục 6) | Có, HR ghi nhận theo văn phòng và khung giờ | Chưa có |
+| 3 | Ghi nhận sự cố (mục 6) | Có, HR ghi nhận theo văn phòng và khung giờ | Đã làm (trang Sự cố chấm công) |
 | 4 | Cách chấm thay thế (mục 8) | **Đã chốt 06/11:** không có. Đăng ký khuôn mặt ngày nhận việc là điều kiện của mọi cách chấm; trường hợp ngoại lệ thì HR sửa công có lý do | Không cần làm. HR sửa công thuộc 2.6, chưa có |
 | 5 | Đánh dấu "chấm ngoài văn phòng" (mục 7) | **Đã chốt 06/11:** có, gắn cờ theo ngày | Chưa có, làm cùng đơn WFH |
 | 6 | Ai xem ảnh (mục 10) | Bản thân và HR trong phạm vi dữ liệu | Đã làm ở T3c BE cho lịch sử chấm công và API file |

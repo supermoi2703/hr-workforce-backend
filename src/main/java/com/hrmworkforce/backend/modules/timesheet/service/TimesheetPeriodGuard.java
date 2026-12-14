@@ -16,53 +16,72 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
-/*
- Cổng kiểm kỳ công cho mọi đường ghi vào bảng công (việc 2.6, kich-ban-chot-ky.md mục 4.1). Hai chế độ:
-  - nghiêm assertOpen: hành động của người dùng (quyết, giải trình, đơn đổi công): kỳ LOCKED thì 409 PERIOD_LOCKED;
-  - mềm lockedMonths / isLocked: đường hệ thống (recompute, listener, job, đọc): chỉ cho biết tháng nào đã khóa để bỏ
-    qua ngày thuộc tháng đó, không ném lỗi.
- Khóa: cả hai chế độ lấy select ... for share dòng kỳ, còn chốt giữ for update ở bước cuối (TimesheetPeriodService),
- nên chốt chờ mọi lần ghi đang chạy xong và lần ghi đến sau thấy LOCKED. Thứ tự khóa cố định: dòng kỳ trước, khóa
- advisory nhân viên sau; nơi gọi chế độ nghiêm phải gọi TRƯỚC TimesheetService.lockEmployee.
- Chế độ nghiêm tạo lười dòng kỳ (insert ... on conflict do nothing) để có dòng mà khóa; chế độ mềm chỉ đọc dòng có
- sẵn (tháng chưa có dòng là OPEN, G1). Kết quả được nhớ theo giao dịch (một truy vấn mỗi tháng): đã giữ for share thì
- trạng thái không đổi được cho tới hết giao dịch. Phải gọi trong giao dịch ghi (không dùng được trong giao dịch
- chỉ đọc vì Postgres không cho for share ở đó).
- */
+// Mọi đường ghi giữ FOR SHARE dòng kỳ trước khi kiểm tra đóng băng.
 @Component
 @RequiredArgsConstructor
 public class TimesheetPeriodGuard {
 
     private enum State {
-        // Mềm: tháng chưa có dòng, coi là OPEN nhưng chưa giữ khóa (chế độ nghiêm vẫn phải tạo dòng và khóa).
-        UNSEEN_OPEN, OPEN, LOCKED
+        OPEN, LOCKED
     }
 
     private final JdbcTemplate jdbcTemplate;
 
-    // Chế độ nghiêm: ném 409 PERIOD_LOCKED nếu bất kỳ ngày nào trong [from, to] thuộc kỳ LOCKED (G9).
     @Transactional(propagation = Propagation.MANDATORY)
-    public void assertOpen(LocalDate from, LocalDate to) {
-        for (LocalDate month : monthsOf(from, to)) {
-            if (strictState(month) == State.LOCKED) {
-                throw new BusinessException(ErrorCode.PERIOD_LOCKED,
-                        "The timesheet period %s is locked; record a late change for the next period instead"
-                                .formatted(month.toString().substring(0, 7)));
-            }
+    public void assertOpen(UUID employeeId, LocalDate from, LocalDate to) {
+        assertPeriodsOpen(from, to);
+        assertNotFrozen(employeeId, from, to);
+    }
+
+    public void assertOpen(UUID employeeId, LocalDate day) {
+        assertOpen(employeeId, day, day);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void assertOfficeOpen(UUID officeId, LocalDate from, LocalDate to) {
+        assertPeriodsOpen(from, to);
+        if (Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                select exists (
+                    select 1 from timesheet_office_closings c
+                    join timesheet_office_closing_employees f on f.closing_id = c.id
+                    where c.office_id = ? and c.period_month between ? and ?
+                )
+                """, Boolean.class, officeId, monthStart(from), monthStart(to)))) {
+            throw new BusinessException(ErrorCode.OFFICE_TIMESHEET_CLOSED);
         }
     }
 
-    public void assertOpen(LocalDate day) {
-        assertOpen(day, day);
+    void assertPeriodsOpen(LocalDate from, LocalDate to) {
+        Set<LocalDate> locked = lockedMonths(from, to);
+        if (!locked.isEmpty()) {
+            throw new BusinessException(ErrorCode.PERIOD_LOCKED,
+                    "The timesheet period %s is locked; record a late change for the next period instead"
+                            .formatted(locked.iterator().next().toString().substring(0, 7)));
+        }
     }
 
-    // Chế độ mềm: các tháng (ngày 1) đã LOCKED chạm [from, to].
+    // Duyệt phép, giải trình, OT giữ hành vi cũ của kỳ LOCKED.
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void assertNotFrozen(UUID employeeId, LocalDate from, LocalDate to) {
+        lockedMonths(from, to);
+        if (Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                select exists (
+                    select 1 from timesheet_office_closing_employees f
+                    join timesheet_periods p using (period_month)
+                    where f.employee_id = ? and f.period_month between ? and ? and p.status = 'OPEN'
+                )
+                """, Boolean.class, employeeId, monthStart(from), monthStart(to)))) {
+            throw new BusinessException(ErrorCode.OFFICE_TIMESHEET_CLOSED);
+        }
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public Set<LocalDate> lockedMonths(LocalDate from, LocalDate to) {
         Set<LocalDate> locked = new LinkedHashSet<>();
         for (LocalDate month : monthsOf(from, to)) {
-            if (softState(month) == State.LOCKED) {
+            if (lockShared(month) == State.LOCKED) {
                 locked.add(month);
             }
         }
@@ -71,7 +90,32 @@ public class TimesheetPeriodGuard {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean isLocked(LocalDate day) {
-        return softState(monthStart(day)) == State.LOCKED;
+        return lockShared(monthStart(day)) == State.LOCKED;
+    }
+
+    // Bên gọi đã giữ khóa dòng kỳ. Đọc một lần cho cả lô.
+    Map<UUID, Set<LocalDate>> frozenMonths(List<UUID> employees, LocalDate from, LocalDate to) {
+        Map<UUID, Set<LocalDate>> frozen = new HashMap<>();
+        jdbcTemplate.query(con -> {
+            var statement = con.prepareStatement("""
+                    select employee_id, period_month from timesheet_office_closing_employees
+                    where period_month between ? and ? and employee_id = any(?)
+                    """);
+            statement.setObject(1, monthStart(from));
+            statement.setObject(2, monthStart(to));
+            statement.setArray(3, con.createArrayOf("uuid", employees.toArray()));
+            return statement;
+        }, (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                frozen.computeIfAbsent(rs.getObject("employee_id", UUID.class), id -> new LinkedHashSet<>())
+                        .add(rs.getObject("period_month", LocalDate.class)));
+        return frozen;
+    }
+
+    boolean isFrozenSnapshot(UUID employeeId, LocalDate day) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                select exists (select 1 from timesheet_office_closing_employees
+                               where period_month = ? and employee_id = ?)
+                """, Boolean.class, monthStart(day), employeeId));
     }
 
     boolean isLockedSnapshot(LocalDate day) {
@@ -100,42 +144,28 @@ public class TimesheetPeriodGuard {
         return months;
     }
 
-    private State strictState(LocalDate month) {
-        Map<LocalDate, State> cache = cache();
-        State known = cache == null ? null : cache.get(month);
-        if (known == State.OPEN || known == State.LOCKED) {
-            return known;
-        }
+    void ensureRow(LocalDate month) {
         jdbcTemplate.update("""
-                insert into timesheet_periods (period_month, start_date, end_date) values (?, ?, ?)
+                insert into timesheet_periods (period_month, start_date, end_date)
+                select ?, ?, ? where not exists (select 1 from timesheet_periods where period_month = ?)
                 on conflict (period_month) do nothing
-                """, month, month, month.plusMonths(1).minusDays(1));
-        State state = readLocked(month);
-        if (cache != null) {
-            cache.put(month, state);
-        }
-        return state;
+                """, month, month, month.plusMonths(1).minusDays(1), month);
     }
 
-    private State softState(LocalDate month) {
+    private State lockShared(LocalDate month) {
         Map<LocalDate, State> cache = cache();
         State known = cache == null ? null : cache.get(month);
         if (known != null) {
             return known;
         }
-        List<String> rows = jdbcTemplate.queryForList(
+        ensureRow(month);
+        String status = jdbcTemplate.queryForObject(
                 "select status from timesheet_periods where period_month = ? for share", String.class, month);
-        State state = rows.isEmpty() ? State.UNSEEN_OPEN : "LOCKED".equals(rows.getFirst()) ? State.LOCKED : State.OPEN;
+        State state = "LOCKED".equals(status) ? State.LOCKED : State.OPEN;
         if (cache != null) {
             cache.put(month, state);
         }
         return state;
-    }
-
-    private State readLocked(LocalDate month) {
-        String status = jdbcTemplate.queryForObject(
-                "select status from timesheet_periods where period_month = ? for share", String.class, month);
-        return "LOCKED".equals(status) ? State.LOCKED : State.OPEN;
     }
 
     // Bộ nhớ theo giao dịch hiện tại; null nếu không có đồng bộ giao dịch (không nhớ, mỗi lần hỏi lại).
@@ -151,6 +181,16 @@ public class TimesheetPeriodGuard {
         Map<LocalDate, State> created = new HashMap<>();
         TransactionSynchronizationManager.bindResource(this, created);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void suspend() {
+                TransactionSynchronizationManager.unbindResource(TimesheetPeriodGuard.this);
+            }
+
+            @Override
+            public void resume() {
+                TransactionSynchronizationManager.bindResource(TimesheetPeriodGuard.this, created);
+            }
+
             @Override
             public void afterCompletion(int status) {
                 TransactionSynchronizationManager.unbindResourceIfPossible(TimesheetPeriodGuard.this);

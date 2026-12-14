@@ -97,17 +97,17 @@ public class AttendanceExplanationApprovalHandler implements ApprovalHandler {
      Phải gọi trong giao dịch.
      */
     public AttendanceExplanation lockAndLoad(UUID explanationId) {
-        UUID employeeId = repository.findEmployeeIdById(explanationId)
-                .orElseThrow(() -> new IllegalStateException("Explanation not found: " + explanationId));
-        timesheetService.lockEmployee(employeeId);
         AttendanceExplanation explanation = repository.findById(explanationId)
                 .orElseThrow(() -> new IllegalStateException("Explanation not found: " + explanationId));
+        periodGuard.isLocked(explanation.getWorkDate());
+        timesheetService.lockEmployee(explanation.getEmployeeId());
         entityManager.refresh(explanation);
         return explanation;
     }
 
     public void approve(AttendanceExplanation e, UUID actorUserId, String note) {
         requirePending(e);
+        periodGuard.assertNotFrozen(e.getEmployeeId(), e.getWorkDate(), e.getWorkDate());
         DaySnapshot before = snapshot(e.getEmployeeId(), e.getWorkDate());
         for (AttendanceExplanation old : repository.findByEmployeeIdAndWorkDateAndStatusAndCurrentTrue(
                 e.getEmployeeId(), e.getWorkDate(), ExplanationStatus.APPROVED)) {

@@ -647,7 +647,28 @@ erDiagram
     users |o--o{ timesheet_late_changes : "created_by"
     employees ||--o{ timesheet_confirmations : "employee_id"
     users |o--o{ timesheet_confirmations : "handled_by"
+    timesheet_periods ||--o{ timesheet_office_closings : "period_month"
+    offices ||--o{ timesheet_office_closings : "office_id"
+    users ||--o{ timesheet_office_closings : "closed_by"
+    users |o--o{ timesheet_office_closings : "reopened_by"
+    timesheet_office_closings ||--o{ timesheet_office_closing_employees : "period_month, closing_id"
+    employees ||--o{ timesheet_office_closing_employees : "employee_id"
 
+    timesheet_office_closings {
+        uuid id PK
+        date period_month FK
+        uuid office_id FK "tối đa một dòng chưa trả lại mỗi tháng và văn phòng"
+        uuid closed_by FK
+        timestamptz closed_at
+        uuid reopened_by FK
+        timestamptz reopened_at
+        varchar reopen_reason
+    }
+    timesheet_office_closing_employees {
+        date period_month PK,FK
+        uuid employee_id PK,FK
+        uuid closing_id FK
+    }
     timesheet_periods {
         uuid id PK
         date period_month UK "ngày 1 của tháng; tạo lười, chưa có dòng = OPEN"
@@ -1194,7 +1215,7 @@ erDiagram
 ```
 
 - `overtime_requests`: một bảng cho hai luồng. `ASSIGNED`: PM giao, nhân viên đồng ý / từ chối trước giờ bắt đầu, quá giờ chưa trả lời thì `EXPIRED`. `CLAIMED`: nhân viên khai sau khi làm (trong `overtime.claim_window_working_days` ngày làm việc), PM duyệt qua `approval_requests` (loại `OVERTIME`).
-- Phút được trả tính từ lần chấm (`attendance_punches`) giao với khung phiếu, trừ giờ làm chuẩn, tách đêm, làm tròn xuống `overtime.rounding_minutes`. Lương chỉ đọc phiếu `SETTLED`. Phiếu còn `WAIT_EMPLOYEE` / `WAIT_APPROVAL` trong tháng chặn chốt kỳ công (`LOCK_BLOCKED_PENDING_OVERTIME`).
+- Phút được trả tính từ lần chấm (`attendance_punches`) giao với khung phiếu, trừ giờ làm chuẩn, tách đêm, làm tròn xuống `overtime.rounding_minutes`. Lương chỉ đọc phiếu `SETTLED`. Phiếu còn `WAIT_EMPLOYEE` / `WAIT_APPROVAL` trong tháng chặn chốt văn phòng (`OFFICE_CLOSE_BLOCKED`). Kiểm tra khi chốt kỳ vẫn trả `LOCK_BLOCKED_PENDING_OVERTIME` nếu còn phiếu chờ.
 - Không có số tiền trong bảng. Xem [modules/overtime/README.md](../src/main/java/com/hrmworkforce/backend/modules/overtime/README.md).
 
 ### A12. KPI theo task (Trường, đề xuất KPI)

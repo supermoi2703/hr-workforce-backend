@@ -103,6 +103,7 @@ public class AttendanceExplanationService {
         EmployeeSummary employee = employeeQueryService.findById(employeeId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND, "Employee not found"));
         LocalDate day = cmd.workDate();
+        periodGuard.assertNotFrozen(employeeId, day, day);
         LocalDate today = workScheduleService.today(employee);
         if (!day.isBefore(today)) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Only a past day can be explained");
@@ -118,7 +119,7 @@ public class AttendanceExplanationService {
         }
 
         // Khóa kỳ trước, khóa nhân viên sau; kỳ đã LOCKED thì 409 PERIOD_LOCKED (G4), HR dùng late-changes.
-        periodGuard.assertOpen(day);
+        periodGuard.assertPeriodsOpen(day, day);
         timesheetService.lockEmployee(employeeId);
         timesheetService.recompute(employeeId, day);
         DaySnapshot before = handler.snapshot(employeeId, day);
@@ -209,6 +210,7 @@ public class AttendanceExplanationService {
     @Transactional
     public ExplanationResponse hrApprove(UUID id, String reason) {
         AttendanceExplanation e = hrLoad(id, reason);
+        periodGuard.assertNotFrozen(e.getEmployeeId(), e.getWorkDate(), e.getWorkDate());
         if (hasCurrentDecision(e.getEmployeeId(), e.getWorkDate())) {
             throw new BusinessException(ErrorCode.CONFLICT,
                     "HR has already decided this day, change that decision instead");

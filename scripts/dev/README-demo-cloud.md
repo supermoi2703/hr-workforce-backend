@@ -46,6 +46,14 @@ thành `SELECT coalesce(DATE '2026-12-27', current_date) AS today;`. Chỉ giả
 công và không mở lại việc đã DONE, nên sau khi chạy ngày giả mà muốn quay lại hôm nay thì phải dọn toàn bộ và seed lại.
 Ngày 26/12/2026 là thứ Bảy nên công có tới thứ Sáu 25/12.
 
+## Demo chốt công hai cấp
+
+Sau khi DB demo đã chạy Flyway qua `V20261214_1`, chạy [demo-cloud-two-level.sql](demo-cloud-two-level.sql) sau refresh. Khi giả lập ngày, dùng cùng ngày ở `coalesce(NULL::date, current_date)` trong cả hai script. Có thể chạy lại file này để chuẩn bị buổi demo tiếp theo.
+
+Tháng trước trở về `OPEN`. Hồ Chí Minh và Đà Nẵng đã chốt. Hà Nội còn ba ngày thiếu giờ ra và ba thắc mắc khác nhau, đồng thời có người đã xác nhận. HR Hà Nội xử lý rồi chốt để HR toàn công ty nhận thông báo và chốt kỳ.
+
+Nếu tháng trước đã có kỳ lương, file đặt lại kỳ lương về `OPEN`, bỏ kết quả tính, phiếu lương và dữ liệu phát hành liên quan, đồng thời giữ khoản nhập. Chốt lại kỳ công qua giao diện trước khi khóa kỳ lương. Refresh chỉ tạo kỳ chưa có nên giữ trạng thái `OPEN` của tháng đã chạy kịch bản này.
+
 ## Tài khoản của mọi nhân viên
 
 Ngoài 18 tài khoản demo, **mọi hồ sơ đang làm** (ACTIVE, ONBOARDING, ON_LEAVE) đều có tài khoản, đăng nhập bằng email
@@ -137,3 +145,5 @@ dù AI đoán đúng. Kiểm thử AI 08–09/12 trên DB local gặp đúng l�
 
 Phiên đăng nhập, thông báo và dữ liệu người dùng tự tạo trong buổi demo (đơn mới, việc mới) có thể chặn xóa theo khóa
 ngoại; xóa các bản ghi đó trước.
+
+Nếu đã chạy `demo-cloud-two-level.sql`, dọn danh sách người đóng băng trước lịch sử chốt văn phòng, rồi dọn các phản hồi demo trước khi xóa hồ sơ nhân viên. Dọn các quyết định công demo sau khi xóa dòng công tham chiếu hoặc bỏ tham chiếu `timesheet_days.decision_id`.

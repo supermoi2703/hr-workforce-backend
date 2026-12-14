@@ -100,6 +100,8 @@ phạm vi rộng hơn.
 
 `attendance:manage` là một mã duy nhất cho quyết ngày thiếu giờ ra (MISSING_OUT), ghi sự cố, HR sửa công và xem hàng chờ; HR chỉ xử lý nhân viên văn phòng mình, `HR_COMPANY` và Admin toàn công ty. Nhân viên tự giải trình công của mình không cần quyền này.
 
+Cùng quyền `attendance:manage`, HR văn phòng xem và chốt công văn phòng của mình. Tài khoản có phạm vi toàn công ty xem và chốt thay mọi văn phòng, trả lại công văn phòng có lý do trước khi chốt kỳ, và chốt kỳ khi đủ văn phòng.
+
 Quyền `payroll:*` (đặc tả lương mục 6): Admin hệ thống **không** có (ngoại lệ so với quy tắc "quyền mới gán ADMIN"; điểm mở 7, vẫn có thể gán qua `role:manage`), nên ADMIN 34 quyền chưa kể 4 quyền lương. `HR` chỉ có `payroll:read` (văn phòng mình); `payroll:manage`, `payroll:approve`, `payroll:config` chỉ `HR_COMPANY`. Quản lý và nhân viên không có quyền lương. Việc HR văn phòng xử lý thắc mắc phiếu lương chưa có quyền riêng, quyết khi viết luồng thắc mắc.
 
 Quyền `kpi:*` (đề xuất KPI, phiếu `docs/agent/tasks/kpi.md`): `kpi:read` cho HR xem KPI và tiến độ khóa trong phạm vi dữ liệu; `kpi:manage` cho HR công ty mở khóa tháng đã khóa, có lý do. PM chấm điểm và sếp trực tiếp xem, sửa, khóa KPI không cần quyền hệ thống (xét theo vai trò trong dự án và sơ đồ tổ chức).

@@ -39,6 +39,10 @@ Lưu **loại + tham số** (`params` jsonb), không lưu câu đã dịch: fron
 | `PROJECT_MANAGER_ASSIGNED` / `_REMOVED` | `ProjectManagerChangedEvent` | PM mới / PM cũ | projectCode, effectiveFrom | `/projects/{code}` |
 | `CONTRACT_EXPIRING` | job 08:00 | HR văn phòng (`OrgQueryService.hrOf`) | contractId, employeeId, employeeName, contractNumber, endDate | `/contracts` |
 | `MISSING_CHECKOUT` | job 08:00 | nhân viên còn dòng công chưa kết thúc trong 7 ngày gần nhất (trừ hôm nay) | workDate | `/timesheets` |
+| `TIMESHEET_DISPUTE_SENT` | Nhân viên gửi thắc mắc bảng công | HR cùng văn phòng, trừ người gửi. Khi không còn người nhận ở văn phòng, báo tài khoản đang hoạt động có role `HR_COMPANY`, trừ người gửi | employeeName, month | `/timesheets/periods?month=yyyy-MM` |
+| `TIMESHEET_DISPUTE_HANDLED` | HR trả lời thắc mắc bảng công | tài khoản đang hoạt động của nhân viên gửi thắc mắc | month | `/timesheets?month=yyyy-MM` |
+| `TIMESHEET_OFFICE_REOPENED` | HR toàn công ty trả lại công văn phòng | Tài khoản HR đang hoạt động ở văn phòng đó | officeName, month, reason | `/timesheets/periods?month=yyyy-MM` |
+| `TIMESHEET_OFFICES_CLOSED` | Văn phòng cuối cùng chốt công | Tài khoản `HR_COMPANY` đang hoạt động | month | `/timesheets/periods?month=yyyy-MM` |
 | `ANNOUNCEMENT_PUBLISHED` | `AnnouncementPublishedEvent` | người xem được bài, đúng luật của bảng tin: `COMPANY` mọi nhân viên, `OFFICE` cùng văn phòng, `DEPARTMENT` cùng phòng ban; **trừ người đăng** | announcementId, title | `/announcements/{id}` |
 | `WORKLOG_DELETED` | `WorklogDeletedEvent` (`WorklogListeners`, module `worklog`) | người log, khi người quản lý việc (PM, trưởng phòng chủ quản, giám đốc, Admin) xoá log của họ; tự xoá thì không báo | taskKey, workDate, minutes, deletedByName | `/projects/{code}?tab=list&task={key}` |
 | `FACE_ENROLLED` | `FaceEnrollmentService.enroll` (đăng ký hoặc đăng ký lại khuôn mặt) | tài khoản đang hoạt động của chính nhân viên, **trừ người đang thao tác**; chưa có tài khoản thì không báo. Khóa chống trùng gồm `enrolledAt` nên đăng ký lại vẫn được báo | photoCount | `/attendance/face-consent` |

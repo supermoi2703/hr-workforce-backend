@@ -33,7 +33,7 @@ public final class TimesheetConfirmationDtos {
     }
 
     /*
-     canRespond: kỳ còn mở, tháng đã kết thúc và người này có làm trong tháng. changed: tổng công hiện tại khác lúc trả
+     canRespond: tháng đã hết, kỳ còn mở và người có làm trong tháng chưa được chốt công. changed: tổng công hiện tại khác lúc trả
      lời. confirmation null khi chưa trả lời.
      */
     public record MyConfirmationResponse(String month, PeriodStatus status, boolean canRespond, BigDecimal paidUnits,
@@ -42,11 +42,14 @@ public final class TimesheetConfirmationDtos {
 
     public record Dispute(UUID id, UUID employeeId, String employeeCode, String name, String note,
                           BigDecimal respondedPaidUnits, BigDecimal paidUnits, Instant respondedAt, String handledNote,
-                          String handledByName, Instant handledAt) {
+                          String handledByName, Instant handledAt, UUID officeId, String officeName) {
+    }
+
+    public record OfficeDisputes(UUID officeId, String officeName, long disputed, long openDisputes) {
     }
 
     // Số người đếm trong phạm vi dữ liệu của HR. changed: đã xác nhận nhưng tổng công đổi sau đó.
     public record ConfirmationSummary(String month, long employees, long confirmed, long changed, long disputed,
-                                      long openDisputes, List<Dispute> disputes) {
+                                      long openDisputes, List<Dispute> disputes, List<OfficeDisputes> offices) {
     }
 }
