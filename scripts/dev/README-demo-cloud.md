@@ -11,24 +11,29 @@ trạng thái việc, công, OT, KPI, đơn chờ tính theo "hôm nay" giờ Vi
 2. Nếu DB cloud từng chạy seed C1 (bản cũ của `demo-cloud.sql`): dọn trước theo mục **Dọn toàn bộ** ở dưới.
 3. Supabase → SQL Editor → New query: dán toàn bộ [demo-cloud.sql](demo-cloud.sql), **Run**. Ngay sau đó, cùng ngày,
    dán [demo-cloud-refresh.sql](demo-cloud-refresh.sql), **Run** (có thể dán cả hai file vào một lần Run).
-   `demo-cloud.sql` chỉ dựng phần cố định; mọi dữ liệu đổi theo ngày nằm trong refresh.
-4. Chạy BE đã trỏ vào DB đó, rồi trên máy Windows:
+   `demo-cloud.sql` dựng phần cố định. Refresh cập nhật công, việc và đơn theo ngày.
+4. Nếu dùng kịch bản chốt công hai cấp, chạy [demo-cloud-two-level.sql](demo-cloud-two-level.sql). Sau đó chạy
+   [demo-cloud-kpi.sql](demo-cloud-kpi.sql) trong SQL Editor. KPI chụp việc đã tính và dùng dữ liệu công, điểm PM,
+   tham số có hiệu lực cuối tháng để tính hệ số. T-3 và T-2 đã khóa, T-1 đang duyệt.
+5. Nếu đã phát hành T-3 hoặc T-2 với dữ liệu cũ, đặt lại lương theo mục bên dưới. Chạy BE đã trỏ vào DB demo,
+   rồi chạy lệnh sau trên Windows.
    ```powershell
    .\scripts\dev\demo-cloud-payroll.ps1 -BaseUrl https://<api-staging> -Password <mật khẩu demo>
    ```
    Script gọi API thật: `hr.company` mở → khóa → tính → gửi duyệt, `hr.approver` duyệt, `hr.company` phát hành kỳ T-3
    và T-2. Kỳ T-1 **không** tạo, để tính trực tiếp khi demo. Chạy lại an toàn (bỏ qua bước đã làm); lỗi API thì in mã
-   HTTP + `code` và dừng.
+   HTTP + `code` và dừng. Chạy lương sau KPI vì phiếu lưu hệ số lúc tính. Script lương bỏ qua kỳ đã phát hành,
+   nên phiếu cũ chỉ nhận hệ số mới sau khi đặt lại và phát hành lại.
 
 Đo trên Postgres 17 local (DB sạch): `demo-cloud.sql` 1,2–2,1 s; refresh lần đầu 7–8 s, lần sau 4,6 s;
 script lương 1,9–2,7 s lần đầu, 0,2 s lần sau. DB sau tất cả khoảng 44 MB.
 
 ## Trước mỗi buổi demo
 
-Chạy lại [demo-cloud-refresh.sql](demo-cloud-refresh.sql) trong SQL Editor (sáng hôm demo). Refresh:
+Chạy lại [demo-cloud-refresh.sql](demo-cloud-refresh.sql) trong SQL Editor (sáng hôm demo).
 
 - thêm công / chấm công / phép / WFH đã duyệt từ T-3 tới **hôm qua** (không ghi đè ngày đã có);
-- chốt kỳ công T-3, T-2, T-1, mở kỳ tháng này; KPI T-3 / T-2 đã khóa, T-1 đang review;
+- tạo các kỳ công còn thiếu, với T-3, T-2, T-1 đã chốt và kỳ tháng này đang mở;
 - cập nhật trạng thái việc theo ngày: hết hạn → DONE (trừ việc trễ URGENT), đang trong khoảng → IN_PROGRESS,
   đúng ngày hạn → IN_REVIEW, chưa tới → TODO; thêm lịch sử và worklog tương ứng;
 - rút các đơn chờ seed đã qua ngày và tạo đơn chờ mới ở tuần này / tuần tới (phép, WFH, OT khai, OT do PM giao).
@@ -36,15 +41,21 @@ Chạy lại [demo-cloud-refresh.sql](demo-cloud-refresh.sql) trong SQL Editor (
 Việc nào người dùng đã sửa qua giao diện (`updated_by` khác rỗng) thì refresh không đụng. Chạy nhiều lần trong ngày
 không nhân đôi dữ liệu.
 
-**Giả lập ngày** (ví dụ xem trước ngày bảo vệ): trong refresh sửa dòng
+Chạy lại KPI sau refresh và sau bước chốt công hai cấp nếu dùng. Điểm PM đã nhập qua giao diện được giữ.
+Tháng T-1 dành ba lượt chấm CLVINAPAY cho `pm.hn@demo.local` và ít nhất bốn lượt duyệt đã đủ điểm cho
+`manager.hn@demo.local` trên bộ dữ liệu chuẩn. Nếu dùng kịch bản chốt công hai cấp, HR chốt kỳ công T-1 trước
+khi quản lý khóa từng dòng KPI. Khi phát hiện kỳ lương T-1, script KPI in thông báo và giữ nguyên kỳ lương.
+
+**Giả lập ngày** (ví dụ xem trước ngày bảo vệ). Thay `NULL::date` bằng cùng một ngày trong refresh, chốt công hai cấp,
+KPI và đặt lại lương nếu chạy các file đó. Ví dụ dùng ngày 27/12/2026.
 
 ```sql
-SELECT coalesce(NULL::date, current_date) AS today;
+SELECT coalesce(DATE '2026-12-27', current_date) AS today;
 ```
 
-thành `SELECT coalesce(DATE '2026-12-27', current_date) AS today;`. Chỉ giả lập **tiến** về sau: refresh không xóa
-công và không mở lại việc đã DONE, nên sau khi chạy ngày giả mà muốn quay lại hôm nay thì phải dọn toàn bộ và seed lại.
-Ngày 26/12/2026 là thứ Bảy nên công có tới thứ Sáu 25/12.
+Chỉ giả lập **tiến** về sau. Refresh không xóa công hay mở lại việc đã DONE. Muốn quay lại hôm nay sau khi chạy ngày
+giả thì dọn toàn bộ và seed lại.
+Ngày 26/12/2026 là thứ Bảy nên công có tới thứ Sáu 25/12. Script PowerShell phát hành T-3 / T-2 theo ngày chạy thực tế.
 
 ## Demo chốt công hai cấp
 
@@ -71,9 +82,9 @@ Mật khẩu chung **Password123**. Số liệu đo ngày 02/12/2026.
 | `admin@demo.local` | ADMIN, không gắn hồ sơ | Quản lý tài khoản, phân quyền, cấu hình hệ thống | Tài khoản hệ thống |
 | `hr.company@demo.local` | HR + HR_COMPANY | Dashboard nhân sự 12 tháng, hồ sơ, kỳ công; lập kỳ lương T-1: mở → khóa → tính → gửi duyệt → phát hành | Task DONE 16 / IN_PROGRESS 1 / TODO 9; phiếu lương T-3, T-2; 1 đơn WFH đang chờ; OT 9 đã chốt; KPI T-3, T-2 khóa, T-1 đang review |
 | `hr.approver@demo.local` | HR + HR_COMPANY, `payroll:approve` | Duyệt kỳ lương do `hr.company` gửi; duyệt WFH của `hr.company` (inbox 1) | Task DONE 4 / IN_PROGRESS 1 / TODO 9; phiếu lương T-3, T-2; OT 9; KPI như trên |
-| `manager.hn@demo.local` | MANAGER, trưởng phòng PTPM Hà Nội | Inbox duyệt (khoảng 9 đơn phép / WFH), dashboard nguồn lực, heatmap tải, đánh giá KPI | Task DONE 18 / IN_PROGRESS 1 / TODO 9; phiếu lương T-3, T-2; OT 6; KPI T-3, T-2, T-1 khóa |
-| `pm.hn@demo.local` | MANAGER, PM dự án CLVINAPAY | Tổng quan dự án, Gantt / timeline, chỉ số tiến độ, giao việc, giao OT, duyệt OT khai (inbox 1) | Task DONE 24 / IN_PROGRESS 5 / TODO 20; phiếu lương T-3, T-2; 1 đơn WFH đang chờ; OT 6; KPI T-1 đang review |
-| `employee1.hn@demo.local` | EMPLOYEE, CLVINAPAY | Chấm công, bảng công, xin phép / WFH, nhận OT, việc của tôi, "Phiếu của tôi" | Task DONE 8 / IN_REVIEW 1 / TODO 10; phiếu lương T-3, T-2; 1 đơn phép chờ; OT: 6 đã chốt, 1 khai chờ PM duyệt, 1 PM giao chờ nhận; KPI 3 tháng đã khóa |
+| `manager.hn@demo.local` | MANAGER, trưởng phòng PTPM Hà Nội | Inbox duyệt (khoảng 9 đơn phép / WFH), dashboard nguồn lực, heatmap tải, đánh giá KPI | Task DONE 18 / IN_PROGRESS 1 / TODO 9; phiếu lương T-3, T-2; OT 6; ít nhất 4 cấp dưới đã đủ điểm PM, chờ khóa T-1 |
+| `pm.hn@demo.local` | MANAGER, PM dự án CLVINAPAY | Tổng quan dự án, Gantt / timeline, chỉ số tiến độ, giao việc, giao OT, duyệt OT khai (inbox 1), chấm KPI | Task DONE 24 / IN_PROGRESS 5 / TODO 20; phiếu lương T-3, T-2; 1 đơn WFH đang chờ; OT 6; 3 người chờ chấm KPI T-1 ở CLVINAPAY |
+| `employee1.hn@demo.local` | EMPLOYEE, CLVINAPAY | Chấm công, bảng công, xin phép / WFH, nhận OT, việc của tôi, "Phiếu của tôi" | Task DONE 8 / IN_REVIEW 1 / TODO 10; phiếu lương T-3, T-2; 1 đơn phép chờ; OT: 6 đã chốt, 1 khai chờ PM duyệt, 1 PM giao chờ nhận; KPI T-1 chưa khóa |
 
 Trạng thái task đổi theo ngày chạy refresh; người có tài khoản luôn có việc đang làm hoặc chờ review vào ngày làm việc.
 
@@ -90,27 +101,16 @@ Mật khẩu ADMIN demo công khai trong repo. Thay hash ADMIN ở đầu SQL tr
 `PasswordEncoderFactories.createDelegatingPasswordEncoder().encode(matKhauMoi)`, dùng toàn bộ chuỗi trả về, gồm tiền
 tố `{bcrypt}`.
 
-## Dọn kỳ lương T-1 sau buổi demo
+## Đặt lại kỳ lương demo
 
-Để lần demo sau tính lại T-1 từ đầu, chạy trong SQL Editor (chỉ xóa kỳ của tháng trước theo giờ Việt Nam):
+Chạy [demo-cloud-payroll-reset.sql](demo-cloud-payroll-reset.sql) trong SQL Editor của DB demo để dọn T-3, T-2,
+T-1 theo giờ Việt Nam. Script dọn phiếu, dòng phiếu, phản hồi, nhật ký gửi mail, thông báo phát hành và luồng
+duyệt. Kỳ nào còn khoản nhập hoặc là kỳ nguồn của `ADJUST` thì về `OPEN` và giữ ID để bảo toàn tất cả khoản nhập
+và lịch sử sửa. Các kỳ còn lại được xóa. Script in số kỳ xóa, số kỳ về `OPEN` và số dòng khoản nhập được giữ.
 
-```sql
-BEGIN;
-SET LOCAL TIME ZONE 'Asia/Ho_Chi_Minh';
-CREATE TEMP TABLE t1_period ON COMMIT DROP AS
-SELECT id, approval_request_id FROM payroll_periods
-WHERE period_month = (date_trunc('month', current_date) - interval '1 month')::date;
-DELETE FROM payslip_feedback WHERE payslip_id IN (SELECT s.id FROM payslips s JOIN t1_period p ON p.id = s.period_id);
-DELETE FROM payslips WHERE period_id IN (SELECT id FROM t1_period);
-DELETE FROM payslip_mail_logs WHERE period_id IN (SELECT id FROM t1_period);
-DELETE FROM payroll_inputs WHERE period_id IN (SELECT id FROM t1_period) OR adjust_source_period_id IN (SELECT id FROM t1_period);
-DELETE FROM payroll_status_log WHERE period_id IN (SELECT id FROM t1_period);
-DELETE FROM payroll_periods WHERE id IN (SELECT id FROM t1_period);
-DELETE FROM approval_requests WHERE id IN (SELECT approval_request_id FROM t1_period);
-COMMIT;
-```
-
-`payslip_lines`, bước duyệt và lịch sử duyệt tự xóa theo khóa ngoại. Kỳ công T-1 vẫn LOCKED nên mở lại kỳ lương ngay được.
+Sau khi chạy KPI và đặt lại lương, [demo-cloud-payroll.ps1](demo-cloud-payroll.ps1) phát hành lại T-3, T-2.
+Để chỉ dọn T-1 sau buổi demo, đổi `generate_series(1, 3)` thành `generate_series(1, 1)` khi dán SQL.
+Kỳ công giữ nguyên trạng thái.
 
 ## Kỹ năng cho "Gợi ý người" và trợ lý AI
 
@@ -136,10 +136,11 @@ dù AI đoán đúng. Kiểm thử AI 08–09/12 trên DB local gặp đúng l�
 
 ## Dọn toàn bộ
 
-1. Xóa lương do script / buổi demo tạo: chạy khối SQL ở mục trên nhưng đổi điều kiện tháng thành
-   `period_month >= (date_trunc('month', current_date) - interval '3 month')::date`.
+1. Dọn lương bằng script đặt lại ở trên. Nếu muốn xóa cả hồ sơ nhân viên, dọn thêm các khoản nhập còn tham chiếu tới họ.
 2. Từ đầu [demo-cloud.sql](demo-cloud.sql), chép khối A vào SQL Editor, bỏ `--` và thêm `COMMIT;` cuối giao dịch. Khối A
-   xóa theo tiền tố `f001`–`f020` (gồm công, việc, lịch sử, worklog, đơn chờ, bảng tin) và theo khóa ngoại.
+   xóa theo tiền tố seed (gồm công, việc, lịch sử, worklog, đơn chờ, bảng tin) và theo khóa ngoại.
+   Trước khi xóa kỳ KPI và dự án, dọn điểm PM do seed tạo theo tiền tố `00000000-0000-0000-f022-%`;
+   bản chụp task tự xóa theo dòng KPI.
 3. Khi seed chạy trên DB sạch và sở hữu toàn bộ nền tổ chức demo, chép thêm khối B (`00c1`–`00c5`) trước `COMMIT;`.
    Khi đã có cây từ `demo-org-chart.sql`, chỉ chạy khối A.
 
