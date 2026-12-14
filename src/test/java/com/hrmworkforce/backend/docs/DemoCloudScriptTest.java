@@ -37,6 +37,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
 
     private static final FileSystemResource CLOUD = new FileSystemResource("scripts/dev/demo-cloud.sql");
     private static final FileSystemResource REFRESH = new FileSystemResource("scripts/dev/demo-cloud-refresh.sql");
+    private static final FileSystemResource KPI = new FileSystemResource("scripts/dev/demo-cloud-kpi.sql");
     private static final FileSystemResource TWO_LEVEL = new FileSystemResource("scripts/dev/demo-cloud-two-level.sql");
     private static final FileSystemResource ORG = new FileSystemResource("scripts/dev/demo-org-chart.sql");
     private static final List<String> TABLES = List.of(
@@ -44,6 +45,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
             "employee_skills", "projects", "project_members", "work_items", "employment_contracts",
             "contract_salaries", "attendance_punches", "timesheet_days", "leave_requests", "remote_work_requests",
             "timesheet_periods", "overtime_requests", "kpi_periods", "kpi_reviews", "payroll_periods", "payslips",
+            "kpi_project_ratings", "kpi_review_tasks",
             "work_item_history", "work_item_links", "worklogs", "announcements", "approval_requests",
             "approval_step_approvers", "approval_history");
     // Kể cả người đã nghỉ trong 12 tháng (C2); người đang làm là HN 58, HCM 54, DN 34.
@@ -564,14 +566,16 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.payslips").value(contracts))
                 .andExpect(jsonPath("$.data.errors").value(0));
         Map<String, Long> warnings = new LinkedHashMap<>();
-        for (String code : List.of("KPI_FIRST_MONTH", "KPI_NOT_LOCKED", "KPI_MISSING")) {
+        for (String code : List.of("KPI_NOT_LOCKED", "KPI_MISSING")) {
             long total = count("""
                     select count(*) from payslips p cross join lateral jsonb_array_elements(p.warnings) w
                     where w->>'code' = ?
                     """, code);
-            assertThat(total).as(code).isPositive();
             warnings.put(code, total);
         }
+        // T-1 còn người chưa khóa KPI, nhưng ai cũng đã có hệ số.
+        assertThat(warnings.get("KPI_NOT_LOCKED")).as("KPI_NOT_LOCKED").isPositive();
+        assertThat(warnings.get("KPI_MISSING")).as("KPI_MISSING").isZero();
         System.out.printf("C2 payroll %s contracts=%d payslips=%d elapsed_ms=%.1f warnings=%s%n",
                 month, contracts, count("select count(*) from payslips"), (System.nanoTime() - start) / 1e6, warnings);
     }
@@ -591,19 +595,22 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
     private long run(Resource script) throws Exception {
         long start = System.nanoTime();
         try (var connection = dataSource.getConnection()) {
-            ScriptUtils.executeSqlScript(connection, new EncodedResource(script, StandardCharsets.UTF_8));
+            // Chạy nguyên file một lần vì script KPI có khối DO $$ chứa dấu chấm phẩy.
+            ScriptUtils.executeSqlScript(connection, new EncodedResource(script, StandardCharsets.UTF_8), false, false,
+                    "--", ScriptUtils.EOF_STATEMENT_SEPARATOR, "/*", "*/");
         }
         return System.nanoTime() - start;
     }
 
-    // demo-cloud.sql rồi demo-cloud-refresh.sql; day khác null thì thay current_date bằng ngày đó ở cả hai file.
+    // demo-cloud.sql, demo-cloud-refresh.sql rồi demo-cloud-kpi.sql; day khác null thì thay current_date bằng ngày đó.
     private long seed(LocalDate day) throws Exception {
         if (day == null) {
-            return run(CLOUD) + run(REFRESH);
+            return run(CLOUD) + run(REFRESH) + run(KPI);
         }
         long start = System.nanoTime();
         runSql(withDate(CLOUD, day));
         runSql(withDate(REFRESH, day));
+        runSql(withDate(KPI, day));
         return System.nanoTime() - start;
     }
 
