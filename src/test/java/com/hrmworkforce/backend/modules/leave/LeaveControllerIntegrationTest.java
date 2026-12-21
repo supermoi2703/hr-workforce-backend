@@ -41,7 +41,7 @@ class LeaveControllerIntegrationTest extends AbstractIntegrationTest {
 
     private String anToken;
     private String outsiderToken;
-    private LocalDate monday;
+    private LocalDate leaveDay;
 
     @BeforeEach
     void setUp() {
@@ -50,8 +50,23 @@ class LeaveControllerIntegrationTest extends AbstractIntegrationTest {
         anToken = tokens.bearer(people.person("lc.an@test.com", RoleCodes.EMPLOYEE, office));
         people.person("lc.hr@test.com", RoleCodes.HR, office);
         outsiderToken = tokens.bearer(people.person("lc.out@test.com", RoleCodes.EMPLOYEE, office));
-        monday = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(14)
-                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        leaveDay = today.plusDays(14).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        if (leaveDay.getYear() != today.getYear()) {
+            // Cuối tháng 12: phép năm trừ vào quỹ của năm chứa ngày nghỉ, quỹ năm sau chưa được cộng.
+            // Chọn ngày thường còn lại trong năm nay; không còn thì lấy hôm nay (không tính là ngày đã qua).
+            leaveDay = today.plusDays(1);
+            while (leaveDay.getYear() == today.getYear() && isWeekend(leaveDay)) {
+                leaveDay = leaveDay.plusDays(1);
+            }
+            if (leaveDay.getYear() != today.getYear()) {
+                leaveDay = today;
+            }
+        }
+    }
+
+    private static boolean isWeekend(LocalDate day) {
+        return day.getDayOfWeek() == DayOfWeek.SATURDAY || day.getDayOfWeek() == DayOfWeek.SUNDAY;
     }
 
     @AfterEach
@@ -67,18 +82,18 @@ class LeaveControllerIntegrationTest extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/api/leave-requests/preview").header("Authorization", anToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body("ANNUAL", monday, monday, "FULL_DAY", null)))
+                        .content(body("ANNUAL", leaveDay, leaveDay, "FULL_DAY", null)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.days").value(1))
                 .andExpect(jsonPath("$.data.problem").doesNotExist());
 
-        String id = JsonPath.read(send(body("ANNUAL", monday, monday, "MORNING", "Đi khám"))
+        String id = JsonPath.read(send(body("ANNUAL", leaveDay, leaveDay, "MORNING", "Đi khám"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.days").value(0.5))
                 .andReturn().getResponse().getContentAsString(), "$.data.id");
 
-        send(body("ANNUAL", monday, monday, "FULL_DAY", "Trùng"))
+        send(body("ANNUAL", leaveDay, leaveDay, "FULL_DAY", "Trùng"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("LEAVE_OVERLAP"));
 
@@ -101,10 +116,10 @@ class LeaveControllerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void reasonIsRequiredAndBadDatesAreRejected() throws Exception {
-        send(body("ANNUAL", monday, monday, "FULL_DAY", " "))
+        send(body("ANNUAL", leaveDay, leaveDay, "FULL_DAY", " "))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
-        send(body("ANNUAL", monday.plusDays(1), monday, "FULL_DAY", "Ngược ngày"))
+        send(body("ANNUAL", leaveDay.plusDays(1), leaveDay, "FULL_DAY", "Ngược ngày"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("LEAVE_INVALID_RANGE"));
     }
