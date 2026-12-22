@@ -605,6 +605,14 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
                 select s.code from work_category_skills w join skills s on s.id = w.skill_id
                 where (select count(*) from employee_skills es where es.skill_id = s.id) < 5
                 """, String.class)).isEmpty();
+        // Kỹ năng công nghệ chỉ thuộc về phòng kỹ thuật: người phòng khác mà có thì "Gợi ý người" đề xuất sai người.
+        assertThat(jdbc.queryForList("""
+                select distinct e.full_name || ' (' || d.code || '): ' || s.code
+                from employee_skills es join skills s on s.id = es.skill_id
+                join employees e on e.id = es.employee_id join departments d on d.id = e.department_id
+                where s.category in ('PROGRAMMING_LANGUAGE', 'FRAMEWORK', 'CLOUD_DEVOPS', 'TESTING')
+                  and d.code not in ('PTPM', 'CL-OPS')
+                """, String.class)).isEmpty();
         // Phản hồi phiếu lương cần kỳ lương đã phát hành: tính lương T-1 qua API rồi đánh dấu đã phát hành.
         String hrToken = JsonPath.read(login("hr.company@demo.local"), "$.data.accessToken");
         assertPayroll(YearMonth.from(day).minusMonths(1), hrToken);
