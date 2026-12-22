@@ -12,9 +12,9 @@ import java.util.UUID;
 
 public interface KioskDeviceRepository extends JpaRepository<KioskDevice, UUID> {
 
-    List<KioskDevice> findAllByOrderByNameAscIdAsc();
+    List<KioskDevice> findAllByDeletedAtIsNullOrderByNameAscIdAsc();
 
-    List<KioskDevice> findByOfficeIdOrderByNameAscIdAsc(UUID officeId);
+    List<KioskDevice> findByOfficeIdAndDeletedAtIsNullOrderByNameAscIdAsc(UUID officeId);
 
     Optional<KioskDevice> findByTokenHash(String tokenHash);
 

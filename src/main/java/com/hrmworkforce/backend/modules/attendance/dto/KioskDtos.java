@@ -22,7 +22,10 @@ public final class KioskDtos {
         }
     }
 
-    public record OfficeOption(UUID id, String name, String code) {
+    public record RenameDeviceRequest(@NotBlank @Size(max = 100) String name) {
+    }
+
+    public record OfficeOption(UUID id, String name, String code, String address) {
     }
 
     public record PairRequest(String code) {

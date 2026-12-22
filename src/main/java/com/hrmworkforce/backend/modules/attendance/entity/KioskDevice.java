@@ -40,4 +40,8 @@ public class KioskDevice extends BaseEntity {
 
     @Column(name = "token_hash", length = 64)
     private String tokenHash;
+
+    // Có giá trị = đã xóa khỏi danh sách quản lý (chỉ thiết bị đã thu hồi); dòng giữ lại vì lượt chấm công cũ tham chiếu.
+    @Column(name = "deleted_at")
+    private Instant deletedAt;
 }
