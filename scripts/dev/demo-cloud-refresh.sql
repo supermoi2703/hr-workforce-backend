@@ -121,6 +121,26 @@ FROM cloud_clock clock
 WHERE o.id::text LIKE '00000000-0000-0000-f01d-%' AND o.updated_by IS NULL AND o.status = 'WAIT_EMPLOYEE'
   AND o.work_date < clock.today;
 
+-- ===== 0b. Dòng ABSENT do ứng dụng tự tạo trước khi seed chạy =====
+-- Mở màn hình công của một ngày chưa có dòng công thì ứng dụng tự ghi dòng ABSENT cho mọi người chưa có lượt quét.
+-- Bước 1 chỉ thêm ngày chưa có dòng nên các dòng ABSENT đó nằm lại mãi (tháng 12/2026: 891 dòng, 115 người).
+-- Chỉ xóa dòng thật sự "trống": người của seed, kỳ còn OPEN, ngày đã qua, chưa ai sửa, không có lượt quét và không gắn với
+-- quyết định / điều chỉnh / sự cố nào. Bước 1 ngay sau đó dựng lại ngày đó theo seed. Kỳ đã khóa không đụng.
+DELETE FROM timesheet_days t
+USING cloud_people p, cloud_clock clock
+WHERE t.employee_id = p.id AND t.status = 'ABSENT' AND t.work_date < clock.today
+  AND t.work_date >= (SELECT min(month_start) FROM cloud_months)
+  AND t.id::text NOT LIKE '00000000-0000-0000-f00c-%'
+  AND t.paid_units_source = 'SCAN' AND t.updated_by IS NULL
+  AND t.decision_id IS NULL AND t.incident_id IS NULL AND t.current_adjustment_id IS NULL
+  AND EXISTS (SELECT 1 FROM timesheet_periods tp
+              WHERE tp.period_month = date_trunc('month', t.work_date)::date AND tp.status = 'OPEN')
+  AND NOT EXISTS (SELECT 1 FROM attendance_punches a WHERE a.employee_id = t.employee_id AND a.work_date = t.work_date)
+  AND NOT EXISTS (SELECT 1 FROM attendance_explanations x WHERE x.employee_id = t.employee_id AND x.work_date = t.work_date)
+  AND NOT EXISTS (SELECT 1 FROM timesheet_day_decisions d WHERE d.employee_id = t.employee_id AND d.work_date = t.work_date)
+  AND NOT EXISTS (SELECT 1 FROM timesheet_manual_adjustments m WHERE m.employee_id = t.employee_id AND m.work_date = t.work_date)
+  AND NOT EXISTS (SELECT 1 FROM timesheet_late_changes l WHERE l.employee_id = t.employee_id AND l.work_date = t.work_date);
+
 -- ===== 1. Công tới hôm qua =====
 -- Chỉ ngày chưa có dòng công. Đơn nghỉ / WFH cả ngày đã duyệt (kể cả do người dùng duyệt) quyết định trạng thái ngày.
 CREATE TEMP TABLE cloud_days ON COMMIT DROP AS
