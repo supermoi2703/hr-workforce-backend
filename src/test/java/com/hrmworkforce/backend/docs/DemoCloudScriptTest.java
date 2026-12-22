@@ -37,6 +37,7 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
 
     private static final FileSystemResource CLOUD = new FileSystemResource("scripts/dev/demo-cloud.sql");
     private static final FileSystemResource REFRESH = new FileSystemResource("scripts/dev/demo-cloud-refresh.sql");
+    private static final FileSystemResource FILL = new FileSystemResource("scripts/dev/demo-cloud-status-fill.sql");
     private static final FileSystemResource KPI = new FileSystemResource("scripts/dev/demo-cloud-kpi.sql");
     private static final FileSystemResource TWO_LEVEL = new FileSystemResource("scripts/dev/demo-cloud-two-level.sql");
     private static final FileSystemResource ORG = new FileSystemResource("scripts/dev/demo-org-chart.sql");
@@ -188,6 +189,50 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
         assertDashboardAndCurrentTimesheet(today, hr, tokens.get("employee1.hn@demo.local"));
         assertDashboards(hr, tokens.get("pm.hn@demo.local"));
         assertPayroll(current.minusMonths(1), hr);
+    }
+
+    // Ứng dụng tự ghi dòng ABSENT khi có người mở màn hình công của ngày chưa có dòng; refresh phải dựng lại ngày đó.
+    @Test
+    @DirtiesContext
+    @DisplayName("Refresh thay dòng ABSENT do ứng dụng tạo, giữ dòng đã có người xử lý")
+    void refreshReplacesEmptyAbsentRows() throws Exception {
+        seed(TIMELINE_DAY);
+        LocalDate day = TIMELINE_DAY.minusDays(1);
+        assertThat(jdbc.queryForObject("select status from timesheet_periods where period_month = ?",
+                String.class, day.withDayOfMonth(1))).isEqualTo("OPEN");
+        List<UUID> people = jdbc.queryForList("""
+                select employee_id from timesheet_days where work_date = ? and status = 'WORK'
+                order by employee_id limit 11
+                """, UUID.class, day);
+        assertThat(people).hasSize(11);
+        UUID hr = jdbc.queryForObject("select id from users where email = 'hr.company@demo.local'", UUID.class);
+        for (UUID person : people) {
+            jdbc.update("delete from attendance_punches where employee_id = ? and work_date = ?", person, day);
+            jdbc.update("""
+                    update timesheet_days set id = ?, status = 'ABSENT', first_in = null, last_out = null,
+                           late_minutes = 0, worked_minutes = 0, paid_units = 0
+                    where employee_id = ? and work_date = ?
+                    """, UUID.randomUUID(), person, day);
+        }
+        UUID handled = people.getFirst();
+        jdbc.update("update timesheet_days set updated_by = ? where employee_id = ? and work_date = ?",
+                hr, handled, day);
+
+        for (int run = 0; run < 2; run++) {
+            runSql(withDate(REFRESH, TIMELINE_DAY));
+            assertThat(count("select count(*) from timesheet_days where work_date = ? and status = 'ABSENT'", day))
+                    .as("ABSENT còn lại sau lần chạy %d", run + 1).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                    select status from timesheet_days where employee_id = ? and work_date = ?
+                    """, String.class, handled, day)).isEqualTo("ABSENT");
+            for (UUID person : people.subList(1, people.size())) {
+                assertThat(jdbc.queryForObject("""
+                        select status from timesheet_days where employee_id = ? and work_date = ?
+                        """, String.class, person, day)).isEqualTo("WORK");
+                assertThat(count("select count(*) from attendance_punches where employee_id = ? and work_date = ?",
+                        person, day)).isEqualTo(2);
+            }
+        }
     }
 
     @Test
@@ -489,6 +534,124 @@ class DemoCloudScriptTest extends AbstractIntegrationTest {
         }
         System.out.println("C1 logins HTTP 200 = " + tokens.size());
         return tokens;
+    }
+
+    @Test
+    @DirtiesContext
+    @DisplayName("C3 Mọi trạng thái của luồng nhiều trạng thái đều có dòng mẫu, chạy lại không nhân đôi")
+    void statusFillCoversEveryStatusAndIsRepeatable() throws Exception {
+        // Cần vài tuần công trong kỳ đang mở để có ngày mẫu cho giải trình, sự cố, điều chỉnh.
+        LocalDate day = LocalDate.of(2026, 12, 18);
+        seed(day);
+        runSql(withDate(FILL, day));
+        Map<String, List<String>> expected = new LinkedHashMap<>();
+        expected.put("leave_requests.status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "CANCELLED"));
+        expected.put("leave_requests.cancel_status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN"));
+        expected.put("remote_work_requests.status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "CANCELLED"));
+        expected.put("remote_work_requests.cancel_status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN"));
+        expected.put("shift_change_requests.status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN"));
+        expected.put("allocation_requests.status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN"));
+        expected.put("employee_transfers.status",
+                List.of("PENDING", "APPROVED", "APPLIED", "REJECTED", "WITHDRAWN", "CANCELLED"));
+        expected.put("overtime_requests.status",
+                List.of("WAIT_EMPLOYEE", "WAIT_APPROVAL", "ACTIVE", "REJECTED", "CANCELLED", "EXPIRED", "SETTLED"));
+        expected.put("attendance_explanations.status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN"));
+        expected.put("attendance_incidents.status", List.of("ACTIVE", "CANCELLED"));
+        expected.put("timesheet_days.paid_units_source", List.of("SCAN", "EXPLANATION", "HR_DECISION", "HR_ADJUST", "INCIDENT"));
+        expected.put("timesheet_days.status", List.of("INCIDENT"));
+        expected.put("timesheet_late_changes.source", List.of("EXPLANATION_APPROVED", "HR_REQUEST"));
+        expected.put("attendance_explanations.applied_as", List.of("RECOMPUTED", "ADJUST_NEXT_PERIOD"));
+        expected.put("announcements.status", List.of("DRAFT", "PUBLISHED", "REMOVED"));
+        expected.put("sprints.status", List.of("PLANNED", "ACTIVE", "CLOSED"));
+        expected.put("work_items.status", List.of("TODO", "IN_PROGRESS", "IN_REVIEW", "DONE", "CANCELLED"));
+        expected.put("projects.type", List.of("TRAINING"));
+        expected.put("users.status", List.of("ACTIVE", "PENDING", "LOCKED", "DISABLED"));
+        expected.put("calendar_special_days.kind", List.of("EVENT"));
+        expected.put("leave_balance_entries.kind", List.of("DEDUCT", "REFUND", "ADJUSTMENT"));
+        expected.put("worklogs.ot_state", List.of("NONE", "WAIT", "OK"));
+        expected.put("approval_requests.status", List.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN"));
+        expected.put("approval_requests.type", List.of("LEAVE", "LEAVE_CANCEL", "WFH", "WFH_CANCEL", "OVERTIME",
+                "SHIFT_CHANGE", "ALLOCATION", "TRANSFER", "ATTENDANCE_EXPLANATION"));
+        expected.forEach((column, values) -> {
+            String[] parts = column.split("\\.");
+            List<String> actual = jdbc.queryForList(
+                    "select distinct " + parts[1] + " from " + parts[0] + " where " + parts[1] + " is not null",
+                    String.class);
+            assertThat(actual).as(column).containsAll(values);
+        });
+        assertThat(jdbc.queryForList("select distinct kind || '/' || status from overtime_requests", String.class))
+                .contains("ASSIGNED/ACTIVE", "ASSIGNED/SETTLED", "ASSIGNED/REJECTED", "ASSIGNED/CANCELLED",
+                        "ASSIGNED/EXPIRED", "ASSIGNED/WAIT_EMPLOYEE", "CLAIMED/WAIT_APPROVAL", "CLAIMED/SETTLED",
+                        "CLAIMED/REJECTED", "CLAIMED/CANCELLED");
+        // Duyệt xong đơn đổi giờ thì có lịch riêng trỏ về đơn; từ chối thì không.
+        assertThat(count("select count(*) from employee_work_schedules w join shift_change_requests s on s.id = w.request_id "
+                + "where s.status = 'APPROVED'")).isPositive();
+        assertThat(count("select count(*) from employee_work_schedules w join shift_change_requests s on s.id = w.request_id "
+                + "where s.status <> 'APPROVED'")).isZero();
+        // Mọi yêu cầu duyệt mẫu có đúng một bước và người duyệt khớp trạng thái.
+        assertThat(count("""
+                select count(*) from approval_requests r
+                where r.id::text like '00000000-0000-0000-f017-%' and r.status in ('APPROVED', 'REJECTED', 'WITHDRAWN')
+                  and r.completed_at is null
+                """)).isZero();
+        // Kỹ năng cho gợi ý người: gắn kỹ năng vào nhóm công việc, rồi bổ sung người có kỹ năng. Hai file chạy lại được.
+        for (int run = 0; run < 2; run++) {
+            run(new FileSystemResource("scripts/dev/demo-work-categories.sql"));
+            run(new FileSystemResource("scripts/dev/demo-skill-coverage.sql"));
+        }
+        assertThat(count("select count(*) from work_category_skills")).isPositive();
+        // Kỹ năng mà nhóm công việc đòi phải có ít nhất 5 người giữ, nếu không "Gợi ý người" ra 0 kết quả.
+        assertThat(jdbc.queryForList("""
+                select s.code from work_category_skills w join skills s on s.id = w.skill_id
+                where (select count(*) from employee_skills es where es.skill_id = s.id) < 5
+                """, String.class)).isEmpty();
+        // Phản hồi phiếu lương cần kỳ lương đã phát hành: tính lương T-1 qua API rồi đánh dấu đã phát hành.
+        String hrToken = JsonPath.read(login("hr.company@demo.local"), "$.data.accessToken");
+        assertPayroll(YearMonth.from(day).minusMonths(1), hrToken);
+        jdbc.update("""
+                update payroll_periods set status = 'PUBLISHED', approved_at = now(), approved_by = calculated_by,
+                       published_at = now(), published_by = calculated_by
+                """);
+        runSql(withDate(FILL, day));
+        expected.clear();
+        expected.put("payslips.ack_status", List.of("PENDING", "CONFIRMED", "DISPUTED"));
+        expected.put("payslip_feedback.kind", List.of("CONFIRM", "DISPUTE"));
+        expected.put("payslip_feedback.status", List.of("OPEN", "RESOLVED"));
+        expected.put("payslip_feedback.decision", List.of("ACCEPTED", "REJECTED"));
+        expected.put("payslip_mail_logs.status", List.of("PENDING", "SENT", "FAILED"));
+        expected.forEach((column, values) -> {
+            String[] parts = column.split("\\.");
+            assertThat(jdbc.queryForList("select distinct " + parts[1] + " from " + parts[0] + " where " + parts[1]
+                    + " is not null", String.class)).as(column).containsAll(values);
+        });
+        Map<String, Long> before = statusFillCounts();
+        runSql(withDate(FILL, day));
+        assertThat(statusFillCounts()).isEqualTo(before);
+        String hr = JsonPath.read(login("hr.company@demo.local"), "$.data.accessToken");
+        mockMvc.perform(get("/api/approvals/inbox").header(HttpHeaders.AUTHORIZATION, "Bearer " + hr))
+                .andExpect(status().isOk());
+        // Khối dọn A phải xóa sạch cả các dòng ví dụ (đơn, yêu cầu duyệt, lịch riêng, thành viên dự án thêm).
+        // Dữ liệu lương do API tạo không nằm trong khối dọn A, xóa theo thứ tự khóa ngoại trước khi dọn seed.
+        for (String table : List.of("payslip_feedback", "payslip_mail_logs", "payroll_inputs", "payslip_lines", "payslips",
+                "payroll_status_log", "payroll_periods")) {
+            jdbc.update("delete from " + table);
+        }
+        runCleanup(true);
+        assertThat(statusFillCounts()).allSatisfy((table, rows) -> assertThat(rows).as(table).isZero());
+        assertThat(counts()).allSatisfy((table, rows) -> assertThat(rows).as(table).isZero());
+    }
+
+    private Map<String, Long> statusFillCounts() {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (String table : List.of("leave_requests", "remote_work_requests", "shift_change_requests",
+                "employee_work_schedules", "allocation_requests", "employee_transfers", "overtime_requests",
+                "approval_requests", "approval_steps", "approval_step_approvers", "approval_history",
+                "attendance_explanations", "attendance_incidents", "timesheet_day_decisions",
+                "timesheet_manual_adjustments", "timesheet_late_changes", "payslip_feedback", "payslip_mail_logs",
+                "sprints", "work_item_comments", "leave_balance_entries", "announcements")) {
+            counts.put(table, count("select count(*) from " + table));
+        }
+        return counts;
     }
 
     private String login(String email) throws Exception {
