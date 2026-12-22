@@ -12,6 +12,9 @@ import com.hrmworkforce.backend.modules.user.service.UserDirectoryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.ArrayDeque;
 import java.util.Collection;
@@ -32,7 +35,8 @@ import java.util.stream.Stream;
 
 /**
  * Bản thật của {@link OrgQueryService}: đọc bảng tổ chức và hồ sơ nhân viên (qua {@link WorkingEmployees}), luật suy ra
- * sếp đi qua {@link ManagerResolver}. Không cache: mỗi lần gọi đọc lại (công ty ~1.000 người, ~100 team).
+ * sếp đi qua {@link ManagerResolver}. Không cache giữa các request; riêng trong một request GET, bộ trưởng đơn vị chỉ
+ * đọc một lần (xem {@link #leadership()}).
  * <p>
  * Trưởng đơn vị chỉ được tính khi còn hợp lệ ({@link Leadership}): đang làm việc và còn thuộc chính đơn vị mình đứng
  * đầu (người đã điều chuyển đi mà chưa ai gán lại thì coi như chỗ trống).
@@ -41,6 +45,8 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class OrgQueryServiceImpl implements OrgQueryService {
+
+    private static final String LEADERSHIP_ATTRIBUTE = OrgQueryServiceImpl.class.getName() + ".leadership";
 
     private final DepartmentRepository departmentRepository;
     private final TeamRepository teamRepository;
@@ -219,7 +225,26 @@ public class OrgQueryServiceImpl implements OrgQueryService {
     }
 
     /** Đọc trưởng của mọi phòng / team một lần và chỉ giữ người còn hợp lệ. */
+    /*
+     * Một request GET gọi leadership() nhiều lần (kiểm quyền dự án gọi directorId() rồi departmentsHeadedBy()), mỗi lần
+     * là 3 truy vấn. Trong request GET không có ai ghi, nên đọc một lần rồi dùng lại. Request khác GET và code ngoài
+     * request (job, @Async) vẫn đọc lại mỗi lần để không thấy dữ liệu cũ sau khi chính request đó vừa sửa tổ chức.
+     */
     private Leadership leadership() {
+        if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes request)
+                || !"GET".equals(request.getRequest().getMethod())) {
+            return readLeadership();
+        }
+        Object cached = request.getAttribute(LEADERSHIP_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
+        if (cached instanceof Leadership leadership) {
+            return leadership;
+        }
+        Leadership leadership = readLeadership();
+        request.setAttribute(LEADERSHIP_ATTRIBUTE, leadership, RequestAttributes.SCOPE_REQUEST);
+        return leadership;
+    }
+
+    private Leadership readLeadership() {
         return Leadership.read(departmentRepository.findAll(), teamRepository.findAll(), employees);
     }
 }
