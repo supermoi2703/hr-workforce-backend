@@ -18,9 +18,9 @@ import java.util.regex.Pattern;
  * {@code server.forward-headers-strategy: native} để có IP thật. Chỉ bật khi THẬT SỰ có proxy đứng trước:
  * không có proxy mà bật thì client tự gửi header {@code X-Forwarded-For} giả để đổi IP tùy ý.
  * <p>
- * Trên cloud, request đi trình duyệt → Vercel → Cloudflare của Render → Tomcat nên {@code getRemoteAddr()} là địa chỉ của
+ * Trên cloud, request đi trình duyệt → Vercel → Caddy (VPS) → Tomcat nên {@code getRemoteAddr()} là địa chỉ của
  * proxy. {@code vercel.json} của frontend ghi IP mà Vercel thấy vào {@link #IP_HEADER} và gắn khóa vào {@link #SECRET_HEADER};
- * khóa phải trùng {@code app.web.client-ip-secret} thì mới tin. Gọi thẳng vào Render thì không có khóa nên bị bỏ qua.
+ * khóa phải trùng {@code app.web.client-ip-secret} thì mới tin. Gọi thẳng vào VPS thì không có khóa nên bị bỏ qua.
  * Không đọc {@code X-Forwarded-For}: đo 14/12 thấy Vercel có lúc chuyển nguyên giá trị client tự gửi.
  */
 @Component

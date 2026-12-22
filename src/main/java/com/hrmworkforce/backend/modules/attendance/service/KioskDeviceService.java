@@ -59,7 +59,7 @@ public class KioskDeviceService {
         Optional<UUID> restriction = scope.officeRestriction();
         return offices.list(false).stream()
                 .filter(office -> restriction.isEmpty() || restriction.get().equals(office.id()))
-                .map(office -> new OfficeOption(office.id(), office.name(), office.code()))
+                .map(office -> new OfficeOption(office.id(), office.name(), office.code(), office.address()))
                 .toList();
     }
 
@@ -70,8 +70,8 @@ public class KioskDeviceService {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
         UUID selected = officeId == null ? restriction.orElse(null) : officeId;
-        List<KioskDevice> found = selected == null ? devices.findAllByOrderByNameAscIdAsc()
-                : devices.findByOfficeIdOrderByNameAscIdAsc(selected);
+        List<KioskDevice> found = selected == null ? devices.findAllByDeletedAtIsNullOrderByNameAscIdAsc()
+                : devices.findByOfficeIdAndDeletedAtIsNullOrderByNameAscIdAsc(selected);
         return found.stream().map(DeviceResponse::of).toList();
     }
 
@@ -99,6 +99,23 @@ public class KioskDeviceService {
         device.setPairingCodeHash(null);
         device.setPairingCodeExpiresAt(null);
         device.setTokenHash(null);
+    }
+
+    @Transactional
+    public DeviceResponse rename(UUID id, String name) {
+        KioskDevice device = manageLockedDevice(id);
+        device.setName(name.strip());
+        return DeviceResponse.of(device);
+    }
+
+    // Chỉ thiết bị đã thu hồi mới xóa được; dòng được ẩn, không xóa vì lượt chấm công cũ còn tham chiếu.
+    @Transactional
+    public void delete(UUID id) {
+        KioskDevice device = manageLockedDevice(id);
+        if (device.getStatus() != Status.REVOKED) {
+            throw new BusinessException(ErrorCode.KIOSK_DEVICE_NOT_REVOKED);
+        }
+        device.setDeletedAt(clock.instant());
     }
 
     @Transactional
@@ -143,6 +160,7 @@ public class KioskDeviceService {
 
     private KioskDevice manageLockedDevice(UUID id) {
         KioskDevice device = devices.findForUpdate(id)
+                .filter(found -> found.getDeletedAt() == null)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
         scope.require(device.getOfficeId());
         return device;

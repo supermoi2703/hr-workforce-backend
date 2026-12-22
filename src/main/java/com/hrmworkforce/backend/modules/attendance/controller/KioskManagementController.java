@@ -8,6 +8,7 @@ import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.CreatedDeviceRe
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.CurrentNetworkResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.DeviceResponse;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.IpRangeResponse;
+import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.RenameDeviceRequest;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.OfficeOption;
 import com.hrmworkforce.backend.modules.attendance.dto.KioskDtos.PairingResponse;
 import com.hrmworkforce.backend.modules.attendance.service.KioskDeviceService;
@@ -22,6 +23,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -73,6 +75,19 @@ public class KioskManagementController {
     @PostMapping("/devices/{id}/revoke")
     public ApiResponse<Void> revoke(@PathVariable UUID id) {
         devices.revoke(id);
+        return ApiResponse.ok(null);
+    }
+
+    @Operation(summary = "Rename a kiosk device")
+    @PatchMapping("/devices/{id}")
+    public ApiResponse<DeviceResponse> rename(@PathVariable UUID id, @RequestBody @Valid RenameDeviceRequest request) {
+        return ApiResponse.ok(devices.rename(id, request.name()));
+    }
+
+    @Operation(summary = "Delete a revoked kiosk device from the list (history is kept)")
+    @DeleteMapping("/devices/{id}")
+    public ApiResponse<Void> deleteDevice(@PathVariable UUID id) {
+        devices.delete(id);
         return ApiResponse.ok(null);
     }
 

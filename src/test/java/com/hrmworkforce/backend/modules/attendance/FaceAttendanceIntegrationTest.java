@@ -39,6 +39,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -319,6 +320,64 @@ class FaceAttendanceIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(get("/api/kiosk/offices/{id}/ip-ranges", danang).header("Authorization", hrToken))
                 .andExpect(status().isForbidden());
         kioskScan(AN_PHOTO, token, OUTSIDE).andExpect(status().isOk());
+    }
+
+    @Test
+    void KD_11_renameChangesOnlyTheNameAndStaysInTheManagersOffice() throws Exception {
+        CreatedDevice device = createDevice(hanoi, hrToken);
+        mockMvc.perform(patch("/api/kiosk/devices/{id}", device.id()).header("Authorization", hrToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"  Kiosk sảnh tầng 1  \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.name").value("Kiosk sảnh tầng 1"))
+                .andExpect(jsonPath("$.data.status").value("UNPAIRED"));
+        mockMvc.perform(patch("/api/kiosk/devices/{id}", device.id()).header("Authorization", hrToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"   \"}"))
+                .andExpect(status().isBadRequest());
+        // Mã ghép cũ vẫn dùng được: đổi tên không đụng thông tin xác thực.
+        pair(device.code()).andExpect(status().isOk());
+
+        employees.create("face.rename@test.com", null, danang);
+        CreatedDevice other = createDevice(danang, companyHrToken());
+        mockMvc.perform(patch("/api/kiosk/devices/{id}", other.id()).header("Authorization", hrToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Đổi tên trái phép\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void KD_12_onlyARevokedDeviceCanBeDeletedAndItsPunchesAreKept() throws Exception {
+        enroll(AN_PHOTO, AN_PHOTO_2, AN_PHOTO).andExpect(status().isCreated());
+        entityManager.flush();
+        gallery.invalidate();
+        CreatedDevice device = createDevice(hanoi, hrToken);
+        String token = deviceToken(device);
+        kioskScan(AN_PHOTO, token, OUTSIDE).andExpect(jsonPath("$.data.status").value("RECORDED"));
+        entityManager.flush();
+        long punches = jdbcTemplate.queryForObject(
+                "select count(*) from attendance_punches where kiosk_device_id = ?", Long.class, device.id());
+        assertThat(punches).isPositive();
+
+        mockMvc.perform(delete("/api/kiosk/devices/{id}", device.id()).header("Authorization", hrToken))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("KIOSK_DEVICE_NOT_REVOKED"));
+        mockMvc.perform(post("/api/kiosk/devices/{id}/revoke", device.id()).header("Authorization", hrToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(delete("/api/kiosk/devices/{id}", device.id()).header("Authorization", hrToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/kiosk/devices").header("Authorization", hrToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(0));
+        assertThat(jdbcTemplate.queryForObject("select count(*) from attendance_punches where kiosk_device_id = ?",
+                Long.class, device.id())).isEqualTo(punches);
+        mockMvc.perform(delete("/api/kiosk/devices/{id}", device.id()).header("Authorization", hrToken))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/kiosk/devices/{id}/pairing-code", device.id()).header("Authorization", hrToken))
+                .andExpect(status().isNotFound());
+        kioskScan(AN_PHOTO, token, OUTSIDE).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void KD_13_officeOptionsIncludeTheAddress() throws Exception {
+        jdbcTemplate.update("update offices set address = '12 Duy Tân, Cầu Giấy' where id = ?", hanoi);
+        mockMvc.perform(get("/api/kiosk/offices").header("Authorization", hrToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].address").value("12 Duy Tân, Cầu Giấy"));
     }
 
     @Test

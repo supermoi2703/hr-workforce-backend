@@ -26,6 +26,8 @@ public enum ErrorCode {
 
     // ===== Kiosk =====
     KIOSK_PAIRING_CODE_INVALID("KIOSK_PAIRING_CODE_INVALID", HttpStatus.BAD_REQUEST, "Invalid or expired kiosk pairing code"),
+    KIOSK_DEVICE_NOT_REVOKED("KIOSK_DEVICE_NOT_REVOKED", HttpStatus.CONFLICT,
+            "Only a revoked kiosk device can be deleted"),
     KIOSK_CIDR_INVALID("KIOSK_CIDR_INVALID", HttpStatus.BAD_REQUEST, "Invalid office network CIDR"),
     KIOSK_CIDR_DUPLICATE("KIOSK_CIDR_DUPLICATE", HttpStatus.CONFLICT, "This office network CIDR already exists"),
     KIOSK_OUTSIDE_OFFICE_NETWORK("KIOSK_OUTSIDE_OFFICE_NETWORK", HttpStatus.FORBIDDEN,
