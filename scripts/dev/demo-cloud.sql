@@ -11,7 +11,9 @@
 -- f00a hợp đồng, f00b lương hợp đồng, f00c công ngày, f00d đơn phép, f00e đơn WFH, f00f kỳ công,
 -- f010 OT, f011 kỳ KPI, f012 đánh giá KPI, f013 lượt chấm công, f014 công việc,
 -- f015 lịch sử việc, f016 worklog, f017 yêu cầu duyệt, f018 bước duyệt, f019 người duyệt, f01a dòng thời gian duyệt,
--- f01b đơn phép chờ, f01c đơn WFH chờ, f01d OT chờ, f01e bảng tin, f01f việc trễ chặn việc khác, f020 phụ thuộc việc, f021 tài khoản của các hồ sơ còn lại.
+-- f01b đơn phép chờ, f01c đơn WFH chờ, f01d OT chờ, f01e bảng tin, f01f việc trễ chặn việc khác, f020 phụ thuộc việc, f021 tài khoản của các hồ sơ còn lại,
+-- f030–f03a ví dụ đủ trạng thái (demo-cloud-status-fill.sql): đơn phép, WFH, OT, đổi giờ, phân bổ, điều chuyển,
+-- giải trình, sự cố, quyết định HR, điều chỉnh tay, thay đổi sau chốt kỳ, phản hồi phiếu lương (f03b), nhật ký mail phiếu (f03c).
 --
 -- DỌN SEED: sao chép khối A ở dưới và bỏ dấu comment. Dọn dữ liệu do người dùng/API
 -- tạo trong buổi demo trước (ví dụ phiên đăng nhập, kỳ lương, phiếu lương, thông báo).
@@ -21,7 +23,26 @@
 --
 -- A
 -- BEGIN;
+-- DELETE FROM announcements WHERE id::text LIKE '00000000-0000-0000-f03d-%';
+-- DELETE FROM calendar_special_days WHERE id::text LIKE '00000000-0000-0000-f044-%';
+-- DELETE FROM work_item_comments WHERE id::text LIKE '00000000-0000-0000-f041-%';
+-- DELETE FROM payslip_feedback WHERE id::text LIKE '00000000-0000-0000-f03b-%';
+-- DELETE FROM payroll_inputs WHERE id::text LIKE '00000000-0000-0000-f03b-%';
+-- DELETE FROM payslip_mail_logs WHERE id::text LIKE '00000000-0000-0000-f03c-%';
+-- DELETE FROM timesheet_late_changes WHERE id::text LIKE '00000000-0000-0000-f03a-%';
+-- DELETE FROM attendance_explanations WHERE id::text LIKE '00000000-0000-0000-f036-%';
 -- DELETE FROM approval_requests WHERE id::text LIKE '00000000-0000-0000-f017-%';
+-- DELETE FROM employee_transfers WHERE id::text LIKE '00000000-0000-0000-f035-%';
+-- DELETE FROM allocation_requests WHERE id::text LIKE '00000000-0000-0000-f034-%';
+-- DELETE FROM employee_work_schedules WHERE id::text LIKE '00000000-0000-0000-f033-%';
+-- DELETE FROM shift_change_requests WHERE id::text LIKE '00000000-0000-0000-f033-%';
+-- DELETE FROM overtime_requests WHERE id::text LIKE '00000000-0000-0000-f032-%';
+-- DELETE FROM remote_work_requests WHERE id::text LIKE '00000000-0000-0000-f031-%';
+-- DELETE FROM leave_balance_entries WHERE id::text LIKE '00000000-0000-0000-f03e-%';
+-- DELETE FROM leave_requests WHERE id::text LIKE '00000000-0000-0000-f030-%';
+-- DELETE FROM project_members WHERE id::text LIKE '00000000-0000-0000-f034-%';
+-- DELETE FROM project_members WHERE id::text LIKE '00000000-0000-0000-f043-%';
+-- DELETE FROM projects WHERE id::text LIKE '00000000-0000-0000-f042-%';
 -- DELETE FROM announcements WHERE id::text LIKE '00000000-0000-0000-f01e-%';
 -- DELETE FROM kpi_project_ratings WHERE period_id IN (SELECT id FROM kpi_periods WHERE id::text LIKE '00000000-0000-0000-f011-%');
 -- DELETE FROM kpi_reviews WHERE id::text LIKE '00000000-0000-0000-f012-%';
@@ -32,12 +53,18 @@
 -- DELETE FROM leave_requests WHERE id::text LIKE '00000000-0000-0000-f00d-%' OR id::text LIKE '00000000-0000-0000-f01b-%';
 -- DELETE FROM attendance_punches WHERE id::text LIKE '00000000-0000-0000-f013-%';
 -- DELETE FROM timesheet_days WHERE id::text LIKE '00000000-0000-0000-f00c-%';
+-- DELETE FROM timesheet_day_decisions WHERE id::text LIKE '00000000-0000-0000-f038-%';
+-- DELETE FROM timesheet_manual_adjustments WHERE id::text LIKE '00000000-0000-0000-f039-%';
+-- DELETE FROM attendance_incidents WHERE id::text LIKE '00000000-0000-0000-f037-%';
 -- DELETE FROM contract_salaries WHERE id::text LIKE '00000000-0000-0000-f00b-%';
 -- DELETE FROM employment_contracts WHERE id::text LIKE '00000000-0000-0000-f00a-%';
 -- DELETE FROM worklogs WHERE work_item_id::text LIKE '00000000-0000-0000-f014-%';
+-- DELETE FROM sprints WHERE id::text LIKE '00000000-0000-0000-f040-%';
 -- DELETE FROM work_items WHERE id::text LIKE '00000000-0000-0000-f014-%';
 -- DELETE FROM project_members WHERE id::text LIKE '00000000-0000-0000-f009-%';
 -- DELETE FROM projects WHERE id::text LIKE '00000000-0000-0000-f008-%';
+-- DELETE FROM work_category_skills WHERE skill_id::text LIKE '00000000-0000-0000-f006-%';
+-- DELETE FROM employee_skills WHERE note = 'demo-skill-coverage';
 -- DELETE FROM employee_skills WHERE id::text LIKE '00000000-0000-0000-f007-%';
 -- DELETE FROM skills WHERE id::text LIKE '00000000-0000-0000-f006-%';
 -- DELETE FROM user_roles WHERE user_id::text LIKE '00000000-0000-0000-f002-%' OR user_id::text LIKE '00000000-0000-0000-f021-%';
