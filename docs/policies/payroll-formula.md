@@ -6,9 +6,10 @@
 
 ## 1. Quy ước
 
-- Tiền VND, tính từng tháng dương lịch. $R(x)$ = làm tròn HALF_UP về đồng (tham số `payroll.round_unit`). Đại lượng trung gian (tỷ lệ, đơn giá giờ) **không làm tròn**; mỗi dòng phiếu làm tròn **một lần**.
-- $N$ = ngày công chuẩn (T2-T6 trừ lễ, cộng T7 làm bù, theo lịch văn phòng). $W$ = công hưởng lương = tổng `paid_units` của bảng công đã chốt.
-- $L$ = lương cơ bản, $S_{bh}$ = lương đóng BH (đều theo hợp đồng hiệu lực; tháng nhiều đoạn lương thì cộng từng đoạn).
+- Tiền VND, tính từng tháng dương lịch. **R(x)** = làm tròn HALF_UP về đồng (tham số `payroll.round_unit`). Đại lượng trung gian (tỷ lệ, đơn giá giờ) **không làm tròn**; mỗi dòng phiếu làm tròn **một lần**.
+- **N** = ngày công chuẩn (T2-T6 trừ lễ, cộng T7 làm bù, theo lịch văn phòng). **W** = công hưởng lương = tổng `paid_units` của bảng công đã chốt.
+- **L** = lương cơ bản, **S** = lương đóng BH (đều theo hợp đồng hiệu lực; tháng nhiều đoạn lương thì cộng từng đoạn).
+- Dấu "x" là nhân, "/" là chia.
 - Tham số resolve theo **ngày cuối kỳ**; giá trị đã resolve được lưu cứng vào phiếu.
 
 ## 2. Gross và Net
@@ -24,31 +25,41 @@
 
 ## 3. Công thức
 
-$$\text{BASIC}=R\!\left(L\cdot\frac{W}{N}\right)\qquad \text{ALLOW}_x=R\!\left(P_x\cdot\frac{W}{N}\right)\quad (x\in\{\text{lunch},\text{other}\})$$
+Lương theo công và phụ cấp (**P** = mức phụ cấp trong hợp đồng, gồm ăn trưa và phụ cấp khác):
 
-Lương hiệu suất ($V$ = phần biến đổi trong hợp đồng, $c$ = hệ số đạt KPI đã khóa, $0\le c\le$ trần):
+- **BASIC** = R(L x W / N)
+- **ALLOW** (từng phụ cấp) = R(P x W / N)
 
-$$\text{PERF}=R(V\cdot c)$$
+Lương hiệu suất (**V** = phần biến đổi trong hợp đồng, **c** = hệ số đạt KPI đã khóa, 0 ≤ c ≤ trần):
 
-OT ở mục 5, thưởng $\text{BONUS}$ nhập tay. Tổng:
+- **PERF** = R(V x c)
 
-$$\text{Gross}=\text{BASIC}+\sum_x\text{ALLOW}_x+\text{PERF}+\text{BONUS}+\sum_j\text{OT}_j+\text{ADJUST}$$
+OT ở mục 5, thưởng **BONUS** nhập tay. Tổng:
 
-BH người lao động, kẹp lương đóng giữa sàn và trần ($m$ = lương tối thiểu vùng, $b_{cs}$ = lương cơ sở):
+- **Gross** = BASIC + tổng các ALLOW + PERF + BONUS + tổng các dòng OT + ADJUST
 
-$$b_1=\min\big(\max(S_{bh},\,m),\,20\,b_{cs}\big),\qquad b_2=\min\big(\max(S_{bh},\,m),\,20\,m\big)$$
+BH người lao động, kẹp lương đóng giữa sàn và trần (**m** = lương tối thiểu vùng, **b** = lương cơ sở):
 
-$$\text{SI}=R(8\%\cdot b_1)+R(1{,}5\%\cdot b_1)+R(1\%\cdot b_2)$$
+- Lương đóng BHXH, BHYT: **b1** = min(max(S, m), 20 x b)
+- Lương đóng BHTN: **b2** = min(max(S, m), 20 x m)
+- **SI** = R(8% x b1) + R(1,5% x b1) + R(1% x b2)
 
-Thuế ($n$ = số người phụ thuộc, $H_{an}$ = hạn mức ăn trưa):
+Thuế (**n** = số người phụ thuộc, **H** = hạn mức ăn trưa miễn thuế):
 
-$$\text{TNCT}=\text{Gross}-\min(\text{ALLOW}_{lunch},\,H_{an})-\text{Miễn}_{OT}$$
+- Thu nhập chịu thuế: **TNCT** = Gross − min(phụ cấp ăn trưa, H) − phần OT được miễn thuế (mục 5)
+- Thu nhập tính thuế: **TNTT** = max(0, TNCT − 15,5 triệu − 6,2 triệu x n − SI)
+- Thuế TNCN: **PIT** = R(tổng thuế từng bậc). Phần TNTT rơi vào bậc nào thì nhân thuế suất của bậc đó (lũy tiến từng phần).
+- **Net** = Gross − SI − PIT
 
-$$\text{TNTT}=\max\big(0,\ \text{TNCT}-15{,}5\text{ tr}-6{,}2\text{ tr}\cdot n-\text{SI}\big)$$
+Biểu thuế (tháng):
 
-$$\text{PIT}=R\Big(\sum_{i=1}^{5} t_i\cdot\max\big(0,\ \min(\text{TNTT},a_i)-a_{i-1}\big)\Big),\qquad \text{Net}=\text{Gross}-\text{SI}-\text{PIT}$$
-
-Biểu thuế (tháng): $a=(0;\,10;\,30;\,60;\,100;\,\infty)$ triệu, $t=(5;\,10;\,20;\,30;\,35)\%$.
+| Bậc | Phần thu nhập tính thuế trong tháng | Thuế suất |
+|---|---|---|
+| 1 | Đến 10 triệu | 5% |
+| 2 | Trên 10 đến 30 triệu | 10% |
+| 3 | Trên 30 đến 60 triệu | 20% |
+| 4 | Trên 60 đến 100 triệu | 30% |
+| 5 | Trên 100 triệu | 35% |
 
 Net không làm tròn thêm; âm hoặc nhỏ hơn lương tối thiểu vùng thì cảnh báo, không chặn. `ADJUST` có dấu (dương truy lĩnh, âm truy thu), cộng vào thu nhập chịu thuế kỳ nhận, không tính BH. Phần công ty (21,5% + 2% công đoàn) chỉ để báo cáo chi phí.
 
@@ -56,6 +67,7 @@ Net không làm tròn thêm; âm hoặc nhỏ hơn lương tối thiểu vùng t
 
 Tham số `payroll.region_min_wage`, `payroll.base_salary`, `payroll.insurance_cap_multiple`, `payroll.rate_social`, `payroll.rate_health`, `payroll.rate_unemployment`.
 Tham số `payroll.personal_deduction`, `payroll.dependent_deduction`, `payroll.lunch_exempt_cap`, `payroll.ot_rate_normal`, `payroll.ot_rate_weekly_off`, `payroll.ot_rate_holiday`, `payroll.ot_monthly_hour_cap`, `payroll.ot_yearly_hour_cap`.
+
 | Tham số | Giá trị | Hiệu lực từ | Ghi chú |
 |---|---|---|---|
 | Lương tối thiểu vùng I | 5.310.000 | 01/01/2026 | Nguồn thứ cấp (NĐ 293/2025) |
@@ -71,18 +83,19 @@ Tham số `payroll.personal_deduction`, `payroll.dependent_deduction`, `payroll.
 | Trần OT | 40 giờ/tháng, 200 giờ/năm | theo luật | BLLĐ Điều 107; ở lương chỉ cảnh báo |
 | `payroll.hours_per_day` | 8 | | |
 | Trần hệ số KPI | 150% | | Mặc định, là tham số |
-| Ngưỡng KPI tối thiểu | 50% (dưới ngưỡng thì $c=0$) | | Mặc định, là tham số |
+| Ngưỡng KPI tối thiểu | 50% (dưới ngưỡng thì c = 0) | | Mặc định, là tham số |
 | `payroll.complaint_days` | 3 ngày làm việc | | |
 
 ## 5. OT (làm thêm giờ)
 
-$$\text{đơn giá giờ}=\frac{L}{N\cdot 8},\qquad \text{OT}_j=R(h_j\cdot \text{đơn giá}\cdot k_j)$$
+- **Đơn giá giờ** = L / (N x 8)
+- Mỗi dòng OT = R(số giờ x đơn giá giờ x hệ số **k**)
 
-$k_j$ = 150% (ngày thường), 200% (nghỉ tuần), 300% (lễ). Chỉ tính giờ có **đơn đã duyệt**; chưa có module OT thì HR nhập giờ theo loại ngày (MVP). Vượt 40 giờ/tháng hoặc 200 giờ/năm: cảnh báo, vẫn trả đủ giờ đã duyệt. OT đêm ngoài phạm vi v1. OT tính trên lương cơ bản (điểm mở).
+Hệ số k = 150% (ngày thường), 200% (nghỉ tuần), 300% (lễ). Chỉ tính giờ có **đơn đã duyệt**; chưa có module OT thì HR nhập giờ theo loại ngày (MVP). Vượt 40 giờ/tháng hoặc 200 giờ/năm: cảnh báo, vẫn trả đủ giờ đã duyệt. OT đêm ngoài phạm vi v1. OT tính trên lương cơ bản (điểm mở).
 
 Miễn thuế phần vượt lương giờ thường (cần đối chiếu NĐ 253/2026 Điều 26):
 
-$$\text{Miễn}_{OT}=\sum_j\big(\text{OT}_j-R(h_j\cdot\text{đơn giá})\big)$$
+- **Phần OT được miễn thuế** = tổng các dòng OT của (tiền OT − R(số giờ x đơn giá giờ))
 
 ## 6. KPI
 
